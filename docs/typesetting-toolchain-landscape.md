@@ -1,127 +1,144 @@
 # Typesetting toolchain landscape — template authoring side
 
-First-pass survey (2026-09-03) for the press-kit platform's authoring lane:
-professional typesetting input/output and programmatic/agentic template
-authoring. Sources: web survey (Typst blog, speedata Publisher benchmark,
-Figma/Adobe docs, npm/GitHub for the MCP tooling). Promotion candidate for
-the research band if pursued further.
+Working direction for platform template integration, informed by the
+2026-09-03 survey and the operator's existing Scribus workflow. Tooling
+capabilities and interchange fidelity remain experiment inputs, not proven
+integration guarantees. No universal layout language is intended.
 
-## The landscape, sorted by fit with our stack (TS/Bun + Chromium + CSS)
+## Existing execution surface
 
-### Our pipeline is already a typesetting engine
-The session's proof: deterministic single-page templates, fit-check
-machinery, luminance-mapped placement, WYSIWYG image geometry — print-grade
-output from CSS + headless Chromium. The authoring question is about
-(1) a formal pagination substrate for growth, (2) an agent-native template
-language, (3) professional file interchange.
+CSS + headless Chromium renders the press products. Curated band sheets,
+release sheets, and release EPKs use pinned layouts with runtime DOM fit
+checks. The live-page one-pager is a separate web-print product and does
+not share their mandatory single-page policy. Web A/B layouts, themes,
+band orientations, and EPK photo modes must survive registry extraction.
 
-### Typst — the agent-native candidate (strongest fit for agentic authoring)
-- Plain-text markup + real programming language; the source IS the
-  document — LLMs read/write it directly (the property that made our
-  content-as-code work). MCP servers exist (typst-mcp et al.); the
-  official blog positions automated generation as a first-class use case.
-- Fast (0.3ms/page at scale per the speedata benchmark), tiny (vs LaTeX's
-  >1GB), WASM-playable, modern accessibility story.
-- Gaps: not CSS (a second template language to staff), younger ecosystem,
-  CMYK/PDF-X output still maturing.
+Some geometry depends on content and uploaded image dimensions. Templates
+own those calculations; a registry may describe capabilities and bounds
+but must not duplicate layout numbers as an independent source of truth.
+Campaign image/luminance investigations are verification techniques, not
+evidence that the production renderer already exposes a measurement API.
 
-### Paged.js / Vivliostyle — the CSS-native formalization
-- CSS Paged Media in the browser: page boxes, margins, running heads,
-  counters — the standards-grade version of what our fit-check hand-rolls.
-  Vivliostyle actively maintained (2026 updates); Paged.js is the polyfill
-  approach used by publishing toolchains.
-- Fit: extends OUR exact stack. Our single-page determinism was deliberate
-  (the pin); multi-page templates (booklet EPKs, tour books) would inherit
-  proper pagination primitives instead of building them.
-- Gaps: browser RGB vs CMYK (print shops convert; lossy for saturated
-  colors — same limitation our current pipeline already carries).
+## Execution and authoring tracks
 
-### IDML — the professional interchange (input/output pro files)
-- InDesign Markup Language: XML, documented, no InDesign needed to
-  read/write. `idmlkit` / `idml-mcp` (MIT, v0.1.0 — early): "AI-native
-  toolkit — parse, summarize, safely write back." Community MCP servers
-  for InDesign exist; Adobe's Firefly Services offers cloud InDesign
-  scripting.
-- Fit: this is the "input/output professional typesetting files" answer —
-  pro designers author in InDesign, IDML bridges to our renderer (and
-  back). Early tooling; the format itself is stable and well documented.
+### CSS/Chromium — retain
 
-### Figma — agent-native authoring, wrong production grade
-- Official MCP server (read/write designs, code connection) — genuinely
-  agent-friendly. But print production is weak: RGB not CMYK, limited
-  bleed/marks control, screen-grade PDF export (confirmed by print-for-
-  Figma workarounds like printability.app existing as a business).
-- Fit: a design-input layer (mood/layout exploration via MCP) that feeds
-  our real typesetting pipeline — not the source of truth for print.
+Keep the existing renderer and its product behavior. A thin registry can
+consolidate product dispatch without changing layout, pagination, defaults,
+or existing content selection/truncation policies. Paged.js/Vivliostyle
+remain pagination candidates if a concrete multi-page requirement arises;
+no installation is required for this integration step.
 
-### Surveyed and declined
-- **LaTeX**: agent-friendly plain text but heavyweight, slow, accessibility
-  liabilities; Typst is its modern successor for this niche.
-- **speedata Publisher**: philosophically aligned (trial typesetting =
-  our fit-check, "pages until a human checks" = our loud-overflow) but
-  niche Go/Lua/XML stack; watch, don't adopt.
+### Typst — additional engine, separate authoring ownership
 
-## Recommendation shape (for the design pass)
-1. **Stay CSS-first** for template execution (our proven lane); adopt
-   Paged.js/Vivliostyle concepts when multi-page templates arrive.
-2. **Typst as the agent-authoring track**: templates as readable/
-   writable Typst source, compiled in CI against the same capacity-
-   contract tests — the most agent-native path to "author a variant."
-3. **IDML interchange** via idmlkit-style tooling for professional
-   import/export — the bridge if pro designers join the authoring side.
-4. **Figma via MCP as design-input only**, never the print source.
+The operator's Typst authoring harness is a separate project. Platform
+consumes template packages and binds platform content to a Typst adapter;
+Typst compiles its own output, not HTML for Chromium to print.
 
-All four compose: Figma explores → Typst/CSS authors → IDML interchanges →
-our Chromium pipeline renders.
+Local inspection on 2026-09-05 found Typst CLI `0.15.0 (3ae52774)`. This
+provides an experiment baseline, not proof of Bun/WASM integration.
+Evaluate the proposed typst.ts binding against the CLI with the same
+assets and content. In-process WASM is a candidate, not a guarantee of
+safe cancellation, resource containment, or production suitability. Use
+an isolated worker/process if the evidence requires it.
 
-## Architecture decision (operator, 2026-09-03)
+### IDML — designer interchange, with an explicit supported subset
 
-The Typst authoring harness is a **separate project** (operator's lane) —
-platform takes Typst as a template-input track rather than containing the
-authoring workflow. Platform's lane: template registry + ingestion, Typst
-compile track (WASM) alongside the CSS/Chromium track, IDML interchange
-for pro designers. The gate between the projects is a **template package
-artifact contract**: Typst source + content-field schema mapping + measured
-capacity contract + previews. Known cost, accepted: two render engines,
-mitigated by typst-WASM in-process and the shared @snc/shared content
-model feeding both tracks.
+When a designer supplies the authoritative design, their artifact and
+reference output govern visual conformance; CSS/Typst implementations
+must demonstrate fidelity to it. IDML documents carry that intent, but
+reading or writing their XML does not automatically implement an executable
+CSS/Typst template or guarantee round-trip fidelity. Candidate tooling such
+as idmlkit must be verified
+against real files before adoption. Compare imports/exports against an
+authored reference PDF, including images, typography, crops and overflow;
+record unsupported constructs. IDML production support need not gate the
+first useful Typst package.
 
-## Design authority regime (operator, 2026-09-03)
+### Scribus — evaluate native documents and Scripter directly
 
-When pro designers join, the designer's artifact (InDesign via IDML) becomes
-the design source of truth; pipelines conform toward it. Coder-regime
-(Typst originates design) and designer-regime (IDML originates; Typst/CSS
-implement) both gate through the same capacity contracts. Conformance is
-enforced by render-fidelity checks: template output at fixed test content
-compared against the designer's artifact (extract-and-compare, luminance
-checks). The style grammar card is the shared designer/implementation
-vocabulary. IDML snapshots express design intent at fixed content;
-templates are the functions producing that design across varying content —
-the variant contract declares the behavior at every content volume.
+The operator already runs spreadsheet → scribus-generator → Python
+Scripter → print-and-play PDFs and Tabletop Simulator PNGs. Evaluate that
+native SLA path on disposable copies, then assess MCP as an incremental
+agent interface. Avoid a bespoke SLA parser for now; this is not a ban
+on retaining native SLA documents or driving Scribus itself.
 
-## Design primitives as the shared language (operator, 2026-09-03)
+IDML → Scribus is a separate interoperability experiment, not a required
+detour for native workflows. See
+[Scribus evidence and evaluation boundaries](scribus-bridge-and-finisher.md).
 
-All three surfaces (CSS/Chromium, Typst, IDML) compile from one neutral
-primitives source — color (voice x theme), spacing scale, typography ramp,
-geometry — via a token compiler (Style Dictionary pattern or in-house).
-Targets: CSS custom properties (existing consumers unchanged), Typst
-definitions, IDML styles/swatches on export, generated style grammar
-cards, variant capacity numbers in primitive units. Scope deliberately
-excludes layout composition — templates keep identity; primitives keep
-the language shared. The existing token architecture is the seed: lift
-CSS declarations to data, compile everywhere, never hand-sync.
+### Other authoring tools
 
-## Scribus disposition (updated 2026-09-04)
+Figma remains optional visual exploration input, not the chosen print
+renderer. LaTeX and speedata are not planned implementation tracks; there
+is no concrete requirement here justifying additional engines. These are
+scope choices, not claims that those tools cannot produce suitable output.
 
-Not an SLA-format target — the format is undocumented beyond a 1.4-era
-wiki page and actively churning (1.7.1 renamed core elements without a
-published change list; PyScribus dormant since 2023); the survey's "slow
-development" note is retired (dual-track releases are active and in
-lockstep). Adopted instead as a **one-way bridge + finisher lane**: our
-IDML export doubles as Scribus import (spike criterion: opens in 1.6.6),
-and Scribus's PDF/X-4 + ICC/CMYK export covers physical print runs the RGB
-Chromium lane can't — matching the design-authority regime with the
-operator in the designer chair. The operator's board-game production flow
-(scribus-generator + Scripter) rides the same concepts and constrains the
-template package contract to stay domain-neutral. Verified version matrix
-and sources: [scribus-bridge-and-finisher.md](scribus-bridge-and-finisher.md).
+## Evidence before production abstractions
+
+Begin with one working native Scribus template and recipe, one licensed
+representative IDML with reference PDF and linked assets, and a small
+Typst template. Use normal content, equal-length text with different
+wrapping behavior, and deliberate overflow. Record exact dependencies,
+font/asset identities, layout stability, fit signals, missing-font behavior,
+image geometry, startup costs, and interruption/resource behavior.
+
+A missing operator artifact is an explicit evidence gap. Do not substitute
+a generated toy and label it proof of the operator's real workflow. The
+experiment harness and findings precede production primitive extraction;
+the existing CSS product inventory/registry can proceed independently.
+
+## Shared primitives, not shared layout
+
+Extract only colors, font identities, physical units, spacing and geometry
+primitives demonstrated useful across working consumers. The existing
+CSS token tree is a source to inspect, not a wholesale migration target.
+Selectors, cascade, responsive expressions and route-resolved aliases
+remain CSS-specific. Preserve observable behavior, not stylesheet bytes;
+the color-leaks test is only one check, not equivalence proof.
+
+CSS custom properties, Typst definitions and the supported IDML
+swatches/styles are projections of this small shared subset. Expand it
+when real consumers require more. Templates retain composition and
+identity; no generic layout engine or board-game product core is required.
+Font dependencies include exact files, weights/axes, fallback policy,
+hashes and redistribution/embedding permissions. Colors retain explicit
+color-space meaning; printer profiles are target-specific policy, not
+implicit transformations of web RGB tokens.
+
+## Package declarations and render observations
+
+A portable **package descriptor** declares template identity, source,
+content-field binding, variants, asset dependencies and capabilities.
+Previews and tested capacity examples accompany it as fixture evidence.
+Platform adapters may remain `PressContent`-specific; card-shaped data is
+a portability probe for the envelope, not a second platform product.
+
+A **render report** records observed fit, resolved geometry, output and
+font/asset/engine provenance for one actual input. Descriptors and reports
+share vocabulary and provenance links, not object identity or authority.
+Imported previews and capacity claims must be validated, not treated as
+measurements of future content.
+
+Capacity guidance distinguishes explicit selection/truncation policy,
+tested examples or conservative limits, and authoritative layout of the
+actual input. A dry-run fit check may omit PDF serialization; it cannot
+promise to omit layout. Repeat-layout stability and byte reproducibility
+are separate checks: account for timestamps/metadata rather than rejecting
+an engine solely on raw PDF byte differences.
+
+## Admission and print boundaries
+
+Start with reviewed, operator-installed packages, not public arbitrary
+uploads. Admission must bound archive/XML processing and reject traversal,
+symlink escapes, oversized expansion and external entity/resource
+resolution. Rendering needs package-root file access, no uncontrolled
+network/dependency downloads, and bounded time, memory, concurrency and
+output size. Verify failure containment rather than assuming WASM or the
+existing browser request filter is a sandbox.
+
+For physical printing, validate a particular printer recipe: output
+intent/ICC profiles, trim/bleed, font embedding, transparency and effective
+image resolution. Record an exact tested tool build and output inspection.
+Neither a Scribus version floor nor generated swatches prove PDF/X or
+print conformance.

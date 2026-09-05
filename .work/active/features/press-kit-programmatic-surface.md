@@ -4,55 +4,115 @@ kind: feature
 stage: drafting
 tags: [press, api, media-pipeline, devx]
 parent: null
-depends_on: []
+depends_on: [press-kit-template-artifact-contract]
 release_binding: null
 gate_origin: null
 created: 2026-09-03
-updated: 2026-09-03
+updated: 2026-09-05
 ---
 
 # Programmatic press-kit surface (agent/API twin)
 
-From the campaign agent's debrief input (2026-09-03, suggestions-not-design
-per operator framing), accepted by the platform lane with dispositions below.
-Core finding: the internal machinery was always excellent — it served the
-web app over HTTP, not programmatic consumers. This feature is the
-structured-I/O twin.
+This top-level sibling is the structured-I/O twin for agents and other
+programmatic consumers. It consumes the artifact contract as the producer
+boundary; that dependency transitively brings the registry's product identity
+and declared capabilities. It must not create a second package contract or
+make imported declarations the authority for what a renderer actually did.
 
 ## Tier 1 — accepted in full
-- **Render API with metadata**: the renderer returns the ground truth it
-  already computes — image specs used, placement boxes, luminance behind
-  text zones, fit result. Verification becomes diffing, not forensics.
-  (This subsumes the render-provenance-stamp takeaway: the manifest
-  carries the build identity.)
-- **Image ingestion with intelligence**: dimensions + luminance map +
-  slot-ratio crop previews on upload (machinery exists:
-  loadPrintImageDimensions, luminance probing, aspect derivation).
-  Face detection and parameterized server-side grades: later phases
-  (model dependency / SVG-bake parameterization respectively) — parked,
-  not declined.
-- **Content API**: patch endpoint with the draft/publish split + a
-  dry-run fit check (validate content, return the fit result without
-  rendering). This is the durable answer to the parked 1c question:
-  agents iterate copy in seconds without platform-repo commits.
+
+- **Render output with metadata:** expose the per-render report's observed
+  image specs, resolved placement boxes, luminance behind text zones, fit or
+  overflow result, selected variant, and build provenance. The report is
+  ground truth from execution; a package descriptor's capacity/previews remain
+  declarations to verify.
+- **Image ingestion with intelligence:** reuse existing dimension probing and
+  aspect-derived geometry; add luminance maps and slot-ratio crop previews
+  where required. A production luminance/reporting API is not established by
+  the campaign's investigative scripts. Face detection and parameterized
+  server-side grades remain later possibilities, not reasons to weaken the
+  contract's provenance or fit evidence.
+- **Content operations and dry-run fit:** add a patch endpoint respecting the
+  existing draft/publish split and supporting programmatic content iteration.
+  A dry-run may skip PDF
+  serialization, but it must execute layout/typesetting and return observed
+  fit/overflow findings. Capacity guidance comes from tested examples and
+  conservative bounds, not an exact independent character-count calculation.
+
+The existing browser service checks DOM fit and returns PDF bytes; it does
+not already return this full report. The contract/CSS adapter supplies
+geometry and fit instrumentation; this feature owns the additional luminance
+and ingestion-intelligence surface. Missing measurements must be identified,
+not synthesized from package declarations.
 
 ## Tier 2 — accepted with judgment
-- **Layout knobs as parameters**: accepted as VARIANT parameters (the
-  variant-capacity-contract model), not free-form render knobs — title
-  placement zones, spacing bias, window clamps live at the variant level
-  where they carry tested contracts. Keeps the determinism discipline
-  the session paid for.
-- **Render diffing**: changed-regions/spec-deltas between two renders;
-  one-field changes skip the vision pass unless geometry shifted.
+
+- **Layout knobs as variants:** title placement zones, spacing bias, window
+  clamps, density, orientation, and content modes are selectable only as
+  tested variant parameters with capacity evidence, not free-form render
+  knobs.
+- **Render diffing:** compare per-render geometry, fit, image-spec, and
+  provenance deltas. A one-field change may skip a vision pass only when
+  geometry and the relevant evidence show that it did not shift.
 
 ## Tier 3 — accepted
-- **Decoupled render worker**: a stable render process the dev API does
-  not reincarnate on working-tree changes — the structural kill for the
-  restart-race class (the session's most repeated friction).
-- **Schema discoverability**: schema endpoint or typed client for the
-  press content model — every new agent currently pays the archaeology
-  cost the session's churn demonstrates.
+
+- **Decoupled render worker:** keep rendering in a stable process that the dev
+  API does not reincarnate on working-tree changes. Worker execution inherits
+  reviewed package admission, CPU/time/memory/concurrency/output bounds,
+  isolation, cancellation, and cleanup. WASM is not assumed safe merely
+  because it runs in-process.
+- **Schema discoverability:** expose discoverability for the PressContent
+  adapter and package/variant vocabulary through a durable schema or typed
+  client surface without duplicating the artifact contract.
+
+## Contract and content boundaries
+
+The portable package envelope remains domain-neutral and can bind a
+PressContent-specific platform adapter. The same shape must be usable for a
+card-deck model without PressContent assumptions. Current content-selection
+and truncation policies remain explicit in the adapter and reports: member/
+highlight and collection caps, mode-dependent EPK photo selection, and
+bio/story truncation are not silently removed by the programmatic surface.
+
+Registry entries declare product identity, orientation/mode capabilities, and
+bounds; templates calculate actual geometry; per-render reports record the
+resolved result. This surface consumes those roles rather than mirroring
+magic numbers. Imported previews and capacity declarations are inputs for
+verification, not evidence by themselves.
 
 ## Transport
-Contracts over transport (their framing, accepted): the same contract
-serves REST and MCP-shaped callers; design the contracts first.
+
+Design the contracts before transport. The same reviewed descriptor,
+content-adapter vocabulary, fit semantics, and per-render report should serve
+REST and MCP-shaped callers. Transport choice must not alter admission,
+resource, cancellation, provenance, or observed-fit guarantees, and no
+consumer-specific API signature is designed in this planning item.
+
+## Acceptance evidence
+
+- Render metadata is a projection of the accepted artifact descriptor plus
+  distinct per-render observations, including resolved geometry, fit/overflow,
+  image specs, luminance, fonts/assets, and build provenance.
+- Dry-run fit performs layout/typesetting even if it skips PDF serialization;
+  normal, equal-length/differently-wrapping, and deliberate-overflow fixtures
+  demonstrate honest guidance and loud failure.
+- Draft/publish iteration preserves explicit selection/truncation policy and
+  does not silently drop content while moving callers to structured I/O.
+- Variant parameters are tied to tested capacity and determinism evidence;
+  render diffs distinguish geometry changes from timestamp/build metadata.
+- A decoupled worker proves bounds, isolation, cancellation, interruption
+  cleanup, and concurrency behavior on the actual selected execution path.
+- REST and MCP-shaped callers share the same contract semantics; neither path
+  trusts imported previews/capacity nor treats WASM as automatic isolation.
+
+## Foundation references
+
+- `docs/typesetting-toolchain-landscape.md` — platform package boundary and
+  renderer/authoring lanes
+- `docs/scribus-bridge-and-finisher.md` — domain-neutral board-game constraint
+- `apps/api/src/services/press-pdf.ts` — current renderer inputs, geometry,
+  and selection/truncation behavior
+- `apps/api/src/services/browser-pdf.ts` — current fit/preflight behavior
+- `apps/api/src/routes/press.routes.ts` — current HTTP surface
+- `packages/shared/src/press.ts` — current PressContent source model

@@ -4,66 +4,120 @@ kind: feature
 stage: drafting
 tags: [press, creators, content, ux]
 parent: null
-depends_on: []
+depends_on: [press-kit-template-artifact-contract]
 release_binding: null
 gate_origin: null
 created: 2026-09-03
-updated: 2026-09-03
+updated: 2026-09-05
 ---
 
 # Press-kit template picker + per-slot image spec surface
 
-Operator direction from the campaign/press-support debrief (2026-09-03):
-platform users should choose a press template and make bounded adjustments;
-the web version flexes (content never disappears — layout flexes), print
-stays fixed-size/fixed-layout; image uploads get clearly spelled-out
-ratio + pixel targets per slot.
+The press-kit user surface lets a creator choose a template's visual identity
+and then choose a tested variant for their content. Web presentation may flex
+without disappearing content; curated print remains fixed-size/fixed-layout,
+while the live-page one-pager preserves its web-print pagination policy.
+Upload guidance spells out the ratio and pixel
+requirements for each resolved image slot.
 
-## Scope questions (design pass)
-- Template picker surface: which templates are user-selectable today (band
-  one-sheet orientations, release one-sheet, release EPK, one-pager), and
-  what does "choose" mean in the manage editor vs the public page?
-- Per-slot image spec sheet: surfaced where? (editor guidance, upload
-  validation, docs?) Spec = ratio + minimum pixels per slot, derived from
-  the print geometry (300ppi at the slot's rendered size).
-- Pre-upload validation: reject/aspect-check uploads against slot specs,
-  with the aspect-derived windows as the tolerance layer underneath
-  (already built: probe dimensions, clamp, match print spec).
-- Web-reactive guarantees: audit that no breakpoint hides content; slack
-  distributes; sections bound. The press page as the reactive twin of the
-  fixed print templates.
+## Producer boundary
+
+This sibling remains top-level and consumes the artifact contract as its
+producer dependency. That dependency transitively brings the declarative
+registry: the picker reads declared product/variant capabilities and capacity
+vocabulary, while renderer reports provide resolved geometry and observed fit.
+It does not maintain a second registry, capacity oracle, or layout-constant
+mirror. The programmatic sibling remains separate.
+
+## Template and variant model
+
+A **template** is the broad style/theme and visual identity. A **variant** is a
+tested configuration inside that template: density, orientation, content mode
+(solo hero or triptych), section selection, and bounded layout parameters. The
+picker exposes a choice rather than silently changing variants when content
+changes.
+
+The selectable product inventory is the registry's four products: the band
+sheet (vertical/horizontal are variants), release sheet, release EPK, and
+existing live-page one-pager. Product metadata preserves web A/B identity,
+light/dark modes, orientation defaults, and solo/triptych capabilities. The
+live-page one-pager name does not imply that every resulting page is
+universally one physical page.
+
+Every offered variant carries tested capacity examples and conservative
+fit-guidance, including normal, equal-length/differently-wrapping, and
+deliberate-overflow fixtures. Capacity is not an exact independent
+character-count guarantee. Fit feedback must perform layout/typesetting even
+when a dry-run skips PDF serialization.
+
+The picker must make the current content-selection and truncation policy
+visible and stable. Existing print behavior slices members/highlights and
+other collections, chooses mode-dependent EPK photos, and truncates bio/story
+text; a registry or picker refactor must not silently remove those policies or
+claim that all source content will appear in a fixed print layout.
+
+## Per-slot image spec surface
+
+Image specs are derived from template-owned rules and declared/resolved slot
+geometry, not hand-written documentation. Each slot communicates its target
+ratio, minimum pixel guidance, crop/placement behavior, and the target print
+policy used to derive it. Actual geometry may depend on uploaded dimensions and
+content; the renderer reports the resolved box and effective resolution so the
+picker can explain differences without inventing magic-number mirrors.
+
+Pre-upload checks probe dimensions, compare aspect ratio with the selected
+slot, and surface a clear correction path. They may reject or warn according
+to the declared tolerance, but must not imply that a nominal ratio alone
+proves print quality. Exact font/assets/build provenance and target-specific
+color/print policy belong to render evidence, not to a generic UI promise.
+
+## Web and print guarantees
+
+- Web A/B identity and light/dark modes remain intentional identity choices,
+  not accidental CSS leakage.
+- Orientation default and solo/triptych mode are declared capabilities and
+  tested variants.
+- Responsive web layout may distribute slack and change geometry, but it does
+  not hide content at a breakpoint.
+- Curated print output remains fixed-size/fixed-layout for its selected
+  variant and fails loudly when its actual layout does not fit. The live-page
+  one-pager retains its distinct pagination contract.
+- Density is user-facing only through tested variants with fit feedback, never
+  as an unmeasured free-form render knob.
+
+## Acceptance evidence
+
+- The picker consumes registry/contract data and shows the four-product
+  inventory, variants, identity/mode capabilities, and declared guidance
+  without a duplicate layout registry.
+- Spec sheets and upload validation derive ratio/pixel guidance from slot
+  geometry and report resolved geometry/effective resolution when content or
+  uploaded dimensions affect the result.
+- Normal, equal-length/differently-wrapping, and deliberate-overflow fixtures
+  drive variant fit messaging; dry-run fit performs typesetting/layout.
+- Existing explicit selection/truncation policies remain represented and
+  user-visible where relevant; content is not silently dropped by the
+  refactor.
+- Web responsive checks demonstrate that content remains present in both
+  template identities and both color modes at supported widths.
+- Render provenance and stability evidence distinguish layout changes from
+  timestamps/build metadata; raw PDF byte identity is not the sole criterion.
+  Use a reusable PressContent fixture factory and per-template render-stability
+  CI checks to keep that evidence maintainable.
 
 ## Inherits
-The press-support rules of thumb (see the retrospective session note)
-apply in full: deterministic print, loud overflow, measurement-verified
-changes, luminance-mapped placements, extract-and-compare for image
-geometry.
 
-## Debrief additions (2026-09-03)
-- Spec sheets computed from slot geometry (not hand-written docs).
-- Density as an explicit user-facing parameter with fit feedback.
-- Render provenance stamp (build identity in PDF metadata) as part of the
-  picker/preview loop.
-- Fixture factory for PressContent reducing schema-churn cost.
-- Render-stability CI check per template.
+The press-support rules of thumb apply in full: deterministic print,
+loud overflow, measurement-verified changes, luminance-mapped placements, and
+extract-and-compare image geometry.
 
-## Variant model (operator refinement, 2026-09-03)
+## Foundation references
 
-A **template** is the broad style/theme — it carries the visual identity and
-guides capacity. A **variant** is a tested configuration within the template:
-density, orientation, content-mode (solo hero vs triptych; A vs B), section
-selections. The user picks a template for look, then explores variants for
-their content volume.
-
-**Every variant ships with a capacity contract, measured at creation:**
-- exactly how much content fits (the 400 boundary mapped: bio chars, member
-  count, highlight count, quote length)
-- what pictures it takes (slot count, ratio ranges, minimum pixels —
-  derived from geometry)
-- determinism verified (render-stability)
-
-The session's density tiers were proto-variants without contracts — we
-learned each tier's capacity empirically through overflows and 400s; the
-product version publishes that knowledge with the variant. The ladder's
-failure (auto-variant-selection) becomes the variant menu: chosen, not
-switched; the pin's success (determinism) becomes the variant guarantee.
+- `.memory/sessions/press-kit-retrospective-2026-09-03.md` — campaign
+  debrief and press-support rules of thumb
+- `apps/api/src/services/press-pdf.ts` — current product geometry and
+  selection/truncation behavior
+- `apps/api/src/services/browser-pdf.ts` — current fit/preflight signal
+- `apps/api/src/routes/press.routes.ts` — current picker-adjacent route
+  behavior
+- `packages/shared/src/press.ts` — current image-slot and PressContent model

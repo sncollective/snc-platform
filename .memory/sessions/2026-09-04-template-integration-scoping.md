@@ -1,8 +1,14 @@
 # Session note — press-kit template integration: Scribus evaluation → epic decomposition (2026-09-04)
 
-For the next session's agent. Short session, all platform-lane, no campaign
-involvement: continuation of the press-support arc (read the 2026-09-03
-session note + retrospective first — their rules of thumb inherit in full).
+Historical session snapshot, not the current execution brief. Astra's
+2026-09-05 advisory found overconfident evidence claims and inverted
+experiment/implementation ordering in this plan. The operator approved
+corrections; current handoff:
+[2026-09-05 advisory corrections](2026-09-05-template-integration-advisory-corrections.md).
+
+All platform-lane, no campaign involvement: continuation of the
+press-support arc. The account below records what was proposed and
+committed on 2026-09-04, not independently verified tool capabilities.
 
 ## What happened
 
@@ -39,24 +45,25 @@ session note + retrospective first — their rules of thumb inherit in full).
      idml]` — package contract + ingestion; render-manifest ≡ capacity/
      previews as ONE mechanism; domain-neutrality test
 
-## Decisions on record
+## Decisions recorded then (revised by the 2026-09-05 advisory)
 
 - Sibling-not-parent: the two debrief-scoped features
   (`press-kit-template-picker-and-image-specs`,
   `press-kit-programmatic-surface`) keep their briefs; coordination points
   live in child briefs, no depends_on freezing.
 - CSS/Chromium stays the execution lane; Typst is an input track.
-- No SLA target ever; Scribus via IDML import + Scripter only.
+- The session recorded a blanket SLA exclusion. The 2026-09-05 correction
+  rejects that framing: avoid a bespoke parser, but evaluate native SLA
+  through Scripter/MCP without requiring IDML.
 - Spikes embedded as spike-first features (criteria = first implementation
   units).
 
 ## Where to pick up
 
-`feature-design` on the two ready children (primitives-compiler,
-registry). The primitives pass is where tooling gets installed (typst-WASM
-bindings) and real IDML samples get pulled. Decomposition risks live in
-the epic body (capacity-vocabulary drift across features is the one to
-watch; the contract feature owns reconciliation).
+Use the 2026-09-05 handoff and current epic, not this snapshot's five-child
+graph. Start with `press-kit-template-artifact-experiments`; registry work
+remains independently ready. Production primitives follow the experiments.
+No tooling was installed or representative files collected in this session.
 
 ## Repo state
 

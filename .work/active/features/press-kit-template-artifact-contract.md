@@ -4,58 +4,116 @@ kind: feature
 stage: drafting
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
-depends_on: [press-kit-template-registry, press-kit-template-typst-track, press-kit-template-idml-interchange]
+depends_on: [press-kit-template-artifact-experiments, press-kit-template-registry]
 release_binding: null
 gate_origin: null
 created: 2026-09-04
-updated: 2026-09-04
+updated: 2026-09-05
 ---
 
-# Template package artifact contract + ingestion
+# Template package artifact contract + trusted admission
 
 ## Brief
 
-The converging gate: define the template package artifact contract —
-Typst source + content-field schema mapping + measured capacity contract +
-previews — and build ingestion of external template packages into the
-registry. This is the boundary between platform and the separate Typst
-authoring project (operator's lane). The contract carries the
-domain-neutrality constraint: a card-deck content model (rows = cards,
-fields = name/text/cost/art) must fit without PressContent-specific
-assumptions. The render manifest (`press-kit-programmatic-surface` Tier 1)
-and the contract's capacity-contract + previews get designed as ONE
-mechanism, not two — this feature owns that reconciliation. Conformance
-for designer-authored packages runs through the render-fidelity checks
-already named in the design-authority regime.
+Define a provisional, domain-neutral template package envelope and its trusted
+admission boundary. A package descriptor declares identity, source, content-
+field/schema mapping, assets, capabilities, fixture evidence, and previews.
+Those fields describe what the package claims to provide; imported capacity
+claims and previews are untrusted declarations to verify against execution.
 
-## Epic context
+A per-render report is a distinct artifact/type. It records the selected
+package/variant and what the engine observed for the actual input: resolved
+input and output geometry, layout/typesetting fit, overflow, missing fonts,
+asset results, effective parameters, and engine/build provenance. The
+contract shares vocabulary and provenance across renderers, but neither the
+descriptor nor the report is a disguised copy of the other. A report is
+authoritative only for its recorded execution, not for every future input.
 
-- Parent epic: `press-kit-template-integration`
-- Position in epic: converging consumer — depends on the registry (target
-  surface), the Typst track (package realities, measurability), and IDML
-  interchange (designer-regime inputs).
+## Trusted admission core first
+
+Admission is reviewed and operator-installed only. The core validates package
+boundaries before any engine-specific execution:
+
+- enforce bounded ZIP/XML traversal checks and reject traversal, symlinks,
+  expansion bombs, and XXE;
+- keep reads inside the package root, with no uncontrolled network access or
+  dependency fetch during admission or rendering;
+- enforce CPU, time, memory, concurrency, and output-size bounds; and
+- test isolation and cancellation, including cleanup after interruption.
+
+WASM is not automatic safety inside the API process. The core must have a
+real isolation and resource policy even when an engine is compiled to WASM.
+The package contract owns this admission posture; engine-specific execution is
+integrated later by the Typst adapter.
+
+## Contract and fit semantics
+
+The first contract tests use the existing CSS/Chromium adapter, so the
+contract can be validated without requiring Typst production or IDML support.
+A dry-run may skip PDF serialization, but it must still perform layout and
+typesetting. Capacity records tested examples and conservative guidance; it
+is not an exact independent character-count oracle. Normal, equal-length/
+differently-wrapping, and deliberate-overflow fixtures are required.
+
+The contract does not silently remove current selection/truncation policies.
+Platform adapters must make choices such as member/highlight caps,
+mode-dependent EPK photo selection, and bio/story truncation explicit in the
+input mapping and per-render evidence. The package envelope can bind a
+PressContent-specific adapter, but the envelope itself must also accept a
+card-deck model (rows of cards with name/text/cost/art) without PressContent
+assumptions.
+
+## Coordination and ownership
+
+- `press-kit-template-artifact-experiments` supplies the real-artifact
+  evidence and tool/provenance constraints; it is a direct prerequisite.
+- `press-kit-template-registry` supplies product identity and declared bounds/
+  capabilities; it is a direct prerequisite. Resolved geometry remains an
+  engine/template observation.
+- `press-kit-template-typst-track` consumes this actual contract and owns
+  Typst-specific execution. The contract must not require Typst production or
+  IDML support to be complete.
+- `press-kit-template-picker-and-image-specs` and
+  `press-kit-programmatic-surface` are separate top-level consumers. Their
+  dependency on this feature is the producer edge for capacity/image guidance
+  and render-manifest observations; no parent-epic ordering is needed.
 
 ## Simplification opportunity
 
-- One mechanism where two were scoped: contract capacity/previews and the
-  programmatic render manifest unify — diffing and verification consume
-  the same ground truth the contract publishes.
-- Contract design absorbs the variant-capacity-contract model from the
-  picker sibling's brief (measured at creation, published with the
-  variant) rather than inventing a second capacity vocabulary.
+Keep one package-admission and evidence vocabulary instead of two competing
+"manifest" and "contract" objects, while preserving the crucial distinction
+between declarations and observed render truth. Do not add a universal layout
+IR, card engine, or speculative feature-level API signatures.
 
-## Coordination (sibling features, no depends_on by design)
+## Acceptance evidence
 
-- `press-kit-programmatic-surface`: render manifest = contract previews +
-  capacity data; dry-run fit = contract measurement API.
-- `press-kit-template-picker-and-image-specs`: variant capacity contracts
-  are instances of the contract's capacity schema.
+- A documented descriptor can be admitted only as a reviewed,
+  operator-installed package and includes identity, source, content mapping,
+  assets, capabilities, fixture evidence, and previews.
+- Imported capacity/previews are verified rather than trusted. The CSS adapter
+  produces a distinct per-render report with actual geometry, fit/overflow,
+  font and asset findings, and build provenance.
+- Malformed or hostile package fixtures cover traversal, symlink, expansion,
+  XXE, package-root filesystem/network, resource-bound, output-bound,
+  isolation, and cancellation behavior.
+- Fit checks perform layout/typesetting even when serialization is skipped;
+  capacity guidance is grounded in test fixtures and does not promise an exact
+  count independent of wrapping or other layout effects.
+- Current content-selection/truncation policy remains explicit and observable
+  through the adapter. No registry or contract refactor silently drops those
+  policies.
+- A small card-shaped schema/binding fixture demonstrates envelope portability
+  without pulling PressContent fields into it. No card rendering adapter,
+  board-game product core, or production workflow migration is required.
+- Contract tests do not require a production Typst renderer or an IDML bridge.
+  Those engine-specific paths may consume the accepted contract later.
 
 ## Foundation references
 
-- `docs/typesetting-toolchain-landscape.md` — architecture decision
-  (template package artifact contract as the gate) + design primitives
-- `docs/scribus-bridge-and-finisher.md` — domain-neutrality constraint
-  (board-game lane)
-- `.work/active/features/press-kit-template-picker-and-image-specs.md` —
-  variant model (operator refinement, 2026-09-03)
+- `docs/typesetting-toolchain-landscape.md` — package boundary and
+  design-authority regime
+- `docs/scribus-bridge-and-finisher.md` — domain-neutral board-game constraint
+  and native-tool boundary
+- `apps/api/src/services/browser-pdf.ts` — current fit/preflight behavior
+- `apps/api/src/services/press-pdf.ts` — current selection/truncation behavior
+- `packages/shared/src/press.ts` — current PressContent source model

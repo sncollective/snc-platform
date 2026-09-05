@@ -1,159 +1,142 @@
-# Scribus — bridge, finisher lane, and the SLA question
+# Scribus — native automation, interchange and print finishing
 
-Follow-up deep-dive on the Scribus entry from
-[typesetting-toolchain-landscape.md](typesetting-toolchain-landscape.md),
-prompted by two operator inputs (2026-09-04): stretch-goal interest in
-Scribus as an interchange target beyond IDML, and the operator's existing
-board-game production flow (scribus-generator mail merge + Python Scripter
-outputs). All version-sensitive claims verified against primary sources,
-listed at the end.
+## Scope and evidence status
 
-## Questions
+The operator reports a working board-game workflow: spreadsheet of cards
+→ scribus-generator merge into a native Scribus template → Python Scripter
+outputs print-and-play PDFs and Tabletop Simulator PNG deck sheets. That
+is evidence for evaluating native automation, not proof that platform
+already supports it. Board-game production remains outside platform.
 
-1. Is `.sla` a viable parse/generate interchange target?
-2. Does Scribus's IDML import make our planned IDML export a one-way bridge?
-3. What does programmatic Scribus cost (Scripter API, CLI, MCP)?
-4. What does Scribus uniquely offer that the RGB Chromium pipeline lacks?
-5. Is the first survey's "slow development" note still accurate?
-6. Is there a viable open-source GUI DTP alternative?
+This document separates observations from the 2026-09-04 source-reading
+pass, the 2026-09-05 local inspection, and capabilities still needing
+hands-on proof. Release/wiki evidence is a dated snapshot, not a current
+compatibility guarantee. The integration direction is in
+[the toolchain landscape](typesetting-toolchain-landscape.md).
 
-## Verified version picture (2026-09)
+## Four capabilities, four different commitments
 
-Authoritative source: the project ChangeLog. Dual-track releases in
-lockstep (even minor = stable, odd minor = dev):
-
-| Track | Releases | Latest |
+| Capability | Direction | Evidence needed |
 |---|---|---|
-| Stable 1.6.x | 1.6.0 (2024-01-01) → 1.6.4 (2025-04-20) → 1.6.5 (2025-12-14) → **1.6.6 (2026-04-13)** | 1.6.6; 1.6.7 unreleased |
-| Dev 1.7.x | 1.7.0 (2025-01-25) → 1.7.1 (2025-12-14) → 1.7.2 (2026-01-09) → **1.7.3 (2026-04-13)** | 1.7.3; 1.7.4 unreleased |
+| Bespoke SLA parser/writer | Do not build one now | Revisit only if native Scripter cannot meet a concrete required operation |
+| Native SLA + Scripter | Evaluate the operator's existing path directly | Working template, recipe and exact tool/dependency versions, on disposable copies |
+| MCP interface to Scribus | Evaluate incremental value over Scripter | Local setup, supported operations, failure handling and repeat-layout results |
+| IDML interchange / print finishing | Candidate supported subset and tested recipe | Authored reference output, representative files/assets, fidelity and printer checks |
 
-Corrections vs the first survey and press coverage:
+An SLA file can remain opaque to platform code while Scribus opens and
+renders it through Scripter. Avoiding an internal-format parser does not
+exclude native documents, require an IDML detour, or establish a permanent
+ban on a Scribus adapter.
 
-- **Development is active**, not slow — three dev point releases in four
-  months, stable patches in lockstep. The survey note is retired.
-- **PDF/X-4 is not new in 1.6.0** — it landed in the 1.5.7/1.5.8 dev era;
-  1.6.0 (Jan 2024) was the first stable to carry it. Critically, 1.6.4
-  (Apr 2025) fixed "Exported PDF/X-4 not read by Adobe Acrobat and
-  Microsoft Edge" — **pin ≥ 1.6.4 for PDF/X-4 work**; current 1.6.6
-  qualifies.
-- **IDML import also predates 1.6** (changelog fixes in 1.5.6/1.5.8) —
-  two-plus years of stable-track presence.
+## Version-sensitive evidence ledger
 
-Documentation strata (the version maze): the wiki carries a 1.4-era file
-format spec (self-declared incomplete, no newer page) plus old release
-notes; the readthedocs manual self-labels "Scribus 1.8 Manual" (WIP — the
-manual for the stable that dev 1.7.x will become); the homepage carries
-almost no version information. Three generations, no current format
-reference.
+These observations preserve what the source-reading pass found. Recheck
+upstream release and source data when installing; pin the actual build
+used by the experiment, not a floating minimum version.
 
-## SLA as a format target — declined (sharpened)
+| Source | Observation recorded on 2026-09-04 | Limit on the conclusion |
+|---|---|---|
+| [Project ChangeLog](https://github.com/scribusproject/scribus/blob/master/ChangeLog) | 1.6.6 and 1.7.3 dated 2026-04-13; 1.6.7/1.7.4 headings had placeholder dates | Latest in that read, not proof that no later release exists; shared release dates do not establish a guaranteed lockstep policy |
+| Same ChangeLog | PDF/X-4 and IDML fixes appear in 1.5.x; a 1.6.4 entry addresses PDFs unreadable by Acrobat/Edge | Features predate 1.6; the fix entry does not establish first introduction dates or prove all builds ≥1.6.4 conform to a printer requirement |
+| [Wiki format specification](https://wiki.scribus.net/canvas/File_Format_Specification_for_Scribus_1.4) | Incomplete specification for 1.3.5–1.4; no newer specification linked on that page | No current comprehensive spec located in this pass, not proof none exists |
+| [Issue #207](https://github.com/scribusproject/scribus/issues/207) and ChangeLog | User reports 1.7.1 XML renames including `ITEXT`→`Content`; ChangeLog names a 1.7.1+ loader | Evidence of format evolution, not proof every change is undocumented or that native Scripter is unsuitable |
+| [PyScribus releases](https://pypi.org/project/pyscribus/) and [tags](https://framagit.org/etnadji/pyscribus/-/tags) | Latest release/tag located was 0.3, Aug 2023 | Release inactivity alone establishes neither repository dormancy nor incompatibility; inspect commits and exercise the required dialect before concluding either |
+| [ReadTheDocs manual](https://scribus-manual.readthedocs.io/) | Title says “Scribus 1.8 Manual”, marked WIP | Its own stable/development tracking policy was not established; do not infer that policy from the title |
 
-- No public spec beyond the 1.3.5–1.4 wiki page; the de facto documentation
-  for the current format is the C++ loader itself
-  (`plugins/fileloader/scribus150format/`).
-- Project's own stance since 2012 (forums): *"parsing \*.sla is not
-  recommended since the structure might change. Scripter is the preferred
-  route."*
-- 1.7.1 (2025-12-14) renamed core elements/attributes undocumented —
-  `ITEXT`→`Content`, `PAGEOBJECT`→`PageObject`, `CH`→`Chars`,
-  `PTYPE`→`PageType` (GitHub issue #207 asks for published change lists;
-  the changelog only shows "Create 1.7.1+ file format loader to support
-  new format changes").
-- Historical corroboration of the hazard: 1.6.0's "Scribus silently
-  upgrades your file to the new format" bug entry; 1.7.0 added a partial
-  File→Save-As-older-version mitigation.
-- PyScribus (the one read/generate/update SLA library, AGPLv3+) is
-  dormant: repo tags stop at v0.3, Aug 2023 — predates the 1.7.1 renames
-  by ~2.4 years.
+A [2012 forum discussion](https://forums.scribus.net/index.php/topic,718.0.html)
+contains a participant's statement that Scripter is preferred to parsing
+SLA. It is historical context, not a current official support policy.
+Version-specific loader code can help investigate a file; it is not a
+substitute for testing the toolchain actually used by the operator.
 
-## The bridge: IDML export → Scribus import — adopted
+## Native automation and MCP
 
-- Scribus's import plugin parses standard `idPkg:Fonts/Graphic/Styles/
-  Preferences/MasterSpread` packages (importidml.cpp).
-- The Aug 2026 forum report "IDML import is a show-stopper" decomposes
-  into variable fonts (systematic — Scribus does not implement them) and
-  an undiagnosed image case. Our machine-generated IDML with our own
-  static fonts and explicit image links sidesteps the systematic failure.
-- **Acceptance criterion for the IDML spike:** generated IDML opens
-  correctly in Scribus 1.6.6 (stable track, the operator's lane);
-  optionally re-check on 1.7.3.
+The [scribus-mcp README](https://github.com/caewa/scribus-mcp) examined in
+the source pass reports tests on Scribus 1.7.3/Windows and 1.6.3/Debian,
+a broad Scripter surface, interactive bridging, and a headless mode using
+`scribus -g -py`. It describes xvfb requirements on display-less Linux
+and startup-dialog workarounds. These are project-reported capabilities,
+not local validation or a vetted dependency adoption.
 
-## The finisher lane — adopted
+Local inspection on 2026-09-05 found Typst CLI `0.15.0 (3ae52774)` and no
+Scribus executable on `PATH`. Absence from `PATH` does not prove absence
+from the machine. Scribus, MCP, fonts, generator scripts and platform
+Bun/WASM integration still need environment-specific verification.
 
-- Scribus's unique strength vs our stack: PDF/X-4 export, ICC color
-  management, CMYK — confirmed in production prepress use, including
-  card-game-for-print workflows. Chromium is RGB; Typst's CMYK story is
-  still maturing.
-- Workflow: platform → IDML → operator finishes in Scribus → PDF/X-4 out.
-  This is the design-authority regime with the operator in the designer
-  chair; conformance via the existing render-fidelity checks.
-- Pin ≥ 1.6.4 for PDF/X-4 (the Acrobat/Edge interop fix).
+Use native Scripter as the baseline and test what MCP adds: discovery,
+editing/inspection, invoking the existing recipe, and useful error/output
+reporting. Record versions and startup/runtime requirements. Process
+startup and GUI dependencies imply operational costs; they do not by
+themselves demonstrate nondeterministic layout. Test repeatability and
+cancellation separately. Do not expose arbitrary script execution or an
+interactive bridge as a public platform upload service.
 
-## Programmatic surface — watch, upgraded
+## IDML: opening is not fidelity
 
-scribus-mcp (community, actively developed) drives the Scripter API over
-MCP: validated end-to-end on Scribus 1.7.3/Win11 and 1.6.3/Debian; ~140
-Scripter functions work on both tracks; headless mode spawns a fresh
-`scribus -g -py` per call (xvfb required on display-less Linux; a
-startup-dialog papercut needs a workaround script). This is the
-sanctioned programmatic surface — Scripter, not SLA parsing — and of
-direct interest to the operator's board-game lane independently of
-platform. Watch, not build: per-call process spawn and GUI-app internals
-sit poorly with our determinism discipline; revisit if finisher
-automation becomes a real bottleneck.
+Scribus has an [IDML import implementation](https://github.com/scribusproject/scribus/blob/master/scribus/plugins/import/idml/importidml.cpp).
+The [2026 forum report](https://forums.scribus.net/index.php/topic,7015.0.html)
+concerns variable fonts, incorrect font sizes and missing images; the
+thread attributes a limitation to variable-font support but leaves the
+image issue unresolved. Avoiding variable fonts addresses at most one
+failure class. It does not prove generated IDML is reliable. Recheck font
+support on the tested version; do not project a thread's claim indefinitely.
 
-## Alternatives (question 6)
+Compare a representative IDML import with its designer-authored reference
+PDF. Exercise linked images, exact fonts, text frames, styles, crops,
+overflow and page geometry. Include missing-asset/font cases and record
+unsupported constructs instead of silently approximating them. Inspect
+the rendered output, not only whether the file opens. Test export/import
+directions separately; a one-way open test is not a round-trip test.
 
-Production-grade open-source GUI DTP remains Scribus alone. 2026-era
-entrants are all early: Pressable (browser DTP, Rust/WASM core, PDF/X,
-auto-layout wizard — commercial; worth a watch line), Open Publisher
-(Feb 2026, very small), BDoc Editor (book-restoration niche), Laidout
-(imposition niche), Varve (v0.2 beta). The programmatic lane is unaffected
-— the Typst decision stands. There is no better "different option" to
-switch to; the question is only where Scribus plugs in.
+Request the operator's actual Scribus version. The versions found in the
+release snapshot are candidate test configurations, not an assertion
+about the operator's installed version. IDML support is independent of
+the first useful Typst package and native Scribus recipe.
 
-## The operator's board-game lane — recorded as design input
+## Physical-print finishing
 
-Existing flow (runs outside platform today): spreadsheet of cards →
-scribus-generator mail merge into a Scribus template → Python Scripter
-programmatically outputs print-and-play PDFs and Tabletop Simulator
-card-deck PNGs.
+Scribus's documented color-management and PDF/X capabilities motivate an
+evaluation. They do not guarantee that an imported document or any chosen
+version produces a conforming print job. Test a real printer specification
+with exact tool build, fonts/assets, output intent/ICC profiles,
+trim/bleed, transparency handling and effective image resolution. Preserve
+explicit color-space meaning in shared primitives; RGB swatch generation
+alone is not CMYK conversion or prepress validation.
 
-Structural rhymes with the platform press lane: content-as-data
-(spreadsheet ↔ PressContent), data-merge into a designer template
-(generator ↔ template render), designer artifact as source of truth
-(SLA template ↔ designer-regime IDML), text-fitting capacity (card text ↔
-variant capacity contracts), multi-target render with per-target geometry
-(PnP PDF + TTS deck sheets ↔ print/web twins + per-slot image specs).
+A reported 1.6.4 PDF/X-4 interoperability fix is relevant version-history
+evidence, not a universal compatibility floor. Retain a reproducible
+recipe and inspect its output before calling it a supported finisher.
+Typst's print capabilities also need direct evaluation rather than the
+survey's unqualified “CMYK maturing” characterization.
 
-**Design constraint for the template-integration lane:** the template
-package artifact contract and its content-field schema mapping stay
-domain-neutral — a card-deck content model must fit the contract without
-PressContent-specific assumptions. Boundary: the board-game lane consumes
-concepts and data shapes, not platform code; no SLA target (declined
-above); Scribus reached via IDML import + Scripter.
+## Bounded experiment and reuse
 
-## Recommendation
+Collect a disposable copy of a working native SLA template and its
+Scripter/generator recipe, a representative IDML plus reference PDF, and
+a small Typst template. Record artifact provenance and permission to
+retain files/fonts/assets. Missing real-world examples remain explicit
+gaps; synthetic fixtures can test mechanics but not prove workflow fidelity.
 
-Adopt B (bridge criterion folded into the IDML spike) + C (finisher
-workflow, pinned ≥ 1.6.4). Decline A. Watch D with scribus-mcp named as
-the surface and its xvfb/per-call-spawn cost noted.
+Exercise normal content, equal-length differently wrapping text, and
+deliberate overflow. Observe selection/truncation, fit, fonts, geometry,
+repeat-layout stability and output-specific constraints. Then use that
+evidence to identify the smallest shared primitive subset. Keep package
+declarations separate from observed reports for each render.
 
-## Reference skill
+A portable package envelope may describe card-shaped content without
+requiring a universal renderer, shared board-game application core, or
+removing `PressContent` from platform-specific adapters. The operator's
+workflow is a reuse probe, not a platform shipping requirement.
 
-Deferred: Scribus stays operator-side with no platform code surface, so an
-`.agents/skills/` reference becomes warranted only if the finisher
-workflow or Scripter automation turns code-bearing.
+## Alternatives and revisit conditions
 
-## References
+The exploratory survey surfaced Laidout and several other DTP candidates;
+it did not establish exhaustive market coverage or comparable production
+maturity. No replacement for the operator's working Scribus flow is
+justified by that survey alone. Investigate alternatives when a measured
+required operation is unavailable or the supported toolchain is untenable.
 
-- ChangeLog (primary release table): https://github.com/scribusproject/scribus/blob/master/ChangeLog
-- Issue #207 — undocumented 1.7.1 SLA renames: https://github.com/scribusproject/scribus/issues/207
-- Wiki file format spec (1.3.5–1.4, incomplete): https://wiki.scribus.net/canvas/File_Format_Specification_for_Scribus_1.4
-- 2012 "don't parse SLA" stance: https://forums.scribus.net/index.php/topic,718.0.html
-- PyScribus v0.3 + repo tags: https://pypi.org/project/pyscribus/ · https://framagit.org/etnadji/pyscribus/-/tags
-- IDML import thread (variable fonts): https://forums.scribus.net/index.php/topic,7015.0.html
-- IDML import plugin source: https://github.com/scribusproject/scribus/blob/master/scribus/plugins/import/idml/importidml.cpp
-- scribus-mcp: https://github.com/caewa/scribus-mcp
-- Release coverage: 9to5linux (1.6.0, Jan 2024) · linuxcompatible.org (1.6.6 + 1.7.3, Apr 2026)
-- Manual versioning: https://scribus-manual.readthedocs.io/ ("Scribus 1.8 Manual", WIP)
+Revisit a bespoke SLA parser only after documenting a concrete unmet
+Scripter need and testing the relevant format dialect. Adopt or reject
+MCP on local evidence; define IDML and print support from tested subsets
+and recipes, not broad format or release claims.

@@ -1,7 +1,7 @@
 ---
 id: idea-boardgame-scribus-lane-reuse
 created: 2026-09-04
-updated: 2026-09-04
+updated: 2026-09-05
 tags: [press]
 ---
 
@@ -20,8 +20,10 @@ sheets ↔ print/web twins + per-slot image specs), text-fitting capacity
 (card text ↔ variant capacity contracts). scribus-mcp (Scripter over MCP)
 is of direct interest to the operator's lane independently of platform.
 
-Where the reuse constraint actually landed: the template package artifact
-contract + content-field schema mapping stay domain-neutral (a card-deck
-content model must fit without PressContent assumptions) — recorded in
-docs/scribus-bridge-and-finisher.md. Parked per operator: outside
-platform's realm at the moment.
+Reuse is an opportunity, not a requirement to build a board-game platform
+or extract a universal product core. A portable package envelope may carry
+card-shaped data while platform adapters stay PressContent-specific.
+Native SLA documents and Scripter/MCP can be evaluated without a bespoke
+SLA parser or an IDML detour. Current evaluation boundaries live in
+`docs/scribus-bridge-and-finisher.md`. Board-game production work remains
+outside platform's scope.
