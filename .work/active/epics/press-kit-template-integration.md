@@ -92,8 +92,8 @@ producer dependency.
   for native Scripter/SLA, MCP increment, IDML fidelity, and Typst inputs —
   depends on: `[]`
 - `press-kit-template-registry` — declarative inventory of four existing
-  products, variant capabilities, declared geometry bounds, and tested
-  capacity examples — depends on: `[]`
+  products, variant capabilities, template-owned planned targets, and
+  unmeasured capacity-fixture declarations — depends on: `[]`
 - `press-kit-template-primitives-compiler` — smallest proven portable
   primitives subset, emitted to CSS/Typst/IDML target forms without absorbing
   CSS-only layout behavior — depends on:
@@ -186,6 +186,12 @@ producer dependency.
 - Initial queue: artifact experiments and registry. Experiments require real
   operator artifacts not found by the bounded SNC file/recipe search; their
   missing-input blocker is recorded in that item. Registry remains independent.
+- Registry implementation landed in ae9ac44. One standard fresh Astra review
+  found no material blocker; the independent pre/post-source comparison
+  matched 313 fixtures. API unit tests (2,063), integration tests (56), and
+  typecheck passed. The registry feature's review record owns the final
+  disposition. This epic remains implementing: the experiment and downstream
+  features are unfinished, so no aggregate completion is claimed.
 
 ## Foundation references
 
