@@ -177,7 +177,7 @@ producer dependency.
   are not implementation targets for this run.
 - The operator explicitly approved the existing toolchain landscape, Scribus
   evaluation, and epic brief as equivalent design anchors for this run despite
-  absent `docs/VISION.md`/`docs/SPEC.md`. No placeholder foundations or global
+  absent conventional VISION/SPEC files. No placeholder foundations or global
   workflow changes are required.
 - Execution capability: Luna at xhigh for the bounded registry design and
   implementation, preserving current public output and route behavior.
