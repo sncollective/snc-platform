@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-registry
 kind: feature
-stage: review
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: []
@@ -736,5 +736,51 @@ proof are the evidence that can be reproduced in this feature's boundary.
 - Tests added/removed: registry inventory/capability/resolver/adapter-reference tests; direct planned-raster-target to actual imgproxy-input tests for creator and EPK templates; EPK 0/1/2/3/4-photo policy regression; route registry-dispatch, auto-orientation, and EPK fit-mapping tests. No tests removed.
 - Simplification: consolidated four route renderer imports behind one explicit registry, reused template-owned image-target calculators for registry geometry, and named auto-orientation and EPK mode policies without adding a generic renderer or capacity oracle.
 - Discrepancies from design: used shared `as const` metadata defaults and inferred registration/variant types instead of duplicating the design's per-variant interfaces; planned target geometry remains in `press-pdf.ts` and is re-exported structurally to keep the renderer independent of the registry. Slot references retain logical slot labels while their template resolver returns the complete planned-target set for that product, avoiding wrapper-only resolver functions.
-- Adjacent issues parked: none.
+- Adjacent issues parked: `idea-press-planner-boundary-hardening` captures the
+  review's non-blocking selection-drift and pre-I/O ownership follow-ups.
 - Evidence: `bun run --filter @snc/api build` passed (no-op API build); `bun run --filter @snc/api typecheck` passed; final `bun run --filter @snc/api test:unit` passed (127 files, 2063 tests) with output captured in `/tmp/press-registry-unit-final.log`; `bun run --filter @snc/api test:integration` passed (12 files, 56 tests) in `/tmp/press-registry-integration-after.log`, matching the supplied pre-change baseline in `/tmp/press-registry-integration-before.log`. Focused registry/PDF/route unit tests passed (3 files, 85 tests) after the final additions.
+
+## Review (2026-09-05)
+
+**Verdict:** Approve with comments.
+
+**Review policy:** standard (default), one fresh-context Astra xhigh pass on
+implementation ae9ac44 against 66eac9e. No material current-cycle blockers;
+no repeat review is required. No child stories were created. Keep the full
+feature active at done while its parent epic remains active.
+
+**Verification:** the implementation owner passed API build, typecheck,
+2,063 unit tests and 56 integration tests. The receiving orchestrator
+independently reran typecheck and the focused 85-test registry/PDF/route
+suite. Astra additionally compared actual pre/post renderer source across
+313 fixtures with mocked infrastructure and real QR generation: markup,
+CSS, browser options, image requests/downloads and errors matched across
+all four products, voices/themes, orientation precedence, overages, EPK
+photo counts and missing/foreign assets. This is differential renderer
+seam evidence, not 313 real-browser visual certifications.
+
+**Blockers:** none.
+
+**Important:** accepted but non-blocking, parked together as
+`idea-press-planner-boundary-hardening`:
+- Planner and renderer repeat some selection caps/indices. Current outputs
+  agree; share small selection helpers before future changes create drift.
+- The creator planner's ownership precondition is implicit before dimension
+  reads. The reported foreign legacy key read matches existing member-render
+  behavior, and no new public planner endpoint was added. Harden the
+  ownership/library-access boundary before exposing arbitrary caller input.
+
+**Other correction:** the parent epic said this feature supplies tested
+capacity examples. Its current description now says unmeasured fixture
+requirements; actual observations remain the artifact contract's work.
+
+**Accepted limits:** planned raster targets are not observed physical boxes
+or guaranteed delivery. A broken triptych can fall back to a different solo
+raster target; an unavailable/foreign asset can be planned but omitted.
+Triptych size describes its SVG composition canvas, not three source-image
+requests. These facts must remain explicit when downstream consumers use
+the planners. Raw byte reproducibility, full capacity reporting, public
+package ingestion and new visual certification remain out of scope.
+
+**Rejected proposals:** none. Closure is the standard single-pass
+adjudicate-and-finish path; only the registry is complete, not the epic.
