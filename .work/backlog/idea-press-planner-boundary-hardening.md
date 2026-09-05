@@ -1,0 +1,35 @@
+---
+id: idea-press-planner-boundary-hardening
+created: 2026-09-05
+updated: 2026-09-05
+tags: [press, security]
+---
+
+# Harden planned image targets before exposing new callers
+
+Astra's standard review of press-kit-template-registry (implementation
+ae9ac44) found no material current-cycle blocker, but two follow-ups for
+`apps/api/src/services/press-pdf.ts`:
+
+- Planner and renderer separately repeat member/highlight caps and the EPK
+  body-photo index. They agree today (the reviewer compared 313 pre/post
+  fixtures); small shared selection helpers and cap/index boundary tests
+  would prevent future drift without building a generic planning framework.
+- `resolveCreatorOneSheetSlotGeometry` accepts creator context but can probe a
+  foreign legacy member-image key before checking ownership. Astra reproduced
+  a storage download. This inherits the current member renderer's behavior;
+  the registry adds no public planner endpoint, so it is not a new reachable
+  authorization regression. Before exposing planned targets, enforce the
+  existing owned-press/library-key policy before I/O and make the validated
+  content/actor precondition explicit. A library-key shape alone is not an
+  authorization grant; retain the relevant existing library access rules.
+
+Risk rationale: today these are internal declarations over unchanged public
+render paths. The artifact-contract/programmatic consumer must not treat
+internal planner availability as proof that it is safe for arbitrary input.
+Parked unbound; not a blocker to closing the registry implementation.
+
+Planned targets also remain distinct from delivery observations: unavailable
+triptych assets can fall back to solo output, omitted assets may still appear
+in a plan, and a triptych canvas is not a source-image raster request. The
+contract's actual-render reporting owns those observed outcomes.
