@@ -113,6 +113,30 @@ an interoperable PDF/X result.
   migrated as part of the experiment. Downstream work may use only evidence
   that the harness actually produced.
 
+## Blocker — representative operator inputs (2026-09-05)
+
+A bounded search under the SNC checkout found no `.sla`, `.sla.gz`, `.idml`
+or `.typ` examples, and no Scribus generator/Scripter recipe references in
+project Python/shell/config source under games and scripts. This establishes
+absence in the searched checkout, not absence from the operator's machine.
+The working board-game recipe described in the brief has not been supplied
+at a known accessible path.
+
+Required to proceed with this evidence feature:
+- a permitted disposable copy of the working native SLA, spreadsheet/sample
+  input, generator/Scripter recipe, and referenced fonts/images;
+- the operator's actual Scribus/tool versions and permission/license terms
+  for retaining any example assets; and
+- a representative IDML and its authored reference PDF/assets (operator input
+  or a licensed source whose reference output is available).
+
+No synthetic fixture can stand in as proof of the real workflow. A small
+Typst source can be authored during implementation, but it does not resolve
+the native/IDML evidence gaps. No files were acquired, tools installed, or
+render claims made during this check. The feature stays drafting; the
+independent registry feature can proceed. Remove this blocker when the
+inputs are accessible and provenance is recorded, then run feature-design.
+
 ## Foundation references
 
 - `docs/typesetting-toolchain-landscape.md` — Typst and IDML lanes, platform
