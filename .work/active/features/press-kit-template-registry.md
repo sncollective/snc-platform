@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-registry
 kind: feature
-stage: implementing
+stage: review
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: []
@@ -728,3 +728,13 @@ proof are the evidence that can be reproduced in this feature's boundary.
   capacity fixture execution. Picker/image-spec and programmatic consumers must
   consume the registry's declarations through that contract rather than adding
   a duplicate catalog or geometry table.
+
+## Implementation notes
+- Execution capability: Luna xhigh; one cohesive API service/route bundle with no child-story coordination.
+- Review weight: standard (project/default); caller owns the single Astra review pass.
+- Files changed: `apps/api/src/services/press-template-registry.ts`, `apps/api/src/services/press-pdf.ts`, `apps/api/src/routes/press.routes.ts`, `apps/api/tests/services/press-template-registry.test.ts`, `apps/api/tests/services/press-pdf.test.ts`, and `apps/api/tests/routes/press.test.ts`.
+- Tests added/removed: registry inventory/capability/resolver/adapter-reference tests; direct planned-raster-target to actual imgproxy-input tests for creator and EPK templates; EPK 0/1/2/3/4-photo policy regression; route registry-dispatch, auto-orientation, and EPK fit-mapping tests. No tests removed.
+- Simplification: consolidated four route renderer imports behind one explicit registry, reused template-owned image-target calculators for registry geometry, and named auto-orientation and EPK mode policies without adding a generic renderer or capacity oracle.
+- Discrepancies from design: used shared `as const` metadata defaults and inferred registration/variant types instead of duplicating the design's per-variant interfaces; planned target geometry remains in `press-pdf.ts` and is re-exported structurally to keep the renderer independent of the registry. Slot references retain logical slot labels while their template resolver returns the complete planned-target set for that product, avoiding wrapper-only resolver functions.
+- Adjacent issues parked: none.
+- Evidence: `bun run --filter @snc/api build` passed (no-op API build); `bun run --filter @snc/api typecheck` passed; final `bun run --filter @snc/api test:unit` passed (127 files, 2063 tests) with output captured in `/tmp/press-registry-unit-final.log`; `bun run --filter @snc/api test:integration` passed (12 files, 56 tests) in `/tmp/press-registry-integration-after.log`, matching the supplied pre-change baseline in `/tmp/press-registry-integration-before.log`. Focused registry/PDF/route unit tests passed (3 files, 85 tests) after the final additions.

@@ -43,9 +43,13 @@ import {
   EXPORT_VOICES,
   renderCreatorOneSheetPdf,
   renderOnePagerPdf,
+  renderReleaseEpkPdf,
   renderReleaseOneSheetPdf,
+  resolveCreatorOneSheetSlotGeometry,
+  resolveReleaseEpkSlotGeometry,
   resolvePdfExportIdentity,
 } from "../../src/services/press-pdf.js";
+import { PRESS_TEMPLATE_REGISTRY } from "../../src/services/press-template-registry.js";
 import { BrowserPdfSinglePageFitError } from "../../src/services/browser-pdf.js";
 
 const pdf = Buffer.from("%PDF fixture");const releaseFixture: ReleaseOneSheet = {
@@ -237,6 +241,38 @@ describe("press PDF rendering", () => {
     });
     const style = (mockRenderBrowserPdf.mock.calls.at(-1)?.[0] as { style: string }).style;
     expect(style).toContain(`--export-accent-decoration: ${expectedDecoration}`);
+  });
+
+  it("shares planned raster targets with the renderer's imgproxy inputs", async () => {
+    const targets = await resolveCreatorOneSheetSlotGeometry({
+      creator,
+      content: contentFixture,
+      orientation: "horizontal",
+    });
+    const bannerTarget = targets.find((target) => target.slot === "banner");
+    expect(bannerTarget).toEqual({
+      slot: "banner",
+      widthPx: 2294,
+      heightPx: 1163,
+      ratio: 2294 / 1163,
+      variesWith: ["content", "variant"],
+    });
+
+    await PRESS_TEMPLATE_REGISTRY.bandSheet.render({
+      creator,
+      content: contentFixture,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+      orientation: "horizontal",
+    });
+
+    expect(mockBuildPressImageUrl).toHaveBeenCalledWith(
+      contentFixture.banner,
+      "banner",
+      bannerTarget?.widthPx,
+      bannerTarget?.heightPx,
+      "no",
+    );
   });
 
   it("renders the locked horizontal one-sheet with retained-head body markup and print floors", async () => {
@@ -550,6 +586,108 @@ describe("press PDF rendering", () => {
     });
     call = mockRenderBrowserPdf.mock.calls.at(-1)?.[0] as { replaceBodyHtml: string; style: string };
     expect(call.replaceBodyHtml).not.toContain("Photography:");
+  });
+
+  it("shares EPK planned targets with its rendered imgproxy inputs", async () => {
+    const release = {
+      ...releaseFixture,
+      artKey: `creators/${creator.id}/press/epk-cover.jpg`,
+    };
+    const targets = await resolveReleaseEpkSlotGeometry({
+      release,
+      creatorId: creator.id,
+    });
+    expect(targets).toEqual([
+      {
+        slot: "banner",
+        widthPx: 2294,
+        heightPx: 1163,
+        ratio: 2294 / 1163,
+        variesWith: ["content", "variant"],
+      },
+      {
+        slot: "cover",
+        widthPx: 200,
+        heightPx: 200,
+        ratio: 1,
+        variesWith: ["content"],
+      },
+    ]);
+
+    await renderReleaseEpkPdf({
+      release,
+      creatorId: creator.id,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    });
+
+    expect(mockBuildPressImageUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ key: release.artKey }),
+      "banner",
+      2294,
+      1163,
+      "no",
+    );
+    expect(mockBuildPressImageUrl).toHaveBeenCalledWith(
+      expect.objectContaining({ key: release.artKey }),
+      "cover",
+      200,
+      200,
+    );
+    expect(mockRenderBrowserPdf).toHaveBeenCalledWith(expect.objectContaining({
+      singlePage: true,
+      refineCreditWraps: true,
+      pageSize: { widthIn: 5.5, heightIn: 8.5 },
+    }));
+  });
+
+  it("preserves mode-dependent EPK photo selection across the photo-count threshold", async () => {
+    const photos = Array.from({ length: 4 }, (_, index) => ({
+      key: `creators/${creator.id}/press/epk-${index}.jpg`,
+      alt: `EPK photo ${index}`,
+      credit: null,
+    }));
+
+    for (const [count, expectedCalls, expectedBody] of [
+      [0, 0, "hero-empty"],
+      [1, 1, "hero-solo"],
+      [2, 2, "hero-solo"],
+      [3, 0, "hero-triptych"],
+      [4, 1, "hero-triptych"],
+    ] as const) {
+      mockBuildPressImageUrl.mockClear();
+      mockRenderBrowserPdf.mockClear().mockResolvedValue(pdf);
+      mockStorageDownload.mockClear();
+
+      await renderReleaseEpkPdf({
+        release: { ...releaseFixture, photos: photos.slice(0, count) },
+        creatorId: creator.id,
+        pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+        exportIdentity: recordsIdentity,
+      });
+
+      expect(mockBuildPressImageUrl).toHaveBeenCalledTimes(expectedCalls);
+      const call = mockRenderBrowserPdf.mock.calls[0]?.[0] as { replaceBodyHtml: string };
+      expect(call.replaceBodyHtml).toContain(expectedBody);
+      if (count === 2) {
+        expect(mockBuildPressImageUrl).toHaveBeenLastCalledWith(
+          photos[1],
+          "gallery",
+          413,
+          656,
+          "no",
+        );
+      }
+      if (count === 4) {
+        expect(mockBuildPressImageUrl).toHaveBeenCalledWith(
+          photos[3],
+          "gallery",
+          413,
+          656,
+          "no",
+        );
+      }
+    }
   });
 
   it("renders a long-field release as escaped retained-head Letter markup", async () => {

@@ -37,12 +37,9 @@ import { validateOwnedPressKeys } from "../services/press-images.js";
 import {
   ONE_SHEET_ORIENTATIONS,
   PDF_EXPORT_THEMES,
-  renderCreatorOneSheetPdf,
-  renderOnePagerPdf,
-  renderReleaseOneSheetPdf,
-  renderReleaseEpkPdf,
+  PRESS_TEMPLATE_REGISTRY,
   defaultDestinationUrl,
-} from "../services/press-pdf.js";
+} from "../services/press-template-registry.js";
 import {
   discardPressDraft,
   getPressConfig,
@@ -147,7 +144,7 @@ pressRoutes.get(
   async (c) => {
     const { profile } = await getEnabledPressContent(c.req.param("creatorId") ?? "");
     const creatorPath = encodeURIComponent(profile.handle ?? profile.id);
-    const buffer = await renderOnePagerPdf({
+    const buffer = await PRESS_TEMPLATE_REGISTRY.livePageOnePager.render({
       pageUrl: pressPageUrl(creatorPath),
       exportIdentity: {
         producingUnit: "records",
@@ -188,9 +185,13 @@ pressRoutes.get(
     const { profile, content } = await getEnabledPressContent(c.req.param("creatorId") ?? "");
     const creatorPath = encodeURIComponent(profile.handle ?? profile.id);
     const query = c.req.valid("query");
+    const bandVariant = PRESS_TEMPLATE_REGISTRY.bandSheet.resolveVariant(
+      query.orientation,
+      content,
+    );
     let buffer: Buffer;
     try {
-      buffer = await renderCreatorOneSheetPdf({
+      buffer = await PRESS_TEMPLATE_REGISTRY.bandSheet.render({
         creator: {
           id: profile.id,
           displayName: profile.displayName,
@@ -206,7 +207,7 @@ pressRoutes.get(
           theme: query.theme,
         },
         ...(query.url ? { destinationUrl: query.url } : {}),
-        orientation: query.orientation,
+        orientation: bandVariant.orientation.default,
       });
     } catch (error) {
       if (error instanceof BrowserPdfSinglePageFitError) {
@@ -253,7 +254,7 @@ pressRoutes.get(
     );
     if (!release) throw new NotFoundError("Release not found");
     const creatorPath = encodeURIComponent(profile.handle ?? profile.id);
-    const buffer = await renderReleaseOneSheetPdf({
+    const buffer = await PRESS_TEMPLATE_REGISTRY.releaseSheet.render({
       release,
       creatorId: profile.id,
       pressPageUrl: pressPageUrl(creatorPath),
@@ -300,7 +301,7 @@ pressRoutes.get(
     if (!release) throw new NotFoundError("Release not found");
     const creatorPath = encodeURIComponent(profile.handle ?? profile.id);
     try {
-      const buffer = await renderReleaseEpkPdf({
+      const buffer = await PRESS_TEMPLATE_REGISTRY.releaseEpk.render({
         release,
         creatorId: profile.id,
         pressPageUrl: pressPageUrl(creatorPath),

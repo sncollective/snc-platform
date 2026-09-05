@@ -19,6 +19,9 @@ const mockBuildPressImageUrl = vi.fn();
 const mockRenderOnePagerPdf = vi.fn();
 const mockRenderCreatorOneSheetPdf = vi.fn();
 const mockRenderReleaseOneSheetPdf = vi.fn();
+const mockRenderReleaseEpkPdf = vi.fn();
+const mockResolveBandVariant = vi.fn();
+const mockDefaultDestinationUrl = vi.fn();
 
 const libraryKey = `library/aa/${"a".repeat(64)}.jpg`;
 const secondLibraryKey = `library/bb/${"b".repeat(64)}.png`;
@@ -121,12 +124,16 @@ const ctx = setupRouteTest({
     vi.doMock("../../src/lib/imgproxy.js", () => ({
       buildPressImageUrl: mockBuildPressImageUrl,
     }));
-    vi.doMock("../../src/services/press-pdf.js", () => ({
+    vi.doMock("../../src/services/press-template-registry.js", () => ({
       ONE_SHEET_ORIENTATIONS: ["auto", "horizontal", "vertical"],
       PDF_EXPORT_THEMES: ["light", "dark"],
-      renderOnePagerPdf: mockRenderOnePagerPdf,
-      renderCreatorOneSheetPdf: mockRenderCreatorOneSheetPdf,
-      renderReleaseOneSheetPdf: mockRenderReleaseOneSheetPdf,
+      defaultDestinationUrl: mockDefaultDestinationUrl,
+      PRESS_TEMPLATE_REGISTRY: {
+        livePageOnePager: { render: mockRenderOnePagerPdf },
+        bandSheet: { resolveVariant: mockResolveBandVariant, render: mockRenderCreatorOneSheetPdf },
+        releaseSheet: { render: mockRenderReleaseOneSheetPdf },
+        releaseEpk: { render: mockRenderReleaseEpkPdf },
+      },
     }));
     vi.doMock("../../src/middleware/optional-auth.js", () => ({
       optionalAuth: async (c: any, next: any) => {
@@ -162,6 +169,12 @@ const ctx = setupRouteTest({
     mockRenderOnePagerPdf.mockResolvedValue(pdf);
     mockRenderCreatorOneSheetPdf.mockResolvedValue(pdf);
     mockRenderReleaseOneSheetPdf.mockResolvedValue(pdf);
+    mockRenderReleaseEpkPdf.mockResolvedValue(pdf);
+    mockResolveBandVariant.mockImplementation((requested: string, value: typeof content) => ({
+      orientation: { default: requested === "vertical" ? "vertical" : "horizontal" },
+      content: value,
+    }));
+    mockDefaultDestinationUrl.mockReturnValue("https://example.com/listen");
     mockStorageDownload.mockResolvedValue(
       ok({
         stream: new ReadableStream<Uint8Array>({
@@ -320,6 +333,21 @@ describe("GET /api/creators/:creatorId/press/one-pager.pdf", () => {
 });
 
 describe("GET /api/creators/:creatorId/press/one-sheet.pdf", () => {
+  it("resolves an automatic request through the registry before rendering", async () => {
+    mockResolveBandVariant.mockReturnValueOnce({ orientation: { default: "vertical" } });
+
+    const res = await json(
+      "GET",
+      "/api/creators/test-creator/press/one-sheet.pdf",
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockResolveBandVariant).toHaveBeenCalledWith("auto", content);
+    expect(mockRenderCreatorOneSheetPdf).toHaveBeenCalledWith(expect.objectContaining({
+      orientation: "vertical",
+    }));
+  });
+
   it("passes the Records identity, orientation, and custom QR URL to the curated renderer", async () => {
     const destinationUrl = "https://linktr.ee/custom-test";
     const res = await json(
@@ -391,6 +419,49 @@ describe("GET /api/creators/:creatorId/press/one-sheet.pdf", () => {
       error: {
         code: "VALIDATION_ERROR",
         message: expect.stringContaining("does not fit one page even at compressed density"),
+      },
+    });
+  });
+});
+
+describe("GET /api/creators/:creatorId/press/releases/:releaseSlug/epk.pdf", () => {
+  it("dispatches the release EPK without exposing a route mode knob", async () => {
+    const res = await json(
+      "GET",
+      "/api/creators/test-creator/press/releases/the-illusionist/epk.pdf",
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockRenderReleaseEpkPdf).toHaveBeenCalledWith({
+      release,
+      creatorId: profile.id,
+      pressPageUrl: "http://localhost:3080/creators/test-creator/press",
+      exportIdentity: {
+        producingUnit: "records",
+        federationHandle: profile.handle,
+        creatorBrandColor: null,
+        theme: "light",
+      },
+      destinationUrl: "https://example.com/listen",
+    });
+  });
+
+  it("keeps the EPK fit mapping at the route boundary", async () => {
+    const { BrowserPdfSinglePageFitError } = await import("../../src/services/browser-pdf.js");
+    mockRenderReleaseEpkPdf.mockRejectedValueOnce(
+      new BrowserPdfSinglePageFitError("Press one-sheet does not fit one page: EPK content overflow"),
+    );
+
+    const res = await json(
+      "GET",
+      "/api/creators/test-creator/press/releases/the-illusionist/epk.pdf",
+    );
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: expect.stringContaining("does not fit its half-Letter template"),
       },
     });
   });

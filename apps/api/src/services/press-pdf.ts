@@ -11,6 +11,7 @@ import type {
   CreatorBrandColor,
   PressContent,
   PressImage,
+  PressImageSlotName,
   ReleaseOneSheet,
   SocialLink,
 } from "@snc/shared";
@@ -39,6 +40,40 @@ export interface PdfExportIdentity {
   /** Export color sheet; light is the historical default (light-paper press export). */
   readonly theme?: PdfExportTheme;
 }
+
+export type RenderOnePagerInput = {
+  readonly pageUrl: string;
+  readonly exportIdentity: PdfExportIdentity;
+};
+
+export type RenderCreatorOneSheetInput = {
+  readonly creator: {
+    readonly id: string;
+    readonly displayName: string;
+    readonly handle: string | null;
+    readonly socialLinks: readonly SocialLink[];
+  };
+  readonly content: PressContent;
+  readonly pressPageUrl: string;
+  readonly exportIdentity: PdfExportIdentity;
+  readonly destinationUrl?: string;
+  readonly orientation: OneSheetOrientation;
+};
+
+export type RenderReleaseOneSheetInput = {
+  readonly release: ReleaseOneSheet;
+  readonly creatorId: string;
+  readonly pressPageUrl: string;
+  readonly exportIdentity: PdfExportIdentity;
+};
+
+export type RenderReleaseEpkInput = {
+  readonly release: ReleaseOneSheet;
+  readonly creatorId: string;
+  readonly pressPageUrl: string;
+  readonly exportIdentity: PdfExportIdentity;
+  readonly destinationUrl?: string;
+};
 
 export interface ResolvedPdfExportIdentity {
   readonly voice: ExportVoice;
@@ -132,6 +167,27 @@ type ImageDimensions = {
   width: number;
   height: number;
 };
+
+export type PlannedPressImageTarget<Slot extends PressImageSlotName = PressImageSlotName> = {
+  /** Logical delivery slot; dimensions are requested raster pixels, not page geometry. */
+  readonly slot: Slot;
+  readonly widthPx: number;
+  readonly heightPx: number;
+  /** Actual requested raster aspect, rather than the slot's nominal web ratio. */
+  readonly ratio: number;
+  readonly variesWith: readonly ("content" | "uploaded-dimensions" | "variant")[];
+};
+
+const plannedTarget = (
+  target: PrintImageSpec,
+  variesWith: PlannedPressImageTarget["variesWith"],
+): PlannedPressImageTarget => ({
+  slot: target.slot,
+  widthPx: target.width,
+  heightPx: target.height,
+  ratio: target.width / target.height,
+  variesWith,
+});
 
 const readImageBuffer = async (key: string): Promise<Buffer> => {
   const result = await storage.download(key);
@@ -301,20 +357,72 @@ const memberWindowHeight = async (key: string, fallback = 75, boxWidth = 60): Pr
   return Math.min(Math.round(boxWidth * 1.6), Math.max(boxWidth, Math.round(boxWidth * dims.height / dims.width)));
 };
 
-const renderMember = async (member: PressContent["members"][number], creatorId: string, vertical: boolean): Promise<string> => {
-  // Aspect-derived WYSIWYG, both orientations: the window follows the upload's true
-  // aspect at its box width (vertical 60px, horizontal 72px); the print spec matches.
+const oneSheetLeadImage = (
+  content: PressContent,
+  vertical: boolean,
+): PressImage | null | undefined => vertical
+  ? (content.aboutPhoto ?? content.banner ?? content.gallery[0])
+  : (content.banner ?? content.gallery[0] ?? content.aboutPhoto);
+
+const oneSheetLeadTarget = (vertical: boolean): PrintImageSpec => vertical
+  ? { slot: "about", width: 725, height: 3000 }
+  : { slot: "banner", width: 2294, height: 1163, gravity: "no" };
+
+const resolveMemberImagePlan = async (
+  member: PressContent["members"][number],
+  vertical: boolean,
+): Promise<{
+  readonly boxWidth: number;
+  readonly windowHeight: number | null;
+  readonly target: PrintImageSpec;
+}> => {
   const boxWidth = vertical ? 60 : 72;
   const fallbackHeight = vertical ? 75 : 80;
   const windowHeight = member.photo
     ? await memberWindowHeight(member.photo.key, fallbackHeight, boxWidth)
     : null;
   const printWidth = vertical ? 188 : 225;
-  const target = {
-    slot: "member" as const,
-    width: printWidth,
-    height: Math.round(printWidth * (windowHeight ?? fallbackHeight) / boxWidth),
+  return {
+    boxWidth,
+    windowHeight,
+    target: {
+      slot: "member",
+      width: printWidth,
+      height: Math.round(printWidth * (windowHeight ?? fallbackHeight) / boxWidth),
+    },
   };
+};
+
+export type CreatorOneSheetSlotGeometryInput = {
+  readonly creator: RenderCreatorOneSheetInput["creator"];
+  readonly content: PressContent;
+  readonly orientation: Exclude<OneSheetOrientation, "auto">;
+};
+
+/** Resolve the image raster targets selected by the creator sheet template. */
+export const resolveCreatorOneSheetSlotGeometry = async (
+  input: CreatorOneSheetSlotGeometryInput,
+): Promise<readonly PlannedPressImageTarget[]> => {
+  const vertical = input.orientation === "vertical";
+  const targets: PlannedPressImageTarget[] = [];
+  const lead = oneSheetLeadImage(input.content, vertical);
+  if (lead) targets.push(plannedTarget(oneSheetLeadTarget(vertical), ["content", "variant"]));
+  for (const member of input.content.members.slice(0, 4)) {
+    if (!member.photo) continue;
+    const plan = await resolveMemberImagePlan(member, vertical);
+    targets.push(plannedTarget(plan.target, ["uploaded-dimensions", "variant"]));
+  }
+  const highlightTarget = highlightImageTarget(vertical);
+  for (const highlight of input.content.highlights.slice(0, vertical ? 2 : 3)) {
+    if (highlight.coverArt) targets.push(plannedTarget(highlightTarget, ["variant"]));
+  }
+  return targets;
+};
+
+const renderMember = async (member: PressContent["members"][number], creatorId: string, vertical: boolean): Promise<string> => {
+  // Aspect-derived WYSIWYG, both orientations: the window follows the upload's true
+  // aspect at its box width (vertical 60px, horizontal 72px); the print spec matches.
+  const { boxWidth, windowHeight, target } = await resolveMemberImagePlan(member, vertical);
   const src = await resolvePrintImageUrl(
     member.photo,
     creatorId,
@@ -328,12 +436,16 @@ const renderMember = async (member: PressContent["members"][number], creatorId: 
     : `<article class="member">${figure}<div><h3>${escapeHtml(member.name)}</h3>${member.role ? `<p class="role">${escapeHtml(member.role)}</p>` : ""}${member.bio ? `<p class="member-bio">${escapeHtml(truncateAtWord(member.bio, 72))}</p>` : ""}</div></article>`;
 };
 
-const renderHighlight = async (highlight: PressContent["highlights"][number], creatorId: string, vertical: boolean): Promise<string> => {
+const highlightImageTarget = (vertical: boolean): PrintImageSpec => {
   const size = vertical ? 200 : 225;
+  return { slot: "cover", width: size, height: size };
+};
+
+const renderHighlight = async (highlight: PressContent["highlights"][number], creatorId: string, vertical: boolean): Promise<string> => {
   const src = await resolvePrintImageUrl(
     highlight.coverArt,
     creatorId,
-    { slot: "cover", width: size, height: size },
+    highlightImageTarget(vertical),
   );
   const figure = photoFigure("", highlight.coverArt, src, `${highlight.title} artwork`);
   const copy = `<div>${highlight.eyebrow ? `<span class="eyebrow">${escapeHtml(highlight.eyebrow)}</span>` : ""}<h2>${escapeHtml(highlight.title)}</h2>${highlight.metric ? `<p class="metric">${escapeHtml(highlight.metric)}</p>` : highlight.description ? `<p>${escapeHtml(truncateAtWord(highlight.description, 68))}</p>` : ""}</div>`;
@@ -356,13 +468,11 @@ const oneSheetHtml = async (input: {
   const { creator, content, destinationUrl, orientation } = input;
   const density = input.density ?? "normal";
   const vertical = orientation === "vertical";
-  const lead = vertical ? (content.aboutPhoto ?? content.banner ?? content.gallery[0]) : (content.banner ?? content.gallery[0] ?? content.aboutPhoto);
+  const lead = oneSheetLeadImage(content, vertical);
   const leadSrc = await resolvePrintImageUrl(
     lead,
     creator.id,
-    vertical
-      ? { slot: "about", width: 725, height: 3000 }
-      : { slot: "banner", width: 2294, height: 1163, gravity: "no" as const },
+    oneSheetLeadTarget(vertical),
   );
   const qrOptions = { errorCorrectionLevel: "M" as const, margin: 4 };
   const moduleCount = QRCode.create(destinationUrl, qrOptions).modules.size + qrOptions.margin * 2;
@@ -420,6 +530,12 @@ const releaseRows = (values: readonly (string | null | undefined)[]): string =>
     .map((value) => `<p class="release-row">${escapeHtml(value)}</p>`)
     .join("");
 
+const releaseSheetCoverTarget = (): PrintImageSpec => ({
+  slot: "cover",
+  width: 540,
+  height: 540,
+});
+
 const releaseSheet = async (
   release: ReleaseOneSheet,
   creatorId: string,
@@ -432,7 +548,7 @@ const releaseSheet = async (
     ? await resolvePrintImageUrl(
         { key: release.artKey, alt: artAlt, credit: null },
         creatorId,
-        { slot: "cover", width: 540, height: 540 },
+        releaseSheetCoverTarget(),
       )
     : null;
   const titleHtml = artSrc
@@ -482,6 +598,39 @@ ${titleHtml}
   };
 };
 
+export type ReleaseSheetSlotGeometryInput = Pick<
+  RenderReleaseOneSheetInput,
+  "release" | "creatorId"
+>;
+
+/** Resolve the cover-art raster target selected by the release sheet template. */
+export const resolveReleaseSheetSlotGeometry = async (
+  input: ReleaseSheetSlotGeometryInput,
+): Promise<readonly PlannedPressImageTarget[]> => input.release.artKey
+  ? [plannedTarget(releaseSheetCoverTarget(), ["content"])]
+  : [];
+
+export type ReleaseEpkSlotGeometryInput = Pick<RenderReleaseEpkInput, "release" | "creatorId">;
+
+/** Resolve the planned image targets selected by the EPK template mode. */
+export const resolveReleaseEpkSlotGeometry = async (
+  input: ReleaseEpkSlotGeometryInput,
+): Promise<readonly PlannedPressImageTarget[]> => {
+  const mode = resolveReleaseEpkMode(input.release);
+  const targets: PlannedPressImageTarget[] = [];
+  if (input.release.photos[0] || input.release.artKey) {
+    targets.push(plannedTarget(
+      mode === "triptych" ? epkTriptychTarget() : epkHeroTarget(),
+      ["content", "variant"],
+    ));
+  }
+  if (input.release.photos[mode === "triptych" ? 3 : 1]) {
+    targets.push(plannedTarget(epkDuoTarget(), ["content", "variant"]));
+  }
+  if (input.release.artKey) targets.push(plannedTarget(epkCoverTarget(), ["content"]));
+  return targets;
+};
+
 const exportDocumentAttributes = (
   identity: PdfExportIdentity,
 ): Readonly<Record<`data-${string}`, string>> => ({
@@ -490,14 +639,19 @@ const exportDocumentAttributes = (
 });
 
 /** Print the live web template with an explicit light-paper export identity. */
-export const renderOnePagerPdf = async (input: {
-  pageUrl: string;
-  exportIdentity: PdfExportIdentity;
-}): Promise<Buffer> => renderBrowserPdf({
+export const renderOnePagerPdf = async (input: RenderOnePagerInput): Promise<Buffer> => renderBrowserPdf({
   url: input.pageUrl,
   documentAttributes: exportDocumentAttributes(input.exportIdentity),
   style: buildPdfExportStyle(input.exportIdentity),
 });
+
+/** Resolve the requested orientation using the banner/about/empty precedence. */
+export const resolveCreatorOneSheetOrientation = (
+  requested: OneSheetOrientation,
+  content: Pick<PressContent, "banner" | "aboutPhoto">,
+): Exclude<OneSheetOrientation, "auto"> => requested === "auto"
+  ? (content.banner ? "horizontal" : content.aboutPhoto ? "vertical" : "horizontal")
+  : requested;
 
 /** Render a curated single-page creator press sheet from the locked orientation-specific layouts.
  * Deterministic template (operator ruling, 2026-09-02): each orientation renders at exactly one
@@ -505,19 +659,10 @@ export const renderOnePagerPdf = async (input: {
  * the same layout. Over-budget content fails loudly as BrowserPdfSinglePageFitError (route maps
  * to a 400 with trim guidance) instead of silently re-tiering. Supersedes the auto density
  * ladder, which served the iteration phase but made review rounds chase moving targets. */
-export const renderCreatorOneSheetPdf = async (input: {
-  creator: { id: string; displayName: string; handle: string | null; socialLinks: readonly SocialLink[] };
-  content: PressContent;
-  pressPageUrl: string;
-  exportIdentity: PdfExportIdentity;
-  destinationUrl?: string;
-  orientation: OneSheetOrientation;
-}): Promise<Buffer> => {
+export const renderCreatorOneSheetPdf = async (input: RenderCreatorOneSheetInput): Promise<Buffer> => {
   const destinationUrl = input.destinationUrl
     ?? defaultDestinationUrl(input.creator, input.content, input.pressPageUrl);
-  const orientation = input.orientation === "auto"
-    ? (input.content.banner ? "horizontal" : input.content.aboutPhoto ? "vertical" : "horizontal")
-    : input.orientation;
+  const orientation = resolveCreatorOneSheetOrientation(input.orientation, input.content);
   const sheet = await oneSheetHtml({
     creator: input.creator,
     content: input.content,
@@ -535,6 +680,29 @@ export const renderCreatorOneSheetPdf = async (input: {
 };
 
 const EPK_PAGE = { widthIn: 5.5, heightIn: 8.5 } as const;
+const EPK_TRIPTYCH_SIZE = { width: 1650, height: 900 } as const;
+const epkHeroTarget = (): PrintImageSpec => ({
+  slot: "banner",
+  width: 2294,
+  height: 1163,
+  gravity: "no",
+});
+const epkTriptychTarget = (): PrintImageSpec => ({
+  slot: "banner",
+  ...EPK_TRIPTYCH_SIZE,
+  gravity: "no",
+});
+const epkDuoTarget = (): PrintImageSpec => ({
+  slot: "gallery",
+  width: 413,
+  height: 656,
+  gravity: "no",
+});
+const epkCoverTarget = (): PrintImageSpec => ({
+  slot: "cover",
+  width: 200,
+  height: 200,
+});
 
 /** Compose a three-panel vertical triptych hero as ONE self-contained SVG data URI.
  * Seam blends are baked inside the SVG (rasterized once by Chromium as a single
@@ -582,6 +750,10 @@ const composeTriptychHero = async (
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
 };
 
+/** Resolve the EPK photo mode from the existing three-photo threshold. */
+export const resolveReleaseEpkMode = (release: ReleaseOneSheet): "solo" | "triptych" =>
+  release.photos.length >= 3 ? "triptych" : "solo";
+
 /** Half-Letter single-release EPK companion: story-led, deterministic, T3 direction. */
 const releaseEpkSheet = async (
   release: ReleaseOneSheet,
@@ -591,12 +763,13 @@ const releaseEpkSheet = async (
   readonly bodyHtml: string;
   readonly style: string;
 }> => {
-  const heroSpec = { slot: "banner" as const, width: 2294, height: 1163, gravity: "no" as const };
-  const duoSpec = { slot: "gallery" as const, width: 413, height: 656, gravity: "no" as const };
-  const coverSpec = { slot: "cover" as const, width: 200, height: 200 };
+  const mode = resolveReleaseEpkMode(release);
+  const heroSpec = epkHeroTarget();
+  const duoSpec = epkDuoTarget();
+  const coverSpec = epkCoverTarget();
 
-  const triptych = release.photos.length >= 3
-    ? await composeTriptychHero(release.photos.slice(0, 3), creatorId, { width: 1650, height: 900 })
+  const triptych = mode === "triptych"
+    ? await composeTriptychHero(release.photos.slice(0, 3), creatorId, EPK_TRIPTYCH_SIZE)
     : null;
   const heroImage = release.photos[0]
     ?? (release.artKey ? { key: release.artKey, alt: `${release.title} artwork`, credit: null } : null);
@@ -604,7 +777,7 @@ const releaseEpkSheet = async (
     ?? (heroImage ? await resolvePrintImageUrl(heroImage, creatorId, heroSpec) : null);
   // Mode-dependent body slot: solo hero (photos.length < 3) -> photos[1];
   // triptych -> photos[3] (outside the panel slice). Single-photo configs render bodyless.
-  const bodyImage = release.photos[release.photos.length >= 3 ? 3 : 1] ?? null;
+  const bodyImage = release.photos[mode === "triptych" ? 3 : 1] ?? null;
   const duoSrc = bodyImage
     ? await resolvePrintImageUrl(bodyImage, creatorId, duoSpec)
     : null;
@@ -717,13 +890,7 @@ ${coverSrc ? `<div class="cover-row"><img class="cover" src="${escapeHtml(coverS
 
 /** Render the half-Letter single-release EPK companion. Deterministic: one pinned layout;
  * over-budget content fails loudly for the route to map. */
-export const renderReleaseEpkPdf = async (input: {
-  release: ReleaseOneSheet;
-  creatorId: string;
-  pressPageUrl: string;
-  exportIdentity: PdfExportIdentity;
-  destinationUrl?: string;
-}): Promise<Buffer> => {
+export const renderReleaseEpkPdf = async (input: RenderReleaseEpkInput): Promise<Buffer> => {
   const destinationUrl = input.destinationUrl
     ?? input.release.preSaveUrl
     ?? input.pressPageUrl
@@ -741,12 +908,7 @@ export const renderReleaseEpkPdf = async (input: {
 };
 
 /** Render a release one-sheet through the shared retained-head browser export contract. */
-export const renderReleaseOneSheetPdf = async (input: {
-  release: ReleaseOneSheet;
-  creatorId: string;
-  pressPageUrl: string;
-  exportIdentity: PdfExportIdentity;
-}): Promise<Buffer> => {
+export const renderReleaseOneSheetPdf = async (input: RenderReleaseOneSheetInput): Promise<Buffer> => {
   const sheet = await releaseSheet(input.release, input.creatorId);
   return renderBrowserPdf({
     url: input.pressPageUrl,
