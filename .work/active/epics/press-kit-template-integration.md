@@ -171,6 +171,22 @@ producer dependency.
   document-link check and `git diff --check` pass. No production tests were
   run because this revision changes planning and handoff prose only.
 
+## Ready-work run (2026-09-05)
+
+- Scope: this epic's descendants only; top-level sibling features and backlog
+  are not implementation targets for this run.
+- The operator explicitly approved the existing toolchain landscape, Scribus
+  evaluation, and epic brief as equivalent design anchors for this run despite
+  absent `docs/VISION.md`/`docs/SPEC.md`. No placeholder foundations or global
+  workflow changes are required.
+- Execution capability: Luna at xhigh for the bounded registry design and
+  implementation, preserving current public output and route behavior.
+  Standard review weight (default): one fresh Astra implementation review,
+  then adjudicate/fix/verify; no automatic repeat review and no push.
+- Initial queue: artifact experiments and registry. Experiments require real
+  operator artifacts not found by the bounded SNC file/recipe search; their
+  missing-input blocker is recorded in that item. Registry remains independent.
+
 ## Foundation references
 
 - `docs/typesetting-toolchain-landscape.md` — toolchain landscape, platform
