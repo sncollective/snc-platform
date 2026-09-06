@@ -8,7 +8,7 @@ depends_on: [press-kit-template-artifact-experiments, press-kit-template-primiti
 release_binding: null
 gate_origin: null
 created: 2026-09-04
-updated: 2026-09-05
+updated: 2026-09-06
 ---
 
 # IDML interchange + Scribus bridge
@@ -37,6 +37,23 @@ the operator's board-game production remains outside platform code. Use font
 files demonstrated compatible with the tested Scribus build, with static
 instances as the initial candidate. Record exact files, weights/axes,
 fallback policy and hashes, and embedding/redistribution permissions.
+
+## Measured constraint from the Platform probe
+
+The acquired Paged Media geometry corpus and original InDesign reference are
+recorded in `scripts/experiments/press-templates/idml/EVIDENCE.md`. Scribus
+1.6.6 imports20 pages only after all declared font faces are available, but
+exports Letter rather than the reference's A4 and displaces/clips page-1
+geometry. Source/reference font provenance also differs, so typography is not
+certified. This is negative evidence for that input/build, not universal IDML
+failure and not a validated bridge.
+
+Design must establish a passing supported subset and explain which source
+constructs are outside it before offering production interchange. Do not copy
+this diagnostic importer into production, change inputs merely to hide failed
+comparison, or add a new Rust rendering engine just because the source corpus
+came from that project. IDML production remains independent of the first Typst
+package. Future designer authority still requires reference-output fidelity.
 
 ## Scribus and print evidence
 
