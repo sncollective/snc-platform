@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-experiments
 kind: feature
-stage: review
+stage: implementing
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: []
@@ -555,6 +555,26 @@ universal contracts, and research-negative claims stronger than the search.
   exact font/asset identity and diagnostics/provenance. No universal layout
   model, production renderer adoption or successful IDML bridge is claimed.
   Standard fresh feature review is the next integration boundary.
+
+## Review findings (2026-09-06)
+
+One standard fresh Astra feature review completed. The reported positive
+Typst and negative IDML observations are supported, but four P2 harness
+integrity issues are accepted as current-cycle blockers before closure:
+
+1. Bound worker shutdown across initialization, READY-to-COMPILE_START and
+   failure phases; escalate TERM-resistant children and await reaping.
+2. A nonexistent CLI executable must be an invocation failure, not a matching
+   expected missing-resource diagnostic. Validate relevant diagnostic meaning.
+3. Validate native IDML receipt shape/count and independently check the exported
+   PDF total; mismatch within the candidate's own evidence is verification
+   failure, not a legitimate reference-versus-candidate fidelity difference.
+4. Record hashes of the exact generated Typst case JSON consumed by both
+   engines, not only the separate static base fixture.
+
+Closure is fix-verification only under standard weight; no second independent
+pass is requested. No production-adapter work, matched-version guarantee,
+Rust-renderer adoption or stylistic refactor is required by these findings.
 
 ## Foundation references
 
