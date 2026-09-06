@@ -5,6 +5,7 @@ import { parseFitMarker, sha256File } from "./evidence.ts";
 import type { ProbeCase, ProbeResult, RunKind } from "./types.ts";
 
 const TIMEOUT_MS = 45_000;
+const RESOURCE_DIAGNOSTIC = /(?:unknown\s+font|missing\s+font|font(?:\s+family)?[^\n]*(?:not found|unknown|does not exist)|(?:file|image)[^\n]*(?:not found|does not exist)|(?:not found|does not exist)[^\n]*(?:file|image))/i;
 
 async function exists(path: string): Promise<boolean> {
   try { await access(path); return true; } catch { return false; }
@@ -51,14 +52,26 @@ export async function runCliCase(options: {
   const outputExists = await exists(strictPath);
   const measurementExists = await exists(measurePath);
   const timedOut = measurement.timedOut || strict.timedOut;
-  const resourceDiagnostic = diagnostics.some((line) => /unknown font|missing font|font.*not found|file not found|image/i.test(line));
+  const resourceDiagnostic = diagnostics.some((line) => RESOURCE_DIAGNOSTIC.test(line));
+  const engineVersion = await cliVersion(typst, packageRoot);
+  const validVersion = isValidCliVersion(engineVersion);
+  const overflowDiagnostic = Boolean(fit && !fit.fits && diagnostics.some((line) => /(?:does not fit|overflow|content region)/i.test(line)));
+  const invocationFailed = Boolean(measurement.spawnError || strict.spawnError)
+    || [measurement, strict].some((result) => result.exitCode === null && !result.timedOut)
+    || [measurement, strict].some((result) => result.exitCode !== null && result.exitCode !== 0 && !overflowDiagnostic && !resourceDiagnostic);
   const status = timedOut
     ? "timeout"
-    : fit && !fit.fits
-      ? "overflow"
-      : fit && !resourceDiagnostic && strict.exitCode === 0 && outputExists
-        ? "fit"
-        : "diagnostic";
+    : invocationFailed
+      ? "failed"
+      : !validVersion
+        ? "failed"
+        : fit && !fit.fits
+          ? "overflow"
+          : fit && !resourceDiagnostic && strict.exitCode === 0 && outputExists
+            ? "fit"
+            : resourceDiagnostic
+              ? "diagnostic"
+              : "failed";
   const outputSha256 = await fileHash(strictPath);
   const measurementOutputSha256 = await fileHash(measurePath);
   if (outputExists && status !== "fit") diagnostics.push("PDF emitted despite non-fit/diagnostic status");
@@ -70,7 +83,7 @@ export async function runCliCase(options: {
     caseId: fixture.id,
     engine: "cli",
     runKind,
-    engineVersion: await cliVersion(typst, packageRoot),
+    engineVersion,
     status,
     expected: fixture.expected,
     ...(fit ? { fit } : {}),
@@ -81,18 +94,25 @@ export async function runCliCase(options: {
     ...(measurementOutputSha256 ? { measurementOutputSha256 } : {}),
     pdfEmittedDespiteStatus: outputExists && status !== "fit",
     fetchAttempts: [],
+    contentPath: join(caseRoot, "content.json"),
     ...(outputExists ? { outputPath: strictPath } : {}),
     ...(measurementExists ? { measurementPath: measurePath } : {}),
     command: [typst, ...shared, "--input", "strict=true", strictPath],
   };
 }
 
-let cachedVersion: string | undefined;
+let cachedVersion: { key: string; value: string } | undefined;
 async function cliVersion(command: string, cwd: string): Promise<string> {
-  if (cachedVersion) return cachedVersion;
+  const key = `${command}\u0000${cwd}`;
+  if (cachedVersion?.key === key) return cachedVersion.value;
   const result = await runBounded(command, ["--version"], { cwd, timeoutMs: 10_000 });
-  cachedVersion = result.stdout.trim() || result.stderr.trim() || "unknown";
-  return cachedVersion;
+  const value = result.spawnError ? "unknown" : result.stdout.trim() || result.stderr.trim() || "unknown";
+  if (isValidCliVersion(value)) cachedVersion = { key, value };
+  return value;
+}
+
+function isValidCliVersion(value: string): boolean {
+  return /^typst\s+\d+\.\d+\.\d+(?:\s|$)/i.test(value.trim());
 }
 
 async function readPdfText(path: string, cwd: string): Promise<{ text: string; diagnostics: string[] }> {

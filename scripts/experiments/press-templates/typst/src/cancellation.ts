@@ -1,5 +1,5 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { parseJsonLine, terminateOwnedProcess } from "./process.ts";
+import { spawn } from "node:child_process";
+import { parseJsonLine, reapOwnedProcess, terminateAndReapOwnedProcess } from "./process.ts";
 import type { CancellationObservation } from "./types.ts";
 
 const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -13,15 +13,16 @@ function bounded(current: string, chunk: string): string {
   return next.length <= MAX_OUTPUT_BYTES ? next : next.slice(0, MAX_OUTPUT_BYTES) + "\n[output truncated]";
 }
 
-function reap(child: ChildProcess): Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }> {
-  return new Promise((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) resolve({ exitCode: child.exitCode, signal: child.signalCode });
-    else child.once("close", (exitCode, signal) => resolve({ exitCode, signal }));
-  });
-}
-
-export async function runCancellationProbe(options: { packageRoot: string; workerPath: string; wasmPath: string; fontPaths: string[] }): Promise<CancellationObservation> {
-  const deadlineMs = 300;
+export async function runCancellationProbe(options: {
+  packageRoot: string;
+  workerPath: string;
+  wasmPath: string;
+  fontPaths: string[];
+  lifecycleDeadlineMs?: number;
+  compileDeadlineMs?: number;
+}): Promise<CancellationObservation> {
+  const compileDeadlineMs = options.compileDeadlineMs ?? 300;
+  const lifecycleDeadlineMs = options.lifecycleDeadlineMs ?? 10_000;
   const started = performance.now();
   const child = spawn(bunRuntime(), ["--no-env-file", "run", options.workerPath], {
     cwd: options.packageRoot,
@@ -45,28 +46,51 @@ export async function runCancellationProbe(options: { packageRoot: string; worke
   let heartbeatDuring = 0;
   let malformed = false;
   let fatal: string | null = null;
-  let deadlineReached = false;
-  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
-  let killStartedMs: number | null = null;
+  let compileDeadlineReached = false;
+  let lifecycleDeadlineReached = false;
+  let lifecycleTimer: ReturnType<typeof setTimeout> | undefined;
+  let compileTimer: ReturnType<typeof setTimeout> | undefined;
+  let terminationStartedMs: number | null = null;
+  let reapedMs: number | null = null;
+  let termination: Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }> | null = null;
 
-  const stopAtDeadline = () => {
-    deadlineReached = true;
-    killStartedMs = Math.round(performance.now() - started);
-    terminateOwnedProcess(child);
-    setTimeout(() => terminateOwnedProcess(child, "SIGKILL"), 250).unref();
+  const clearTimers = () => {
+    if (lifecycleTimer) clearTimeout(lifecycleTimer);
+    if (compileTimer) clearTimeout(compileTimer);
+    lifecycleTimer = undefined;
+    compileTimer = undefined;
   };
-  const abortOnProtocolFailure = () => {
-    terminateOwnedProcess(child);
-    setTimeout(() => terminateOwnedProcess(child, "SIGKILL"), 250).unref();
+  const terminate = (reason: "compile" | "lifecycle" | "protocol") => {
+    if (reason === "compile") compileDeadlineReached = true;
+    if (reason === "lifecycle") lifecycleDeadlineReached = true;
+    if (!termination) {
+      terminationStartedMs = Math.round(performance.now() - started);
+      termination = terminateAndReapOwnedProcess(child);
+    }
+    return termination;
   };
+  const stopAtCompileDeadline = () => { void terminate("compile"); };
+  const stopAtLifecycleDeadline = () => { void terminate("lifecycle"); };
+
+  child.once("close", () => {
+    reapedMs = Math.round(performance.now() - started);
+    clearTimers();
+  });
+  child.once("error", (error) => {
+    fatal = fatal ?? `stress worker spawn failed: ${error instanceof Error ? error.message : String(error)}`;
+    void terminate("protocol");
+  });
+
   const handleLine = (line: string) => {
     if (!line) return;
     try {
       const message = parseJsonLine(line) as Record<string, unknown>;
       switch (message.kind) {
         case "READY":
-          if (typeof message.engineVersion !== "string" || !message.engineVersion) { fatal = "READY omitted engineVersion"; abortOnProtocolFailure(); }
-          else {
+          if (typeof message.engineVersion !== "string" || !message.engineVersion) {
+            fatal = "READY omitted engineVersion";
+            void terminate("protocol");
+          } else {
             engineVersion = message.engineVersion;
             readyMs = Math.round(performance.now() - started);
           }
@@ -76,29 +100,35 @@ export async function runCancellationProbe(options: { packageRoot: string; worke
           if (message.phase === "during-compile") heartbeatDuring += 1;
           break;
         case "COMPILE_START":
-          if (compileStartMs !== null) { fatal = "worker emitted duplicate COMPILE_START"; abortOnProtocolFailure(); }
-          else {
+          if (compileStartMs !== null) {
+            fatal = "worker emitted duplicate COMPILE_START";
+            void terminate("protocol");
+          } else {
             compileStartMs = Math.round(performance.now() - started);
-            deadlineTimer = setTimeout(stopAtDeadline, deadlineMs);
+            compileTimer = setTimeout(stopAtCompileDeadline, compileDeadlineMs);
           }
           break;
         case "COMPILE_COMPLETE":
+          compileCompleteMs = Math.round(performance.now() - started);
+          if (compileTimer) clearTimeout(compileTimer);
+          compileTimer = undefined;
+          break;
         case "DONE":
-          if (message.kind === "COMPILE_COMPLETE") compileCompleteMs = Math.round(performance.now() - started);
-          if (deadlineTimer) clearTimeout(deadlineTimer);
+          if (compileTimer) clearTimeout(compileTimer);
+          compileTimer = undefined;
           break;
         case "FATAL":
           fatal = typeof message.error === "string" ? message.error : "worker emitted FATAL without error";
-          abortOnProtocolFailure();
+          void terminate("protocol");
           break;
         default:
           fatal = `unexpected stress-worker message kind: ${String(message.kind)}`;
-          abortOnProtocolFailure();
+          void terminate("protocol");
       }
     } catch (error) {
       malformed = true;
       fatal = error instanceof Error ? error.message : String(error);
-      abortOnProtocolFailure();
+      void terminate("protocol");
     }
   };
   let lineBuffer = "";
@@ -114,24 +144,20 @@ export async function runCancellationProbe(options: { packageRoot: string; worke
   });
   child.stderr?.on("data", (chunk: string) => { stderr = bounded(stderr, chunk); });
 
-  const startupTimer = setTimeout(() => {
-    if (readyMs === null) {
-      fatal = fatal ?? "stress worker did not report READY before startup deadline";
-      terminateOwnedProcess(child);
-    }
-  }, 60_000);
-  const close = await reap(child);
-  clearTimeout(startupTimer);
-  if (deadlineTimer) clearTimeout(deadlineTimer);
+  lifecycleTimer = setTimeout(stopAtLifecycleDeadline, lifecycleDeadlineMs);
+  const close = termination ? await termination : await reapOwnedProcess(child);
+  clearTimers();
   if (lineBuffer.trim()) handleLine(lineBuffer.trim());
   const compileStarted = compileStartMs !== null;
   const compileCompleted = compileCompleteMs !== null;
+  const deadlineReached = compileDeadlineReached || lifecycleDeadlineReached;
   const diagnostics = [
     ...(fatal ? [fatal] : []),
     ...(malformed ? ["malformed stress-worker output rejected"] : []),
     ...(stderr.trim() ? [`worker stderr: ${stderr.trim()}`] : []),
     ...(compileStarted ? [] : ["COMPILE_START was not observed"]),
-    ...(deadlineReached ? ["external deadline started on COMPILE_START"] : []),
+    ...(compileDeadlineReached ? [`compile deadline reached after ${compileDeadlineMs}ms`] : []),
+    ...(lifecycleDeadlineReached ? [`lifecycle deadline reached after ${lifecycleDeadlineMs}ms`] : []),
   ];
   return {
     child: "wasm-stress-child.ts",
@@ -141,9 +167,14 @@ export async function runCancellationProbe(options: { packageRoot: string; worke
     compileCompleted,
     compileStartMs,
     compileCompleteMs,
-    deadlineMs,
-    terminatedMs: killStartedMs,
-    terminationAfterCompileMs: killStartedMs !== null && compileStartMs !== null ? killStartedMs - compileStartMs : null,
+    deadlineMs: compileDeadlineMs,
+    lifecycleDeadlineMs,
+    compileDeadlineReached,
+    lifecycleDeadlineReached,
+    terminationStartedMs,
+    terminatedMs: reapedMs,
+    reapedMs,
+    terminationAfterCompileMs: reapedMs !== null && compileStartMs !== null ? reapedMs - compileStartMs : null,
     heartbeatBefore,
     heartbeatDuring,
     exitCode: close.exitCode,

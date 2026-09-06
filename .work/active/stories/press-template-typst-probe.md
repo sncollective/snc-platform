@@ -66,18 +66,21 @@ verified. No independent child-story review was added.
 - Execution capability: `openai-codex/gpt-5.6-luna` xhigh, chosen for the bounded but cross-engine experiment; no nested agents or independent story review.
 - Review weight: not applicable; this child checkpoint advances directly to `done` after verification.
 - Files changed: isolated `scripts/experiments/press-templates/typst/` package, including pinned `package.json`/`bun.lock`, direct fixture and copied Liberation Sans license/font files, CLI/WASM process harness, cancellation probe, Vitest tests, README, and `EVIDENCE.md`.
-- Tests: `bun install --frozen-lockfile --ignore-scripts` (46 installs checked, no changes); `bun run test` (Vitest 4.0.18, 2 files, 6 tests passed, including fake-worker malformed/absent-receipt/missing-output/invalid-field checks); `bun run probe --repeats=2` (24 actual CLI/WASM results, 0 mismatches).
-- Evidence: recorded receipt `results/2026-09-06T21-34-52-397Z/receipt.json`; normal CLI/Bun raster paths and PDF inspection details are in `EVIDENCE.md`. Normal, narrow-wrap and wide-wrap outputs were byte/text/raster stable within each engine; overflow strict output was absent; missing-font diagnostics remained visible despite emitted PDFs; missing-image diagnostics emitted no PDF.
-- Cancellation: the actual pinned WASM stress child queried engine `0.14.2`, emitted READY at 204ms, emitted COMPILE_START at 329ms, self-limited the dynamic infinite-loop fixture with COMPILE_COMPLETE at 352ms and exit code 0, observed 5 pre-compile heartbeats and 0 during compile, and reported stderr. The parent arms the 300ms deadline on COMPILE_START, drains both streams, kills/reaps only if needed, and distinguishes self-limit from deadline/crash/malformed-result outcomes.
+- Tests: `bun install --frozen-lockfile --ignore-scripts` (46 installs checked, no changes); `bun run test` (Vitest 4.0.18, 2 files, 9 tests passed, including READY-then-stall lifecycle kill/reap, TERM-resistant initialization failure, worker crash, CLI ENOENT/crash/resource-diagnostic classification, malformed/absent-receipt/missing-output/invalid-field checks, and per-case generated-input hash checks); `bun run probe --repeats=2` (24 actual CLI/WASM results, 0 mismatches).
+- Evidence: recorded receipt `results/2026-09-06T22-13-51-507Z/receipt.json`; it records root-relative exact generated `content.json` paths and hashes plus `src/cases.ts` provenance. Normal CLI/Bun raster paths and PDF inspection details are in `EVIDENCE.md`. Normal, narrow-wrap and wide-wrap outputs were byte/text/raster stable within each engine; overflow strict output was absent; missing-font diagnostics remained visible despite emitted PDFs; missing-image diagnostics emitted no PDF. This repair pass claims no fresh visual review; host can compare the prior final raster paths because the template did not intentionally change.
+- Cancellation: the actual pinned WASM stress child queried engine `0.14.2`, emitted READY at 199ms, emitted COMPILE_START at 324ms, self-limited the dynamic infinite-loop fixture with COMPILE_COMPLETE at 345ms and close/reap at 362ms with exit code 0, observed 5 pre-compile heartbeats and 0 during compile, and reported stderr. The parent has a distinct 10-second lifecycle deadline from spawn through close and a 300ms compile deadline from COMPILE_START; neither fired. All timers clear on close, TERM-resistant children get bounded TERM-to-KILL escalation and awaited reap, and deadline/timing fields distinguish fired deadline, termination start, and actual close/reap.
 - Simplification: kept the harness direct and fixture-local; no registry, generic renderer, production dependency, package admission layer, or universal contract was added.
-- Host corrections: diagnostic marker moved into the footer margin outside
-  the measured content region; raw PDF hash equality is reported, not a
-  required pass condition across timestamps. Six tests and all24 actual case
-  results passed after those changes. Final normal CLI/Bun rasters are
-  decoded-pixel identical. A vision-capable reviewer confirmed headline/body/
-  hero containment and the diagnostic footer within the page.
-- Discrepancies from design: observations are intentionally limited by CLI0.15.0
-  versus WASM0.14.2. Short self-limited work with no during-compile heartbeat
-  is not proof of safe in-process cancellation or sustained starvation.
+- Host corrections: diagnostic marker remains outside the measured content
+  region; raw PDF hash equality is reported, not a required pass condition
+  across timestamps. The repair adds lifecycle and CLI classification
+  contracts without changing the template. Nine tests and all 24 actual case
+  results passed after these changes. No fresh visual review was performed;
+  the host may compare the prior final normal rasters at
+  `results/2026-09-06T21-34-52-397Z/`.
+- Discrepancies from design: observations are intentionally limited by CLI
+  0.15.0 versus WASM 0.14.2. Short self-limited work with no during-compile
+  heartbeat is not proof of safe in-process cancellation or sustained
+  starvation. Generated per-case content is now the hashed, actually consumed
+  input; the source fixture and `src/cases.ts` are separately recorded.
 - Adjacent issues parked: none. The separate IDML checkpoint is now done with
   a negative fidelity result; the parent feature is at integrated review.

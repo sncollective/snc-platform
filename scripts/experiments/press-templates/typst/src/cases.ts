@@ -1,12 +1,13 @@
+import baseFixture from "../fixtures/content.json";
 import type { ProbeCase, ProbeStatus } from "./types.ts";
 
-const base = {
-  fixture: "Synthetic press one-sheet",
-  name: "Northline Signal",
-  deck: "A fictional source-bound layout fixture.",
-  font: "Liberation Sans",
-  image: "hero.svg",
-} as const;
+const base = baseFixture as {
+  fixture: string;
+  name: string;
+  deck: string;
+  font: string;
+  image: string;
+};
 
 const narrowBody = "i ".repeat(300);
 const wideBody = "W ".repeat(300);

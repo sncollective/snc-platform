@@ -1,5 +1,5 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { cp, mkdir, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCancellationProbe } from "./cancellation.ts";
 import { probeCases, getProbeCase } from "./cases.ts";
@@ -59,24 +59,29 @@ function compareRepeats(results: ProbeResult[]): RepeatComparison[] {
   return comparisons;
 }
 
-async function hashes(): Promise<Record<string, string>> {
-  const entries = [
+async function hashes(outputRoot: string, selected: typeof probeCases): Promise<Record<string, string>> {
+  const entries: Array<[string, string]> = [
     ["fixtures/press.typ", join(fixtureRoot, "press.typ")],
     ["fixtures/content.json", join(fixtureRoot, "content.json")],
     ["fixtures/hero.svg", join(fixtureRoot, "hero.svg")],
+    ["src/cases.ts", join(packageRoot, "src/cases.ts")],
     ["fixtures/fonts/LiberationSans-Regular.ttf", fontPaths[0]!],
     ["fixtures/fonts/LiberationSans-Bold.ttf", fontPaths[1]!],
     ["fixtures/fonts/LICENSE.txt", join(fixtureRoot, "fonts/LICENSE.txt")],
     ["package.json", join(packageRoot, "package.json")],
     ["bun.lock", join(packageRoot, "bun.lock")],
     ["node_modules/@myriaddreamin/typst-ts-web-compiler/pkg/typst_ts_web_compiler_bg.wasm", wasmPath],
-  ] as const;
+  ];
+  for (const fixture of selected) {
+    const path = join(outputRoot, "inputs", fixture.id, "content.json");
+    entries.push([relativePath(packageRoot, path), path]);
+  }
   return Object.fromEntries(await Promise.all(entries.map(async ([label, path]) => [label, await sha256File(path)])));
 }
 
 async function cliVersion(): Promise<string> {
   const result = await import("./process.ts").then(({ runBounded }) => runBounded(process.env.SNC_TYPST_BIN ?? "typst", ["--version"], { cwd: packageRoot, timeoutMs: 10_000 }));
-  return result.stdout.trim() || result.stderr.trim() || "unknown";
+  return result.spawnError ? "unknown" : result.stdout.trim() || result.stderr.trim() || "unknown";
 }
 
 export async function runProbe(options: ProbeOptions = {}): Promise<{ receipt: ProbeReceipt; receiptPath: string }> {
@@ -132,12 +137,13 @@ export async function runProbe(options: ProbeOptions = {}): Promise<{ receipt: P
       "typst-embedded-in-wasm": "0.14.2 (observed)",
       "typst-cli": "0.15.0 (observed)",
     },
-    hashes: await hashes(),
+    hashes: await hashes(outputRoot, selected),
     results: results.map((result) => ({
       ...result,
       diagnostics: result.diagnostics.map((line) => line.replaceAll(packageRoot, "<package-root>")),
       ...(result.outputPath ? { outputPath: relativePath(packageRoot, result.outputPath) } : {}),
       ...(result.measurementPath ? { measurementPath: relativePath(packageRoot, result.measurementPath) } : {}),
+      ...(result.contentPath ? { contentPath: relativePath(packageRoot, result.contentPath) } : {}),
       ...(result.command ? { command: result.command.map((part) => part.startsWith(packageRoot) ? relativePath(packageRoot, part) : part) } : {}),
     })),
     repeats: compareRepeats(results),
@@ -147,7 +153,7 @@ export async function runProbe(options: ProbeOptions = {}): Promise<{ receipt: P
       "The fetch tripwire observes selected WASM initialization and fixture execution only; it is not a sandbox for arbitrary untrusted JavaScript or a claim that package installation has no network.",
       "RSS is a best-effort /proc VmRSS maximum sample; null would mean the host did not expose a sample, not zero memory.",
       "Synthetic fixtures establish mechanics only. They do not certify the real campaign press kit, print conformance, cancellation safety, or production admission.",
-      "The cancellation probe loads the same pinned WASM and local fonts, queries sys.version, and starts its external deadline on COMPILE_START; it observes external process termination, not safe cancellation of an in-process Promise.",
+      "The cancellation probe loads the same pinned WASM and local fonts, queries sys.version, and applies a 10-second lifecycle bound plus a 300ms compile bound; it observes owned-process termination, not safe cancellation of an in-process Promise.",
       "Strict CLI and WASM runs are separate invocations using the same case content; the unstrict pass exists to observe measured overflow before strict rejection.",
     ],
   };

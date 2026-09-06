@@ -1,8 +1,10 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { inspectPdf } from "../src/pdf-tools.ts";
+import { probeCases } from "../src/cases.ts";
+import { sha256File } from "../src/evidence.ts";
 import { runProbe } from "../src/run.ts";
 
 const packageRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -16,6 +18,18 @@ describe("pinned Typst CLI and Bun-WASM evidence", () => {
     expect(receipt.cliVersion).toContain("0.15.0");
     expect(receipt.wasmVersion).toBe("0.14.2");
     expect(receipt.results.every((result) => result.fetchAttempts.length === 0)).toBe(true);
+    expect(receipt.hashes["fixtures/content.json"]).toBe(await sha256File(join(packageRoot, "fixtures/content.json")));
+    expect(receipt.hashes["src/cases.ts"]).toBe(await sha256File(join(packageRoot, "src/cases.ts")));
+    const contentPaths = [...new Set(receipt.results.map((result) => result.contentPath))];
+    expect(contentPaths).toHaveLength(probeCases.length);
+    for (const contentPath of contentPaths) {
+      expect(contentPath).toBeTruthy();
+      const absolutePath = join(packageRoot, contentPath!);
+      expect(receipt.hashes[contentPath!]).toBe(await sha256File(absolutePath));
+      const written = JSON.parse(await readFile(absolutePath, "utf8")) as Record<string, unknown>;
+      const caseId = contentPath!.split("/").at(-2);
+      expect(written).toEqual(probeCases.find((fixture) => fixture.id === caseId)?.content);
+    }
 
     for (const engine of ["cli", "bun-wasm"] as const) {
       const narrow = receipt.results.find((result) => result.engine === engine && result.caseId === "wrap-narrow");

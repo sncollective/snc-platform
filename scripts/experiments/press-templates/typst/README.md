@@ -28,10 +28,12 @@ files, and records fetch-tripwire attempts; this is not a sandbox claim for
 arbitrary JavaScript. The cancellation evidence uses a separate child that
 loads those same pinned WASM/font bytes, queries `sys.version`, emits `READY`,
 then runs an actual bounded Typst loop after `COMPILE_START`. The parent drains
-stdout/stderr, starts the 300ms deadline on that marker, and reaps the owned
-process group. Heartbeats before/during compilation and self-limiting versus
-external termination are recorded; this is not a generic timer stress test or
-an in-process Promise-cancellation claim.
+stdout/stderr, applies a distinct 10-second lifecycle bound from spawn through
+close plus a 300ms compile bound from that marker, and reaps the owned process
+group with bounded TERM-to-KILL escalation. Heartbeats before/during
+compilation, the fired deadline (if any), and self-limiting versus external
+termination are recorded; this is not a generic timer stress test or an
+in-process Promise-cancellation claim.
 
 ## Fixtures and cases
 
@@ -50,4 +52,5 @@ baseline is 0.15.0. Cross-version differences are reported as observations,
 not attributed to Bun alone.
 
 See [`EVIDENCE.md`](EVIDENCE.md) for the committed bounded result summary and
-host-vision PNG paths from the recorded run.
+host-comparison PNG paths from the recorded run; no fresh visual review is
+claimed for this repair pass.

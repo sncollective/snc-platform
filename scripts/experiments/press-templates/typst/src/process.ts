@@ -10,6 +10,7 @@ export interface ProcessResult {
   elapsedMs: number;
   timedOut: boolean;
   peakRssBytes: number | null;
+  spawnError?: string;
 }
 
 const MAX_OUTPUT_BYTES = 64 * 1024;
@@ -43,6 +44,27 @@ export function terminateOwnedProcess(child: ChildProcess, signal: NodeJS.Signal
   }
 }
 
+export function reapOwnedProcess(child: ChildProcess): Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }> {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve({ exitCode: child.exitCode, signal: child.signalCode });
+    else child.once("close", (exitCode, signal) => resolve({ exitCode, signal }));
+  });
+}
+
+export async function terminateAndReapOwnedProcess(child: ChildProcess, graceMs = 250): Promise<{ exitCode: number | null; signal: NodeJS.Signals | null }> {
+  terminateOwnedProcess(child);
+  let graceTimer: ReturnType<typeof setTimeout> | undefined;
+  const graceExpired = new Promise<null>((resolve) => {
+    graceTimer = setTimeout(() => resolve(null), graceMs);
+    graceTimer.unref();
+  });
+  const reaped = await Promise.race([reapOwnedProcess(child), graceExpired]);
+  if (graceTimer) clearTimeout(graceTimer);
+  if (reaped) return reaped;
+  terminateOwnedProcess(child, "SIGKILL");
+  return reapOwnedProcess(child);
+}
+
 async function readRss(pid: number | undefined): Promise<number | null> {
   if (!pid || process.platform === "win32") return null;
   try {
@@ -67,6 +89,7 @@ export function runBounded(command: string, args: string[], options: { cwd: stri
   let stderr = "";
   let timedOut = false;
   let peakRssBytes: number | null = null;
+  let spawnError: string | undefined;
   const poll = setInterval(() => {
     void readRss(child.pid).then((rss) => {
       if (rss !== null && (peakRssBytes === null || rss > peakRssBytes)) peakRssBytes = rss;
@@ -83,7 +106,8 @@ export function runBounded(command: string, args: string[], options: { cwd: stri
 
   return new Promise((resolve) => {
     child.once("error", (error) => {
-      stderr = appendBounded(stderr, error instanceof Error ? error.message : String(error));
+      spawnError = error instanceof Error ? error.message : String(error);
+      stderr = appendBounded(stderr, spawnError);
     });
     child.once("close", (exitCode, signal) => {
       clearTimeout(timeout);
@@ -97,6 +121,7 @@ export function runBounded(command: string, args: string[], options: { cwd: stri
         elapsedMs: Math.round((performance.now() - started) * 100) / 100,
         timedOut,
         peakRssBytes,
+        ...(spawnError ? { spawnError } : {}),
       });
     });
   });

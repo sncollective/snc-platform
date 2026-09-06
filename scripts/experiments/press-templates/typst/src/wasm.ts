@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { access, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { sha256File } from "./evidence.ts";
-import { parseJsonLine, terminateOwnedProcess } from "./process.ts";
+import { parseJsonLine, terminateAndReapOwnedProcess } from "./process.ts";
 import type { FitObservation, ProbeCase, ProbeResult, ProbeStatus, RunKind } from "./types.ts";
 
 interface WorkerMessage {
@@ -89,6 +89,7 @@ class WasmWorkerSession {
   private buffer = "";
   private closed: { exitCode: number | null; signal: NodeJS.Signals | null } | null = null;
   private pending: { requestId: string; resolve: (message: WorkerMessage) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> } | null = null;
+  private closing: Promise<void> | null = null;
 
   private constructor(child: ChildProcess, ready: WorkerMessage, startupStderr: string) {
     this.child = child;
@@ -109,14 +110,14 @@ class WasmWorkerSession {
     });
   }
 
-  static async start(options: { packageRoot: string; workerPath: string; wasmPath: string; fontPaths: string[] }): Promise<WasmWorkerSession> {
+  static async start(options: { packageRoot: string; workerPath: string; wasmPath: string; fontPaths: string[]; startupTimeoutMs?: number }): Promise<WasmWorkerSession> {
     const child = spawn(bunRuntime(), ["--no-env-file", "run", options.workerPath], {
       cwd: options.packageRoot,
       detached: process.platform !== "win32",
       env: { ...process.env, SNC_TYPST_WORKER_WASM: options.wasmPath, SNC_TYPST_WORKER_FONTS: JSON.stringify(options.fontPaths) },
       stdio: ["pipe", "pipe", "pipe"],
     });
-    const ready = await waitForReady(child, 60_000);
+    const ready = await waitForReady(child, options.startupTimeoutMs ?? 60_000);
     return new WasmWorkerSession(child, ready.message, ready.stderr);
   }
 
@@ -177,8 +178,7 @@ class WasmWorkerSession {
         const timer = setTimeout(() => {
           this.pending = null;
           reject(new WorkerDeadlineError(`WASM worker request exceeded ${timeoutMs}ms deadline`));
-          terminateOwnedProcess(this.child);
-          setTimeout(() => terminateOwnedProcess(this.child, "SIGKILL"), 250).unref();
+          void this.close();
         }, timeoutMs);
         this.pending = { requestId, resolve, reject, timer };
         this.child.stdin?.write(JSON.stringify(request) + "\n", (error) => {
@@ -189,9 +189,12 @@ class WasmWorkerSession {
     } finally { clearInterval(poll); }
   }
 
-  close(): void {
-    terminateOwnedProcess(this.child);
-    setTimeout(() => terminateOwnedProcess(this.child, "SIGKILL"), 250).unref();
+  close(): Promise<void> {
+    this.closing ??= (async () => {
+      this.rejectPending(new WorkerCrashError("WASM worker session closed before request completed"));
+      await terminateAndReapOwnedProcess(this.child);
+    })();
+    return this.closing;
   }
 }
 
@@ -201,14 +204,25 @@ async function waitForReady(child: ChildProcess, timeoutMs: number): Promise<{ m
   child.stderr?.on("data", (chunk: string) => { stderr = (stderr + chunk).slice(-64 * 1024); });
   return new Promise((resolve, reject) => {
     let buffer = "";
-    const finishReject = async (error: Error) => {
-      clearTimeout(timeout);
+    let settled = false;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    const cleanup = () => {
+      if (timeout) clearTimeout(timeout);
       child.stdout?.off("data", onData);
-      terminateOwnedProcess(child);
-      await reap(child);
-      reject(error);
     };
-    const timeout = setTimeout(() => { void finishReject(new WorkerDeadlineError(`WASM worker initialization exceeded ${timeoutMs}ms deadline`)); }, timeoutMs);
+    const finishReject = (error: Error) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      void terminateAndReapOwnedProcess(child).then(() => reject(error));
+    };
+    const finishResolve = (message: WorkerMessage) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve({ message, stderr });
+    };
+    timeout = setTimeout(() => finishReject(new WorkerDeadlineError(`WASM worker initialization exceeded ${timeoutMs}ms deadline`)), timeoutMs);
     const onData = (chunk: Buffer | string) => {
       buffer += chunk.toString();
       const newline = buffer.indexOf("\n");
@@ -216,26 +230,23 @@ async function waitForReady(child: ChildProcess, timeoutMs: number): Promise<{ m
       const line = buffer.slice(0, newline).trim();
       try {
         const message = parseJsonLine(line) as WorkerMessage;
-        if (message.kind === "ready") {
-          clearTimeout(timeout);
-          child.stdout?.off("data", onData);
-          resolve({ message, stderr });
-        } else void finishReject(new WorkerCrashError(message.error ?? "WASM worker did not become ready"));
-      } catch (error) { void finishReject(error instanceof Error ? error : new Error(String(error))); }
+        if (message.kind === "ready") finishResolve(message);
+        else finishReject(new WorkerCrashError(message.error ?? "WASM worker did not become ready"));
+      } catch (error) { finishReject(error instanceof Error ? error : new Error(String(error))); }
     };
     child.stdout?.on("data", onData);
-    child.once("error", (error) => { void finishReject(error); });
-    child.once("close", (exitCode, signal) => { if (exitCode !== null || signal) void finishReject(new WorkerCrashError(`WASM worker exited before READY (exit=${exitCode}, signal=${signal ?? "none"})`)); });
+    child.once("error", (error) => finishReject(error));
+    child.once("close", (exitCode, signal) => { if (exitCode !== null || signal) finishReject(new WorkerCrashError(`WASM worker exited before READY (exit=${exitCode}, signal=${signal ?? "none"})`)); });
   });
 }
 
-export async function runWasmCases(options: { fixture: ProbeCase; packageRoot: string; workerPath: string; wasmPath: string; fontPaths: string[]; caseRoot: string; outputRoot: string; repeats: number }): Promise<ProbeResult[]> {
+export async function runWasmCases(options: { fixture: ProbeCase; packageRoot: string; workerPath: string; wasmPath: string; fontPaths: string[]; caseRoot: string; outputRoot: string; repeats: number; startupTimeoutMs?: number }): Promise<ProbeResult[]> {
   let session: WasmWorkerSession;
   try {
     session = await WasmWorkerSession.start(options);
   } catch (error) {
     const diagnostics = [error instanceof Error ? error.message : String(error)];
-    return Array.from({ length: options.repeats }, (_, index): ProbeResult => ({ caseId: options.fixture.id, engine: "bun-wasm", runKind: index === 0 ? "cold" : "warm", engineVersion: "unknown", status: "failed", expected: options.fixture.expected, diagnostics, elapsedMs: 0, peakRssBytes: null, pdfEmittedDespiteStatus: false, fetchAttempts: [] }));
+    return Array.from({ length: options.repeats }, (_, index): ProbeResult => ({ caseId: options.fixture.id, engine: "bun-wasm", runKind: index === 0 ? "cold" : "warm", engineVersion: "unknown", status: "failed", expected: options.fixture.expected, diagnostics, elapsedMs: 0, peakRssBytes: null, pdfEmittedDespiteStatus: false, fetchAttempts: [], contentPath: join(options.caseRoot, "content.json") }));
   }
   const results: ProbeResult[] = [];
   try {
@@ -258,13 +269,13 @@ export async function runWasmCases(options: { fixture: ProbeCase; packageRoot: s
         const outputSha256 = await fileHash(outputPath);
         const measurementOutputSha256 = await fileHash(measurementPath);
         const validated = validateWorkerResult(payload, { outputExists: Boolean(outputSha256), outputSha256 });
-        results.push({ caseId: options.fixture.id, engine: "bun-wasm", runKind, engineVersion: validated.engineVersion, status: validated.status, expected: options.fixture.expected, ...(validated.fit ? { fit: validated.fit } : {}), diagnostics: validated.diagnostics, elapsedMs: response.elapsedMs, compileElapsedMs: validated.compileElapsedMs, peakRssBytes: response.peakRssBytes, ...(outputSha256 ? { outputSha256 } : {}), ...(measurementOutputSha256 ? { measurementOutputSha256 } : {}), pdfEmittedDespiteStatus: Boolean(outputSha256) && validated.status !== "fit", fetchAttempts: [...session.initFetchAttempts, ...validated.fetchAttempts], ...(outputSha256 ? { outputPath } : {}), ...(measurementOutputSha256 ? { measurementPath } : {}) });
+        results.push({ caseId: options.fixture.id, engine: "bun-wasm", runKind, engineVersion: validated.engineVersion, status: validated.status, expected: options.fixture.expected, ...(validated.fit ? { fit: validated.fit } : {}), diagnostics: validated.diagnostics, elapsedMs: response.elapsedMs, compileElapsedMs: validated.compileElapsedMs, peakRssBytes: response.peakRssBytes, ...(outputSha256 ? { outputSha256 } : {}), ...(measurementOutputSha256 ? { measurementOutputSha256 } : {}), pdfEmittedDespiteStatus: Boolean(outputSha256) && validated.status !== "fit", fetchAttempts: [...session.initFetchAttempts, ...validated.fetchAttempts], contentPath: join(options.caseRoot, "content.json"), ...(outputSha256 ? { outputPath } : {}), ...(measurementOutputSha256 ? { measurementPath } : {}) });
       } catch (error) {
         const status: ProbeStatus = error instanceof WorkerDeadlineError ? "timeout" : "failed";
-        results.push({ caseId: options.fixture.id, engine: "bun-wasm", runKind, engineVersion: session.engineVersion, status, expected: options.fixture.expected, diagnostics: [error instanceof Error ? error.message : String(error), ...(session.startupStderr ? [session.startupStderr.slice(-2000)] : []), ...(session.stderr ? [session.stderr.slice(-2000)] : [])], elapsedMs: Math.round((performance.now() - started) * 100) / 100, peakRssBytes: session.peakRssBytes, pdfEmittedDespiteStatus: false, fetchAttempts: [...session.initFetchAttempts] });
+        results.push({ caseId: options.fixture.id, engine: "bun-wasm", runKind, engineVersion: session.engineVersion, status, expected: options.fixture.expected, diagnostics: [error instanceof Error ? error.message : String(error), ...(session.startupStderr ? [session.startupStderr.slice(-2000)] : []), ...(session.stderr ? [session.stderr.slice(-2000)] : [])], elapsedMs: Math.round((performance.now() - started) * 100) / 100, peakRssBytes: session.peakRssBytes, pdfEmittedDespiteStatus: false, fetchAttempts: [...session.initFetchAttempts], contentPath: join(options.caseRoot, "content.json") });
         break;
       }
     }
-  } finally { session.close(); }
+  } finally { await session.close(); }
   return results;
 }

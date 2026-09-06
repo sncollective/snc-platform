@@ -32,6 +32,7 @@ export interface ProbeResult {
   measurementOutputSha256?: string;
   pdfEmittedDespiteStatus: boolean;
   fetchAttempts: string[];
+  contentPath?: string;
   outputPath?: string;
   measurementPath?: string;
   textSha256?: string;
@@ -72,7 +73,12 @@ export interface CancellationObservation {
   compileStartMs: number | null;
   compileCompleteMs: number | null;
   deadlineMs: number;
+  lifecycleDeadlineMs: number;
+  compileDeadlineReached: boolean;
+  lifecycleDeadlineReached: boolean;
+  terminationStartedMs: number | null;
   terminatedMs: number | null;
+  reapedMs: number | null;
   terminationAfterCompileMs: number | null;
   heartbeatBefore: number;
   heartbeatDuring: number;
