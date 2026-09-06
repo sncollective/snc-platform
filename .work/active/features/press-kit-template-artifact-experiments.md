@@ -142,22 +142,73 @@ Input SHA-256 observations:
 - Template.csv: abc934d87664c875419d4027dace3432aba715c2e5b7e181b50c05a9eb4ffe8e
 - ScribusGeneratorBackend.py: ef40a87a81d4e696a339cbfc1fb5c248f7c7e8a6f03030d86b29f66e1838d063
 
+## Borrowed export recipe supplied (2026-09-06)
+
+The operator added `PlayKitAll.sh`, `PlayKitPrint.sh`, `PlayKitTTS.sh`,
+`exportDeck.py`, and `exportImages.py` to the same Sublimate checkout.
+They explicitly identified these as a different project's scripts requiring
+adaptation. They are untracked additions there, not part of source ref
+`6ee0227`. Leave originals untouched and record hashes of the actual inputs
+rather than claiming that git ref alone identifies the supplied recipe.
+
+Observed roles:
+- Shell wrappers fetch placeholder Google Sheets URLs, merge multiple named
+  card types with `ScribusGeneratorCLI.py --single`, then invoke Scribus's
+  embedded Python exporter for print or TTS output.
+- `exportDeck.py` rasterizes cards and imposes 9 per print sheet with cut
+  lines; its TTS path copies native objects into sheets using a 10-column
+  grid with a configured 69-card capacity, then exports PNGs. These are the
+  borrowed project's settings, not independently verified TTS requirements.
+- `exportImages.py` exports individual pages as PNGs through ImageExport.
+
+Adaptation constraints for design:
+- Replace the other project's names/paths/download steps with explicit local
+  Template.sla/Template.csv inputs and isolated output paths. Do not run the
+  supplied network commands or invent missing spreadsheet URLs.
+- Keep source dimensions/units and orientation explicit. Sublimate's saved
+  page is 500×720, while the borrowed vertical targets use 500×700 and print
+  targets use 2.5×3.5 inches. Do not silently crop, stretch, or relabel them.
+  Mixed H/V CSV rows need an explicit orientation/output treatment rather
+  than passing one borrowed orientation flag for the entire dataset.
+- Correct the supplied count logic in the adaptation, with regression cases
+  for empty, one, partial, exactly full, and multiple full output sheets.
+  A pure arithmetic reproduction (not a Scribus run) shows the current
+  `lastPageCards = cardCount % cardsPerPage` range exports zero cards for
+  9/9 or 69/69 and omits the last full sheet for 18/9 or 138/69.
+  `range(1, cardCount)` in exportImages omits the final page (14 of 15).
+- Validate arguments, resolve supported Scribus constants/APIs on the actual
+  runtime (including the unqualified PAGE_1 use), create output directories
+  before saving, use per-run temporary names, bound process execution, and
+  clean up only experiment-owned outputs even on failure. The existing fixed
+  temp.sla/temp paths are not safe isolation boundaries for parallel runs.
+- Baseline print/TTS output is still unexecuted. Characterize actual document
+  switching/copy-paste, image scaling and export resolution before claiming
+  compatibility or fidelity. Do not migrate the board-game production flow.
+
+SHA-256 of supplied scripts:
+- PlayKitAll.sh: 1b72a15652ac3e4c74f548f887d86ba045ae72a5af6966bd10c1152fa6d97d9e
+- PlayKitPrint.sh: 6363b32e9f8b27cc68b1d469d88b7e4a057ee2d4b62c6c52d62cf071aa54aefe
+- PlayKitTTS.sh: 2d4666ac37081d23d09d8adea9d48ec8e06f9aff4dc5a79fa166d6b8765f7d0b
+- exportDeck.py: f22387158751dff22723488809455ca53852404b77b8db502510b0a0be5ec882
+- exportImages.py: d461afa5b30738f28960840caf1894901028f11ee96d689aa164fb286062af53
+
 ## Remaining evidence gaps
 
 - Confirm the operator's actual tool versions and licensed font availability
   before comparing native layout. Keep input originals read-only; use local
   disposable copies and do not redistribute game/font assets without permission.
-- No project-specific print-and-play imposition or TTS PNG exporter/reference
-  output was found here; the documented baseline covers mail merge and PDF
-  export. Another recipe may extend it. This does not prevent designing the
-  available native baseline, but do not claim the full production flow is covered.
+- Print-and-play/TTS scripts are now supplied as a borrowed recipe requiring
+  adaptation, but no matching authored output/reference is provided. This
+  enables concrete adaptation design; it does not establish a working
+  Sublimate exporter or full production-flow fidelity.
 - A representative licensed IDML plus authored reference PDF/assets is still
   needed for the separate fidelity leg; it may be separately sourced.
 
-No source files were copied or modified and no tools/scripts executed during
-this inventory. The feature stays drafting. Proceed to feature-design using
-the real native example, retaining explicit gates for missing evidence rather
-than substituting synthetic results.
+No source files were copied or modified and none of the supplied export
+scripts were executed. Inventory and count checks are not a render pass.
+The feature stays drafting. Proceed to feature-design using the native
+example and borrowed recipes, retaining explicit gates for missing evidence
+rather than substituting synthetic results.
 
 ## Foundation references
 
