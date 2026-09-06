@@ -4,7 +4,7 @@ kind: feature
 stage: drafting
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
-depends_on: []
+depends_on: [sublimate-export-adaptation]
 release_binding: null
 gate_origin: null
 created: 2026-09-05
@@ -345,6 +345,15 @@ This is a real Scribus save, not a hand-edited format marker. Source tests:
 `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` from
 Sublimate root. Local render receipts: /tmp/sublimate-cleanup-fixed.ZSzGXP.
 The borrowed print/TTS exporter files remain untouched and untracked there.
+
+## Export-adaptation producer
+
+The operator approved adapting the borrowed scripts. The focused standalone
+`sublimate-export-adaptation` feature owns that source-repository delivery,
+including local wrappers, print/TTS geometry, pagination safety and native
+verification. This experiment depends on its verified output instead of
+claiming the supplied recipes already work. Full harness/MCP/IDML evidence
+remains owned here; the adaptation does not close this feature.
 
 ## Remaining evidence gaps
 
