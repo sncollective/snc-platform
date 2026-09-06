@@ -1,7 +1,7 @@
 ---
 id: story-fix-scribus-modern-cleanup
 kind: story
-stage: review
+stage: done
 tags: [bug, press]
 parent: null
 depends_on: []
@@ -97,3 +97,20 @@ baseline. Passing structural or zero-overflow checks alone is insufficient.
   upstream Python escape-sequence warnings were not bundled into the patch.
 - No platform production code changed; no API test suite was rerun for this
   source-fixture repair. Full experiment/MCP/IDML completion is not claimed.
+
+## Review (2026-09-06)
+
+**Verdict:** Approve.
+**Lane:** bounded inline standalone-story review; no independent or cross-model
+story review. Reviewed the exact local function diff, tests, pinned vendor
+provenance, red/green evidence and real merged-card reproduction.
+**Blockers / Important / Nits / Rejected:** none for this scoped repair.
+
+The parent map removes actual frames for the two supported legacy/modern
+container shapes, preserves active text and unrelated artwork, and avoids
+negative-index paragraph deletion. Tests exercise those invariants and the
+real modernized source. Unchanged rendered output for all 15 cards resolves
+the reported obstruction, beyond zero-overflow or successful-open assertions.
+No claim extends to untested SLA formats, public ingestion, or the still
+unadapted print/TTS exporter. The standalone item is eligible for bodyless
+archival; full evidence remains recoverable from git history.
