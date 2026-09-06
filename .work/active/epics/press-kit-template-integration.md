@@ -8,7 +8,7 @@ depends_on: []
 release_binding: null
 gate_origin: null
 created: 2026-09-04
-updated: 2026-09-05
+updated: 2026-09-06
 ---
 
 # Press-kit template integration (platform lane)
@@ -192,6 +192,11 @@ producer dependency.
   typecheck passed. The registry feature's review record owns the final
   disposition. This epic remains implementing: the experiment and downstream
   features are unfinished, so no aggregate completion is claimed.
+- Input update (2026-09-06): the operator identified the Sublimate native
+  SLA/CSV/generator example. Its inventory and hashes are recorded in the
+  artifact-experiments feature. Native-source acquisition no longer blocks
+  that feature's design; runtime/font, full export-recipe and separate IDML
+  fidelity evidence remain explicit gaps. No experiment results are claimed.
 
 ## Foundation references
 
