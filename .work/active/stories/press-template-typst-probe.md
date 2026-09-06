@@ -1,7 +1,7 @@
 ---
 id: press-template-typst-probe
 kind: story
-stage: done
+stage: implementing
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-artifact-experiments
 depends_on: []
@@ -52,6 +52,15 @@ A verified child checkpoint advances directly to done. It receives no separate
 implementation review; the parent feature owns integrated review. Record exact
 commands/outcomes and limitations here. Parent completion still requires the
 independent IDML evidence; do not advance it on this checkpoint alone.
+
+## Host verification correction
+
+The first implementation's cancellation probe runs only a generic heartbeat
+child. That proves the process-kill helper, not the accepted actual WASM
+compile/event-loop requirement. Reopened this checkpoint for a real compiler
+stress probe and stricter worker-result validation; do not rely on the earlier
+completion claim until these checks pass. No independent child-story review
+is being added.
 
 ## Implementation notes
 
