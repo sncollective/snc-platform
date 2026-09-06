@@ -32,13 +32,11 @@ running the experiment:
 - a small Typst source document representative of the intended template
   boundary.
 
-The currently reported environment observations are planning inputs, not
-passing results: the `typst` CLI was found at 0.15.0 (`3ae52774`), Scribus is
-absent from `PATH`, and Bun/WASM bindings plus MCP have not been validated.
-This planning pass does not acquire files or install tooling. Implementation
-must obtain the files and install or invoke appropriate isolated tooling, then
-record exact tool/build identities rather than assuming these observations
-are sufficient.
+Typst CLI was found at 0.15.0 (`3ae52774`). The operator has installed the
+Scribus 1.6.6 AppImage; the runtime preflight below verifies headless Scripter
+startup and API availability, not template/export fidelity. Bun/WASM bindings
+and MCP remain unvalidated. Record exact tool/build identities and actual
+experiment results rather than treating installation as a render pass.
 
 ## Experiment order and boundaries
 
@@ -148,8 +146,11 @@ The operator added `PlayKitAll.sh`, `PlayKitPrint.sh`, `PlayKitTTS.sh`,
 `exportDeck.py`, and `exportImages.py` to the same Sublimate checkout.
 They explicitly identified these as a different project's scripts requiring
 adaptation. They are untracked additions there, not part of source ref
-`6ee0227`. Leave originals untouched and record hashes of the actual inputs
-rather than claiming that git ref alone identifies the supplied recipe.
+`6ee0227`. The operator subsequently confirmed they retain originals and
+permit modifying the supplied scripts for Sublimate. Record hashes of actual
+inputs and changes; that git ref alone does not identify the recipe. Preserve
+the SLA baseline before any native open/save conversion, and compare output
+before accepting the modernized document.
 
 Observed roles:
 - Shell wrappers fetch placeholder Google Sheets URLs, merge multiple named
@@ -191,6 +192,32 @@ SHA-256 of supplied scripts:
 - PlayKitTTS.sh: 2d4666ac37081d23d09d8adea9d48ec8e06f9aff4dc5a79fa166d6b8765f7d0b
 - exportDeck.py: f22387158751dff22723488809455ca53852404b77b8db502510b0a0be5ec882
 - exportImages.py: d461afa5b30738f28960840caf1894901028f11ee96d689aa164fb286062af53
+
+## Runtime preflight (2026-09-06)
+
+The operator installed the official Linux x86_64 Scribus 1.6.6 AppImage,
+linked as the agent user's `scribus` command. Its SHA-256 matches the
+release-page checksum:
+3919deb7d93ea46377c041074ebe48cba15258ed0a4fe07dde8290b5efb4442e.
+The launcher's “experimental bundle” banner describes the packaging; the
+program reports Scribus 1.6.6, not a 1.7 development build.
+
+A bounded Xvfb launch with isolated preferences executed a temporary probe
+through `-g -ns --prefs <isolated-directory> -py <probe>` and exited 0.
+It imported `scribus`, ran `getFontNames`, and reported embedded Python
+3.12.3. The supplied recipe's relevant API names are present: ImageExport,
+PDFfile, getAllObjects, copyObjects, pasteObjects, moveObject, newDocument,
+openDoc, saveDocAs, closeDoc, getPageSize and textOverflows; PAGE_1 and unit/
+orientation constants are available under `scribus`. Presence is not proof
+that the borrowed scripts' argument or export behavior is compatible.
+
+Scribus's own font inventory lacks Arial Regular/Bold/Bold Italic and
+Verdana Regular. Liberation Sans and DejaVu Sans variants are available.
+Native fidelity requires licensed original fonts or an explicitly approved
+font substitution. Do not silently substitute while claiming unchanged fit.
+No document was open during the probe; the SLA and source scripts remain
+unmodified. Ephemeral receipts: /tmp/snc-scribus-preflight.Cqn769/result.json
+and launch.log; durable findings are summarized here.
 
 ## Remaining evidence gaps
 
