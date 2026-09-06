@@ -1,7 +1,7 @@
 ---
 id: press-template-typst-probe
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-artifact-experiments
 depends_on: []
