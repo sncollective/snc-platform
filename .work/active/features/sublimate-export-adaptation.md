@@ -1,7 +1,7 @@
 ---
 id: sublimate-export-adaptation
 kind: feature
-stage: implementing
+stage: review
 tags: [press, media-pipeline]
 parent: null
 depends_on: [story-fix-scribus-modern-cleanup]
@@ -199,3 +199,49 @@ approved foundation anchors; no placeholder foundation files.
 - `.work/active/features/press-kit-template-artifact-experiments.md` — actual
   fixture inventory, hashes, known borrowed-script defects and native baseline
 - `.work/archive/stories/story-fix-scribus-modern-cleanup.md` — prerequisite repair
+
+## Implementation notes
+
+- Source implementation committed in `games/table/sublimate_LCG` as `c79df99`
+  (`feat: adapt Sublimate print and TTS exports`). Only the approved source
+  scripts, new layout helper, tests, and README were included; Template.sla,
+  Template.csv, patched vendor files, and platform production code were not
+  changed. The source's accepted refs `a1d37d7`, `727f22d`, and `b561ec0`
+  remain intact.
+- The isolated Scribus 1.6.6 probe proved the module-qualified `PAGE_1`,
+  `newDocument`, `ImageExport.dpi`, `setScaleImageToFrame`, `PDFfile`, and
+  `textOverflows` behavior before implementation. H orientation uses the
+  host-provided, vision-verified Pillow `ROTATE_90` direction: Battle Group
+  Amenthea is upright in the counter-clockwise sample.
+- Full source unittest suite: **19 tests passed** with
+  `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v`.
+  Native all-mode acceptance passed twice on the real 15-row fixture; the
+  published all-mode run has 15 captures, V10/H5 stable mappings, V2 + H1
+  Letter print pages in two PDFs, V1 + H1 TTS grids, measured captures
+  1000x1440, TTS dimensions 5000x5040 and 7200x3500, no overflow findings,
+  and unchanged CSV/template SHA-256 hashes. Standalone print and TTS wrapper
+  runs also passed. Failed staging runs are marked and were not published.
+- Representative proof paths (from the SNC root) are under
+  `games/table/sublimate_LCG/output/sublimate-export-20260906T134326-46e4e99c/`:
+  `previews/V/card-0001.png`, `previews/H/card-0007.png`,
+  `proof/print-V-page-1.png`, `proof/print-H-page-1.png`,
+  `print/V/print-V.pdf`, `print/H/print-H.pdf`,
+  `tts/V/tts-V-001.png`, `tts/H/tts-H-001.png`, and `manifest.json`.
+  The preflight orientation evidence is `/tmp/sublimate-cleanup-fixed.ZSzGXP/h-counterclockwise.png`
+  versus `/tmp/sublimate-cleanup-fixed.ZSzGXP/h-clockwise.png`.
+- Execution capability recorded by the design was used: Luna xhigh for the
+  cohesive code delivery; the requested standard fresh Astra review remains
+  the next host-controlled step. Default review weight is standard.
+- Intentional implementation interpretation: TTS raster packing remains on
+  the host (Pillow), while the embedded adapter is reserved for native merged
+  card capture and print PDF composition. This keeps the agreed narrow
+  boundary; it makes no physical-printer, PDF/X, or live TTS-import claim.
+
+## Paused at review checkpoint (2026-09-06)
+
+The operator asked to reassess the games-side work versus Platform's evidence
+needs. Source implementation c79df99 is committed and the worker reports the
+checks above; the host has not yet completed the planned fresh Astra review
+or visual inspection of the new imposed print/TTS sheets. Preserve this at
+review, not done. No push occurred. Further games-tooling development should
+not be confused with the remaining Platform Typst/IDML integration evidence.
