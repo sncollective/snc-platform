@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-experiments
 kind: feature
-stage: review
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: []
@@ -594,8 +594,32 @@ All four accepted findings are resolved and receiver-verified:
   Final normal CLI/Bun images match the previously visually checked images in
   decoded pixels; no new visual deviation was introduced by the fixes.
 
-No unresolved current-cycle blocker remains. The feature is restored to review
-for the standard fix-and-finish closure, not another independent pass.
+No unresolved current-cycle blocker remains.
+
+## Review (2026-09-06)
+
+**Verdict:** Approve with comments after verified corrections.
+
+**Policy:** standard (default), one fresh Astra xhigh integrated feature pass.
+The reviewer initially requested the four harness fixes above; the receiving
+agent verified those fixes and closes without another independent pass, as
+required by the standard policy. Child stories were verification checkpoints,
+not separate review units.
+
+**Blockers:** none unresolved; four fixed in f3443ee/e02cbf2 and verified in
+631bed6. **Important / Nits / Rejected:** none beyond the accepted experiment
+limits already recorded.
+
+The evidence feature is complete, not the production integration epic. Its
+results support a bounded Typst experiment and reject fidelity for the tested
+IDML→Scribus input/build. They do not certify arbitrary templates, typography
+across mismatched source fonts, photo/crop handling, public package admission,
+matched engine versions, in-process cancellation, or commercial print. MCP and
+games-side continuation remain outside this Platform completion claim.
+
+Retain this full item while its parent epic is active. Downstream design must
+consume these explicit limits rather than turning a completed negative probe
+into a supported-bridge promise.
 
 ## Foundation references
 
