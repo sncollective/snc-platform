@@ -114,7 +114,12 @@ export async function runProbe(options: ProbeOptions = {}): Promise<{ receipt: P
     if (result.status !== result.expected) result.diagnostics.push(`expected ${result.expected}, observed ${result.status}`);
     if (result.expected === "overflow" && result.pdfEmittedDespiteStatus) result.diagnostics.push("strict overflow output must not be treated as a published success");
   }
-  const cancellation = await runCancellationProbe(packageRoot, join(packageRoot, "src/heartbeat-child.ts"));
+  const cancellation = await runCancellationProbe({
+    packageRoot,
+    workerPath: join(packageRoot, "src/wasm-stress-child.ts"),
+    wasmPath,
+    fontPaths,
+  });
   const receipt: ProbeReceipt = {
     generatedAt: new Date().toISOString(),
     packageRoot: "scripts/experiments/press-templates/typst",
@@ -142,6 +147,7 @@ export async function runProbe(options: ProbeOptions = {}): Promise<{ receipt: P
       "The fetch tripwire observes selected WASM initialization and fixture execution only; it is not a sandbox for arbitrary untrusted JavaScript or a claim that package installation has no network.",
       "RSS is a best-effort /proc VmRSS maximum sample; null would mean the host did not expose a sample, not zero memory.",
       "Synthetic fixtures establish mechanics only. They do not certify the real campaign press kit, print conformance, cancellation safety, or production admission.",
+      "The cancellation probe loads the same pinned WASM and local fonts, queries sys.version, and starts its external deadline on COMPILE_START; it observes external process termination, not safe cancellation of an in-process Promise.",
       "Strict CLI and WASM runs are separate invocations using the same case content; the unstrict pass exists to observe measured overflow before strict rejection.",
     ],
   };

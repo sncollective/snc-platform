@@ -37,8 +37,11 @@ describe("pinned Typst CLI and Bun-WASM evidence", () => {
     expect(inspection.info).toContain("Page size:       612 x 792 pts (letter)");
     expect(inspection.text).toContain("SNC_PROBE_FIT");
     expect(inspection.rasterPath).toBeTruthy();
+    expect(receipt.cancellation.engineVersion).toBe("0.14.2");
     expect(receipt.cancellation.readyMs).not.toBeNull();
-    expect(receipt.cancellation.heartbeatCount).toBeGreaterThan(0);
-    expect(receipt.cancellation.timedOut).toBe(true);
+    expect(receipt.cancellation.compileStarted).toBe(true);
+    expect(receipt.cancellation.heartbeatBefore).toBeGreaterThan(0);
+    expect(receipt.cancellation.compileCompleted || receipt.cancellation.deadlineReached).toBe(true);
+    expect(receipt.cancellation.child).toBe("wasm-stress-child.ts");
   }, 240_000);
 });

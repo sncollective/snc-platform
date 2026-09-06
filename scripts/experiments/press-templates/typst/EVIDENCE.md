@@ -3,7 +3,7 @@
 Recorded by `bun run probe --repeats=2` on 2026-09-06. The generated receipt
 is ignored at:
 
-`scripts/experiments/press-templates/typst/results/2026-09-06T20-38-59-426Z/receipt.json`
+`scripts/experiments/press-templates/typst/results/2026-09-06T20-56-16-897Z/receipt.json`
 
 The receipt is the detailed per-run record: diagnostics, observed fit, output
 hashes, timing, RSS samples, fetch attempts, commands, and repeat comparisons.
@@ -58,8 +58,8 @@ the warning is retained in receipts rather than hidden.
 These generated files are intentionally ignored. A host-side bounded visual
 check can open either normal raster:
 
-- CLI: `results/2026-09-06T20-38-59-426Z/cli/normal/repeat-1/render.png`
-- Bun/WASM: `results/2026-09-06T20-38-59-426Z/bun-wasm/normal/repeat-1/render.png`
+- CLI: `results/2026-09-06T20-56-16-897Z/cli/normal/repeat-1/render.png`
+- Bun/WASM: `results/2026-09-06T20-56-16-897Z/bun-wasm/normal/repeat-1/render.png`
 
 Their PDF sources are adjacent `output.pdf` files. This experiment records
 paths and machine inspection; it does not claim a visual review.
@@ -69,10 +69,16 @@ paths and machine inspection; it does not claim a visual review.
 - Fetch tripwire attempts were empty for selected WASM initialization and all
   fixture requests. This observes the selected source only; it is not a public
   JavaScript sandbox and package installation is not claimed network-free.
-- The cancellation probe reported `READY` at 18ms, then 12 real heartbeats and
-  clean termination at a 300ms deadline measured from ready (300ms observed).
-  This demonstrates owned-child deadline handling, not safe cancellation of an
-  in-process WASM computation.
+- The actual WASM cancellation child queried embedded engine `0.14.2`, emitted
+  `READY` at 199ms (child post-init 185.4ms), then emitted `COMPILE_START` at
+  324ms and `COMPILE_COMPLETE` at 348ms with exit code 0. It observed five
+  pre-compile heartbeats and zero during compile: this pinned engine self-limited
+  the dynamic infinite-loop fixture (`loop seems to be infinite`) before the
+  external 300ms deadline, so no kill was forced. The parent still arms that
+  deadline at `COMPILE_START`, drains stdout/stderr, and records termination
+  separately when a future run reaches it. This demonstrates actual compiler
+  event-loop behavior plus an external process boundary, not in-process Promise
+  cancellation safety.
 - Bun/WASM RSS samples were observed through `/proc` (roughly 305–322MB in the
   recorded run). CLI processes were too short for a sample and record `null`,
   not a fabricated peak.

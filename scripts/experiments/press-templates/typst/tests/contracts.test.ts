@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { probeCases, assertProbeCase, sameCharacterCount } from "../src/cases.ts";
 import { diagnosticStatus, parseFitMarker } from "../src/evidence.ts";
-import { parseJsonLine } from "../src/process.ts";
+import { parseJsonLine, runBounded } from "../src/process.ts";
+import { runWasmCases, validateWorkerResult, WorkerProtocolError } from "../src/wasm.ts";
 
 
 describe("press Typst probe contracts", () => {
@@ -40,5 +41,26 @@ describe("press Typst probe contracts", () => {
   it("rejects malformed worker JSON instead of accepting a partial result", () => {
     expect(() => parseJsonLine("not json")).toThrow(/Malformed worker output/);
     expect(parseJsonLine('{"kind":"result","requestId":"ok"}')).toEqual({ kind: "result", requestId: "ok" });
+  });
+
+  it("rejects fake worker receipts that are absent, malformed, or missing output", async () => {
+    const worker = new URL("./fixtures/fake-worker.ts", import.meta.url).pathname;
+    const runFake = (mode: string) => runBounded(process.env.BUN_BIN ?? "bun", ["--no-env-file", "run", worker], { cwd: process.cwd(), timeoutMs: 10_000, env: { FAKE_WORKER_MODE: mode } });
+    const absent = await runFake("absent-receipt");
+    expect(() => validateWorkerResult(parseJsonLine(absent.stdout.trim()) && (parseJsonLine(absent.stdout.trim()) as Record<string, unknown>).result, { outputExists: false })).toThrow(WorkerProtocolError);
+    const missingOutput = await runFake("missing-output");
+    const missingPayload = parseJsonLine(missingOutput.stdout.trim()) as { result: unknown };
+    expect(() => validateWorkerResult(missingPayload.result, { outputExists: false })).toThrow(/without a PDF output/);
+    const invalid = await runFake("invalid-fields");
+    const invalidPayload = parseJsonLine(invalid.stdout.trim()) as { result: unknown };
+    expect(() => validateWorkerResult(invalidPayload.result, { outputExists: true, outputSha256: "hash" })).toThrow(/fit fields/);
+    const malformed = await runFake("malformed");
+    expect(() => parseJsonLine(malformed.stdout.trim())).toThrow(/Malformed worker output/);
+    const startupFailure = await runWasmCases({
+      fixture: probeCases[0]!, packageRoot: process.cwd(), workerPath: worker,
+      wasmPath: "missing.wasm", fontPaths: [], caseRoot: process.cwd(), outputRoot: process.cwd(), repeats: 1,
+    });
+    expect(startupFailure[0]?.status).toBe("failed");
+    expect(startupFailure[0]?.status).not.toBe("timeout");
   });
 });

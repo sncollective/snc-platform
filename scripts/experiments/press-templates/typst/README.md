@@ -25,7 +25,13 @@ ignores system and embedded fonts, uses a private package-cache directory, and
 sets creation time to zero. This package cache is not a network sandbox. The
 Bun/WASM worker supplies local WASM/font bytes, maps only selected fixture
 files, and records fetch-tripwire attempts; this is not a sandbox claim for
-arbitrary JavaScript.
+arbitrary JavaScript. The cancellation evidence uses a separate child that
+loads those same pinned WASM/font bytes, queries `sys.version`, emits `READY`,
+then runs an actual bounded Typst loop after `COMPILE_START`. The parent drains
+stdout/stderr, starts the 300ms deadline on that marker, and reaps the owned
+process group. Heartbeats before/during compilation and self-limiting versus
+external termination are recorded; this is not a generic timer stress test or
+an in-process Promise-cancellation claim.
 
 ## Fixtures and cases
 

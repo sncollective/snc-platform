@@ -172,12 +172,21 @@ async function drain(): Promise<void> {
       input = input.slice(newline + 1);
       newline = input.indexOf("\n");
       if (!line) continue;
+      let request: Partial<WorkerRequest>;
       try {
-        const request = JSON.parse(line) as WorkerRequest;
-        const result = await runRequest(request);
+        request = JSON.parse(line) as Partial<WorkerRequest>;
+      } catch (error) {
+        send({ kind: "fatal", error: `malformed worker request JSON: ${error instanceof Error ? error.message : String(error)}` });
+        process.exitCode = 1;
+        process.stdin.destroy();
+        return;
+      }
+      try {
+        if (request.kind !== "run" || typeof request.requestId !== "string") throw new Error("invalid worker request envelope");
+        const result = await runRequest(request as WorkerRequest);
         send({ kind: "result", requestId: request.requestId, result });
       } catch (error) {
-        send({ kind: "result", requestId: (JSON.parse(line) as Partial<WorkerRequest>).requestId, result: {
+        send({ kind: "result", requestId: request.requestId, result: {
           status: "failed",
           diagnostics: [error instanceof Error ? error.stack ?? error.message : String(error)],
           fetchAttempts: [...fetchAttempts],

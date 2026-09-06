@@ -65,12 +65,21 @@ export interface RepeatComparison {
 
 export interface CancellationObservation {
   child: string;
+  engineVersion: string | null;
   readyMs: number | null;
+  compileStarted: boolean;
+  compileCompleted: boolean;
+  compileStartMs: number | null;
+  compileCompleteMs: number | null;
   deadlineMs: number;
   terminatedMs: number | null;
-  heartbeatCount: number;
+  terminationAfterCompileMs: number | null;
+  heartbeatBefore: number;
+  heartbeatDuring: number;
   exitCode: number | null;
   signal: string | null;
-  timedOut: boolean;
+  deadlineReached: boolean;
+  stdout: string;
+  stderr: string;
   diagnostics: string[];
 }
