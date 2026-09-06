@@ -1,0 +1,42 @@
+[
+  {
+    "source": "OpenSans.ttf",
+    "sourceSha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+    "axes": {
+      "wght": 400,
+      "wdth": 100
+    },
+    "output": "OpenSans-Regular.ttf",
+    "sha256": "3199e9a428d9eb72c6a826914379b8437b259ed217c1c1ef70d23450d6c2385a"
+  },
+  {
+    "source": "OpenSans.ttf",
+    "sourceSha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+    "axes": {
+      "wght": 700,
+      "wdth": 100
+    },
+    "output": "OpenSans-Bold.ttf",
+    "sha256": "3a1047b3cb66cb09116c3d61213f88fb5bdea15b607db8ef4ded50d544d7d899"
+  },
+  {
+    "source": "OpenSans-Italic.ttf",
+    "sourceSha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+    "axes": {
+      "wght": 400,
+      "wdth": 100
+    },
+    "output": "OpenSans-Italic.ttf",
+    "sha256": "761896fc69bc93ce7794dbc483c975af243885aef1c593921444d72933360954"
+  },
+  {
+    "source": "OpenSans-Italic.ttf",
+    "sourceSha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+    "axes": {
+      "wght": 700,
+      "wdth": 100
+    },
+    "output": "OpenSans-BoldItalic.ttf",
+    "sha256": "8fe1b33c23b8fdedce523e4c137d3c004e9a217b21e7ca27669a0fe7880b1595"
+  }
+]

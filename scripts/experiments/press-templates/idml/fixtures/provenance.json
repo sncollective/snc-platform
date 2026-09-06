@@ -1,0 +1,32 @@
+{
+  "source_repository": "https://github.com/paged-media/core",
+  "source_revision": "a6b8606ce1c0326b8301e5e0a58eb2cd435102a5",
+  "fixture_license": "MPL-2.0 (open option of upstream dual license)",
+  "license_clear_corpus_statement": "https://docs.paged.media/docs/idml/test-corpus/how-we-test/",
+  "generator_source": "crates/paged-gen/src/samples/geometry.rs",
+  "generator_command": "cargo run --manifest-path generator/Cargo.toml --locked --bin paged-gen -- emit --sample geometry --out generated",
+  "generator_derivation": "Unchanged upstream source; separate copied manifest resolves workspace dependencies and omits dev-only renderer/git dependencies. See generator-Cargo.toml and lock, with sibling source/ checkout.",
+  "rust_used": "1.94.0",
+  "upstream_toolchain_pin": "1.94.1",
+  "reference_source": "corpus/generated/geometry.pdf",
+  "reference_metadata": "geometry.export.meta.json",
+  "reference_pages": 20,
+  "pairing_limit": "Author metadata pairs geometry.idml/geometry.pdf. The regenerated input has no original export-time IDML hash; page labels and count match the reference.",
+  "font_limit": "IDML declares Open Sans; original reference PDF embeds MinionPro-Regular. Cause of this mismatch is not independently established. No typography equality claimed; Minion font data is not extracted or redistributed as a font file.",
+  "font_derivation": "Four OFL Open Sans static instances from upstream corpus fonts, using fontTools4.57.0 at wght400/700, wdth100, updateFontNames=True. See font-derivation.json and fonts/LICENSE.txt.",
+  "scope": "Twenty geometric-transform rectangle/label pages only, not a press-document/photo/crop or general IDML corpus.",
+  "sha256": {
+    "LICENSE-MPL-2.0.txt": "3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+    "font-derivation.json": "87205ff8d8f285c9d2bd0f502b411b04157e310d8e5dcda2b3e722f55844edb8",
+    "fonts/LICENSE.txt": "fbbbcfef55318de350562559b671360de6d597112ecc5c73881b05092db89602",
+    "fonts/OpenSans-Bold.ttf": "3a1047b3cb66cb09116c3d61213f88fb5bdea15b607db8ef4ded50d544d7d899",
+    "fonts/OpenSans-BoldItalic.ttf": "8fe1b33c23b8fdedce523e4c137d3c004e9a217b21e7ca27669a0fe7880b1595",
+    "fonts/OpenSans-Italic.ttf": "761896fc69bc93ce7794dbc483c975af243885aef1c593921444d72933360954",
+    "fonts/OpenSans-Regular.ttf": "3199e9a428d9eb72c6a826914379b8437b259ed217c1c1ef70d23450d6c2385a",
+    "generator-Cargo.lock": "7f1361628bb79819db2a00c88745064d64c0eedc40d2d0eb871b379dc5621362",
+    "generator-Cargo.toml": "d19470003135b8a41e0c958445e70c0e7eac29d9483c5cd1d285ae1d1b8fbf4e",
+    "geometry.export.meta.json": "9fb558ffdbf3754b2004ae4386cfc81c1c97a9c6ce99bcf891d37fae185823f5",
+    "geometry.idml": "a9f41c004ff683f393a62282c1d4d839de4a9bbc746d1837294fd8bbc1584d65",
+    "reference.pdf": "d5b68e11961a9e5d56bd1cde85428bb83b90fc03c9ed9c2fd431dc76e9e285c0"
+  }
+}

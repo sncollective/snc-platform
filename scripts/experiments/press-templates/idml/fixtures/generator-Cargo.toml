@@ -1,0 +1,23 @@
+[package]
+name = "paged-gen-standalone"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.80"
+publish = false
+license = "MPL-2.0 OR LicenseRef-PMEL"
+
+[lib]
+name = "paged_gen"
+path = "../source/crates/paged-gen/src/lib.rs"
+
+[[bin]]
+name = "paged-gen"
+path = "../source/crates/paged-gen/src/bin/paged-gen.rs"
+
+[dependencies]
+anyhow = "=1.0.104"
+base64 = "=0.22.1"
+blake3 = "=1.8.5"
+clap = { version = "=4.6.1", features = ["derive"] }
+quick-xml = { version = "=0.41.0", features = ["serialize"] }
+zip = { version = "=2.4.2", default-features = false, features = ["deflate"] }

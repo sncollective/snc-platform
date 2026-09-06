@@ -1,7 +1,7 @@
 ---
 id: press-template-idml-probe
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-artifact-experiments
 depends_on: []
@@ -23,15 +23,24 @@ this material. Use the installed native import surface to measure supported
 geometry, typography/images and failures against that reference, not a PDF
 we generated ourselves and then declared authoritative.
 
-## Blocker (2026-09-06)
+## Acquired source and scope
 
-No suitable explicitly paired and licensed source was located in a bounded
-public lookup. SimpleIDML at f72114d42c0def3cbe0e52b2733f9e18cdda44fd contains
-IDML fixtures and module1.pdf, but no explicit corresponding module1.idml;
-pairing and Adobe font/media redistribution rights are not established.
-This near-match is not an accepted fixture. Need operator-provided material
-with permission or a public source whose pairing and rights can be verified.
-The independent Typst checkpoint may proceed while this remains blocked.
+A targeted follow-up located Paged Media's public generated corpus, whose
+source docs explicitly pair generated IDML with InDesign-exported reference
+PDFs and state the public fixtures are redistributable. Used the MPL-2.0
+option at source revision a6b8606ce1c0326b8301e5e0a58eb2cd435102a5. Generated
+geometry.idml from unchanged author source using an isolated manifest; retained
+the original geometry.pdf and export metadata, not a self-rendered reference.
+The 20 variant labels and page count match; no original export-time IDML hash
+is supplied. That pairing limit remains explicit.
+
+This fixture covers geometric transforms and labels only. IDML declares Open
+Sans; the reference PDF embeds Minion Pro Regular. The cause of the difference
+is not independently established; typography equality is not claimed. Four
+OFL Open Sans static faces derived from upstream fonts enable the native
+import without changing system fonts. All source hashes, licenses, derivation
+and exact build identities live in the committed fixture manifest. The
+SimpleIDML near-match was not adopted.
 
 ## Acceptance
 
@@ -44,8 +53,35 @@ The independent Typst checkpoint may proceed while this remains blocked.
 - Do not copy games-specific exporter code, claim full IDML round-trip support,
   or treat missing input as a successful negative experiment.
 
+## Implementation and verification
+
+- Host-owned bounded fixture acquisition/import probe; no independent child
+  review and no renderer SDK adoption.
+- Files: `scripts/experiments/press-templates/idml/` contains the pinned input
+  pair, export metadata, MPL/OFL notices, font derivation, minimal native
+  import/inspection commands and EVIDENCE.md. No game repository or production
+  API/web code changed.
+- Source input checks: ZIP integrity, 70 entries/64,533 uncompressed bytes,
+  exact SHA-256 records, all 20 labels equal to the reference in order.
+- `python3 scripts/experiments/press-templates/idml/run.py` completed the native
+  import and generated its comparison receipt. Initial missing-font modal was
+  observed and bounded, even with -g. Loading all four declared static faces
+  in an isolated HOME resolved it; the reproducible runner now preflights fonts.
+- Result: import succeeded, fidelity FAILED. The reference has 20 A4 pages;
+  Scribus 1.6.6 produced 20 Letter pages. Page-1 visual inspection confirms a
+  displaced label and clipped bottom-right square instead of the centered
+  reference square. This is not explained away as font mismatch or hidden by
+  resizing candidate images to the reference canvas.
+- Evidence: `scripts/experiments/press-templates/idml/EVIDENCE.md` and generated
+  results/probe-botv65a1 receipts. No positive photo/crop, typography or general
+  IDML round-trip capability is claimed.
+- This is a completed negative experiment, not a successful bridge. The later
+  IDML interchange feature must resolve these failures or establish a different
+  tested supported subset before production adoption. No fixes to the input or
+  Scribus were made merely to make fidelity pass.
+
 ## Lifecycle
 
-This child remains implementing but blocked until the source prerequisite is
-satisfied. Verified checkpoint completion goes directly to done; parent feature
-review handles the integrated evidence. No separate child-story review.
+Verified evidence checkpoint complete, directly at done. Parent feature review
+owns the integrated conclusions; no separate implementation review was run
+for this child.
