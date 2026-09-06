@@ -196,7 +196,16 @@ producer dependency.
   SLA/CSV/generator example. Its inventory and hashes are recorded in the
   artifact-experiments feature. Native-source acquisition no longer blocks
   that feature's design; runtime/font, full export-recipe and separate IDML
-  fidelity evidence remain explicit gaps. No experiment results are claimed.
+  fidelity evidence remain explicit gaps. No experiment results are claimed
+  by that input-inventory update.
+- Platform continuation (2026-09-06): artifact-experiments is now done after
+  one fresh Astra feature review and four verified harness corrections
+  (closure 0e671c5). Typst CLI/Bun-WASM supports the bounded synthetic fixture;
+  the acquired IDML/native comparison yields negative fidelity evidence.
+  Nine Typst tests/24 engine results and four IDML receipt/PDF tests pass.
+  Registry and experiments are complete; primitives-compiler and artifact-
+  contract are ready for design. This does not approve production adapters or
+  the game exporter, and the epic remains implementing.
 
 ## Foundation references
 
