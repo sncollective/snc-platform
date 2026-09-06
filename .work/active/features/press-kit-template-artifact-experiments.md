@@ -211,19 +211,74 @@ openDoc, saveDocAs, closeDoc, getPageSize and textOverflows; PAGE_1 and unit/
 orientation constants are available under `scribus`. Presence is not proof
 that the borrowed scripts' argument or export behavior is compatible.
 
-Scribus's own font inventory lacks Arial Regular/Bold/Bold Italic and
-Verdana Regular. Liberation Sans and DejaVu Sans variants are available.
-Native fidelity requires licensed original fonts or an explicitly approved
-font substitution. Do not silently substitute while claiming unchanged fit.
-No document was open during the probe; the SLA and source scripts remain
-unmodified. Ephemeral receipts: /tmp/snc-scribus-preflight.Cqn769/result.json
-and launch.log; durable findings are summarized here.
+The runtime inventory lacked Arial Regular/Bold/Bold Italic and Verdana
+Regular. The operator explicitly approved open-font substitution; the native
+input preparation below records that change. No document was open during the
+initial runtime probe. Ephemeral receipts:
+/tmp/snc-scribus-preflight.Cqn769/result.json and launch.log; durable findings
+are summarized here.
+
+## Open-font native baseline preparation (2026-09-06)
+
+The operator explicitly approved changing to open fonts. Updated the source
+Template.sla with eight asserted font-attribute substitutions only; dimensions,
+content fields, styles and legacy format marker are otherwise unchanged.
+Sublimate source commit: `41f5193` (Template.sla + README only; the supplied
+borrowed scripts remain untracked and untouched).
+
+Mapping and installed font provenance:
+- Arial Regular → Liberation Sans Regular.
+- Arial Bold → Liberation Sans Bold.
+- Arial Bold Italic → Liberation Sans Bold Italic.
+- Verdana Regular → DejaVu Sans Book.
+- Debian packages: fonts-liberation 1:2.1.5-3 (SIL OFL 1.1) and
+  fonts-dejavu-core 2.37-8 (Bitstream Vera license; DejaVu changes public
+  domain). Their installed copyright files were inspected. No font binaries
+  were copied into either repository.
+- Updated Template.sla SHA-256:
+  abfdaa1ceb4689d27d82c7c707d32395a19895dbdaff9d6f47ba88d6abafdef2.
+
+Verification used isolated temporary inputs/preferences/output, not the
+borrowed shell/export scripts. The bundled generator CLI merged the 15-row
+sample from the mapped legacy template; a bounded Scribus Scripter probe
+opened it, inspected every text frame, and exported all 15 pages. PDF page
+size is 500×720 points. `textOverflows` reported no overflow in any frame;
+`pdffonts` confirms embedded Liberation Sans Regular/Bold/Bold Italic and
+DejaVu Sans, with no Arial/Verdana dependence. A vision-capable Luna reviewer
+read pages 1 (vertical) and 7 (horizontal) and found the intended content
+legible and within the canvas; the H content is rotated within that canvas.
+This is not a claim of fidelity to unavailable proprietary-font output or
+validation of the full print/TTS imposition workflow.
+
+### Format upgrade blocked by generator cleanup
+
+Native save/reopen through Scribus 1.6.6 preserved the blank mapped template's
+object measurements and rendered pixels. But merging the modernized template
+with the bundled generator produced different pixels on all 15 pages, despite
+zero reported text overflow. The same vision check found severe crossing
+borders and clipped/obscured content in modern-generated pages 1 and 7.
+
+Inspected mechanism: legacy PAGEOBJECT directly contains ITEXT/para; native
+1.6.6 saves nest these in StoryText. The generator's empty-text cleanup removes
+the inner StoryText rather than the containing PAGEOBJECT in that shape,
+leaving inactive orientation frames behind. The legacy merge has 65 total
+PAGEOBJECTs; the modern merge keeps 135. The font substitution is accepted;
+the modernized source replacement is not. Retain legacy storage until this
+specific cleanup path is adapted and merged-card fidelity reverified. Do not
+mistake a successful open/save or zero-overflow report for an end-to-end pass.
+
+Local receipts are copied under Sublimate's gitignored
+output/open-fonts-2026-09-06 directory: cards-legacy.pdf (accepted font smoke
+proof), cards-modern.pdf (failed conversion diagnostic), representative PNGs,
+and input/template/card comparison JSON. Working probes are ephemeral under
+/tmp/sublimate-fonts.TbQGdy. The source README carries the format restriction.
 
 ## Remaining evidence gaps
 
-- Confirm the operator's actual tool versions and licensed font availability
-  before comparing native layout. Keep input originals read-only; use local
-  disposable copies and do not redistribute game/font assets without permission.
+- The approved open-font baseline is available on Scribus 1.6.6; original-font
+  equivalence is not claimed. Native format modernization is blocked on the
+  generator cleanup issue above. Preserve baseline evidence before changes
+  and do not redistribute game/font assets without permission.
 - Print-and-play/TTS scripts are now supplied as a borrowed recipe requiring
   adaptation, but no matching authored output/reference is provided. This
   enables concrete adaptation design; it does not establish a working
@@ -231,11 +286,12 @@ and launch.log; durable findings are summarized here.
 - A representative licensed IDML plus authored reference PDF/assets is still
   needed for the separate fidelity leg; it may be separately sourced.
 
-No source files were copied or modified and none of the supplied export
-scripts were executed. Inventory and count checks are not a render pass.
-The feature stays drafting. Proceed to feature-design using the native
-example and borrowed recipes, retaining explicit gates for missing evidence
-rather than substituting synthetic results.
+The source font substitution and bounded baseline preparation above are
+complete; the borrowed print/TTS export scripts have not been adapted or run.
+The feature stays drafting: full harness design, wrapping/overflow and resource
+experiments, MCP comparison, IDML fidelity, and export adaptation remain.
+Proceed to feature-design using the measured native baseline and borrowed
+recipes, retaining explicit gates for missing evidence.
 
 ## Foundation references
 
