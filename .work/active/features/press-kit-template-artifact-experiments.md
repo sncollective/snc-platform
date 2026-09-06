@@ -250,7 +250,7 @@ legible and within the canvas; the H content is rotated within that canvas.
 This is not a claim of fidelity to unavailable proprietary-font output or
 validation of the full print/TTS imposition workflow.
 
-### Format upgrade blocked by generator cleanup
+### Format conversion regression (unpatched generator)
 
 Native save/reopen through Scribus 1.6.6 preserved the blank mapped template's
 object measurements and rendered pixels. But merging the modernized template
@@ -262,16 +262,17 @@ Inspected mechanism: legacy PAGEOBJECT directly contains ITEXT/para; native
 1.6.6 saves nest these in StoryText. The generator's empty-text cleanup removes
 the inner StoryText rather than the containing PAGEOBJECT in that shape,
 leaving inactive orientation frames behind. The legacy merge has 65 total
-PAGEOBJECTs; the modern merge keeps 135. The font substitution is accepted;
-the modernized source replacement is not. Retain legacy storage until this
-specific cleanup path is adapted and merged-card fidelity reverified. Do not
-mistake a successful open/save or zero-overflow report for an end-to-end pass.
+PAGEOBJECTs; the unpatched modern merge keeps 135. That modernized output
+was rejected. The focused repair and accepted conversion below resolve this
+specific defect; retain this failed case as a regression example. Successful
+open/save or zero-overflow checks alone are not an end-to-end pass.
 
 Local receipts are copied under Sublimate's gitignored
 output/open-fonts-2026-09-06 directory: cards-legacy.pdf (accepted font smoke
 proof), cards-modern.pdf (failed conversion diagnostic), representative PNGs,
 and input/template/card comparison JSON. Working probes are ephemeral under
-/tmp/sublimate-fonts.TbQGdy. The source README carries the format restriction.
+/tmp/sublimate-fonts.TbQGdy. These are pre-fix diagnostics, not the current
+patched generator's output.
 
 ## Upstream generator comparison (2026-09-06)
 
@@ -303,24 +304,54 @@ generator results:
 - Modern input: all 15 page rasters match the already-rejected corrupt output;
   135 PAGEOBJECTs, again no reported text overflow.
 
-Result: newer upstream is a viable replacement candidate for the current
-legacy-format baseline, but upgrading alone does not resolve modernization.
-Recommendation pending adoption: use the exact tested upstream revision, then
-make a separately tested narrow cleanup fix rather than maintaining the old
-bundle or assuming its replacement fixes this defect. Do not alter the native
-format until the repaired merge's rendered output passes comparison.
+Result: upgrading alone does not resolve modernization. The operator approved
+using this exact upstream pin plus a separately tested cleanup fix; that
+adoption and native conversion are completed below. Unmodified upstream must
+not be treated as equivalent to the patched local tree.
 
 No vendored files or source template were changed in this comparison. Local
 receipts are under /tmp/snc-sg-upstream.iJw2qG (checkout, merged files, PDFs,
 page PNGs, render-report.json and comparison.json). This does not complete
 the broader experiment feature or its separate IDML/MCP legs.
 
+## Accepted upstream upgrade and native conversion (2026-09-06)
+
+Completed standalone repair `story-fix-scribus-modern-cleanup` with bounded
+inline review. Full story evidence is recoverable at platform git ref
+`35b39c6`; the terminal item is archived as a bodyless stub.
+
+Sublimate source commits (all local, no push):
+- `a1d37d7`: vendor upstream master 2b2f1ff (4.0.0) with MIT license and
+  exact provenance; obsolete vendor bytecode/metadata removed.
+- `727f22d`: minimal local cleanup patch and six unittest/CLI regression
+  tests. Remove the actual PAGEOBJECT after modern StoryText becomes empty;
+  guard against treating the last child as a preceding paragraph at index 0.
+- `b561ec0`: accept the native Scribus 1.6.6 Template.sla save only after
+  the repaired modern merge passed rendered comparison. The source README
+  and ScribusGenerator/UPSTREAM.md document the required local patch.
+
+Verification: the bundled and unmodified upstream implementations failed
+three assertions in six regression tests; the patch passes all six, including
+the actual modernized source-template CLI merge. Re-ran both legacy and
+modern 15-row inputs, obtaining 65 PAGEOBJECTs in each. Scribus 1.6.6 exports
+both without reported text overflow; all 15 pages from each match the accepted
+open-font baseline in RGB pixels at the same 900-pixel scale. The two-page
+baseline vision review is not represented as 15 new visual inspections.
+
+Template.sla is now natively saved in 1.6.6 format, with unchanged dimensions,
+placeholders and approved open-font choices. Current SHA-256:
+1d589184ca427fce8e2a7cafca39873c2618caf2d30d6e1181b466ddb92819da.
+This is a real Scribus save, not a hand-edited format marker. Source tests:
+`PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v` from
+Sublimate root. Local render receipts: /tmp/sublimate-cleanup-fixed.ZSzGXP.
+The borrowed print/TTS exporter files remain untouched and untracked there.
+
 ## Remaining evidence gaps
 
-- The approved open-font baseline is available on Scribus 1.6.6; original-font
-  equivalence is not claimed. Native format modernization is blocked on the
-  generator cleanup issue above. Preserve baseline evidence before changes
-  and do not redistribute game/font assets without permission.
+- The modern open-font baseline is verified on Scribus 1.6.6 with the pinned
+  generator and documented local patch. Original-font equivalence is not
+  claimed. Preserve baseline evidence and patch provenance on later changes;
+  do not redistribute game/font assets without permission.
 - Print-and-play/TTS scripts are now supplied as a borrowed recipe requiring
   adaptation, but no matching authored output/reference is provided. This
   enables concrete adaptation design; it does not establish a working
