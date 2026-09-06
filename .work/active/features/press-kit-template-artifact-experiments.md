@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-experiments
 kind: feature
-stage: drafting
+stage: implementing
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: []
@@ -35,8 +35,10 @@ running the experiment:
 Typst CLI was found at 0.15.0 (`3ae52774`). The operator has installed the
 Scribus 1.6.6 AppImage; the runtime preflight below verifies headless Scripter
 startup and API availability, not template/export fidelity. Bun/WASM bindings
-and MCP remain unvalidated. Record exact tool/build identities and actual
-experiment results rather than treating installation as a render pass.
+and MCP are not production-validated. The temporary Bun API probe in the
+design section verifies only the named operations; the reproducible fixture
+matrix remains to be implemented. Record exact tool/build identities and
+actual results rather than treating installation as a complete render pass.
 
 ## Experiment order and boundaries
 
@@ -383,12 +385,137 @@ Platform work on card imposition, TTS grids or game-tool convenience features.
   needed for the separate fidelity leg; it may be separately sourced.
 
 The source font substitution, format repair and bounded native baseline are
-complete. The feature stays drafting: its remaining Platform work is the
+complete. The feature is implementing: its remaining Platform work is the
 press-shaped Typst CLI/Bun-WASM probe, wrapping/overflow and resource evidence,
 a bounded MCP comparison where it adds value, separate IDML fidelity, and
 minimal portable primitives/contracts. Each leg must report its own evidence
 gaps; missing IDML inputs need not prevent a bounded Typst probe. Further game
 exporter adaptation or review is outside this feature's completion boundary.
+
+## Platform experiment design (2026-09-06)
+
+### Scope and architectural choice
+
+Continue on Platform only. Native Scribus load/merge/render evidence above is
+an input snapshot; games-side exporter review, polish and MCP ergonomics are
+not lifecycle gates. Two independent checkpoints cover the remaining learning:
+a press-shaped Typst CLI/Bun-WASM probe, then a separately evidenced IDML
+fidelity probe. Do not claim the feature complete until the required evidence
+exists. MCP has no distinct Platform operation to compare at this stage; record
+it as unvalidated/deferred, not a successful experiment.
+
+Choose a small, standalone experiment package under
+`scripts/experiments/press-templates/typst/`, outside production workspaces.
+Rejected: adding the compiler to the API before evidence, and building a
+universal render/primitive layer before the second engine works. Dependencies
+are pinned in this package's own manifest/lock; production manifests remain
+unchanged. Use the operator-approved domain docs and epic as foundations.
+
+### API evidence before implementation
+
+A temporary install/probe verified the published 0.7.0 packages:
+`@myriaddreamin/typst.ts`, `typst-ts-web-compiler`, and `typst-ts-renderer`
+(Apache-2.0). The compiler's actual embedded `sys.version` is 0.14.2, while
+local CLI is 0.15.0. Preserve that distinction; cross-engine differences must
+not be attributed to Bun/WASM alone. The release-candidate dist-tag is not
+needed for this baseline.
+
+Verified initialization: local WASM bytes via `getModule`, binary fonts via
+`loadFonts(..., { assets: false })`, `addSource`, `mapShadow`, and
+`runWithWorld` with `world.compile`, `world.query`, `world.pdf`. The probe
+compiled and returned real fit metadata with no fetch attempts. Query the
+world directly: the published convenience `compiler.query` adds another
+JSON parse; do not depend on it without a dedicated check. The Promise-returning
+API must not be assumed nonblocking; measure event-loop/cancellation behavior.
+
+### Units and exact boundaries
+
+- `fixtures/press.typ`, `fixtures/content.json`, `fixtures/hero.svg`, and
+  licensed `fixtures/fonts/`: synthetic press one-sheet (not campaign copy or
+  a product design), fixed Letter page/margins and named content/image slots.
+  Record all hashes and font licenses. One small direct template is enough;
+  no production token compiler. Capture page/content dimensions in points,
+  label measured metadata, and fail strict output when actual layout exceeds
+  the available region. Never infer fit from string length.
+- `cases.ts`: fixtures for normal content, equal-length narrow/wide text that
+  actually wraps differently, overflow, missing font and missing image/file.
+  Each declares an expectation; measurements are emitted separately. Include
+  small read/parse validation tests, not a new content schema framework.
+- `wasm-worker.ts`: one process-bound compiler runner with local font/WASM
+  inputs, diagnostics and observed fit metadata. Use `runWithWorld` to keep
+  query and PDF results tied to one execution. Probe repeated use and
+  input changes explicitly; clean up or end the isolated process on errors.
+- `run.ts`/`process.ts`: CLI and Bun worker execution, bounded output/time,
+  owned-process termination and receipt collection. CLI uses explicit root,
+  isolated package cache, explicit font path, ignored system/embedded fonts,
+  and fixed creation time. Do not claim a package cache is a network sandbox.
+  WASM defaults must not fetch fonts/packages; block and record fetch attempts.
+- `tests/*.test.ts`: Vitest checks for fixture expectations, process deadlines,
+  diagnostics/status interpretation, missing output and input/provenance
+  preservation. Use actual engine runs for engine behavior, not mocked fit.
+- `README.md`, `results/` (generated, ignored), and a bounded committed evidence
+  summary: commands, exact versions/hashes, repeatability/limitations, output
+  paths, and primitive candidates actually supported by these observations.
+
+```ts
+type Engine = "cli" | "bun-wasm";
+type ProbeStatus = "fit" | "overflow" | "diagnostic" | "timeout" | "failed";
+interface ProbeCase { id: string; content: Record<string, unknown>; expected: ProbeStatus }
+interface FitObservation { widthPt: number; heightPt: number; limitPt: number; fits: boolean }
+interface ProbeResult {
+  caseId: string; engine: Engine; engineVersion: string; status: ProbeStatus;
+  fit?: FitObservation; diagnostics: string[]; elapsedMs: number;
+  peakRssBytes: number | null; outputSha256?: string;
+}
+async function runCase(engine: Engine, fixture: ProbeCase, outputDir: string): Promise<ProbeResult>;
+```
+
+These are experiment-local records, not the eventual package descriptor or
+production render report. CLI measurement may compile/query without strict
+assertion to collect overflow dimensions, then strict PDF execution must reject
+that same oversized content. Record the two invocations and inputs honestly.
+Missing-font warnings must be surfaced even if an engine emits PDF bytes.
+
+### Verification
+
+Run each ordinary fixture repeatedly with pinned inputs. Record cold and warm
+behavior separately; measure event-loop liveness and terminate a deliberately
+long-running child under an external deadline. Memory values may be unavailable
+or lower-bound samples; label them, never manufacture a precise peak. A stopped
+child proves that boundary's cancellation, not safe API-process WASM execution.
+
+Inspect PDF page size/text, rasterize successful outputs, compare repeat runs
+within each engine, and visually inspect the press fixture. Compare across the
+0.14.2/0.15.0 engines only as version-skewed observations. Test font/image
+failures, loud overflow and the equal-character different-wrap case. Preserve
+source inputs and production manifest/lockfiles. No platform API suite is
+needed unless production code changes; run the isolated package's tests and
+actual fixture commands instead.
+
+### IDML checkpoint
+
+A bounded public-source search found no clearly licensed, explicitly paired
+IDML/authored-reference-PDF fixture. SimpleIDML at f72114d42c0def3cbe0e52b2733f9e18cdda44fd
+is a near-match, not an accepted fixture: the PDF pairing and Adobe font/media
+rights are not established. Do not substitute a self-rendered PDF as the
+reference. The independent IDML story owns acquisition/provenance and the
+native import comparison once the inputs exist; it does not block the Typst
+checkpoint. Its missing-input state remains explicit.
+
+### Order, simplification and review
+
+- `press-template-typst-probe`: implement the small reproducible Typst evidence
+  package; no dependence on game-exporter completion or IDML availability.
+- `press-template-idml-probe`: independent but blocked on a suitable source pair.
+- Reconcile primitive candidates and remaining gaps in this feature after its
+  checkpoints. Do not advance production prerequisites on hypothetical evidence.
+
+Stories are checkpoints, not separate review units. One cohesive Typst worker
+(Luna xhigh) is sufficient; no broad fan-out. Child verification closes the
+checkpoint directly; standard fresh feature review waits for the feature's
+actual integrated completion. Risks: version skew, apparently asynchronous
+WASM that blocks, missing-resource fallback masked by output bytes, premature
+universal contracts, and research-negative claims stronger than the search.
 
 ## Foundation references
 
