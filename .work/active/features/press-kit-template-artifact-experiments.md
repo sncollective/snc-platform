@@ -273,6 +273,48 @@ proof), cards-modern.pdf (failed conversion diagnostic), representative PNGs,
 and input/template/card comparison JSON. Working probes are ephemeral under
 /tmp/sublimate-fonts.TbQGdy. The source README carries the format restriction.
 
+## Upstream generator comparison (2026-09-06)
+
+At the operator's suggestion, cloned upstream ScribusGenerator into an
+isolated temporary checkout and compared it with the bundled 3.0.0 python3
+copy. Upstream master currently identifies itself as 4.0.0; tested exact
+commit `2b2f1ffd142de19a78686dffa2fe16a27d5d1982` (2026-01-09). The Python 3
+line is now master; legacy Python 2 is archive-python2-scribus1.5.x. The 4.0
+tag points to `fdd8771` (2024-04-17); the tested master commit includes later
+fixes. Runtime source retains the MIT license. These are observed refs and
+source claims, not inferred maintenance or arbitrary future compatibility.
+
+Sources:
+- [Pinned README](https://github.com/berteh/ScribusGenerator/blob/2b2f1ffd142de19a78686dffa2fe16a27d5d1982/README.md)
+- [Pinned backend](https://github.com/berteh/ScribusGenerator/blob/2b2f1ffd142de19a78686dffa2fe16a27d5d1982/ScribusGeneratorBackend.py)
+
+Relevant changes include CSV row-range handling, multi-record/multi-page merge
+fixes, a CLI help-format fix, and a macOS GUI. However, `remove_empty_texts`
+has the identical Python AST to the bundled function, including its assumption
+that ITEXT's parent is the object to remove.
+
+Executed both the open-font legacy SLA and its native 1.6.6 saved form through
+the upstream CLI with the same 15-row CSV, isolated HOME/output and disabled
+Python bytecode writes. Rendered each merged document in Scribus 1.6.6 and
+compared all page pixels at the same 900-pixel raster scale against the bundled
+generator results:
+- Legacy input: all 15 page rasters match the accepted font smoke baseline;
+  65 PAGEOBJECTs, no reported text overflow.
+- Modern input: all 15 page rasters match the already-rejected corrupt output;
+  135 PAGEOBJECTs, again no reported text overflow.
+
+Result: newer upstream is a viable replacement candidate for the current
+legacy-format baseline, but upgrading alone does not resolve modernization.
+Recommendation pending adoption: use the exact tested upstream revision, then
+make a separately tested narrow cleanup fix rather than maintaining the old
+bundle or assuming its replacement fixes this defect. Do not alter the native
+format until the repaired merge's rendered output passes comparison.
+
+No vendored files or source template were changed in this comparison. Local
+receipts are under /tmp/snc-sg-upstream.iJw2qG (checkout, merged files, PDFs,
+page PNGs, render-report.json and comparison.json). This does not complete
+the broader experiment feature or its separate IDML/MCP legs.
+
 ## Remaining evidence gaps
 
 - The approved open-font baseline is available on Scribus 1.6.6; original-font
