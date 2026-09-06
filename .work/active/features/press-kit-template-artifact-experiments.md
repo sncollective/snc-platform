@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-experiments
 kind: feature
-stage: implementing
+stage: review
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: []
@@ -523,7 +523,7 @@ universal contracts, and research-negative claims stronger than the search.
 - Execution: one Luna xhigh worker for the Typst package, host-owned bounded
   IDML acquisition/native comparison and corrective verification. Two child
   checkpoints are done; no independent child-story reviews were introduced.
-- Typst: commits 077af07, d9ac300 and 1fbbb44. Six isolated Vitest tests passed
+- Typst: commits 077af07, d9ac300 and 1fbbb44. Nine isolated Vitest tests passed
   again under host verification; 24 CLI/WASM case runs match their declared
   expected outcomes. Same 600-character narrow/wide bodies measured about
   335.61pt and 438.63pt; normal fit about 320.89pt; overflow about 2145.91pt is
@@ -575,6 +575,27 @@ integrity issues are accepted as current-cycle blockers before closure:
 Closure is fix-verification only under standard weight; no second independent
 pass is requested. No production-adapter work, matched-version guarantee,
 Rust-renderer adoption or stylistic refactor is required by these findings.
+
+### Fix verification
+
+All four accepted findings are resolved and receiver-verified:
+- f3443ee adds separate lifecycle/compile watchdogs, TERM→KILL escalation and
+  reaping; real-child tests cover READY-without-compile and TERM-resistant
+  initialization failure. CLI launch/crash/invalid-version failures no longer
+  satisfy a negative fixture, and exact generated case JSON is hashed.
+- e02cbf2 validates IDML receipt shape/count and independently checks the PDF's
+  actual total before comparing it with the reference. An under-reported
+  candidate is rejected; a consistent shorter candidate is allowed as valid
+  negative fidelity evidence.
+- Host reran nine Typst Vitest tests (including 24 real engine results) and
+  four IDML unittest/real-PDF tests. The post-fix native IDML probe completed
+  with the same negative fidelity outcome.
+- Host checked all24 result content paths against their exact recorded hashes.
+  Final normal CLI/Bun images match the previously visually checked images in
+  decoded pixels; no new visual deviation was introduced by the fixes.
+
+No unresolved current-cycle blocker remains. The feature is restored to review
+for the standard fix-and-finish closure, not another independent pass.
 
 ## Foundation references
 
