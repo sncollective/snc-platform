@@ -1,0 +1,8 @@
+{
+  "fixture": "Synthetic press one-sheet",
+  "name": "Northline Signal",
+  "deck": "A fictional source-bound layout fixture.",
+  "body": "This synthetic paragraph exists only to exercise a bounded press-shaped layout. It describes no real campaign, person, release, or product. The fixture keeps its content intentionally plain so the observation remains about measured layout and resource handling.",
+  "font": "Liberation Sans",
+  "image": "hero.svg"
+}

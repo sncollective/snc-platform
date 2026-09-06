@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240" role="img" aria-label="Synthetic blue and orange press fixture graphic">
+  <rect width="640" height="240" fill="#dce6ed"/>
+  <rect x="32" y="32" width="576" height="176" rx="10" fill="#24495c"/>
+  <circle cx="170" cy="120" r="64" fill="#f3a35c"/>
+  <path d="M270 160h264V80H270z" fill="#f7f1e6"/>
+  <path d="M294 104h150v12H294zm0 26h204v12H294z" fill="#24495c"/>
+</svg>

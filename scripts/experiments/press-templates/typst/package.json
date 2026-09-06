@@ -1,0 +1,17 @@
+{
+  "name": "snc-press-typst-probe",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "probe": "bun run src/run.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@myriaddreamin/typst.ts": "0.7.0",
+    "@myriaddreamin/typst-ts-renderer": "0.7.0",
+    "@myriaddreamin/typst-ts-web-compiler": "0.7.0"
+  },
+  "devDependencies": {
+    "vitest": "4.0.18"
+  }
+}

@@ -1,7 +1,7 @@
 ---
 id: press-template-typst-probe
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-artifact-experiments
 depends_on: []
@@ -52,3 +52,15 @@ A verified child checkpoint advances directly to done. It receives no separate
 implementation review; the parent feature owns integrated review. Record exact
 commands/outcomes and limitations here. Parent completion still requires the
 independent IDML evidence; do not advance it on this checkpoint alone.
+
+## Implementation notes
+
+- Execution capability: `openai-codex/gpt-5.6-luna` xhigh, chosen for the bounded but cross-engine experiment; no nested agents or independent story review.
+- Review weight: not applicable; this child checkpoint advances directly to `done` after verification.
+- Files changed: isolated `scripts/experiments/press-templates/typst/` package, including pinned `package.json`/`bun.lock`, direct fixture and copied Liberation Sans license/font files, CLI/WASM process harness, cancellation probe, Vitest tests, README, and `EVIDENCE.md`.
+- Tests: `bun install --frozen-lockfile --ignore-scripts` (46 installs checked, no changes); `bun run test` (Vitest 4.0.18, 2 files, 5 tests passed); `bun run probe --repeats=2` (24 actual CLI/WASM results, 0 mismatches).
+- Evidence: recorded receipt `results/2026-09-06T20-38-59-426Z/receipt.json`; normal CLI/Bun raster paths and PDF inspection details are in `EVIDENCE.md`. Normal, narrow-wrap and wide-wrap outputs were byte/text/raster stable within each engine; overflow strict output was absent; missing-font diagnostics remained visible despite emitted PDFs; missing-image diagnostics emitted no PDF.
+- Cancellation: owned heartbeat child reported ready at 18ms, produced 12 post-ready heartbeats, and terminated at the 300ms deadline (300ms observed); this is a process-boundary observation, not an in-process WASM cancellation claim.
+- Simplification: kept the harness direct and fixture-local; no registry, generic renderer, production dependency, package admission layer, or universal contract was added.
+- Discrepancies from design: none. Cross-version behavior is explicitly labeled: CLI 0.15.0 versus WASM-embedded 0.14.2.
+- Adjacent issues parked: none. The IDML sibling remains implementing/blocked and untouched; the parent feature remains implementing.

@@ -1,0 +1,76 @@
+export type Engine = "cli" | "bun-wasm";
+export type ProbeStatus = "fit" | "overflow" | "diagnostic" | "timeout" | "failed";
+export type RunKind = "cold" | "warm";
+
+export interface ProbeCase {
+  id: string;
+  content: Record<string, unknown>;
+  expected: ProbeStatus;
+  note: string;
+}
+
+export interface FitObservation {
+  widthPt: number;
+  heightPt: number;
+  limitPt: number;
+  fits: boolean;
+}
+
+export interface ProbeResult {
+  caseId: string;
+  engine: Engine;
+  runKind: RunKind;
+  engineVersion: string;
+  status: ProbeStatus;
+  expected: ProbeStatus;
+  fit?: FitObservation;
+  diagnostics: string[];
+  elapsedMs: number;
+  compileElapsedMs?: number;
+  peakRssBytes: number | null;
+  outputSha256?: string;
+  measurementOutputSha256?: string;
+  pdfEmittedDespiteStatus: boolean;
+  fetchAttempts: string[];
+  outputPath?: string;
+  measurementPath?: string;
+  textSha256?: string;
+  rasterSha256?: string;
+  command?: string[];
+}
+
+export interface ProbeReceipt {
+  generatedAt: string;
+  packageRoot: string;
+  cliVersion: string;
+  wasmVersion: string;
+  packageVersions: Record<string, string>;
+  hashes: Record<string, string>;
+  results: ProbeResult[];
+  repeats: RepeatComparison[];
+  cancellation: CancellationObservation;
+  limitations: string[];
+}
+
+export interface RepeatComparison {
+  engine: Engine;
+  caseId: string;
+  runs: number;
+  runKinds: RunKind[];
+  byteStable: boolean | null;
+  normalizedStable: boolean | null;
+  rasterStable: boolean | null;
+  statuses: ProbeStatus[];
+}
+
+export interface CancellationObservation {
+  child: string;
+  readyMs: number | null;
+  deadlineMs: number;
+  terminatedMs: number | null;
+  heartbeatCount: number;
+  exitCode: number | null;
+  signal: string | null;
+  timedOut: boolean;
+  diagnostics: string[];
+}

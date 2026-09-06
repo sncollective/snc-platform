@@ -1,0 +1,6 @@
+node_modules/
+results/*
+!results/.gitkeep
+
+# Local probe logs and generated temporary fixtures.
+*.log
