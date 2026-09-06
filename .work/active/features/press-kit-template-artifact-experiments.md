@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-experiments
 kind: feature
-stage: implementing
+stage: review
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: []
@@ -371,7 +371,7 @@ IDML/reference-PDF fidelity probe, then derive the minimal shared primitives
 and descriptor/report vocabulary from measured evidence. Do not spend further
 Platform work on card imposition, TTS grids or game-tool convenience features.
 
-## Remaining evidence gaps
+## Known limits and ownership
 
 - The modern open-font baseline is verified on Scribus 1.6.6 with the pinned
   generator and documented local patch. Original-font equivalence is not
@@ -381,16 +381,17 @@ Platform work on card imposition, TTS grids or game-tool convenience features.
   native outputs; its pending review/visual acceptance belongs to the table-
   games handoff, not this feature. No physical-print or live TTS-import
   certification is claimed.
-- A representative licensed IDML plus authored reference PDF/assets is still
-  needed for the separate fidelity leg; it may be separately sourced.
+- The paired IDML/reference geometry corpus is acquired and tested. Native
+  import completes, but fidelity fails; font provenance differs across the pair
+  and photo/crop behavior is not exercised. This is a bounded negative result,
+  not production IDML acceptance.
+- The Typst probe covers synthetic press content through CLI0.15.0 and
+  WASM0.14.2, not arbitrary templates or matched-version engine equivalence.
+  Resource observations do not establish an API-process sandbox.
 
-The source font substitution, format repair and bounded native baseline are
-complete. The feature is implementing: its remaining Platform work is the
-press-shaped Typst CLI/Bun-WASM probe, wrapping/overflow and resource evidence,
-a bounded MCP comparison where it adds value, separate IDML fidelity, and
-minimal portable primitives/contracts. Each leg must report its own evidence
-gaps; missing IDML inputs need not prevent a bounded Typst probe. Further game
-exporter adaptation or review is outside this feature's completion boundary.
+The two Platform evidence checkpoints are verified and the feature is at
+review. Production primitives, package contracts and adapters remain separate
+features. Further game exporter work is not part of this completion claim.
 
 ## Platform experiment design (2026-09-06)
 
@@ -494,19 +495,19 @@ actual fixture commands instead.
 
 ### IDML checkpoint
 
-A bounded public-source search found no clearly licensed, explicitly paired
-IDML/authored-reference-PDF fixture. SimpleIDML at f72114d42c0def3cbe0e52b2733f9e18cdda44fd
-is a near-match, not an accepted fixture: the PDF pairing and Adobe font/media
-rights are not established. Do not substitute a self-rendered PDF as the
-reference. The independent IDML story owns acquisition/provenance and the
-native import comparison once the inputs exist; it does not block the Typst
-checkpoint. Its missing-input state remains explicit.
+The acquired Paged Media geometry corpus provides the author-generated IDML
+and its original InDesign-exported PDF with explicit metadata and public-corpus
+licensing. Source pin, font derivation, hashes, pairing limits and negative
+native comparison are recorded in `scripts/experiments/press-templates/idml/`.
+SimpleIDML's ambiguous pairing/asset rights were not adopted. The original
+reference PDF was not regenerated or altered to match the candidate.
 
 ### Order, simplification and review
 
 - `press-template-typst-probe`: implement the small reproducible Typst evidence
   package; no dependence on game-exporter completion or IDML availability.
-- `press-template-idml-probe`: independent but blocked on a suitable source pair.
+- `press-template-idml-probe`: independent acquisition and native comparison;
+  completed with a negative fidelity outcome.
 - Reconcile primitive candidates and remaining gaps in this feature after its
   checkpoints. Do not advance production prerequisites on hypothetical evidence.
 
@@ -516,6 +517,44 @@ checkpoint directly; standard fresh feature review waits for the feature's
 actual integrated completion. Risks: version skew, apparently asynchronous
 WASM that blocks, missing-resource fallback masked by output bytes, premature
 universal contracts, and research-negative claims stronger than the search.
+
+## Implementation notes and integrated evidence
+
+- Execution: one Luna xhigh worker for the Typst package, host-owned bounded
+  IDML acquisition/native comparison and corrective verification. Two child
+  checkpoints are done; no independent child-story reviews were introduced.
+- Typst: commits 077af07, d9ac300 and 1fbbb44. Six isolated Vitest tests passed
+  again under host verification; 24 CLI/WASM case runs match their declared
+  expected outcomes. Same 600-character narrow/wide bodies measured about
+  335.61pt and 438.63pt; normal fit about 320.89pt; overflow about 2145.91pt is
+  rejected by strict output. Missing-font warnings remain diagnostic even when
+  bytes are emitted. CLI0.15.0 and WASM0.14.2 are reported separately.
+- The host rejected the first generic heartbeat-only cancellation evidence and
+  required a real WASM stress run. Actual embedded engine self-limited the
+  infinite loop with a diagnostic before the external deadline; no forced kill
+  or in-process cancellation safety is claimed. Host tests confirm malformed
+  worker output/absent files cannot be accepted as fit.
+- Typst normal CLI visual inspection found legible contained content, hero and
+  marker. The CLI and WASM normal PNGs are decoded-pixel identical in the
+  recorded run; an apparent blank second image in the viewing tool is rejected
+  as rendering evidence because pixel contents and extracted PDF text agree.
+- IDML: commit e08ac8c acquires the MPL/OFL fixture and runnable native probe.
+  All20 variant labels and page counts match the reference. Native import
+  requires all four declared font faces even with -g; isolated font setup
+  resolves that modal. It then exports20 Letter pages instead of the reference's
+  A4 pages. Visual page1 comparison confirms displaced text and a clipped shape.
+  Expected Open Sans versus reference-embedded Minion differs; no typography
+  equality or broad IDML/photos/crops guarantee is asserted.
+- Evidence and commands: `scripts/experiments/press-templates/typst/EVIDENCE.md`
+  and `scripts/experiments/press-templates/idml/EVIDENCE.md`. Inputs/locks/licenses
+  and concise summaries are committed; generated receipts/artifacts are ignored.
+- No production API/web/shared manifests or code changed, and no games-side
+  continuation occurred in this Platform run. No production suite was run for
+  these isolated probes. No push.
+- Scope discipline: actual primitive candidates are point units/page boxes,
+  exact font/asset identity and diagnostics/provenance. No universal layout
+  model, production renderer adoption or successful IDML bridge is claimed.
+  Standard fresh feature review is the next integration boundary.
 
 ## Foundation references
 

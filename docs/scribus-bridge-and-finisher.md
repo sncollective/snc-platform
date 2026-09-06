@@ -58,10 +58,15 @@ a broad Scripter surface, interactive bridging, and a headless mode using
 and startup-dialog workarounds. These are project-reported capabilities,
 not local validation or a vetted dependency adoption.
 
-Local inspection on 2026-09-05 found Typst CLI `0.15.0 (3ae52774)` and no
-Scribus executable on `PATH`. Absence from `PATH` does not prove absence
-from the machine. Scribus, MCP, fonts, generator scripts and platform
-Bun/WASM integration still need environment-specific verification.
+Local Scribus 1.6.6 is installed and its headless Scripter/Python3.12.3
+surface has been exercised. Native source preparation and the game-exporter
+continuation are distinct from Platform's renderer integration. The
+[Platform IDML probe](../scripts/experiments/press-templates/idml/EVIDENCE.md)
+uses an isolated HOME/font set and bounded process; it demonstrates a
+missing-font modal even with -g, and a completed but unfaithful import once
+fonts are supplied. MCP remains unvalidated. The separate
+[Typst probe](../scripts/experiments/press-templates/typst/EVIDENCE.md)
+records the actual CLI/Bun-WASM behavior and version difference.
 
 Use native Scripter as the baseline and test what MCP adds: discovery,
 editing/inspection, invoking the existing recipe, and useful error/output
@@ -88,10 +93,14 @@ unsupported constructs instead of silently approximating them. Inspect
 the rendered output, not only whether the file opens. Test export/import
 directions separately; a one-way open test is not a round-trip test.
 
-Request the operator's actual Scribus version. The versions found in the
-release snapshot are candidate test configurations, not an assertion
-about the operator's installed version. IDML support is independent of
-the first useful Typst package and native Scribus recipe.
+The installed 1.6.6 probe supplies concrete negative evidence for one
+geometry/label corpus: preserved page count, wrong page canvas and clipped
+placement. The author reference embeds Minion Pro where the generated IDML
+declares Open Sans; that provenance difference forbids a typography-equality
+claim. Do not generalize this into universal import failure or compensate by
+rewriting input to make the comparison look green. Establish a tested supported
+subset before offering a faithful bridge. IDML production support remains
+independent of the first useful Typst package and native Scribus recipe.
 
 ## Physical-print finishing
 

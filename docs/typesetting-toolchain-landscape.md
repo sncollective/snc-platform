@@ -37,10 +37,14 @@ Typst compiles its own output, not HTML for Chromium to print.
 
 Local inspection on 2026-09-05 found Typst CLI `0.15.0 (3ae52774)`. This
 provides an experiment baseline, not proof of Bun/WASM integration.
-Evaluate the proposed typst.ts binding against the CLI with the same
-assets and content. In-process WASM is a candidate, not a guarantee of
-safe cancellation, resource containment, or production suitability. Use
-an isolated worker/process if the evidence requires it.
+The [bounded Typst probe](../scripts/experiments/press-templates/typst/EVIDENCE.md)
+now executes a synthetic press sheet through CLI0.15.0 and the stable 0.7.0
+JS package's embedded engine0.14.2. It verifies measured layout, loud overflow,
+resource diagnostics and repeat behavior with local fonts/assets. Keep engine
+versions distinct; this is not matched-version production certification.
+The real WASM stress case self-limits before its external deadline; no safe
+in-process cancellation guarantee follows. A bounded isolated process remains
+the experiment boundary, not an automatically adopted production architecture.
 
 ### IDML — designer interchange, with an explicit supported subset
 
@@ -52,8 +56,14 @@ CSS/Typst template or guarantee round-trip fidelity. Candidate tooling such
 as idmlkit must be verified
 against real files before adoption. Compare imports/exports against an
 authored reference PDF, including images, typography, crops and overflow;
-record unsupported constructs. IDML production support need not gate the
-first useful Typst package.
+record unsupported constructs. The
+[paired geometry probe](../scripts/experiments/press-templates/idml/EVIDENCE.md)
+shows why: Scribus 1.6.6 opens all20 pages but produces Letter instead of the
+reference's A4 and displaces/clips the first-page shape. The IDML/reference
+fonts also differ, limiting typography conclusions. No generic faithful
+IDML→Scribus bridge is established; a production supported subset needs its
+own passing evidence. IDML production support need not gate the first useful
+Typst package.
 
 ### Scribus — evaluate native documents and Scripter directly
 
@@ -84,9 +94,12 @@ font/asset identities, layout stability, fit signals, missing-font behavior,
 image geometry, startup costs, and interruption/resource behavior.
 
 A missing operator artifact is an explicit evidence gap. Do not substitute
-a generated toy and label it proof of the operator's real workflow. The
-experiment harness and findings precede production primitive extraction;
-the existing CSS product inventory/registry can proceed independently.
+a generated toy and label it proof of the operator's real workflow. Native
+Scribus evidence is retained separately from table-games product development;
+the Platform probes use explicitly synthetic Typst content and an author-
+provided generated IDML/InDesign reference pair with recorded licensing and
+pairing limits. Their findings precede production primitive extraction. The
+existing CSS product registry is complete and remains independent.
 
 ## Shared primitives, not shared layout
 
