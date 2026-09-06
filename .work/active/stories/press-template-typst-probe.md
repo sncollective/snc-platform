@@ -58,9 +58,8 @@ independent IDML evidence; do not advance it on this checkpoint alone.
 The first implementation's cancellation probe runs only a generic heartbeat
 child. That proves the process-kill helper, not the accepted actual WASM
 compile/event-loop requirement. Reopened this checkpoint for a real compiler
-stress probe and stricter worker-result validation; do not rely on the earlier
-completion claim until these checks pass. No independent child-story review
-is being added.
+stress probe and stricter worker-result validation. Those corrections are now
+verified. No independent child-story review was added.
 
 ## Implementation notes
 
@@ -68,8 +67,17 @@ is being added.
 - Review weight: not applicable; this child checkpoint advances directly to `done` after verification.
 - Files changed: isolated `scripts/experiments/press-templates/typst/` package, including pinned `package.json`/`bun.lock`, direct fixture and copied Liberation Sans license/font files, CLI/WASM process harness, cancellation probe, Vitest tests, README, and `EVIDENCE.md`.
 - Tests: `bun install --frozen-lockfile --ignore-scripts` (46 installs checked, no changes); `bun run test` (Vitest 4.0.18, 2 files, 6 tests passed, including fake-worker malformed/absent-receipt/missing-output/invalid-field checks); `bun run probe --repeats=2` (24 actual CLI/WASM results, 0 mismatches).
-- Evidence: recorded receipt `results/2026-09-06T20-56-16-897Z/receipt.json`; normal CLI/Bun raster paths and PDF inspection details are in `EVIDENCE.md`. Normal, narrow-wrap and wide-wrap outputs were byte/text/raster stable within each engine; overflow strict output was absent; missing-font diagnostics remained visible despite emitted PDFs; missing-image diagnostics emitted no PDF.
-- Cancellation: the actual pinned WASM stress child queried engine `0.14.2`, emitted READY at 174ms, emitted COMPILE_START at 324ms, self-limited the dynamic infinite-loop fixture with COMPILE_COMPLETE at 348ms and exit code 0, observed 5 pre-compile heartbeats and 0 during compile, and reported stderr. The parent arms the 300ms deadline on COMPILE_START, drains both streams, kills/reaps only if needed, and distinguishes self-limit from deadline/crash/malformed-result outcomes.
+- Evidence: recorded receipt `results/2026-09-06T21-34-52-397Z/receipt.json`; normal CLI/Bun raster paths and PDF inspection details are in `EVIDENCE.md`. Normal, narrow-wrap and wide-wrap outputs were byte/text/raster stable within each engine; overflow strict output was absent; missing-font diagnostics remained visible despite emitted PDFs; missing-image diagnostics emitted no PDF.
+- Cancellation: the actual pinned WASM stress child queried engine `0.14.2`, emitted READY at 204ms, emitted COMPILE_START at 329ms, self-limited the dynamic infinite-loop fixture with COMPILE_COMPLETE at 352ms and exit code 0, observed 5 pre-compile heartbeats and 0 during compile, and reported stderr. The parent arms the 300ms deadline on COMPILE_START, drains both streams, kills/reaps only if needed, and distinguishes self-limit from deadline/crash/malformed-result outcomes.
 - Simplification: kept the harness direct and fixture-local; no registry, generic renderer, production dependency, package admission layer, or universal contract was added.
-- Discrepancies from design: none. Cross-version behavior is explicitly labeled: CLI 0.15.0 versus WASM-embedded 0.14.2.
-- Adjacent issues parked: none. The IDML sibling remains implementing/blocked and untouched; the parent feature remains implementing.
+- Host corrections: diagnostic marker moved into the footer margin outside
+  the measured content region; raw PDF hash equality is reported, not a
+  required pass condition across timestamps. Six tests and all24 actual case
+  results passed after those changes. Final normal CLI/Bun rasters are
+  decoded-pixel identical. A vision-capable reviewer confirmed headline/body/
+  hero containment and the diagnostic footer within the page.
+- Discrepancies from design: observations are intentionally limited by CLI0.15.0
+  versus WASM0.14.2. Short self-limited work with no during-compile heartbeat
+  is not proof of safe in-process cancellation or sustained starvation.
+- Adjacent issues parked: none. The separate IDML checkpoint is now done with
+  a negative fidelity result; the parent feature is at integrated review.

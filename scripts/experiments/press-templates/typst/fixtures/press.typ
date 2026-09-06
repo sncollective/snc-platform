@@ -1,5 +1,10 @@
 #let data = json("content.json")
-#set page(width: 612pt, height: 792pt, margin: 36pt)
+#set page(width: 612pt, height: 792pt, margin: 36pt, footer: context {
+  let observations = query(<probe-fit>)
+  if observations.len() > 0 {
+    text(size: 5pt, fill: rgb("#66727a"))[#observations.first().value.marker]
+  }
+})
 #set text(font: data.font, size: 11pt, fallback: false)
 
 #let content-width = 540pt
@@ -32,7 +37,5 @@
       panic("press fixture does not fit within the 720pt content region")
     }
     #layout
-    #v(8pt)
-    #text(size: 5pt, fill: rgb("#66727a"))[#marker]
   ]
 }
