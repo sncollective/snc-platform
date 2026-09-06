@@ -73,8 +73,12 @@ SimpleIDML near-match was not adopted.
   reference square. This is not explained away as font mismatch or hidden by
   resizing candidate images to the reference canvas.
 - Evidence: `scripts/experiments/press-templates/idml/EVIDENCE.md` and generated
-  results/probe-botv65a1 receipts. No positive photo/crop, typography or general
-  IDML round-trip capability is claimed.
+  results/probe-p9curblb post-review receipts (earlier probe-botv65a1 has the
+  same native outcome). Four added unittest/real-PDF tests verify native receipt
+  shape/count and actual PDF total, rejecting a falsely under-reported receipt
+  without rejecting a genuine reference-versus-candidate count difference.
+  No positive photo/crop, typography or general IDML round-trip capability is
+  claimed.
 - This is a completed negative experiment, not a successful bridge. The later
   IDML interchange feature must resolve these failures or establish a different
   tested supported subset before production adoption. No fixes to the input or

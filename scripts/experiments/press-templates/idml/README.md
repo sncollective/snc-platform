@@ -40,8 +40,10 @@ python3 scripts/experiments/press-templates/idml/run.py
 
 The script validates pinned hashes, creates an isolated HOME containing all
 four required font faces, invokes Scribus with isolated preferences and a
-45-second process-group deadline, and requires its success receipt. It then
-inspects every PDF page size, extracts fonts/text, and rasterizes page 1 of
+45-second process-group deadline, and validates its success receipt's count,
+page sequence and shape. It independently checks the exported PDF's total
+against that receipt before inspecting every page size, extracting fonts/text,
+and rasterizing page 1 of
 both outputs without hiding canvas differences by resizing one to match the
 other. Results are ignored under `results/probe-*/`.
 
@@ -49,7 +51,16 @@ A completed probe exits zero even when the measured **fidelity is failed**.
 The terminal message and `comparison.json` distinguish these states. A timeout,
 missing receipt, missing output, invalid fixture hash or native import failure
 raises an error. `import_probe.py` is an embedded Scripter script; do not run it
-as ordinary Python.
+as ordinary Python. Candidate receipt/PDF disagreement is a verification
+error; a consistent candidate with a different count from the reference is
+valid negative fidelity evidence.
+
+Receipt regression tests (also use Poppler's pdfseparate):
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover \
+  -s scripts/experiments/press-templates/idml/tests -v
+```
 
 ## Regenerate the IDML (optional)
 

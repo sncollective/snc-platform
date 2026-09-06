@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -18,8 +19,43 @@ def command(argv):
     return subprocess.run(argv, check=True, capture_output=True, text=True, timeout=30).stdout
 
 
+def pdf_page_count(path):
+    info = command(["pdfinfo", str(path)])
+    match = re.search(r"^Pages:\s+(\d+)\s*$", info, re.M)
+    if not match or int(match.group(1)) < 1:
+        raise RuntimeError("Invalid PDF page count")
+    return int(match.group(1))
+
+
+def validate_native_receipt(native):
+    if not isinstance(native, dict) or native.get("ok") is not True:
+        raise RuntimeError("Native import did not produce a successful receipt")
+    count = native.get("page_count")
+    if type(count) is not int or count < 1:
+        raise RuntimeError("Invalid native page count")
+    if not isinstance(native.get("scribus_version"), str) or not native["scribus_version"]:
+        raise RuntimeError("Missing native engine identity")
+    pages = native.get("pages")
+    if not isinstance(pages, list) or len(pages) != count:
+        raise RuntimeError("Native pages disagree with its page count")
+    for number, page in enumerate(pages, 1):
+        if not isinstance(page, dict) or type(page.get("page")) is not int or page["page"] != number:
+            raise RuntimeError("Invalid native page sequence")
+        size = page.get("size_pt")
+        if not isinstance(size, list) or len(size) != 2 or not all(
+            type(value) in (int, float) and math.isfinite(value) and value > 0 for value in size
+        ):
+            raise RuntimeError("Invalid native page geometry")
+        if not isinstance(page.get("items"), list):
+            raise RuntimeError("Invalid native page items")
+    return count
+
+
 def page_sizes(path, count):
-    info = command(["pdfinfo", "-f", "1", "-l", str(count), str(path)])
+    actual_count = pdf_page_count(path)
+    if type(count) is not int or count != actual_count:
+        raise RuntimeError(f"PDF page count {actual_count} disagrees with receipt {count}")
+    info = command(["pdfinfo", "-f", "1", "-l", str(actual_count), str(path)])
     sizes = [[float(w), float(h)] for w, h in re.findall(r"Page\s+\d+ size:\s+([\d.]+) x ([\d.]+) pts", info)]
     if len(sizes) != count:
         raise RuntimeError("Could not verify every PDF page size")
@@ -66,12 +102,13 @@ def main():
         if returncode != 0 or not (output / "native.json").is_file():
             raise RuntimeError(f"Native probe failed or omitted receipt: {output}")
     native = json.loads((output / "native.json").read_text())
-    if not native.get("ok") or not (output / "candidate.pdf").is_file():
-        raise RuntimeError(f"Native probe failed: {native.get('error')}; {output}")
+    native_count = validate_native_receipt(native)
+    if not (output / "candidate.pdf").is_file():
+        raise RuntimeError(f"Native probe omitted its PDF: {output}")
     reference = ROOT / "fixtures/reference.pdf"
-    reference_count = int(re.search(r"^Pages:\s+(\d+)", command(["pdfinfo", str(reference)]), re.M).group(1))
+    reference_count = pdf_page_count(reference)
     ref_info, ref_sizes = page_sizes(reference, reference_count)
-    candidate_info, candidate_sizes = page_sizes(output / "candidate.pdf", native["page_count"])
+    candidate_info, candidate_sizes = page_sizes(output / "candidate.pdf", native_count)
     canvas_equal = len(ref_sizes) == len(candidate_sizes) and all(
         abs(a - b) < 0.02 for ref, candidate in zip(ref_sizes, candidate_sizes) for a, b in zip(ref, candidate)
     )

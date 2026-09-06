@@ -26,7 +26,14 @@ from a compile result. Providing all four declared Open Sans faces as static
 instances in an isolated HOME resolved the modal; no global fonts/config were
 changed. A native receipt now preflights the font inventory before opening.
 
-The reproducible run is `results/probe-botv65a1/`:
+The post-review verification run is `results/probe-p9curblb/` (the earlier
+`probe-botv65a1` recorded the same native outcome). Native receipt counts now
+must agree with independently read PDF totals, not merely a queried page range.
+Four regression tests pass, including an actual 20-page PDF falsely requested
+as one page (rejected), malformed native receipts, and a consistent one-page
+candidate versus a 20-page reference (allowed as negative fidelity evidence).
+
+The observed comparison remains:
 
 | Observation | Reference | Scribus candidate |
 |---|---|---|
