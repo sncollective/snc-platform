@@ -1,7 +1,7 @@
 ---
 id: story-fix-scribus-modern-cleanup
 kind: story
-stage: implementing
+stage: review
 tags: [bug, press]
 parent: null
 depends_on: []
@@ -62,3 +62,38 @@ red before the fix. Receipt: /tmp/sublimate-cleanup-before.log.
 End-to-end acceptance additionally runs Scribus 1.6.6 on both legacy and
 modern merged inputs and compares all 15 pages with the accepted open-font
 baseline. Passing structural or zero-overflow checks alone is insufficient.
+
+## Implementation notes
+
+- Execution: host-owned focused repair, no nested implementation or independent
+  story reviewer. The change is one cleanup function with source/fixture tests.
+- Sublimate commits: a1d37d7 pins upstream 4.0.0; 727f22d applies the local
+  cleanup patch, tests and provenance; b561ec0 accepts the native Scribus save
+  only after end-to-end equivalence passed. No push.
+- Files: vendored upstream tree and UPSTREAM.md; local cleanup patch in
+  ScribusGeneratorBackend.py; tests/test_generator_cleanup.py; Template.sla
+  and README. Unrelated borrowed export scripts remain untracked/unmodified.
+- Red: the bundled and unmodified upstream cleanup each failed three assertions
+  across six unittest cases (nested modern owner and first-run paragraph edge).
+- Green: full local unittest/CLI suite, six tests, passes with the patch and
+  again after the real Template.sla is modernized. The real-data test checks
+  page count, no inactive empty text frames and no unresolved placeholders.
+- Original reproduction: both legacy and modern inputs now merge to 15 pages
+  and 65 PAGEOBJECTs, instead of 135 objects in the failed modern output.
+  Scribus 1.6.6 exports both; every page matches the accepted open-font baseline
+  in RGB raster pixels at a 900-pixel scale, with no reported text overflow.
+  Two representative baseline pages had been visually checked; this pass uses
+  exact pixel equivalence for all 15, not 15 new vision reviews.
+- Native save: produced by Scribus's saveDocAs, not a hand-edited version field.
+  Source placeholders and open-font names retained; new Template.sla SHA-256:
+  1d589184ca427fce8e2a7cafca39873c2618caf2d30d6e1181b466ddb92819da.
+- Evidence: /tmp/sublimate-cleanup-fixed.ZSzGXP holds merged inputs, PDFs,
+  PNG comparisons and render-report/comparison JSON. Unit logs:
+  /tmp/sublimate-cleanup-before.log, /tmp/sublimate-cleanup-upstream-before.log,
+  /tmp/sublimate-cleanup-final.log. Source tests/provenance and this summary
+  are durable; temporary output is not required to recover the code change.
+- Adjacent issues: borrowed exporter pagination/dimension/temp-path problems
+  remain recorded in the artifact-experiments item and outside this fix. Existing
+  upstream Python escape-sequence warnings were not bundled into the patch.
+- No platform production code changed; no API test suite was rerun for this
+  source-fixture repair. Full experiment/MCP/IDML completion is not claimed.
