@@ -4,7 +4,7 @@ kind: feature
 stage: drafting
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
-depends_on: [sublimate-export-adaptation]
+depends_on: []
 release_binding: null
 gate_origin: null
 created: 2026-09-05
@@ -346,14 +346,28 @@ This is a real Scribus save, not a hand-edited format marker. Source tests:
 Sublimate root. Local render receipts: /tmp/sublimate-cleanup-fixed.ZSzGXP.
 The borrowed print/TTS exporter files remain untouched and untracked there.
 
-## Export-adaptation producer
+## Table-games handoff and Platform boundary
 
-The operator approved adapting the borrowed scripts. The focused standalone
-`sublimate-export-adaptation` feature owns that source-repository delivery,
-including local wrappers, print/TTS geometry, pagination safety and native
-verification. This experiment depends on its verified output instead of
-claiming the supplied recipes already work. Full harness/MCP/IDML evidence
-remains owned here; the adaptation does not close this feature.
+The operator separated game-exporter continuation from Platform's evidence
+work. The parent SNC agent established the table-games scope; its
+[pending handoff](../../../../games/table/AGENTS.md#pending-handoff-pre-bootstrap-record)
+records the source checkpoint and owning-session bootstrap instructions.
+NextUp owns that scope's .work and ARD its .research once bootstrapped.
+
+The Sublimate implementation is committed at c79df99, but its independent
+review and imposed-sheet visual checks remain pending. Until the table-games
+session confirms import into NextUp, the existing platform
+`sublimate-export-adaptation` item remains the canonical paused review record;
+do not delete or duplicate its work ownership prematurely.
+
+This Platform experiment has no lifecycle dependency on finishing the game
+exporter. The pinned native load/merge/render evidence and font/format findings
+above are sufficient Scribus inputs for its next design pass. Treat unreviewed
+game exporter code as a candidate/example, not a supported Platform library.
+Continue here with a press-shaped Typst CLI/Bun-WASM probe and a separate
+IDML/reference-PDF fidelity probe, then derive the minimal shared primitives
+and descriptor/report vocabulary from measured evidence. Do not spend further
+Platform work on card imposition, TTS grids or game-tool convenience features.
 
 ## Remaining evidence gaps
 
@@ -361,19 +375,20 @@ remains owned here; the adaptation does not close this feature.
   generator and documented local patch. Original-font equivalence is not
   claimed. Preserve baseline evidence and patch provenance on later changes;
   do not redistribute game/font assets without permission.
-- Print-and-play/TTS scripts are now supplied as a borrowed recipe requiring
-  adaptation, but no matching authored output/reference is provided. This
-  enables concrete adaptation design; it does not establish a working
-  Sublimate exporter or full production-flow fidelity.
+- Games-side exporter c79df99 is implemented with worker-reported tests and
+  native outputs; its pending review/visual acceptance belongs to the table-
+  games handoff, not this feature. No physical-print or live TTS-import
+  certification is claimed.
 - A representative licensed IDML plus authored reference PDF/assets is still
   needed for the separate fidelity leg; it may be separately sourced.
 
-The source font substitution and bounded baseline preparation above are
-complete; the borrowed print/TTS export scripts have not been adapted or run.
-The feature stays drafting: full harness design, wrapping/overflow and resource
-experiments, MCP comparison, IDML fidelity, and export adaptation remain.
-Proceed to feature-design using the measured native baseline and borrowed
-recipes, retaining explicit gates for missing evidence.
+The source font substitution, format repair and bounded native baseline are
+complete. The feature stays drafting: its remaining Platform work is the
+press-shaped Typst CLI/Bun-WASM probe, wrapping/overflow and resource evidence,
+a bounded MCP comparison where it adds value, separate IDML fidelity, and
+minimal portable primitives/contracts. Each leg must report its own evidence
+gaps; missing IDML inputs need not prevent a bounded Typst probe. Further game
+exporter adaptation or review is outside this feature's completion boundary.
 
 ## Foundation references
 
