@@ -1,7 +1,7 @@
 ---
 id: sublimate-export-adaptation
 kind: feature
-stage: drafting
+stage: implementing
 tags: [press, media-pipeline]
 parent: null
 depends_on: [story-fix-scribus-modern-cleanup]
@@ -49,6 +49,148 @@ correctly, and keep source inputs unchanged during export.
 One local generation path and one layout calculation replace duplicated shell
 merge/export sequences. Keep the small native Scripter adapter separate from
 host-side orchestration and image packing; do not build a general renderer.
+
+## Design
+
+### Choice and boundary
+
+One local Python orchestrator and one narrow embedded-Scripter adapter, with
+three thin shell entry points. Keep pure layout/count logic separately testable.
+Rejected: hardcoding another set of names in three shell scripts (duplicates
+logic), and building a generic template engine (outside fixture scope).
+
+Source-relative files:
+- `PlayKitAll.sh`, `PlayKitPrint.sh`, `PlayKitTTS.sh`: locate their own directory,
+  use Python 3, delegate one mode, forward arguments safely and propagate failure.
+- `exportDeck.py`: host CLI, input validation, generator invocation, process
+  deadlines, native jobs, card rotation, TTS packing and run manifest.
+- `exportImages.py`: embedded Scribus adapter for merged-card image/PDF output
+  and print-sheet PDF composition. It must not be imported/executed as ordinary
+  system Python and pretend that Scribus is available.
+- `playkit_layout.py`: card-row metadata, batching and aspect-fit geometry.
+- `tests/test_playkit_layout.py` and `tests/test_playkit_pipeline.py`: focused
+  unit/process/wrapper contracts. Preserve the existing generator regression suite.
+- `README.md`: actual usage, dependencies, output recipe and limitations.
+
+### Core signatures
+
+```python
+# playkit_layout.py
+@dataclass(frozen=True)
+class CardRecord:
+    source_row: int       # one-based data row, also merged Scribus page
+    card_number: str      # original CardNum; not an output filename
+    orientation: str      # normalized H or V
+
+def read_cards(csv_path: Path) -> list[CardRecord]: ...
+def batches(cards: Sequence[CardRecord], capacity: int) -> list[list[CardRecord]]: ...
+def fit_rect(source_size: tuple[float, float],
+             slot: tuple[float, float, float, float]) -> tuple[float, float, float, float]: ...
+
+# exportDeck.py
+class ExportError(RuntimeError): ...
+def run_command(argv: list[str], *, cwd: Path, timeout: float,
+                log_path: Path, env: dict[str, str] | None = None) -> None: ...
+def main(argv: list[str] | None = None) -> int: ...
+
+# exportImages.py, called only through Scribus -py
+def main(job_path: str) -> None: ...
+```
+
+Private job JSON is generated locally by the host, not a public package/API
+contract. Card job fields: operation=cards, merged SLA path, output directory,
+capture DPI and receipt path. Print job fields: operation=print, output PDF
+path, paper orientation/size and ordered pages of image paths with precomputed
+fitted rectangles/cut lines. Receipt records completed outputs, page sizes,
+counts, overflow findings and runtime identity. Absence of the success receipt
+is failure even if Scribus exits zero after catching a script exception.
+
+### Native work first (highest uncertainty)
+
+Inspect the installed Scripter docstrings and verify ImageExport resolution,
+newDocument units/orientation, image-frame aspect behavior and PDF page ranges
+in an isolated probe before relying on them. Render the merged document once
+and export each page with an inclusive range. Report/check every text frame
+for overflow; fail visibly instead of silently clipping. Check required open
+font availability. Do not run the borrowed PAGE_1/global-constant assumption;
+use the module-qualified API verified on 1.6.6.
+
+Capture source pages at 144 dpi initially (1000×1440 for the 500×720-point
+fixture); assert/report measured dimensions rather than assuming scale settings
+worked. Keep native page size in points in the receipt. H cards are rotated
+upright without interpolation; verify the direction with a rendered sample.
+Source pages and their source-row identity are retained in the manifest.
+
+### Local pipeline
+
+1. Resolve inputs relative to the script directory by default; accept explicit
+   local CSV/template/output overrides. Validate CSV shape, H/V values and card
+   identifiers; preserve source-row order. Empty input succeeds with an explicit
+   zero-card manifest, without creating a bogus blank sheet or running Scribus.
+2. Create a unique staging directory under the chosen output root. Use isolated
+   HOME/preferences/logs; invoke the pinned generator without its save-input flag.
+   Inputs must not be changed. No network downloads or system configuration edits.
+3. Launch native jobs via Xvfb when no display is available. Bound subprocess
+   time and terminate the owned process group on timeout, including descendants.
+   Check exit codes, native receipts and expected files/counts; report failures
+   without publishing an apparently successful run.
+4. Host-side Pillow handles right-angle H rotation and RGB PNG packing. Process
+   images incrementally rather than keeping every source bitmap in memory.
+5. Print V/H groups separately: Letter portrait/landscape, 3×3 standard card
+   slots, centered aspect-fit rectangles and cut lines. 500×720 art has narrow
+   padding in a 2.5×3.5 slot; no crop/stretch. Record effective resolution and
+   physical slot versus fitted-art dimensions. Native print PDFs embed these
+   card images, matching the borrowed recipe's raster-imposition approach.
+6. TTS V/H groups separately: 10 columns × 7 rows, at most 69 fronts, last cell
+   blank. Native-scale tiles are 500×720 for V and 720×500 for upright H, yielding
+   5000×5040 and 7200×3500 full sheet PNGs. Those numbers are fixture-derived;
+   report them and fail on geometry inconsistent with the selected recipe.
+7. Publish completed runs by a same-filesystem rename to a unique final name.
+   Never overwrite old runs or delete outside the owned staging directory.
+   Failed runs are either removed within that boundary or clearly labeled failed
+   with diagnostic logs; no success manifest may describe partial output.
+
+The CLI defaults to all outputs and local Template.sla/Template.csv. The shell
+wrappers select all/print/tts. Document the Pillow, Python 3, Scribus and headless
+Xvfb requirements, and allow an explicit Scribus executable selection. This is
+trusted local fixture tooling, not an external-template sandbox or PDF/X pipeline.
+
+## Verification and implementation order
+
+- Pure tests: capacities 9 and 69 at 0, 1, capacity-1, capacity, capacity+1,
+  twice-capacity; mixed orientation grouping/source-order mapping; valid aspect
+  fit, malformed CSV/config, and dimensions. No hardcoded expected content text.
+- Process tests: propagate nonzero exit and timeout, clean owned process groups,
+  require success receipts, never alter inputs or existing runs. Wrapper calls
+  from an unrelated working directory preserve paths/arguments and exit status.
+- Native acceptance: run all modes on the actual 15-card modern template;
+  verify source hashes unchanged, counts/row mappings, correct rotated H images,
+  full grid dimensions and blank reserved cell, PDF sheet dimensions/counts,
+  effective image resolution and no text overflow. Repeat to prove collision-free
+  outputs. Inspect representative print and TTS images with a vision-capable
+  reviewer; no claims about a physical printer or actual TTS import are implied.
+- Regression: keep the full generator cleanup suite green. Test full-sheet edges
+  without generating hundreds of native cards when pure layout assertions prove
+  those boundaries. Native failures get diagnosed, not renamed passes.
+
+Implementation order: native job probe/adapter → pure layout and host pipeline →
+wrappers/docs → real fixture outputs and integrated review. One cohesive owner,
+no child stories: these form one command/output contract with a shared proof.
+Worker capability: Luna xhigh for code, host-controlled verification, one standard
+fresh Astra implementation review. Existing domain docs/epic remain the operator-
+approved foundation anchors; no placeholder foundation files.
+
+## Risks
+
+- H rotation direction and image-resolution APIs must be proved, not inferred
+  from XML angle signs or training-data API assumptions.
+- Grouping changes global sheet order; the manifest preserves source rows and
+  per-group relative order explicitly rather than pretending otherwise.
+- Source-card aspect differs from physical trim; letterboxing is deliberate and
+  visible, and must not be reported as native art filling the entire trim box.
+- Embedded-script errors may leave a zero process exit; require written receipts.
+- Preserve the patched generator and source font/layout baseline; do not fix
+  unrelated vendor warnings or redesign the card while adapting exports.
 
 ## Foundation references
 
