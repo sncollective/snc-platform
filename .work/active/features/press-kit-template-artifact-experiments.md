@@ -8,7 +8,7 @@ depends_on: []
 release_binding: null
 gate_origin: null
 created: 2026-09-05
-updated: 2026-09-05
+updated: 2026-09-06
 ---
 
 # Native artifact experiments and evidence harness
@@ -113,29 +113,51 @@ an interoperable PDF/X result.
   migrated as part of the experiment. Downstream work may use only evidence
   that the harness actually produced.
 
-## Blocker — representative operator inputs (2026-09-05)
+## Native example located (2026-09-06)
 
-A bounded search under the SNC checkout found no `.sla`, `.sla.gz`, `.idml`
-or `.typ` examples, and no Scribus generator/Scripter recipe references in
-project Python/shell/config source under games and scripts. This establishes
-absence in the searched checkout, not absence from the operator's machine.
-The working board-game recipe described in the brief has not been supplied
-at a known accessible path.
+The operator supplied the [Sublimate example](../../../../games/table/sublimate_LCG/README.md)
+(SNC root: games/table/sublimate_LCG), clean at git ref `6ee0227` during
+read-only inspection. This clears the missing-native-source prerequisite
+for beginning feature design; it is not a successful rendering experiment.
 
-Required to proceed with this evidence feature:
-- a permitted disposable copy of the working native SLA, spreadsheet/sample
-  input, generator/Scripter recipe, and referenced fonts/images;
-- the operator's actual Scribus/tool versions and permission/license terms
-  for retaining any example assets; and
-- a representative IDML and its authored reference PDF/assets (operator input
-  or a licensed source whose reference output is available).
+Files relative to that example:
+- `Template.sla`: saved format marker `Version="1.4.8"`, one 500×720 document
+  page. This is a file format/version observation, not the operator's current
+  installed Scribus version or a print-size recommendation.
+- `Template.csv`: 15 card rows, horizontal and vertical content columns;
+  every `%VAR_…%` placeholder found in the template has a matching column.
+- `ScribusGenerator/ScribusGeneratorBackend.py`: bundled version
+  `3.0.0 python3`, MIT header, with PDF export via `scribus.openDoc`,
+  `scribus.PDFfile`, and `save`. The bundled README distinguishes its Python 3
+  generation (Scribus 1.5.6+) from the older Python 2 generation. Verify
+  actual import/execution on the selected build rather than conflating that
+  support claim with the template's 1.4.8 save marker.
+- The template names Arial Regular/Bold/Bold Italic and Verdana Regular;
+  no nonempty PFILE/PFILE2/PFILE3 image references were found. Font files
+  are not bundled in the project-level example. Do not silently substitute
+  fonts and call it a fidelity pass.
 
-No synthetic fixture can stand in as proof of the real workflow. A small
-Typst source can be authored during implementation, but it does not resolve
-the native/IDML evidence gaps. No files were acquired, tools installed, or
-render claims made during this check. The feature stays drafting; the
-independent registry feature can proceed. Remove this blocker when the
-inputs are accessible and provenance is recorded, then run feature-design.
+Input SHA-256 observations:
+- Template.sla: ecc9f70cb44113d26cba61dfe38f83d8cf8f3de8b6ff5a9821b7cf533d8ac328
+- Template.csv: abc934d87664c875419d4027dace3432aba715c2e5b7e181b50c05a9eb4ffe8e
+- ScribusGeneratorBackend.py: ef40a87a81d4e696a339cbfc1fb5c248f7c7e8a6f03030d86b29f66e1838d063
+
+## Remaining evidence gaps
+
+- Confirm the operator's actual tool versions and licensed font availability
+  before comparing native layout. Keep input originals read-only; use local
+  disposable copies and do not redistribute game/font assets without permission.
+- No project-specific print-and-play imposition or TTS PNG exporter/reference
+  output was found here; the documented baseline covers mail merge and PDF
+  export. Another recipe may extend it. This does not prevent designing the
+  available native baseline, but do not claim the full production flow is covered.
+- A representative licensed IDML plus authored reference PDF/assets is still
+  needed for the separate fidelity leg; it may be separately sourced.
+
+No source files were copied or modified and no tools/scripts executed during
+this inventory. The feature stays drafting. Proceed to feature-design using
+the real native example, retaining explicit gates for missing evidence rather
+than substituting synthetic results.
 
 ## Foundation references
 
