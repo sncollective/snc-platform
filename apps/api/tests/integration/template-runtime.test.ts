@@ -47,13 +47,23 @@ describe("template runtime trusted containment preflight", () => {
     try {
       const runtimeResult = await createTemplateRuntime({ imageRef: { kind: "local-image-id", imageId }, jobRoot, deploymentId: "integration-execute" });
       if (!runtimeResult.ok) throw new Error(`${runtimeResult.error.code}: ${runtimeResult.error.message}`);
-      const result = await runtimeResult.value.execute({ jobId: "job-1", variantId: "variant-1", mode: "layout", page: { widthIn: 8.5, heightIn: 11, insetPt: 36 }, dataJson: "{}", requirements: { observations: [], guarantees: [] } }, admitted);
+      const input = { jobId: "job-1", variantId: "variant-1", mode: "layout" as const, page: { widthIn: 8.5, heightIn: 11, insetPt: 36 }, dataJson: "{}", requirements: { observations: [], guarantees: [] } };
+      const firstPromise = runtimeResult.value.execute(input, admitted);
+      // Reservation happens synchronously before staging's first await; the
+      // second call cannot collide with the deterministic Docker slot.
+      const second = await runtimeResult.value.execute({ ...input, jobId: "job-2" }, admitted);
+      expect(second.ok).toBe(false);
+      if (!second.ok) expect(second.error.error.reason).toBe("ADAPTER_UNAVAILABLE");
+      const closePromise = runtimeResult.value.close();
+      const result = await firstPromise;
       expect(result.ok).toBe(false);
       if (!result.ok) {
         expect(result.error.error.reason).toBe("ADAPTER_UNAVAILABLE");
         expect(result.error.capture?.pdfBytes).toBeNull();
       }
-      expect((await runtimeResult.value.close()).ok).toBe(true);
+      // close() coordinates with the in-flight attempt rather than marking the
+      // handle closed while staging/cleanup still owns the slot.
+      expect((await closePromise).ok).toBe(true);
     } finally {
       await rm(jobRoot, { recursive: true, force: true });
     }

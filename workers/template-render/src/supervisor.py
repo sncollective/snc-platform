@@ -28,6 +28,9 @@ MAX_STDERR = 64 * 1024
 MAX_STDOUT = 64 * 1024
 MAX_JSON = 2 * 1024 * 1024  # staged inventory (the wire report header remains 256 KiB)
 COMPILER_PATH = "/opt/template-render/src/typst-worker.ts"
+PROBE_PATH = "/opt/template-render/src/probe-worker.py"
+PDF_PROBE_PATH = "/opt/template-render/src/pdf-inspection-probe.ts"
+PYTHON_PATH = "/usr/local/bin/python3"
 BUN_PATH = "/opt/bun/bun"
 REPORT_PATH = "/output/report.json"
 PDF_PATH = "/output/result.pdf"
@@ -254,8 +257,9 @@ def _write_frame_bounded(frame: bytes, deadline: float) -> None:
             continue
 
 
-def _run_compiler(deadline: float) -> tuple[int | None, bool, bytes, bool]:
-    """Run the fixed compiler child while draining both bounded diagnostics."""
+def _run_compiler(deadline: float) -> tuple[int | None, bool, bytes, bool, str | None]:
+    """Run the fixed compiler while the supervisor retains terminal authority."""
+    before_events = _cgroup_event_counts()
     try:
         child = subprocess.Popen(
             [BUN_PATH, "--no-env-file", "run", COMPILER_PATH],
@@ -265,7 +269,7 @@ def _run_compiler(deadline: float) -> tuple[int | None, bool, bytes, bool]:
             close_fds=True,
         )
     except OSError:
-        return None, False, b"", False
+        return None, False, b"", False, "RENDER_FAILED"
 
     assert child.stdout is not None and child.stderr is not None
     output_fds = (child.stdout.fileno(), child.stderr.fileno())
@@ -281,7 +285,10 @@ def _run_compiler(deadline: float) -> tuple[int | None, bool, bytes, bool]:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             timed_out = True
-            child.kill()
+            try:
+                child.kill()
+            except OSError:
+                pass
             _terminate_tree()
             break
         try:
@@ -311,8 +318,6 @@ def _run_compiler(deadline: float) -> tuple[int | None, bool, bytes, bool]:
                     else:
                         flooded = True
         if child.poll() is not None and not readable:
-            # The next select/read cycle closes both pipes; retaining this loop
-            # drains bytes already buffered before we inspect report.json.
             continue
     if timed_out or flooded:
         try:
@@ -328,43 +333,131 @@ def _run_compiler(deadline: float) -> tuple[int | None, bool, bytes, bool]:
             code = child.wait(timeout=1.0)
         except (subprocess.TimeoutExpired, OSError):
             code = None
-    return code, flooded, b"".join(stderr_chunks), timed_out
+    terminal_reason = "RENDER_TIMEOUT" if timed_out else ("RENDER_FAILED" if flooded else _limit_reason(before_events))
+    return code, flooded, b"".join(stderr_chunks), timed_out, terminal_reason
 
 
-def _read_worker_result(job_id: str, code: int | None, flooded: bool, timed_out: bool) -> tuple[bytes, bool]:
+def _cgroup_event_counts() -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for name in ("memory.events", "pids.events"):
+        try:
+            for line in Path("/sys/fs/cgroup", name).read_text(encoding="utf-8").splitlines():
+                parts = line.split()
+                if len(parts) == 2 and parts[1].isdigit():
+                    counts[f"{name}:{parts[0]}"] = int(parts[1])
+        except OSError:
+            continue
+    return counts
+
+
+def _limit_reason(before: dict[str, int]) -> str | None:
+    after = _cgroup_event_counts()
+    if any(after.get(key, 0) > value for key, value in before.items() if key.startswith("memory.events:oom")):
+        return "LIMIT_EXCEEDED"
+    if any(after.get(key, 0) > value for key, value in before.items() if key.startswith("pids.events:max")):
+        return "LIMIT_EXCEEDED"
+    return None
+
+
+def _read_regular_bounded(path: str, limit: int, deadline: float) -> bytes:
+    """Open once with O_NOFOLLOW and transfer only a bounded regular file."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        details = os.fstat(fd)
+        if not stat.S_ISREG(details.st_mode):
+            raise OSError(errno.EINVAL, "output is not a regular file")
+        result = bytearray()
+        while True:
+            if time.monotonic() >= deadline:
+                raise TimeoutError("output transfer exceeded wall deadline")
+            chunk = os.read(fd, min(64 * 1024, limit + 1 - len(result)))
+            if not chunk:
+                break
+            result.extend(chunk)
+            if len(result) > limit:
+                raise OverflowError("output exceeded bound")
+        return bytes(result)
+    finally:
+        os.close(fd)
+
+
+def _read_worker_result(job_id: str, code: int | None, flooded: bool, timed_out: bool, terminal_reason: str | None, deadline: float) -> tuple[bytes, bool]:
     if timed_out:
         return _frame(job_id, "RENDER_TIMEOUT", "Contained Typst worker exceeded its wall deadline"), False
+    if terminal_reason is not None:
+        return _frame(job_id, terminal_reason, "Contained Typst worker exceeded an enforced resource limit"), False
     if flooded:
         return _frame(job_id, "RENDER_FAILED", "Contained Typst worker diagnostics exceeded the protocol bound"), False
     try:
-        report_path = Path(REPORT_PATH)
-        if report_path.is_symlink() or not report_path.is_file():
-            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker did not produce a report"), False
-        report_bytes = report_path.read_bytes()
-        if len(report_bytes) > MAX_HEADER:
-            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker report exceeded the protocol bound"), False
+        # Reap/terminate every same-UID descendant before opening output paths.
+        # This closes the FIFO/symlink substitution window during finalization.
+        _terminate_tree()
+        report_bytes = _read_regular_bounded(REPORT_PATH, MAX_HEADER, deadline)
         report = json.loads(report_bytes.decode("utf-8"))
-        pdf_path = Path(PDF_PATH)
-        if pdf_path.is_symlink() or not pdf_path.exists():
+        try:
+            pdf = _read_regular_bounded(PDF_PATH, MAX_PDF, deadline)
+        except FileNotFoundError:
             pdf = b""
-        elif not pdf_path.is_file():
-            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker output is not a regular file"), False
-        else:
-            pdf = pdf_path.read_bytes()
-        if len(pdf) > MAX_PDF:
-            return _frame(job_id, "LIMIT_EXCEEDED", "Contained Typst worker PDF exceeds the output bound"), False
+        except OverflowError:
+            return _frame(job_id, "LIMIT_EXCEEDED", "Contained Typst worker PDF could not be transferred within its bound"), False
+        except OSError:
+            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker PDF output was not a safe regular file"), False
         frame, success = _frame_from_report(report, pdf, job_id)
         if success and code != 0:
             return _frame(job_id, "RENDER_FAILED", "Contained Typst worker exited unexpectedly after success"), False
         return frame, success
-    except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
+    except TimeoutError:
+        return _frame(job_id, "RENDER_TIMEOUT", "Contained Typst worker finalization exceeded its wall deadline"), False
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError, OverflowError):
         return _frame(job_id, "RENDER_FAILED", "Contained Typst worker report could not be read"), False
+
+
+def _run_trusted_pdf_probe(deadline: float) -> int:
+    try:
+        child = subprocess.Popen([BUN_PATH, "--no-env-file", "run", PDF_PROBE_PATH], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, close_fds=True)
+        try:
+            stdout, _stderr = child.communicate(timeout=max(0.1, deadline - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            _terminate_tree()
+            return 1
+        if stdout:
+            os.write(sys.stdout.fileno(), stdout)
+        return child.returncode if child.returncode is not None else 1
+    except OSError:
+        return 1
+
+
+def _run_trusted_probe(deadline: float) -> int:
+    try:
+        config = json.loads(_read_regular_bounded("/input/probe.json", 16 * 1024, deadline).decode("utf-8"))
+        if not isinstance(config, dict):
+            return 1
+        args = [PYTHON_PATH, PROBE_PATH, "--operation", "proof", "--daemon-id", str(config.get("daemonId", "")), "--daemon-version", str(config.get("daemonVersion", "unknown")), "--image-id", str(config.get("imageId", "")), "--architecture", str(config.get("architecture", "unknown")), "--network-test-port", str(config.get("networkTestPort", "0"))]
+        child = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, close_fds=True)
+        remaining = max(0.1, deadline - time.monotonic())
+        try:
+            stdout, _stderr = child.communicate(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            _terminate_tree()
+            return 1
+        if stdout:
+            os.write(sys.stdout.fileno(), stdout)
+        return child.returncode if child.returncode is not None else 1
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
+        return 1
 
 
 def main() -> int:
     deadline = time.monotonic() + WALL_SECONDS
     signal.signal(signal.SIGTERM, _on_term)
     signal.signal(signal.SIGINT, _on_term)
+    # Preflight enters through this exact production entrypoint. The probe is a
+    # trusted supervisor operation selected only by controller-owned input, not
+    # by package data or a render argument.
+    if os.environ.get("SNC_TRUSTED_PDF_PROBE") == "1" and Path("/input/fixture.pdf").is_file():
+        return _run_trusted_pdf_probe(deadline)
+    if os.environ.get("SNC_TRUSTED_PROBE") == "1" and Path("/input/probe.json").is_file():
+        return _run_trusted_probe(deadline)
     try:
         job_id, request = _read_request()
         raw_data_json = request.get("dataJson", "")
@@ -382,15 +475,20 @@ def main() -> int:
     # The command, image filesystem and environment are controller-owned. The
     # worker reads the immutable /input snapshot and writes only /output files.
     try:
-        code, flooded, _stderr, timed_out = _run_compiler(deadline)
-        frame, success = _read_worker_result(job_id, code, flooded, timed_out)
-        _write_frame_bounded(frame, deadline)
+        code, flooded, _stderr, timed_out, terminal_reason = _run_compiler(deadline)
+        # A terminal timeout/limit reason is authoritative even when artifact
+        # transfer cannot complete before the independent wall deadline. A
+        # bounded 1.5s evidence window preserves the reason without turning it
+        # into a truncation-induced RENDER_FAILED.
+        transfer_deadline = deadline + 1.5 if timed_out or terminal_reason is not None else deadline
+        frame, success = _read_worker_result(job_id, code, flooded, timed_out, terminal_reason, transfer_deadline)
+        _write_frame_bounded(frame, transfer_deadline)
         return 0 if success else 1
     except (BrokenPipeError, TimeoutError, OSError):
         _terminate_tree()
         try:
-            frame = _frame(job_id, "RENDER_FAILED", "Contained Typst worker protocol transfer failed", render_input_sha256)
-            _write_frame_bounded(frame, deadline)
+            frame = _frame(job_id, "RENDER_TIMEOUT" if time.monotonic() >= deadline else "RENDER_FAILED", "Contained Typst worker protocol transfer failed", render_input_sha256)
+            _write_frame_bounded(frame, deadline + 1.5 if time.monotonic() >= deadline else deadline)
         except Exception:
             pass
         return 1

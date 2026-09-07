@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
-import { chmod, cp, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
-import { execFileSync as runSync } from "node:child_process";
+import { chmod, cp, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { execFileSync as runSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { PDFDocument, degrees } from "pdf-lib";
 
 import {
   PRESS_PRIMITIVES,
@@ -105,6 +107,41 @@ const renderFixture = async (
   requirements,
 }, { runtime, adapterBuild: "integration-typst-render-proof" });
 
+type ProtectedInspectionResult =
+  | { readonly ok: true; readonly value: { readonly pageCount: number; readonly pages: readonly unknown[] } }
+  | { readonly ok: false; readonly error: { readonly reason: string; readonly message: string } };
+
+const runProtectedInspectionProbe = async (bytes: Uint8Array): Promise<ProtectedInspectionResult> => {
+  const root = await mkdtemp(join(tmpdir(), "snc-pdf-inspection-probe-"));
+  try {
+    await writeFile(join(root, "fixture.pdf"), bytes, { mode: 0o444 });
+    await chmod(root, 0o555);
+    const image = imageId();
+    const result = spawnSync("docker", [
+      "run", "--rm", "--pull=never", "--user", "65532:65532", "--security-opt", "no-new-privileges:true", "--cap-drop", "ALL",
+      "--read-only", "--network", "none", "--pids-limit", "64", "--memory", "536870912", "--memory-swap", "536870912", "--cpu-period", "100000", "--cpu-quota", "100000", "--log-driver", "none",
+      "--env", "PATH=/usr/local/bin:/usr/bin:/bin", "--env", "LANG=C.UTF-8", "--env", "TZ=UTC", "--env", "HOME=/tmp", "--env", "SNC_TRUSTED_PDF_PROBE=1",
+      "--mount", `type=bind,src=${root},dst=/input,readonly,bind-propagation=rprivate`,
+      "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=67108864,uid=65532,gid=65532,mode=700",
+      "--tmpfs", "/output:rw,noexec,nosuid,nodev,size=20971520,uid=65532,gid=65532,mode=700", image,
+    ], { encoding: "utf8", timeout: 120_000 });
+    const line = `${result.stdout ?? ""}`.trim().split(/\r?\n/).filter(Boolean).at(-1);
+    if (!line) throw new Error(`protected PDF probe produced no receipt: ${result.stderr ?? ""}`);
+    return JSON.parse(line) as ProtectedInspectionResult;
+  } finally {
+    await chmod(root, 0o700).catch(() => undefined);
+    await rm(root, { recursive: true, force: true });
+  }
+};
+
+const fixturePdf = async (pages: number, mutate?: (page: Awaited<ReturnType<PDFDocument["addPage"]>>) => void): Promise<Uint8Array> => {
+  const document = await PDFDocument.create();
+  const first = document.addPage([page.widthIn * 72, page.heightIn * 72]);
+  mutate?.(first);
+  for (let index = 1; index < pages; index += 1) document.addPage([page.widthIn * 72, page.heightIn * 72]);
+  return document.save();
+};
+
 describe("protected Typst template render proof", () => {
   it("admits the raw PressContent fixture and uses the generated primitive projection", async () => {
     const projection = projectPressPrimitivesToTypst(PRESS_PRIMITIVES).text;
@@ -168,12 +205,40 @@ describe("protected Typst template render proof", () => {
     expect(result.value.report.observations.images.status).toBe("not-observed");
   }, 240_000);
 
-  it("does not claim a PDF artifact without protected in-container inspection evidence", async () => {
+  it("returns PDF bytes only with protected in-container inspection evidence", async () => {
     const result = await renderFixture(normal, join(fixtureRoot, "normal/data/normal.json"), "standard", "pdf", { observations: ["layout", "fit", "decisions", "resourceFailures", "pdf"], guarantees: [] });
-    // The current proven ABI capture transports bytes but does not yet invoke
-    // template-pdf-inspection.ts. Honest behavior is a failure, never a host
-    // parser fallback or an uninspected PDF artifact.
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.reason).toBe("PDF_INSPECTION_FAILED");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.pdf).toBeInstanceOf(Uint8Array);
+    expect(result.value.pdf?.byteLength).toBeGreaterThan(0);
+    expect(result.value.report.observations.pdf).toMatchObject({ status: "observed", value: { pageCount: 1, pages: [{ rotationDegrees: 0, mediaBox: { width: page.widthIn * 72, height: page.heightIn * 72 }, cropBox: { width: page.widthIn * 72, height: page.heightIn * 72 } }] } });
+    expect(result.value.report.output).not.toBeNull();
   }, 240_000);
+
+  it("inspects adversarial PDF geometry and parser failures inside the worker boundary", async () => {
+    const normalPdf = await fixturePdf(1);
+    const shiftedBoxes = await fixturePdf(1, (candidate) => {
+      candidate.setMediaBox(1, 2, page.widthIn * 72, page.heightIn * 72);
+      candidate.setCropBox(0, 0, page.widthIn * 72 - 1, page.heightIn * 72);
+    });
+    const rotated = await fixturePdf(1, (candidate) => candidate.setRotation(degrees(90)));
+    const multiPage = await fixturePdf(2);
+    const malformed = encoder.encode("not a PDF");
+    const encryptedLike = encoder.encode("%PDF-1.7\n1 0 obj << /Encrypt 2 0 R >> endobj\n%%EOF\n");
+    const oversized = new Uint8Array(16 * 1024 * 1024 + 1);
+
+    const normalResult = await runProtectedInspectionProbe(normalPdf);
+    expect(normalResult.ok).toBe(true);
+    const shiftedResult = await runProtectedInspectionProbe(shiftedBoxes);
+    expect(shiftedResult.ok).toBe(true);
+    if (shiftedResult.ok) expect(shiftedResult.value.pages[0]).toMatchObject({ mediaBox: { x: 1, y: 2 }, cropBox: { width: page.widthIn * 72 - 1 } });
+    const rotatedResult = await runProtectedInspectionProbe(rotated);
+    expect(rotatedResult.ok).toBe(true);
+    if (rotatedResult.ok) expect(rotatedResult.value.pages[0]).toMatchObject({ rotationDegrees: 90 });
+    const multiResult = await runProtectedInspectionProbe(multiPage);
+    expect(multiResult).toMatchObject({ ok: true, value: { pageCount: 2 } });
+    await expect(runProtectedInspectionProbe(malformed)).resolves.toMatchObject({ ok: false, error: { reason: "PDF_INSPECTION_FAILED" } });
+    await expect(runProtectedInspectionProbe(encryptedLike)).resolves.toMatchObject({ ok: false, error: { reason: "PDF_INSPECTION_FAILED" } });
+    await expect(runProtectedInspectionProbe(oversized)).resolves.toMatchObject({ ok: false, error: { reason: "LIMIT_EXCEEDED" } });
+  }, 360_000);
 });

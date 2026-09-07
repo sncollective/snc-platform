@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { createServer } from "node:net";
 import { spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -57,9 +58,7 @@ const STDERR_LIMIT = 64 * 1024;
 const FRAME_HEADER_LIMIT = 256 * 1024;
 const PDF_LIMIT = 16 * 1024 * 1024;
 const ENGINE_VERSION = "0.14.2";
-const PYTHON_PATH = "/usr/local/bin/python3";
 const RUNNER_PATH = "/opt/template-render/src/supervisor.py";
-const PROBE_PATH = "/opt/template-render/src/probe-worker.py";
 const ARCHITECTURES: Record<string, string> = { x64: "amd64", arm64: "arm64", arm: "arm", ia32: "386" };
 
 export { PROFILE as TEMPLATE_RUNTIME_PROFILE };
@@ -83,7 +82,23 @@ interface DockerImageInspect {
 interface DockerContainerInspect {
   readonly Id?: unknown;
   readonly Image?: unknown;
-  readonly Config?: { readonly Labels?: unknown };
+  readonly Config?: { readonly Labels?: unknown; readonly User?: unknown };
+  readonly HostConfig?: {
+    readonly NetworkMode?: unknown;
+    readonly IpcMode?: unknown;
+    readonly PidMode?: unknown;
+    readonly ReadonlyRootfs?: unknown;
+    readonly SecurityOpt?: unknown;
+    readonly CapDrop?: unknown;
+    readonly Memory?: unknown;
+    readonly MemorySwap?: unknown;
+    readonly PidsLimit?: unknown;
+    readonly CpuQuota?: unknown;
+    readonly CpuPeriod?: unknown;
+    readonly RestartPolicy?: { readonly Name?: unknown };
+    readonly LogConfig?: { readonly Type?: unknown };
+    readonly Tmpfs?: unknown;
+  };
   readonly State?: { readonly Status?: unknown; readonly Running?: unknown };
 }
 interface DockerInfo {
@@ -329,6 +344,28 @@ const inspectContainer = async (containerName: string): Promise<Result<DockerCon
   return inspection ? ok(inspection) : adapterUnavailable("Docker returned an invalid container inspection");
 };
 
+const effectiveSettingsError = (inspection: DockerContainerInspect): string | null => {
+  const config = inspection.Config;
+  const host = inspection.HostConfig;
+  if (!config || !host) return "Docker did not expose effective worker security settings";
+  const security = Array.isArray(host.SecurityOpt) ? host.SecurityOpt : [];
+  const caps = Array.isArray(host.CapDrop) ? host.CapDrop : [];
+  const tmpfs = host.Tmpfs && typeof host.Tmpfs === "object" ? host.Tmpfs as Record<string, unknown> : {};
+  const options = (path: string): string => {
+    const value = tmpfs[path];
+    return Array.isArray(value) ? value.join(",") : typeof value === "string" ? value : "";
+  };
+  const requiredTmpfs = (path: string, size: string): boolean => {
+    const value = options(path);
+    return value.includes("rw") && value.includes("noexec") && value.includes("nosuid") && value.includes("nodev") && value.includes(`size=${size}`);
+  };
+  if (config.User !== "65532:65532" || host.NetworkMode !== "none" || (host.IpcMode && host.IpcMode !== "private") || (host.PidMode && host.PidMode !== "private") || host.ReadonlyRootfs !== true) return "Effective worker identity, namespace, network or rootfs settings are unsafe";
+  if (!security.includes("no-new-privileges:true") || !caps.some((value) => value === "ALL")) return "Effective worker privilege settings are unsafe";
+  if (host.Memory !== PROFILE.limits.memoryBytes || host.MemorySwap !== PROFILE.limits.memoryBytes || host.PidsLimit !== 64 || host.CpuQuota !== PROFILE.limits.cpuQuota?.quotaMicros || host.CpuPeriod !== PROFILE.limits.cpuQuota?.periodMicros) return "Effective worker cgroup settings do not match the proven profile";
+  if (host.RestartPolicy?.Name !== "no" || host.LogConfig?.Type !== "none" || !requiredTmpfs("/tmp", "67108864") || !requiredTmpfs("/output", "20971520")) return "Effective worker lifecycle, logging or tmpfs settings are unsafe";
+  return null;
+};
+
 const cleanupContainer = async (containerName: string, imageId: string, expectedToken?: string): Promise<Result<void, TemplateArtifactError>> => {
   const inspected = await inspectContainer(containerName);
   if (!inspected.ok) {
@@ -351,44 +388,84 @@ const cleanupContainer = async (containerName: string, imageId: string, expected
 };
 
 const readFrame = async (child: ChildProcessWithoutNullStreams, expectedJobId: string, expectedImageId: string): Promise<Result<TemplateWorkerCapture, TemplateArtifactError>> => {
-  const chunks: Buffer[] = [];
   let stderrBytes = 0;
-  let total = 0;
-  child.stderr.on("data", (chunk: Buffer | string) => { stderrBytes += Buffer.byteLength(chunk); });
-  const ended = await new Promise<{ readonly stdout: Buffer; readonly code: number | null }>((resolveResult, reject) => {
+  let prefix = Buffer.alloc(4);
+  let prefixOffset = 0;
+  let headerLength: number | null = null;
+  let headerBytes = Buffer.alloc(0);
+  let headerOffset = 0;
+  let pdfBytes = Buffer.alloc(0);
+  let pdfOffset = 0;
+  let rejected = false;
+  let rejection = "Worker protocol frame is invalid";
+  let header: TemplateWorkerFrameHeader | null = null;
+  const rejectFrame = (message: string): void => { if (!rejected) { rejected = true; rejection = message; child.kill("SIGTERM"); } };
+  child.stderr.on("data", (chunk: Buffer | string) => { stderrBytes += Buffer.byteLength(chunk); if (stderrBytes > STDERR_LIMIT) rejectFrame("Worker diagnostics exceeded the protocol bound"); });
+  const ended = await new Promise<{ readonly code: number | null }>((resolveResult) => {
     child.stdout.on("data", (chunk: Buffer | string) => {
+      if (rejected) return;
       const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-      total += bytes.byteLength;
-      if (total <= FRAME_HEADER_LIMIT + PDF_LIMIT + 4) chunks.push(bytes);
-      else reject(new Error("worker protocol output exceeded bound"));
+      let offset = 0;
+      while (offset < bytes.byteLength && !rejected) {
+        if (prefixOffset < 4) {
+          const copied = Math.min(4 - prefixOffset, bytes.byteLength - offset);
+          bytes.copy(prefix, prefixOffset, offset, offset + copied);
+          prefixOffset += copied;
+          offset += copied;
+          if (prefixOffset === 4) {
+            headerLength = prefix.readUInt32BE(0);
+            if (headerLength < 2 || headerLength > FRAME_HEADER_LIMIT) { rejectFrame("Worker protocol header length exceeded its bound"); continue; }
+            headerBytes = Buffer.alloc(headerLength);
+          }
+          continue;
+        }
+        if (headerOffset < (headerLength ?? 0)) {
+          const copied = Math.min((headerLength ?? 0) - headerOffset, bytes.byteLength - offset);
+          bytes.copy(headerBytes, headerOffset, offset, offset + copied);
+          headerOffset += copied;
+          offset += copied;
+          if (headerOffset === headerLength) {
+            const parsed = TemplateWorkerFrameHeaderSchema.safeParse(parseJson<unknown>(headerBytes));
+            if (!parsed.success) { rejectFrame("Worker protocol header failed validation"); continue; }
+            header = parsed.data;
+            if (header.jobId !== expectedJobId) { rejectFrame("Worker protocol job identity does not match"); continue; }
+            if (header.pdfByteLength > PDF_LIMIT) { rejectFrame("Worker protocol PDF length exceeded its bound"); continue; }
+            if (header.status === "failure" && (header.failure === null || header.pdfByteLength !== 0)) { rejectFrame("Worker failure frame contained output"); continue; }
+            if (header.status === "ok" && header.failure !== null) { rejectFrame("Worker success frame contained a failure"); continue; }
+            pdfBytes = Buffer.alloc(header.pdfByteLength);
+            pdfOffset = 0;
+          }
+          continue;
+        }
+        const expectedPdf = header?.pdfByteLength ?? 0;
+        if (pdfOffset < expectedPdf) {
+          const copied = Math.min(expectedPdf - pdfOffset, bytes.byteLength - offset);
+          bytes.copy(pdfBytes, pdfOffset, offset, offset + copied);
+          pdfOffset += copied;
+          offset += copied;
+          continue;
+        }
+        // Once the declared PDF is complete, every further byte is trailing
+        // protocol data and is rejected without accumulating it.
+        rejectFrame("Worker protocol frame contained trailing bytes");
+      }
     });
-    child.once("error", reject);
-    child.once("close", (code) => resolveResult({ stdout: Buffer.concat(chunks), code }));
-  }).catch(() => null);
-  if (!ended || stderrBytes > STDERR_LIMIT) return asFailure("RENDER_FAILED", "Worker protocol output was incomplete or unbounded");
-  const stdout = ended.stdout;
-  if (stdout.byteLength < 4) return asFailure("RENDER_FAILED", "Worker protocol frame is truncated");
-  const headerLength = stdout.readUInt32BE(0);
-  if (headerLength < 2 || headerLength > FRAME_HEADER_LIMIT || stdout.byteLength < 4 + headerLength) return asFailure("RENDER_FAILED", "Worker protocol header is invalid");
-  const headerBytes = stdout.subarray(4, 4 + headerLength);
-  const parsed = TemplateWorkerFrameHeaderSchema.safeParse(parseJson<unknown>(headerBytes));
-  if (!parsed.success) return asFailure("RENDER_FAILED", "Worker protocol header failed validation");
-  const header: TemplateWorkerFrameHeader = parsed.data;
-  if (header.status === "ok" && ended.code !== 0) return asFailure("RENDER_FAILED", "Worker exited unexpectedly after an ostensibly successful frame");
-  if (header.jobId !== expectedJobId) return asFailure("RENDER_FAILED", "Worker protocol job identity does not match");
-  const pdf = stdout.subarray(4 + headerLength);
-  if (pdf.byteLength !== header.pdfByteLength) return asFailure("RENDER_FAILED", "Worker protocol PDF length is inconsistent");
-  if (header.status === "failure" && (header.failure === null || header.pdfByteLength !== 0)) return asFailure("RENDER_FAILED", "Worker failure frame contained output");
-  if (header.status === "ok" && header.failure !== null) return asFailure("RENDER_FAILED", "Worker success frame contained a failure");
-  const runtime = { ...header.runtime, imageId: expectedImageId };
+    child.once("error", () => resolveResult({ code: null }));
+    child.once("close", (code) => resolveResult({ code }));
+  });
+  if (rejected || stderrBytes > STDERR_LIMIT) return asFailure("RENDER_FAILED", rejection);
+  const completedHeader = header as TemplateWorkerFrameHeader | null;
+  if (!completedHeader || prefixOffset !== 4 || headerOffset !== headerLength || pdfOffset !== completedHeader.pdfByteLength) return asFailure("RENDER_FAILED", "Worker protocol frame is truncated");
+  if (completedHeader.status === "ok" && ended.code !== 0) return asFailure("RENDER_FAILED", "Worker exited unexpectedly after an ostensibly successful frame");
+  const runtime = { ...completedHeader.runtime, imageId: expectedImageId };
   const capture = TemplateWorkerCaptureSchema.safeParse({
-    jobId: header.jobId,
-    engineVersion: header.engineVersion,
-    renderInputSha256: header.renderInputSha256,
-    observations: header.observations,
+    jobId: completedHeader.jobId,
+    engineVersion: completedHeader.engineVersion,
+    renderInputSha256: completedHeader.renderInputSha256,
+    observations: completedHeader.observations,
     runtime,
-    failure: header.failure,
-    pdfBytes: pdf.byteLength > 0 ? new Uint8Array(pdf) : null,
+    failure: completedHeader.failure,
+    pdfBytes: pdfBytes.byteLength > 0 ? new Uint8Array(pdfBytes) : null,
   });
   if (!capture.success) return asFailure("RENDER_FAILED", "Worker capture failed API validation");
   return ok(capture.data);
@@ -402,27 +479,30 @@ const parseProbe = (bytes: Uint8Array): Result<TemplateRuntimeProof, TemplateArt
   return ok(parsed.data);
 };
 
-const proofArgs = (imageId: string, staging: string, daemonId: string, daemonVersion: string, architecture: string, containerName: string): string[] => [
+const proofArgs = (imageId: string, staging: string, daemonId: string, daemonVersion: string, architecture: string, containerName: string, networkTestPort: number): string[] => [
   "run", "--pull=never", "--name", containerName, "--user", "65532:65532", "--security-opt", "no-new-privileges:true", "--cap-drop", "ALL",
-  // Docker's default seccomp profile is selected by omission; unconfined is never requested.
+  // The production image entrypoint is intentionally retained. supervisor.py
+  // recognizes controller-owned probe.json and invokes the trusted probe child.
   "--read-only", "--network", "none",
   "--pids-limit", "64", "--memory", "536870912", "--memory-swap", "536870912", "--cpu-period", "100000", "--cpu-quota", "100000",
-  "--log-driver", "none", "--env", "PATH=/usr/local/bin:/usr/bin:/bin", "--env", "LANG=C.UTF-8", "--env", "TZ=UTC", "--env", "HOME=/tmp",
+  "--restart", "no", "--log-driver", "none", "--env", "PATH=/usr/local/bin:/usr/bin:/bin", "--env", "LANG=C.UTF-8", "--env", "TZ=UTC", "--env", "HOME=/tmp", "--env", "SNC_TRUSTED_PROBE=1",
   "--mount", `type=bind,src=${staging},dst=/input,readonly,bind-propagation=rprivate`,
   "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=67108864,uid=65532,gid=65532,mode=700",
   "--tmpfs", "/output:rw,noexec,nosuid,nodev,size=20971520,uid=65532,gid=65532,mode=700",
-  "--entrypoint", PYTHON_PATH, imageId, PROBE_PATH, "--operation", "proof", "--image-id", imageId, "--daemon-id", daemonId, "--daemon-version", daemonVersion, "--architecture", architecture,
+  imageId,
 ];
 
-const makeProbeStaging = async (jobRoot: string): Promise<{ root: string; input: string }> => {
+const makeProbeStaging = async (jobRoot: string, probe: { readonly daemonId: string; readonly daemonVersion: string; readonly imageId: string; readonly architecture: string; readonly networkTestPort: number }): Promise<{ root: string; input: string }> => {
   await ensurePrivateDirectory(jobRoot);
   const root = await mkdtemp(join(jobRoot, "proof-"));
   await chmod(root, 0o700);
   const input = join(root, "input");
   await ensurePrivateDirectory(input);
   await writeFile(join(input, "sentinel.txt"), "trusted probe input\n", { mode: 0o400 });
+  await writeFile(join(input, "probe.json"), JSON.stringify(probe), { mode: 0o400 });
   await chmod(input, 0o555);
   await chmod(join(input, "sentinel.txt"), 0o444);
+  await chmod(join(input, "probe.json"), 0o444);
   return { root, input };
 };
 
@@ -439,9 +519,24 @@ export const proveTemplateRuntime = async (
   if (!daemon.ok) return daemon;
   let staging: { root: string; input: string } | undefined;
   const probeContainer = `snc-template-probe-${token().slice(0, 20)}`;
+  const testListener = createServer();
   try {
-    staging = await makeProbeStaging(resolve(validConfig.data.jobRoot));
-    const probe = await runCommand(proofArgs(image.value.imageId, staging.input, String(daemon.value.ID), String(daemon.value.ServerVersion), String(daemon.value.Architecture ?? ARCHITECTURES[process.arch] ?? process.arch), probeContainer), COMMAND_TIMEOUT_MS);
+    const networkTestPort = await new Promise<number>((resolvePort, reject) => {
+      testListener.once("error", reject);
+      testListener.listen(0, "127.0.0.1", () => {
+        const address = testListener.address();
+        if (address && typeof address === "object") resolvePort(address.port);
+        else reject(new Error("network proof listener did not bind"));
+      });
+    });
+    staging = await makeProbeStaging(resolve(validConfig.data.jobRoot), {
+      daemonId: String(daemon.value.ID),
+      daemonVersion: String(daemon.value.ServerVersion),
+      imageId: image.value.imageId,
+      architecture: String(daemon.value.Architecture ?? ARCHITECTURES[process.arch] ?? process.arch),
+      networkTestPort,
+    });
+    const probe = await runCommand(proofArgs(image.value.imageId, staging.input, String(daemon.value.ID), String(daemon.value.ServerVersion), String(daemon.value.Architecture ?? ARCHITECTURES[process.arch] ?? process.arch), probeContainer, networkTestPort), COMMAND_TIMEOUT_MS);
     const copied = await runCommand(["cp", `${probeContainer}:/output/proof.json`, join(staging.root, "proof.json")], COMMAND_TIMEOUT_MS);
     const receiptBytes = copied.code === 0 ? await readFile(join(staging.root, "proof.json")) : probe.stdout;
     if (probe.timedOut || (probe.code !== 0 && receiptBytes.byteLength === 0)) return adapterUnavailable(`Trusted containment probe failed: ${boundedMessage(probe.stderr)}`);
@@ -453,6 +548,7 @@ export const proveTemplateRuntime = async (
   } catch {
     return adapterUnavailable("Containment preflight staging could not be created");
   } finally {
+    testListener.close();
     await runCommand(["container", "rm", "--force", probeContainer], CLEANUP_TIMEOUT_MS).catch(() => undefined);
     if (staging) {
       await chmod(join(staging.root, "input"), 0o700).catch(() => undefined);
@@ -464,10 +560,24 @@ export const proveTemplateRuntime = async (
 
 const activeSlots = new Map<string, { readonly token: string; readonly close: () => Promise<void> }>();
 
+type RuntimeAttempt = {
+  readonly token: string;
+  readonly containerName: string;
+  readonly done: Promise<void>;
+  staging?: string;
+  journalWritten: boolean;
+  containerCreated: boolean;
+  uncertain: boolean;
+};
+
+type RuntimeQuarantine = Readonly<{ token: string; containerName: string; staging: string; reason: string }>;
+
 class TemplateRuntimeHandle implements TemplateRuntime {
   readonly profile = PROFILE;
   private closed = false;
-  private activeContainer: { name: string; imageId: string; staging: string; journal: string; token: string } | null = null;
+  private closing = false;
+  private inFlight: RuntimeAttempt | null = null;
+  private quarantine: RuntimeQuarantine | null = null;
   private readonly slot: string;
 
   constructor(private readonly config: TemplateRuntimeConfig, private readonly imageId: string, slot: string, private readonly journal: string) {
@@ -480,54 +590,75 @@ class TemplateRuntimeHandle implements TemplateRuntime {
     signal?: AbortSignal,
   ): Promise<Result<TemplateWorkerCapture, TemplateRuntimeFailure>> {
     const fail = (error: TemplateArtifactError, capture: TemplateWorkerCapture | null = null): Result<TemplateWorkerCapture, TemplateRuntimeFailure> => err({ error, capture });
-    if (this.closed) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template runtime is closed"));
-    const currentImage = await inspectImage(this.config.imageRef);
-    if (!currentImage.ok) return fail(currentImage.error);
-    if (currentImage.value.imageId !== this.imageId) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Selected immutable worker image changed after proof"));
-    const parsedInput = TemplateWorkerInputSchema.safeParse(input);
-    if (!parsedInput.success) return fail(new TemplateArtifactError("INPUT_INVALID", "Template worker input is invalid"));
-    if (!admitted || typeof admitted.readAsset !== "function") return fail(new TemplateArtifactError("INVALID_PACKAGE", "Admitted template package is invalid"));
-    const source = admitted.descriptor?.source;
-    if (source && (source.kind !== "typst" || source.engineVersion !== ENGINE_VERSION)) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template source engine version is unsupported"));
-    if (this.activeContainer) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template runtime slot is busy"));
-    const attempt = token();
-    const containerName = safeSlot(this.config.deploymentId);
-    let staging: string | undefined;
-    let journalWritten = false;
-    let createAmbiguous = false;
-    let quarantine = false;
+    // Reservation is synchronous and occurs before the first await. Every
+    // subsequent ownership decision is attempt-local, never a mutable shared
+    // container field.
+    if (this.closed || this.closing) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template runtime is closed or closing"));
+    if (this.inFlight) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template runtime slot is busy"));
+    let resolveDone!: () => void;
+    const attempt: RuntimeAttempt = {
+      token: token(),
+      containerName: safeSlot(this.config.deploymentId),
+      done: new Promise<void>((resolve) => { resolveDone = resolve; }),
+      journalWritten: false,
+      containerCreated: false,
+      uncertain: false,
+    };
+    this.inFlight = attempt;
     let result: Result<TemplateWorkerCapture, TemplateRuntimeFailure> = fail(new TemplateArtifactError("RENDER_FAILED", "Worker execution did not produce a result"));
     try {
-      staging = await stageSnapshot(resolve(this.config.jobRoot), parsedInput.data, admitted, attempt);
-      const journalValue: Journal = { token: attempt, containerName, staging, createdAt: new Date().toISOString(), status: "creating" };
-      await writeJournal(this.journal, journalValue);
-      journalWritten = true;
-      this.activeContainer = { name: containerName, imageId: this.imageId, staging, journal: this.journal, token: attempt };
-      const create = await runCommand(dockerCreateArgs(this.imageId, containerName, staging, attempt), COMMAND_TIMEOUT_MS);
+      if (this.quarantine) {
+        const reconciled = await reconcileJournal(this.journal, this.imageId, this.config.jobRoot, attempt.containerName);
+        if (!reconciled.ok) return fail(reconciled.error);
+        this.quarantine = null;
+      }
+      const currentImage = await inspectImage(this.config.imageRef);
+      if (!currentImage.ok) return fail(currentImage.error);
+      if (currentImage.value.imageId !== this.imageId) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Selected immutable worker image changed after proof"));
+      const parsedInput = TemplateWorkerInputSchema.safeParse(input);
+      if (!parsedInput.success) return fail(new TemplateArtifactError("INPUT_INVALID", "Template worker input is invalid"));
+      if (!admitted || typeof admitted.readAsset !== "function") return fail(new TemplateArtifactError("INVALID_PACKAGE", "Template worker package is invalid"));
+      const source = admitted.descriptor?.source;
+      if (source && (source.kind !== "typst" || source.engineVersion !== ENGINE_VERSION)) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template source engine version is unsupported"));
+      const staging = await stageSnapshot(resolve(this.config.jobRoot), parsedInput.data, admitted, attempt.token);
+      attempt.staging = staging;
+      const journalValue: Journal = { token: attempt.token, containerName: attempt.containerName, staging, createdAt: new Date().toISOString(), status: "creating" };
+      try {
+        await writeJournal(this.journal, journalValue);
+        attempt.journalWritten = true;
+      } catch (error) {
+        attempt.uncertain = true;
+        throw error;
+      }
+      const create = await runCommand(dockerCreateArgs(this.imageId, attempt.containerName, staging, attempt.token), COMMAND_TIMEOUT_MS);
       if (create.code !== 0 || create.timedOut) {
-        createAmbiguous = create.timedOut;
-        quarantine = true;
+        attempt.uncertain = true;
         result = fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", `Worker container could not be created: ${boundedMessage(create.stderr)}`));
       } else {
+        attempt.containerCreated = true;
         const createdId = boundedMessage(create.stdout).trim();
         if (!/^[a-f0-9]{12,128}$/.test(createdId)) {
+          attempt.uncertain = true;
           result = fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Docker returned an invalid worker container identity"));
         } else {
-          const inspected = await inspectContainer(containerName);
-          if (!inspected.ok) { quarantine = true; result = fail(inspected.error); }
-          else if (inspected.value.Image !== this.imageId) result = fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Worker container image identity does not match the inspected image"));
-          else {
+          const inspected = await inspectContainer(attempt.containerName);
+          if (!inspected.ok) {
+            attempt.uncertain = true;
+            result = fail(inspected.error);
+          } else if (inspected.value.Image !== this.imageId) {
+            attempt.uncertain = true;
+            result = fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Worker container image identity does not match the inspected image"));
+          } else {
+            const settingsError = effectiveSettingsError(inspected.value);
             const labels = inspected.value.Config?.Labels;
-            if (typeof labels !== "object" || labels === null || (labels as Record<string, unknown>)["snc.template-token"] !== attempt) {
-              quarantine = true;
+            if (settingsError !== null) {
+              result = fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", settingsError));
+            } else if (typeof labels !== "object" || labels === null || (labels as Record<string, unknown>)["snc.template-token"] !== attempt.token) {
+              attempt.uncertain = true;
               result = fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Worker container token does not match the owned attempt"));
             } else {
-            await writeJournal(this.journal, { ...journalValue, status: "running" });
-            // `docker start --attach` owns the start/attach handshake. Spawning
-            // `attach` before `start` races stopped-container rejection and can
-            // lose the first protocol frame.
-            const attached = spawn(DOCKER, ["start", "--attach", "--detach-keys", "", containerName], { env: controlledEnv(), stdio: ["pipe", "pipe", "pipe"] });
-            {
+              await writeJournal(this.journal, { ...journalValue, status: "running" });
+              const attached = spawn(DOCKER, ["start", "--attach", "--detach-keys", "", attempt.containerName], { env: controlledEnv(), stdio: ["pipe", "pipe", "pipe"] });
               const abort = (): void => { attached.kill("SIGTERM"); };
               if (signal?.aborted) abort(); else signal?.addEventListener("abort", abort, { once: true });
               const framePromise = readFrame(attached, parsedInput.data.jobId, this.imageId);
@@ -548,39 +679,53 @@ class TemplateRuntimeHandle implements TemplateRuntime {
                 if (signal) signal.removeEventListener("abort", abort);
               }
             }
-            }
           }
         }
       }
     } catch (cause) {
       result = fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", cause instanceof Error ? cause.message : "Worker execution could not start"));
     } finally {
-      const cleanup = this.activeContainer ? await cleanupContainer(this.activeContainer.name, this.activeContainer.imageId, this.activeContainer.token) : ok(undefined);
-      this.activeContainer = null;
-      if (staging) {
-        await relaxTree(dirname(staging)).catch(() => undefined);
-        await rm(dirname(staging), { recursive: true, force: true }).catch(() => undefined);
+      const cleanup = attempt.containerCreated ? await cleanupContainer(attempt.containerName, this.imageId, attempt.token) : ok(undefined);
+      if (attempt.staging && cleanup.ok && !attempt.uncertain) {
+        await relaxTree(dirname(attempt.staging)).catch(() => undefined);
+        await rm(dirname(attempt.staging), { recursive: true, force: true }).catch(() => undefined);
       }
-      if (cleanup.ok && journalWritten && !createAmbiguous && !quarantine) await removeJournal(this.journal).catch(() => undefined);
-      if (!cleanup.ok || createAmbiguous || quarantine) {
-        await writeJournal(this.journal, { token: attempt, containerName, staging: staging ?? "", createdAt: new Date().toISOString(), status: "cleanup-pending" }).catch(() => undefined);
-        result = fail(cleanup.ok ? new TemplateArtifactError("ADAPTER_UNAVAILABLE", createAmbiguous ? "Worker create acknowledgement was lost; cleanup is pending" : "Worker runtime is quarantined; reconciliation is pending") : cleanup.error);
+      if (cleanup.ok && attempt.journalWritten && !attempt.uncertain) {
+        await removeJournal(this.journal).catch(() => undefined);
       }
+      if (!cleanup.ok || attempt.uncertain) {
+        const staging = attempt.staging ?? "";
+        this.quarantine = { token: attempt.token, containerName: attempt.containerName, staging, reason: cleanup.ok ? "cleanup acknowledgement was uncertain" : cleanup.error.message };
+        await writeJournal(this.journal, { token: attempt.token, containerName: attempt.containerName, staging, createdAt: new Date().toISOString(), status: "cleanup-pending" }).catch(() => undefined);
+        result = fail(cleanup.ok ? new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Worker runtime is quarantined; durable cleanup reconciliation is pending") : cleanup.error);
+      }
+      this.inFlight = null;
+      resolveDone();
     }
     return result;
   }
 
   async close(): Promise<Result<void, TemplateArtifactError>> {
     if (this.closed) return ok(undefined);
-    this.closed = true;
-    if (this.activeContainer) {
-      const cleanup = await cleanupContainer(this.activeContainer.name, this.activeContainer.imageId, this.activeContainer.token);
-      if (!cleanup.ok) return cleanup;
-      await relaxTree(dirname(this.activeContainer.staging)).catch(() => undefined);
-      await rm(dirname(this.activeContainer.staging), { recursive: true, force: true }).catch(() => undefined);
-      await removeJournal(this.journal).catch(() => undefined);
-      this.activeContainer = null;
+    this.closing = true;
+    const attempt = this.inFlight;
+    if (attempt) {
+      const completed = await Promise.race([attempt.done.then(() => true), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), CLEANUP_TIMEOUT_MS + COMMAND_TIMEOUT_MS))]);
+      if (!completed) {
+        this.closing = false;
+        return adapterUnavailable("Template runtime close timed out while an execution was still staging or cleaning up");
+      }
     }
+    if (this.quarantine) {
+      const reconciled = await reconcileJournal(this.journal, this.imageId, this.config.jobRoot, this.quarantine.containerName);
+      if (!reconciled.ok) {
+        this.closing = false;
+        return reconciled;
+      }
+      this.quarantine = null;
+    }
+    this.closed = true;
+    this.closing = false;
     activeSlots.delete(this.slot);
     return ok(undefined);
   }

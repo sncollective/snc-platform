@@ -5,6 +5,7 @@
 !src/
 !src/supervisor.py
 !src/probe-worker.py
+!src/pdf-inspection-probe.ts
 !src/typst-worker.ts
 !src/typst-wrapper.typ
-!template-pdf-inspection.ts
+!template-pdf-inspection.bundle.js

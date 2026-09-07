@@ -55,16 +55,28 @@ export const buildTemplateWorker = async (options: { readonly tag?: string } = {
   const context = await mkdtemp(join(tmpdir(), "snc-template-worker-build-"));
   try {
     // This is a fresh, explicit allowlist. Never pass the repository as Docker context.
-    for (const relative of ["Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py", "src/typst-worker.ts", "src/typst-wrapper.typ"]) {
+    for (const relative of ["Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py", "src/pdf-inspection-probe.ts", "src/typst-worker.ts", "src/typst-wrapper.typ"]) {
       const source = join(worker, relative);
       const destination = join(context, relative);
       await cp(source, destination, { recursive: false });
     }
+    // Bundle the artifact owner's inspector and its narrow dependency closure
+    // into the image. Copying the API TypeScript source is not a bundle: its
+    // @snc/shared and service-relative imports do not exist in the worker.
+    // Bun's bundler preserves the inspector implementation while making the
+    // worker artifact self-contained (including pdf-lib and the required
+    // schema/error definitions), so no host/API parser can be reached at render time.
     const inspector = join(root, "apps", "api", "src", "services", "template-pdf-inspection.ts");
-    await cp(inspector, join(context, "template-pdf-inspection.ts"));
+    const inspectorBundle = join(context, "template-pdf-inspection.bundle.js");
+    const bundled = await run("bun", ["build", inspector, `--outfile=${inspectorBundle}`, "--target=bun", "--format=esm"], root);
+    if (bundled.code !== 0) throw new Error(`PDF inspector bundle failed: ${bundled.stderr.slice(-2048)}`);
     await writeFile(join(context, "ALLOWLIST.txt"), [
-      "Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py", "src/typst-worker.ts", "src/typst-wrapper.typ", "template-pdf-inspection.ts",
+      "Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py", "src/pdf-inspection-probe.ts", "src/typst-worker.ts", "src/typst-wrapper.typ", "template-pdf-inspection.bundle.js",
     ].join("\n") + "\n", { mode: 0o444 });
+    const bundledInspector = await readFile(inspectorBundle, "utf8");
+    if (!bundledInspector.includes("inspectTemplatePdf") || bundledInspector.includes("@snc/shared")) {
+      throw new Error("PDF inspector bundle is not self-contained");
+    }
     const tag = options.tag ?? `snc-template-worker:provision-${Date.now().toString(36)}`;
     const build = await run("docker", ["build", "--no-cache", "--pull=false", "--build-arg", `BASE_IMAGE=${base.reference}`, "--build-arg", "BUN_VERSION=1.3.12", "--tag", tag, context]);
     if (build.code !== 0) throw new Error(`Template worker build failed: ${build.stderr.slice(-2048)}`);

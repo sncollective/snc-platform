@@ -59,6 +59,7 @@ def main() -> int:
     parser.add_argument("--daemon-version", default="unknown")
     parser.add_argument("--image-id", default="sha256:" + "0" * 64)
     parser.add_argument("--architecture", default=platform.machine())
+    parser.add_argument("--network-test-port", type=int, default=0)
     args = parser.parse_args()
     checks: list[dict[str, object]] = []
 
@@ -84,9 +85,10 @@ def main() -> int:
     except (OSError, ValueError) as error:
         checks.append(check("cgroup2-effective-settings", False, f"cgroup read failed: {error}"))
 
-    checks.append(check("private-pid-namespace", os.getpid() == 1, "worker is PID 1 in its private namespace"))
-    checks.append(check("private-ipc-namespace", os.getpid() == 1, "worker PID 1 has a private IPC namespace"))
-    checks.append(check("network-none", _network_denied(), "network connect and DNS denied"))
+    checks.append(check("production-supervisor-entrypoint", "supervisor.py" in Path("/proc/1/cmdline").read_bytes().decode("utf-8", errors="replace"), "probe was launched by the production supervisor entrypoint"))
+    checks.append(check("private-pid-namespace", _namespace_membership("pid"), "supervisor and probe share a private PID namespace; NSpid is single-valued"))
+    checks.append(check("private-ipc-namespace", _namespace_membership("ipc"), "supervisor and probe share a private IPC namespace"))
+    checks.append(check("network-none", _network_denied(args.network_test_port), "real provisioned host listener refused and DNS/connect denied"))
 
     status = read_text("/proc/self/status")
     no_new_privs = "NoNewPrivs:\t1" in status
@@ -98,7 +100,7 @@ def main() -> int:
 
     checks.append(check("readonly-input", _input_readable_and_denied(), "input files read and write denied"))
     checks.append(check("readonly-root", _root_write_denied(), "root filesystem write denied"))
-    checks.append(check("tmpfs-bounds", _tmpfs_bounds(), "tmpfs mount options observed"))
+    checks.append(check("tmpfs-bounds", _tmpfs_bounds(), "tmpfs sizes, /output capacity and bounded exhaustion observed"))
     checks.append(check("host-files-absent", not Path("/etc/snc-host-secret").exists(), "host sentinel absent"))
 
     receipt = {
@@ -212,15 +214,30 @@ def _memory_limit_observed() -> bool:
         return False
 
 
-def _network_denied() -> bool:
+def _namespace_membership(kind: str) -> bool:
     try:
-        socket.getaddrinfo("example.invalid", 80)
+        self_ns = os.stat(f"/proc/self/ns/{kind}")
+        init_ns = os.stat(f"/proc/1/ns/{kind}")
+        nspid = next((line.split("\t", 1)[1].split() for line in read_text("/proc/self/status").splitlines() if line.startswith("NSpid:")), [])
+        supervisor = Path("/proc/1/cmdline").read_bytes().decode("utf-8", errors="replace").replace("\x00", " ")
+        return self_ns.st_ino == init_ns.st_ino and (kind != "pid" or (len(nspid) == 1 and "supervisor.py" in supervisor))
+    except (OSError, ValueError, IndexError):
         return False
+
+
+def _network_denied(test_port: int) -> bool:
+    # The controller provisions a real host listener on this port. A nonexistent
+    # DNS name or an unprovisioned port is not evidence of network isolation.
+    if test_port <= 0:
+        return False
+    try:
+        with socket.create_connection(("127.0.0.1", test_port), timeout=0.5):
+            return False
     except OSError:
         pass
     try:
-        with socket.create_connection(("127.0.0.1", 9), timeout=0.2):
-            return False
+        socket.getaddrinfo("example.invalid", 80)
+        return False
     except OSError:
         return True
 
@@ -249,12 +266,47 @@ def _root_write_denied() -> bool:
     return False
 
 
-def _tmpfs_bounds() -> bool:
+def _tmpfs_mount(path: str, expected_bytes: int) -> bool:
     try:
         mounts = read_text("/proc/mounts")
-    except OSError:
+        line = next((line for line in mounts.splitlines() if len(line.split()) >= 4 and line.split()[1] == path), "")
+        if not line:
+            return False
+        options = line.split()[3].split(",")
+        size_option = next((option.split("=", 1)[1] for option in options if option.startswith("size=")), "")
+        size = int(size_option[:-1]) * (1024 * 1024 if size_option.endswith("m") else 1024 if size_option.endswith("k") else 1) if size_option else 0
+        required = {"noexec", "nosuid", "nodev"}
+        return line.split()[0] == "tmpfs" and required.issubset(options) and size == expected_bytes
+    except (OSError, ValueError):
         return False
-    return any(line.split()[1] == "/tmp" and "noexec" in line.split()[3].split(",") and "nosuid" in line.split()[3].split(",") and "nodev" in line.split()[3].split(",") for line in mounts.splitlines() if len(line.split()) >= 4)
+
+
+def _exhaust_tmpfs(path: str, expected_bytes: int) -> bool:
+    file_path = Path(path) / ".snc-probe-fill"
+    written = 0
+    try:
+        with file_path.open("wb", buffering=0) as output:
+            chunk = b"x" * (1024 * 1024)
+            while written <= expected_bytes + 1024 * 1024:
+                output.write(chunk)
+                written += len(chunk)
+        return False
+    except OSError as error:
+        return error.errno == errno.ENOSPC and written >= expected_bytes * 0.9 and written <= expected_bytes + 1024 * 1024
+    finally:
+        try:
+            file_path.unlink()
+        except OSError:
+            pass
+
+
+def _tmpfs_bounds() -> bool:
+    return (
+        _tmpfs_mount("/tmp", 64 * 1024 * 1024)
+        and _tmpfs_mount("/output", 20 * 1024 * 1024)
+        and _exhaust_tmpfs("/tmp", 64 * 1024 * 1024)
+        and _exhaust_tmpfs("/output", 20 * 1024 * 1024)
+    )
 
 
 if __name__ == "__main__":

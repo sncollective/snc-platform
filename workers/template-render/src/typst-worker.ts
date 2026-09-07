@@ -3,6 +3,24 @@ import { lstat, readFile, unlink, writeFile } from "node:fs/promises";
 import { arch, release } from "node:os";
 import { join } from "node:path";
 
+// Bundled at build time from the artifact owner's inspector. The worker owns
+// this parser execution; API code never inspects these bytes.
+import { inspectTemplatePdf } from "../template-pdf-inspection.bundle.js";
+
+type ProtectedPdfGeometry = {
+  readonly pageCount: number;
+  readonly pages: readonly {
+    readonly index: number;
+    readonly mediaBox: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly cropBox: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly rotationDegrees: number;
+  }[];
+};
+
+type InspectorResult =
+  | { readonly ok: true; readonly value: ProtectedPdfGeometry }
+  | { readonly ok: false; readonly error: { readonly reason: FailureReason; readonly message: string } };
+
 const ENGINE_VERSION = "0.14.2";
 const JS_VERSION = "0.7.0";
 const BUN_VERSION = "1.3.12";
@@ -143,7 +161,7 @@ const initialObservations = (): Record<string, Observation> => ({
   decisions: notObserved("Typst adapter decisions were not observed"),
   images: notObserved("Typst image placement is not observed by this runtime"),
   resourceFailures: notObserved("Typst resource diagnostics were not observed"),
-  pdf: { status: "not-applicable", reason: "PDF inspection belongs to the protected render-proof checkpoint" },
+  pdf: { status: "not-applicable", reason: "PDF serialization was not requested" },
   glyphFonts: notObserved("Glyph-font selection is not observed by this runtime"),
   resourceBytes: notObserved("Resource byte accounting is not observed by this runtime"),
 });
@@ -159,7 +177,10 @@ const diagnosticEntries = (value: unknown): Diagnostic[] => {
   if (!isRecord(value) || !Array.isArray(value.diagnostics)) return [];
   return value.diagnostics.flatMap((item): Diagnostic[] => {
     if (!isRecord(item)) return [];
-    return [{ severity: safeText(item.severity, 32).toLowerCase(), path: safeText(item.path, 96), message: safeText(item.message) }];
+    const candidatePath = typeof item.path === "string" ? item.path : "";
+    const packagePath = candidatePath.startsWith("/package/") ? candidatePath.slice("/package/".length) : "";
+    const admittedPath = isSafePath(packagePath) ? `/package/${packagePath}` : "";
+    return [{ severity: safeText(item.severity, 32).toLowerCase(), path: admittedPath, message: safeText(item.message) }];
   }).slice(0, MAX_DIAGNOSTICS);
 };
 const diagnosticClass = (diagnostics: readonly Diagnostic[]): "font" | "resource" | "warning" | "error" | null => {
@@ -181,19 +202,28 @@ const diagnosticFailure = (diagnostics: readonly Diagnostic[]): { reason: Failur
   if (kind === "error") return { reason: "RENDER_FAILED", message: "Typst compilation failed" };
   return null;
 };
-const observationsWithDiagnostics = (observations: Record<string, Observation>, diagnostics: readonly Diagnostic[]): Record<string, Observation> => {
+const observationsWithDiagnostics = (observations: Record<string, Observation>, diagnostics: readonly Diagnostic[], assets: readonly Asset[] = []): Record<string, Observation> => {
   const resourceDiagnostics = diagnostics.filter((diagnostic) => {
     const text = `${diagnostic.severity} ${diagnostic.message}`.toLowerCase();
     return /font|glyph|@preview|file not found|failed to load|cannot read|access denied|image|resource|network|fetch|package/.test(text);
   }).slice(0, MAX_DIAGNOSTICS);
   if (resourceDiagnostics.length > 0) {
-    observations.resourceFailures = { status: "observed", value: resourceDiagnostics.map((diagnostic) => ({
-      ref: diagnostic.path || "typst",
-      kind: /denied|blocked|network|fetch/.test(diagnostic.message.toLowerCase()) ? "blocked" : "request-failed",
-      resourceType: "typst-resource",
-      status: null,
-      message: diagnostic.message,
-    })) };
+    // Diagnostic messages are package-controlled, including panic strings.
+    // Retain only an admitted inventory path and platform-owned reason text.
+    observations.resourceFailures = { status: "observed", value: resourceDiagnostics.map((diagnostic) => {
+      const normalizedPath = diagnostic.path.startsWith("/package/") ? diagnostic.path.slice("/package/".length) : "";
+      const admitted = assets.find((asset) => asset.path === normalizedPath);
+      const text = `${diagnostic.severity} ${diagnostic.message}`.toLowerCase();
+      const isFont = /font|glyph/.test(text);
+      const blocked = /denied|blocked|network|fetch|preview/.test(text);
+      return {
+        ref: admitted?.path ?? "typst",
+        kind: blocked ? "blocked" : "request-failed",
+        resourceType: isFont ? "font" : "typst-resource",
+        status: null,
+        message: isFont ? "FONT_RESOURCE_UNAVAILABLE" : blocked ? "RESOURCE_ACCESS_BLOCKED" : "RESOURCE_UNAVAILABLE",
+      };
+    }) };
   }
   return observations;
 };
@@ -369,6 +399,21 @@ const proveEngine = async (compiler: Compiler, input: WorkerInput): Promise<stri
   return result;
 };
 
+const protectedPdfGeometryError = (geometry: ProtectedPdfGeometry, input: WorkerInput): string | null => {
+  if (geometry.pageCount !== 1) return "Typst PDF page count does not match the requested single-page canvas";
+  const widthPt = input.page.widthIn * 72;
+  const heightPt = input.page.heightIn * 72;
+  const first = geometry.pages[0];
+  if (!first) return "Typst PDF did not contain an inspected page";
+  if (first.rotationDegrees !== 0) return "Typst PDF page rotation does not match the requested canvas";
+  for (const box of [first.mediaBox, first.cropBox]) {
+    if (![box.x, box.y, box.width, box.height].every(Number.isFinite) || Math.abs(box.x) > 0.01 || Math.abs(box.y) > 0.01 || Math.abs(box.width - widthPt) > 0.01 || Math.abs(box.height - heightPt) > 0.01) {
+      return "Typst PDF page geometry does not match the requested canvas";
+    }
+  }
+  return null;
+};
+
 const runWorld = async (compiler: Compiler, input: WorkerInput, inventory: Inventory, source: string, wrapper: string, engineVersion: string, runtime: ReturnType<typeof staticRuntime>, bytes: Map<string, Uint8Array>): Promise<WorldResult> => {
   compiler.resetShadow();
   for (const asset of inventory.assets) {
@@ -389,7 +434,7 @@ const runWorld = async (compiler: Compiler, input: WorkerInput, inventory: Inven
       const diagnostics = diagnosticEntries(compiled);
       if (compiled.hasError) {
         const failure = diagnosticFailure(diagnostics) ?? { reason: "RENDER_FAILED" as const, message: "Typst compilation failed" };
-        return { report: report(input, runtime, engineVersion, failure, observationsWithDiagnostics(initialObservations(), diagnostics)), pdf: null };
+        return { report: report(input, runtime, engineVersion, failure, observationsWithDiagnostics(initialObservations(), diagnostics, inventory.assets)), pdf: null };
       }
       const rawMetadata = await world.query({ selector: "<snc-runtime-layout>", field: "value" });
       const metadata = queryRecord(rawMetadata);
@@ -401,18 +446,31 @@ const runWorld = async (compiler: Compiler, input: WorkerInput, inventory: Inven
         return { report: report(input, runtime, engineVersion, { reason: "RENDER_FAILED", message: "Trusted Typst layout dimensions did not match the requested page" }, observations), pdf: null };
       }
       const diagnostic = diagnosticFailure(diagnostics);
-      if (diagnostic) return { report: report(input, runtime, engineVersion, diagnostic, observationsWithDiagnostics(observations, diagnostics)), pdf: null };
+      if (diagnostic) return { report: report(input, runtime, engineVersion, diagnostic, observationsWithDiagnostics(observations, diagnostics, inventory.assets)), pdf: null };
       const fit = observations.fit.status === "observed" && observations.fit.value && isRecord(observations.fit.value) && observations.fit.value.fits === true;
       if (!fit) return { report: report(input, runtime, engineVersion, { reason: "FIT_REJECTED", message: "Measured Typst content does not fit the requested page" }, observations), pdf: null };
       if (input.mode === "layout") return { report: report(input, runtime, engineVersion, null, observations), pdf: null };
       const pdfResult = await world.pdf({ diagnostics: "full" });
       const pdfDiagnostics = diagnosticEntries(pdfResult);
       const pdfDiagnostic = diagnosticFailure(pdfDiagnostics);
-      if (pdfDiagnostic) return { report: report(input, runtime, engineVersion, pdfDiagnostic, observationsWithDiagnostics(observations, pdfDiagnostics)), pdf: null };
+      if (pdfDiagnostic) return { report: report(input, runtime, engineVersion, pdfDiagnostic, observationsWithDiagnostics(observations, pdfDiagnostics, inventory.assets)), pdf: null };
       const pdf = pdfResult.result;
       if (!(pdf instanceof Uint8Array) || pdf.byteLength === 0) return { report: report(input, runtime, engineVersion, { reason: "RENDER_FAILED", message: "Typst PDF serialization did not produce bytes" }, observations), pdf: null };
       if (pdf.byteLength > MAX_OUTPUT_BYTES) return { report: report(input, runtime, engineVersion, { reason: "LIMIT_EXCEEDED", message: "Typst PDF output exceeds the configured byte limit" }, observations), pdf: null };
-      return { report: report(input, runtime, engineVersion, null, observations, pdf.byteLength), pdf: new Uint8Array(pdf) };
+      // Parser-entry limits are deliberately broader than the profile's
+      // one-page acceptance rule. This preserves actual multi-page geometry
+      // in the report before rejection, while >100 pages fails closed without
+      // inventing an observation.
+      const inspected = await inspectTemplatePdf(pdf, { maxOutputBytes: MAX_OUTPUT_BYTES, maxPdfPages: 100 }) as unknown as InspectorResult;
+      if (!inspected.ok) {
+        return { report: report(input, runtime, engineVersion, { reason: inspected.error.reason, message: inspected.error.message }, { ...observations, pdf: { status: "failed", reason: inspected.error.message } }), pdf: null };
+      }
+      const protectedObservations = { ...observations, pdf: { status: "observed" as const, value: inspected.value } };
+      const geometryError = protectedPdfGeometryError(inspected.value, input);
+      if (geometryError !== null) {
+        return { report: report(input, runtime, engineVersion, { reason: "FIT_REJECTED", message: geometryError }, protectedObservations), pdf: null };
+      }
+      return { report: report(input, runtime, engineVersion, null, protectedObservations, pdf.byteLength), pdf: new Uint8Array(pdf) };
     } catch {
       return { report: report(input, runtime, engineVersion, { reason: "RENDER_FAILED", message: "Typst compilation or query failed" }), pdf: null };
     }
@@ -446,7 +504,7 @@ const main = async (): Promise<number> => {
     const engineVersion = await proveEngine(initialized.compiler, inventory.input);
     const data = parseJson(encoder.encode(input.dataJson));
     if (!isRecord(data) || Object.keys(data).some((key) => key !== "bindings" && key !== "variantId") || !isRecord(data.bindings) || !isId(data.variantId) || data.variantId !== input.variantId || !finiteJson(data)) {
-      await writeResult(fail(input, runtime, engineVersion, "INPUT_INVALID", "Typst data JSON does not contain the selected binding object", engineVersion));
+      await writeResult(fail(input, runtime, "INPUT_INVALID", "Typst data JSON does not contain the selected binding object", engineVersion));
       return 1;
     }
     const template = strictDecoder.decode(await readRegular("/opt/template-render/src/typst-wrapper.typ"));
