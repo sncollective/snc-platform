@@ -1,0 +1,52 @@
+---
+id: press-kit-template-artifact-contract-css-evidence
+kind: story
+stage: implementing
+tags: [press, templates, media-pipeline]
+parent: press-kit-template-artifact-contract
+depends_on: [press-kit-template-artifact-contract-pdf-inspection]
+release_binding: null
+gate_origin: null
+created: 2026-09-07
+updated: 2026-09-07
+---
+
+# Source-bound CSS preparation and actual per-call evidence
+
+## Design checkpoint
+
+Implement parent unit 3 in new `apps/api/src/services/press-template-render.ts`
+and existing press-pdf.ts/browser-pdf.ts/press-template-registry.ts. Use the
+parent's exact planned request/context, preparation and capture signatures.
+This is not a new HTTP endpoint or worker; all production interfaces are planned.
+
+The reporting service validates actor/content and all image authorization before
+metadata/storage preparation. Registry-bound trusted preparation provides actual
+selection/truncation/fallback evidence and options. Instrument the real branches
+and existing fit calculations, with per-call capture rather than duplicated
+planner logic or a global sink. Retained-head platform HTTP resources are not
+package files or package-authorized network destinations.
+
+## Acceptance evidence
+
+- Existing public PDF exports, route auth/errors and registry render identities
+  remain; live-page one-pager retains web-pagination rather than forced one-page.
+- Regression cases preserve caps, word truncation, pinned density, EPK mode/body
+  selection and actual triptych-to-solo/image fallback. Report raster targets
+  describe the branch that rendered, not a separately computed plan.
+- New boundary rejects foreign member/release-photo keys and denied library use
+  before dimension/download calls; manifest/input URLs cannot navigate the browser.
+- Browser tests prove print-media readiness precedes measurements, layout-only
+  still typesets, overflow/asset failures return evidence without output, and
+  concurrent reports/cleanup do not leak across requests.
+- Profile records existing 30s browser deadline and two shared pages honestly;
+  no claimed hard CPU/memory/process-tree or network isolation guarantee.
+- Required observations fail closed; actual glyph use/resource bytes stay
+  not-observed. Actual print-DOM identity is distinct from requested/mapped input.
+
+## Ordering
+
+Depends on the implemented pdf-inspection producer (and transitively the
+schemas/admission checkpoint). Unit fault injection may mock it, but the module
+must exist and pass its real tests before this consumer closes. Integrated
+real-Chromium proof belongs to the next checkpoint.
