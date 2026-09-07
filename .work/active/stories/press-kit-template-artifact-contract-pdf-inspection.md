@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-contract-pdf-inspection
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-artifact-contract
 depends_on: [press-kit-template-artifact-contract-schemas-admission]
@@ -34,3 +34,19 @@ Acceptance evidence:
 
 Design only. One feature owner carries this checkpoint and its consumers;
 verified implementation advances it directly to done, never independent review.
+
+## Implementation notes — 2026-09-07
+
+Implemented `inspectTemplatePdf` with pdf-lib 1.17.1. It checks the supplied
+byte and page limits at the parser-entry boundary, loads with encryption and
+invalid-object rejection enabled, and reports actual zero-based page geometry
+including effective CropBox values, preserved origins/unrotated dimensions,
+and normalized quarter-turn rotations. Parse, encryption, and invalid geometry
+fail as `PDF_INSPECTION_FAILED`; byte and page bounds fail as `LIMIT_EXCEEDED`.
+The helper does not claim hard resource containment.
+
+## Verification
+
+- `bun run --filter @snc/api typecheck` — passed.
+- `bun run --filter @snc/api test:unit -- tests/services/template-pdf-inspection.test.ts` — passed (7 tests).
+- `bun run --filter @snc/api test:unit` — passed (131 files, 2,081 tests).

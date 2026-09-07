@@ -813,3 +813,15 @@ fail closed for unsupported capabilities. Content preparation is the sole
 bounded raw-JSON/model/default/RFC-6901/canonical-hash pipeline; Press content
 and release models are trusted source-owned adapters. The acceptance tests use
 an existing licensed Liberation Sans fixture and no new binary or dependency.
+
+## Implementation notes — pdf-inspection (2026-09-07)
+
+Unit 4 is implemented in `apps/api/src/services/template-pdf-inspection.ts`
+with the exact `pdf-lib@1.17.1` dependency. The producer checks nonzero output
+bytes against the configured parser-entry bound before loading, rejects
+malformed/encrypted PDFs and invalid page geometry, enforces the page bound,
+and reports effective media/crop boxes with preserved origins and normalized
+quarter-turn rotations. Focused real pdf-lib fixtures cover multi-page
+geometry, explicit and default CropBoxes, rotations, malformed/truncated,
+overbudget, over-page-limit, encrypted, negative-box, and invalid-rotation
+cases. API typecheck and the full unit suite pass (2,081 tests).
