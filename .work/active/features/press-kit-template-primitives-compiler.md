@@ -1,14 +1,14 @@
 ---
 id: press-kit-template-primitives-compiler
 kind: feature
-stage: review
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: [press-kit-template-artifact-experiments, press-kit-template-artifact-contract]
 release_binding: null
 gate_origin: null
 created: 2026-09-04
-updated: 2026-09-07
+updated: 2026-09-08
 ---
 
 # Design-primitives token compiler MVP
@@ -290,3 +290,24 @@ tests with one pre-existing failure in `color-leaks.test.ts`: raw SVG pigments
 in the forbidden, unchanged `apps/api/src/services/press-pdf.ts` at lines 916
 and 919. The full API unit run exceeded the 180-second command timeout; the
 changed renderer unit files passed independently.
+
+## Review record
+
+Standard weight, one fresh-context cross-model pass (Astra xhigh, 2026-09-07).
+Verdict: **Approve with comments** — zero blockers. Frozen values, public
+names, strict parsing, conversions, projection boundaries, generated-owner
+discipline, and both real-tool integration tests (Chromium, Typst CLI 0.15.0)
+verified green by the reviewer.
+
+Findings adjudicated:
+- **Important (accepted, fixed in-closure):** integration assertions compared
+  only outer sheet + PDF page boxes, so a broken `--print-inset` would pass;
+  the feature-promised normalized-text and raster-dimension checks were absent.
+  Fixed in the review-close commit: content-region bounds asserted against
+  independent literals (48,48,432), normalized text via pdftotext, exact
+  825×1275 px raster at 150 dpi via pdftoppm + Pillow. All discriminating.
+- No nits, no rejected proposals.
+
+Closure: review → done on verified fixes (2026-09-08). Web-suite note: one
+pre-existing color-leaks failure (triptych pigments, red since 807804b) is
+parked as `idea-color-leaks-triptych-pigments` and is out of scope here.

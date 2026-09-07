@@ -1,9 +1,15 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { promisify } from "node:util";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { inspectTemplatePdf } from "../../src/services/template-pdf-inspection.js";
 import { closeBrowserPdf, renderBrowserPdfWithReport } from "../../src/services/browser-pdf.js";
+
+const execFileAsync = promisify(execFile);
 
 const generatedCss = readFileSync(
   resolve(import.meta.dirname, "../../../../apps/web/src/styles/tokens/generated/press-primitives.css"),
@@ -43,6 +49,18 @@ const inspect = async (result: Awaited<ReturnType<typeof renderFixture>>) => {
   expect(fit.value.fits).toBe(true);
   expect(layout.value.root).toMatchObject({ x: 0, y: 0, width: 528, height: 816 });
 
+  // Content-region bounds are asserted against independent literal spacing so a
+  // missing/broken --print-inset (36pt = 48px) fails visibly even though the outer
+  // sheet box and PDF page boxes would stay identical: content must start at
+  // (48, 48) with width 528 - 2*48 = 432px.
+  const contentRegion = layout.value.regions.find((region) => region.id === "content");
+  expect(contentRegion).toBeDefined();
+  if (!contentRegion) return null;
+  expect(contentRegion.box.x).toBe(48);
+  expect(contentRegion.box.y).toBe(48);
+  expect(contentRegion.box.width).toBe(432);
+  expect(contentRegion.box.height).toBeGreaterThan(0);
+
   const inspected = await inspectTemplatePdf(result.value.pdf, {
     maxOutputBytes: 16 * 1024 * 1024,
     maxPdfPages: 1,
@@ -69,5 +87,39 @@ describe("press primitive Chromium page variables", () => {
     expect(variable).not.toBeNull();
     expect(literal).not.toBeNull();
     expect(variable).toEqual(literal);
+  }, 30_000);
+
+  it("renders observable normalized text and half-letter raster dimensions", async () => {
+    const result = await renderFixture(true);
+    expect(result.ok).toBe(true);
+    if (!result.ok || !result.value.pdf) return;
+
+    const work = await mkdtemp(join(tmpdir(), "press-primitives-"));
+    try {
+      const pdfPath = join(work, "fixture.pdf");
+      await writeFile(pdfPath, result.value.pdf);
+
+      // Normalized text: the fixture string survives rendering, whitespace-normalized.
+      const { stdout: rawText } = await execFileAsync("pdftotext", [pdfPath, "-"], {
+        maxBuffer: 1024 * 1024,
+      });
+      expect(rawText.replace(/\s+/g, " ").trim()).toContain("Half-letter primitive fixture");
+
+      // Raster dimensions: 396x612pt at 150 dpi = 825x1275 px exactly.
+      await execFileAsync("pdftoppm", ["-r", "150", "-png", "-singlefile", pdfPath, join(work, "page")], {
+        maxBuffer: 1024 * 1024,
+      });
+      const { stdout: sizeJson } = await execFileAsync(
+        "python3",
+        [
+          "-c",
+          "from PIL import Image; import json; print(json.dumps(Image.open(\"page.png\").size))",
+        ],
+        { cwd: work, maxBuffer: 1024 * 1024 },
+      );
+      expect(JSON.parse(sizeJson)).toEqual([825, 1275]);
+    } finally {
+      await rm(work, { recursive: true, force: true });
+    }
   }, 30_000);
 });
