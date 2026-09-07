@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-typst-track
 kind: feature
-stage: implementing
+stage: review
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: [press-kit-template-primitives-compiler, press-kit-template-artifact-contract]
@@ -636,3 +636,11 @@ The final contained-runtime image used for the ABI checkpoint is local config ID
 The fixed Typst module ABI is implemented in `workers/template-render/src/typst-worker.ts` and `src/typst-wrapper.typ`. The worker independently bounds and validates the immutable inventory, descriptor, page, variant, data and requirements; probes trusted `sys.version` before mapping package source; loads only approved TTF/OTF fonts with `assets:false`; denies fetches; maps admitted bytes under virtual `/package` and `/job` paths; and validates one trusted wrapper measurement record. The wrapper calls the frozen `render(data)` export exactly once, fixes page dimensions and margins, measures the returned normal-flow content and emits a single metadata record. The API stage includes the admitted provenance required for worker-side rights checks.
 
 ABI unit tests and real-container integration tests pass for normal rendering, equal-character narrow/wide measurement, overflow rejection, missing image/font/resource diagnostics, host-path and `@preview` failures, invalid hooks, duplicate metadata and page overrides. The final image passed all 21 same-boundary preflight checks, `bun run --filter @snc/api typecheck`, the full API unit suite (134 files/2106 tests), and the full API integration suite (17 files/80 tests). No image was pushed; the runtime remains an internal seam and the parent feature remains implementing pending the render-proof checkpoint.
+
+## Implementation summary
+
+All three checkpoints are implemented in sequence: contained runtime (`d2a9933`), fixed Typst ABI (`8274198`), and internal adapter/report integration (`478a090e`). The final contained worker image remains the locally proven config ID `sha256:23618b398ebad08ddea7349e250c539800ec3d3dee195113eaa239f719997159`; no registry publication or push occurred. The trusted preflight receipt covered 21/21 checks, including cgroup2 CPU/memory/swap/pids, CPU throttling, aggregate memory enforcement, private namespaces, no network, no-new-privileges, zero capabilities, nonroot identity, read-only input/root, and bounded tmpfs.
+
+The render-proof checkpoint adds the `renderTypstTemplate` seam, exact preflight and requirement union, one-call shared PressContent preparation, bounded engine-input construction, portable report/hash/decision assembly, honest partial capture mapping, protected-geometry validation, and test-only normal/width-wrap/overflow/alternate fixture packages with licensed fonts and generated numeric Typst projection. Verification is green: API typecheck; shared typecheck; shared tests (25 files/746 tests); full API unit tests (135 files/2113 tests); full API integration tests (18 files/86 tests); and the new real Typst integration proof (6/6 tests, including real admission/container/compiler layout, equal-character geometry, overflow, alternate inert media, cold repeat, and protected-inspection refusal).
+
+Deviation/discovery: the proven checkpoint-2 image bundles `template-pdf-inspection.ts` but the fixed worker does not invoke it, so its PDF capture leaves `observations.pdf` not-applicable. The adapter deliberately returns `PDF_INSPECTION_FAILED` rather than parsing Typst bytes in the API or emitting an uninspected artifact. Positive protected PDF proof, geometry/error fixture coverage inside the boundary, and any image/worker changes remain a follow-up checkpoint-2 re-proof; no worker files were changed here. CSS/browser, public routes, production package activation, glyph/resource-byte observation, PDF/X, IDML, and programmatic transport remain unchanged and out of scope.
