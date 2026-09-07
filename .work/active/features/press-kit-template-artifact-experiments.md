@@ -352,15 +352,17 @@ The borrowed print/TTS exporter files remain untouched and untracked there.
 
 The operator separated game-exporter continuation from Platform's evidence
 work. The parent SNC agent established the table-games scope; its
-[pending handoff](../../../../games/table/AGENTS.md#pending-handoff-pre-bootstrap-record)
-records the source checkpoint and owning-session bootstrap instructions.
-NextUp owns that scope's .work and ARD its .research once bootstrapped.
+[table-games entry point](../../../../games/table/AGENTS.md)
+records the source checkpoint and canonical NextUp item. That scope's NextUp
+.work and ARD .research are initialized.
 
-The Sublimate implementation is committed at c79df99, but its independent
-review and imposed-sheet visual checks remain pending. Until the table-games
-session confirms import into NextUp, the existing platform
-`sublimate-export-adaptation` item remains the canonical paused review record;
-do not delete or duplicate its work ownership prematurely.
+The Sublimate implementation is committed at c79df99; its independent review
+and imposed-sheet visual checks remain pending. On 2026-09-07 the table-games
+owner confirmed import into its canonical NextUp item, sublimate-export-adaptation
+(SNC-root path: games/table/.work/active/sublimate-export-adaptation.md).
+The full original record is preserved byte-for-byte there and in platform git
+history at c25b422. Platform retains only a transferred archive ref with stage
+review, not a delivery-completion claim. Do not duplicate its work ownership.
 
 This Platform experiment has no lifecycle dependency on finishing the game
 exporter. The pinned native load/merge/render evidence and font/format findings
