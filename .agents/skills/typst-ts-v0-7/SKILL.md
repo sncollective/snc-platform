@@ -1,5 +1,5 @@
 ---
-name: typst-ts-v0.7
+name: typst-ts-v0-7
 description: >
   Verified reference for @myriaddreamin/typst.ts 0.7.0,
   typst-ts-web-compiler, createTypstCompiler, loadFonts, mapShadow,

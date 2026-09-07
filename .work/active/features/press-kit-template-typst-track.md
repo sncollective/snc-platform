@@ -620,7 +620,7 @@ API test:integration using their real package scripts. Shared has no build scrip
 - `docs/scribus-bridge-and-finisher.md`
 - `scripts/experiments/press-templates/typst/EVIDENCE.md`
 - `scripts/experiments/press-templates/typst/README.md`
-- `.agents/skills/typst-ts-v0.7/SKILL.md`
+- `.agents/skills/typst-ts-v0-7/SKILL.md`
 - `apps/api/src/services/browser-pdf.ts`
 - `apps/api/src/services/press-template-registry.ts`
 - `packages/shared/src/press.ts`
