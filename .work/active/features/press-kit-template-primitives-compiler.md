@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-primitives-compiler
 kind: feature
-stage: implementing
+stage: review
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: [press-kit-template-artifact-experiments, press-kit-template-artifact-contract]
@@ -257,3 +257,36 @@ schemas and has no dependency on those types.
 - `apps/web/src/components/press/press-template-a.module.css`
 - `apps/web/src/components/press/press-template-b.module.css`
 - `apps/api/src/services/press-pdf.ts`
+
+## Implementation summary
+
+Implemented the three checkpoints in order:
+
+- `source-and-css`: added the strict shared point source and CSS projector,
+  generated owner, build-time generator, sole token import, A/B declaration
+  removal, shared ownership tests, and the real Chromium half-letter runtime
+  comparison using `inspectTemplatePdf`.
+- `typst`: added deterministic ordered `#let` point projection and a temporary
+  CLI fixture that imports the exact projection and verifies a 396×612pt PDF.
+- `idml`: added the deeply frozen values-only point dictionary and exact shape
+  assertions; no XML/package or renderer concerns entered shared code.
+
+Generator choice: `scripts/generate-press-primitives-css.ts` is kept at the
+repository script boundary so it can be invoked explicitly during build/tooling
+work, creates the generated token directory, and never executes in a request.
+The committed CSS owner is byte-compared to the projector in shared tests.
+
+Checkpoint commits:
+
+- `d937596` — source and CSS
+- `dd536a4` — Typst
+- `4264066` — IDML
+
+Verification evidence: shared typecheck and 25-file shared suite (746 tests),
+API typecheck, 15-file API integration suite (68 tests), targeted API renderer
+unit suite (3 files / 58 tests), Chromium primitive integration (1 test), and
+Typst CLI integration (1 test) passed. The full web suite ran 197 files / 2059
+tests with one pre-existing failure in `color-leaks.test.ts`: raw SVG pigments
+in the forbidden, unchanged `apps/api/src/services/press-pdf.ts` at lines 916
+and 919. The full API unit run exceeded the 180-second command timeout; the
+changed renderer unit files passed independently.
