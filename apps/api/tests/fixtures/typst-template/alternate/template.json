@@ -1,0 +1,184 @@
+{
+  "id": "typst-press-alternate",
+  "title": "Typst press template fixture (alternate)",
+  "source": {
+    "kind": "typst",
+    "entrypointAssetId": "entry",
+    "revision": "fixture",
+    "engineVersion": "0.14.2"
+  },
+  "content": {
+    "schemaId": "press-content",
+    "bindings": [
+      {
+        "name": "members",
+        "pointer": "/members",
+        "required": true
+      },
+      {
+        "name": "enabled",
+        "pointer": "/enabled",
+        "required": true
+      },
+      {
+        "name": "location",
+        "pointer": "/location",
+        "required": true
+      },
+      {
+        "name": "banner",
+        "pointer": "/banner",
+        "required": true
+      }
+    ]
+  },
+  "assets": [
+    {
+      "id": "entry",
+      "path": "src/main.typ",
+      "kind": "source",
+      "sha256": "4ea85bc9cbf3ecafc5eda3f6eb02495a8f660c47054713b6aad2baaf36c1a4ff",
+      "byteLength": 628,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "projection",
+      "path": "src/press-primitives.typ",
+      "kind": "source",
+      "sha256": "35b3f1e6bef34130c6af3652da3379f1b0e4960d549f771692f942454fa1ed45",
+      "byteLength": 415,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "input",
+      "path": "data/alternate.json",
+      "kind": "data",
+      "sha256": "52b2af9280110a4329595f357a2ab1d02ec974c8c47bbf175498b8a82a40ada3",
+      "byteLength": 133,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "regular",
+      "path": "fonts/LiberationSans-Regular.ttf",
+      "kind": "font",
+      "sha256": "bade59d822652f76e6941aa87b40a87c13d1cc70db98ededb5011127efafd1d3",
+      "byteLength": 410820,
+      "provenance": {
+        "origin": "Copied from scripts/experiments/press-templates/typst/fixtures/fonts; Liberation Fonts upstream",
+        "revision": null,
+        "license": "SIL Open Font License 1.1 (see fonts/LICENSE.txt)",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "bold",
+      "path": "fonts/LiberationSans-Bold.ttf",
+      "kind": "font",
+      "sha256": "1b5f2da6f4cadce4c05b9ecebe3a6fcd374eb95ae443605e799f4c3287978939",
+      "byteLength": 414568,
+      "provenance": {
+        "origin": "Copied from scripts/experiments/press-templates/typst/fixtures/fonts; Liberation Fonts upstream",
+        "revision": null,
+        "license": "SIL Open Font License 1.1 (see fonts/LICENSE.txt)",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "font-license",
+      "path": "fonts/LICENSE.txt",
+      "kind": "license",
+      "sha256": "f32df582a2aab128c07b2f7e36e7b928dc5f6bd82657b905c04f91459f9e5cf9",
+      "byteLength": 5756,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "fixture-image",
+      "path": "images/fixture.png",
+      "kind": "image",
+      "sha256": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+      "byteLength": 68,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    }
+  ],
+  "variants": [
+    {
+      "id": "alternate",
+      "pagination": "single-page",
+      "imageSlots": [],
+      "outputs": [
+        "layout",
+        "pdf"
+      ]
+    }
+  ],
+  "requirements": {
+    "observations": [],
+    "guarantees": []
+  },
+  "fixtures": [
+    {
+      "id": "normal",
+      "kind": "normal",
+      "variantId": "alternate",
+      "inputAssetId": "input",
+      "previewAssetIds": [],
+      "guidance": "Alternate array/boolean/nullable/media-object mapping."
+    },
+    {
+      "id": "equal-wrap-narrow",
+      "kind": "equal-wrap",
+      "variantId": "alternate",
+      "inputAssetId": "input",
+      "previewAssetIds": [],
+      "guidance": "Alternate narrow control."
+    },
+    {
+      "id": "equal-wrap-wide",
+      "kind": "equal-wrap",
+      "variantId": "alternate",
+      "inputAssetId": "input",
+      "previewAssetIds": [],
+      "guidance": "Alternate wide control."
+    },
+    {
+      "id": "overflow",
+      "kind": "overflow",
+      "variantId": "alternate",
+      "inputAssetId": "input",
+      "previewAssetIds": [],
+      "guidance": "Alternate control."
+    }
+  ]
+}

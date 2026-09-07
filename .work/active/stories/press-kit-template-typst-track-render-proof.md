@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-typst-track-render-proof
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-typst-track
 depends_on: [press-kit-template-typst-track-runtime-abi]
@@ -64,3 +64,13 @@ Design only; no tests ran. Operator approval for test fixtures does not activate
 a production authoring-project package. Deep font/byte observation, PDF/X, IDML,
 programmatic transport and public UI remain outside this checkpoint. Close the
 child directly on verification, then review the integrated parent feature.
+
+## Implementation notes — render-proof checkpoint (2026-09-07)
+
+Implemented the internal Typst adapter in `apps/api/src/services/typst-template-render.ts`. The adapter validates immutable package provenance, exact Typst 0.14.2 source/variant/page contracts, unions requirements before execution, invokes `prepareTemplateContent` exactly once with the trusted PressContent model, emits the bounded `{bindings, variantId}` engine input, and assembles the portable report from runtime capture evidence. It records raw/mapped/render-input hashes, runtime identities, mapping/parameter decisions, wrapper fit scope, and keeps image/glyph/resource-byte observations explicitly unavailable. Partial worker captures are joined to request provenance on failures; overflow, resource, cancellation, unsupported requirement, and malformed capture paths never return PDF bytes.
+
+Added real fixture packages under `apps/api/tests/fixtures/typst-template/` with generated `projectPressPrimitivesToTypst(PRESS_PRIMITIVES).text`, copied Liberation Sans regular/bold faces and license, a local PNG, raw PressContent roots for normal/equal-wrap/overflow cases, and an alternate array/boolean/nullable/media-object mapping fixture. Added unit and integration coverage for requirement/page/engine preflight, shared defaults/hash behavior, alternate inert media, real admission/container/compiler layout, equal-character geometry, overflow rejection, repeat cold runs, report schema validation, and protected-geometry handling.
+
+Verification: `bun run --filter @snc/api typecheck` (pass); `bun run --filter @snc/shared typecheck` (pass); `bun run --filter @snc/shared test` (25 files, 746 tests, pass); `bun run --filter @snc/api test:unit` (135 files, 2113 tests, pass); `bun run --filter @snc/api test:integration` (18 files, 86 tests, pass).
+
+Honest discovery: the proven image from checkpoint 2 transports PDF bytes but does not invoke its bundled `template-pdf-inspection.ts`; its capture leaves `observations.pdf` not-applicable. The adapter therefore rejects PDF mode with `PDF_INSPECTION_FAILED` rather than parsing in API or emitting uninspected bytes. Completing positive protected PDF proof requires a checkpoint-2 worker/image change and fresh image re-proof, which was deliberately not made in this checkpoint's allowed write set. No production package activation or registry/public route change was made.

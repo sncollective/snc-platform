@@ -1,0 +1,218 @@
+{
+  "id": "typst-press-normal",
+  "title": "Typst press template fixture (normal)",
+  "source": {
+    "kind": "typst",
+    "entrypointAssetId": "entry",
+    "revision": "fixture",
+    "engineVersion": "0.14.2"
+  },
+  "content": {
+    "schemaId": "press-content",
+    "bindings": [
+      {
+        "name": "title",
+        "pointer": "/tagline",
+        "required": true
+      },
+      {
+        "name": "body",
+        "pointer": "/longBio",
+        "required": true
+      }
+    ]
+  },
+  "assets": [
+    {
+      "id": "entry",
+      "path": "src/main.typ",
+      "kind": "source",
+      "sha256": "d976a63c9ad035a1607969505c0082c12bd2f602bbd950c5bb9ca4cd37b12a67",
+      "byteLength": 438,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "projection",
+      "path": "src/press-primitives.typ",
+      "kind": "source",
+      "sha256": "35b3f1e6bef34130c6af3652da3379f1b0e4960d549f771692f942454fa1ed45",
+      "byteLength": 415,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "input-normal",
+      "path": "data/normal.json",
+      "kind": "data",
+      "sha256": "98f2e9373fef8f6b8d6cceedfb512812697d87851ac8577a80d5020082c8f894",
+      "byteLength": 123,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "input-narrow",
+      "path": "data/equal-wrap-narrow.json",
+      "kind": "data",
+      "sha256": "dbc76b6227bb362b7ab8491e145ceab9f71e0eb58faae3242c0e402d75ec60e2",
+      "byteLength": 600,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "input-wide",
+      "path": "data/equal-wrap-wide.json",
+      "kind": "data",
+      "sha256": "4c0fdd50c307f0b6c77f6f3b95885a2ff293947b59d3bc3fff4b308987e6c58c",
+      "byteLength": 600,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "input-overflow",
+      "path": "data/overflow.json",
+      "kind": "data",
+      "sha256": "e2549de67cb177645e4758ea3f54d6e2b711b3c50e02ea95ad6d76fa3b3b03a6",
+      "byteLength": 14460,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "regular",
+      "path": "fonts/LiberationSans-Regular.ttf",
+      "kind": "font",
+      "sha256": "bade59d822652f76e6941aa87b40a87c13d1cc70db98ededb5011127efafd1d3",
+      "byteLength": 410820,
+      "provenance": {
+        "origin": "Copied from scripts/experiments/press-templates/typst/fixtures/fonts; Liberation Fonts upstream",
+        "revision": null,
+        "license": "SIL Open Font License 1.1 (see fonts/LICENSE.txt)",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "bold",
+      "path": "fonts/LiberationSans-Bold.ttf",
+      "kind": "font",
+      "sha256": "1b5f2da6f4cadce4c05b9ecebe3a6fcd374eb95ae443605e799f4c3287978939",
+      "byteLength": 414568,
+      "provenance": {
+        "origin": "Copied from scripts/experiments/press-templates/typst/fixtures/fonts; Liberation Fonts upstream",
+        "revision": null,
+        "license": "SIL Open Font License 1.1 (see fonts/LICENSE.txt)",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "font-license",
+      "path": "fonts/LICENSE.txt",
+      "kind": "license",
+      "sha256": "f32df582a2aab128c07b2f7e36e7b928dc5f6bd82657b905c04f91459f9e5cf9",
+      "byteLength": 5756,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    },
+    {
+      "id": "fixture-image",
+      "path": "images/fixture.png",
+      "kind": "image",
+      "sha256": "431ced6916a2a21a156e38701afe55bbd7f88969fbbfc56d7fe099d47f265460",
+      "byteLength": 68,
+      "provenance": {
+        "origin": "Checked-in test fixture",
+        "revision": null,
+        "license": "S/NC test fixture",
+        "redistribution": "allowed",
+        "embedding": "allowed"
+      }
+    }
+  ],
+  "variants": [
+    {
+      "id": "standard",
+      "pagination": "single-page",
+      "imageSlots": [
+        "fixture-image"
+      ],
+      "outputs": [
+        "layout",
+        "pdf"
+      ]
+    }
+  ],
+  "requirements": {
+    "observations": [],
+    "guarantees": []
+  },
+  "fixtures": [
+    {
+      "id": "normal",
+      "kind": "normal",
+      "variantId": "standard",
+      "inputAssetId": "input-normal",
+      "previewAssetIds": [],
+      "guidance": "Normal raw PressContent root."
+    },
+    {
+      "id": "equal-wrap-narrow",
+      "kind": "equal-wrap",
+      "variantId": "standard",
+      "inputAssetId": "input-narrow",
+      "previewAssetIds": [],
+      "guidance": "Equal-character narrow body."
+    },
+    {
+      "id": "equal-wrap-wide",
+      "kind": "equal-wrap",
+      "variantId": "standard",
+      "inputAssetId": "input-wide",
+      "previewAssetIds": [],
+      "guidance": "Equal-character wide body."
+    },
+    {
+      "id": "overflow",
+      "kind": "overflow",
+      "variantId": "standard",
+      "inputAssetId": "input-overflow",
+      "previewAssetIds": [],
+      "guidance": "Deliberate measured overflow."
+    }
+  ]
+}
