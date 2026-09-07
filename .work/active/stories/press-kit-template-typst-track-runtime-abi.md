@@ -22,8 +22,11 @@ another package schema, primitive version or containment worker.
 
 Freeze module export `render(data) -> content`, explicit source entrypoint asset,
 virtual /package paths, /job/data.json and the platform wrapper/sys.inputs ABI
-from the parent design. render(data) receives the approved bounded binding object,
-not a fixed title/body schema; that mapping is only the first fixture. Media
+from the parent design. render(data) receives the bounded binding object prepared
+once by the artifact owner's raw-check -> input-root validation/defaults ->
+finite-JSON -> projection pipeline, not a fixed title/body schema; that mapping
+is only the first fixture. The worker consumes /job/data.json, not raw PressContent,
+and rechecks protocol bounds without repeating domain validation/defaulting. Media
 references remain inert JSON, not instructions for storage/network resolution.
 This checkpoint may execute imported test source only after the real
 contained-runtime proof passes.

@@ -16,8 +16,8 @@ updated: 2026-09-07
 ## Checkpoint
 
 Implement parent unit 3 in `apps/api/src/services/typst-template-render.ts` and
-its API service/integration tests. Connect real admission, bounded PressContent
-mapping, the proven runtime and the artifact owner's inspector bundled inside
+its API service/integration tests. Connect real admission, the artifact owner's
+prepareTemplateContent pipeline, the proven runtime and its inspector bundled inside
 that runtime. Return the existing portable Result/report vocabulary. No new
 public endpoint, picker or production package registration.
 
@@ -26,11 +26,18 @@ public endpoint, picker or production package registration.
 - [ ] Union descriptor/caller requirements before execution; reject unavailable
   observations, unsupported mode/variant/engine and invalid content/page inputs.
   Caller-requested geometry is mandatory and never inferred from emitted PDF.
-- [ ] Validated PressContent accepts the approved descriptor's 1–32 bounded
-  bindings, including alternate keys and scalar/null/array/object values, within
-  1 MiB input/mapped/final JSON limits and producer pointer/prototype rules.
-  title/body is a fixture example, not an adapter allowlist. Media references
-  stay inert JSON with no storage/network resolution or implied rendering.
+- [ ] inputJson:Uint8Array holds raw PressContent-root bytes, no binding envelope.
+  Call prepareTemplateContent(mapping, inputJson, [PRESS_CONTENT_INPUT_MODEL])
+  once: raw forbidden-key/depth/node checks precede Zod stripping/defaults, then
+  bounded finite model, RFC6901 projection and canonical mapped hash. No adapter
+  pre-parse or duplicate binder. Test unknown raw subtrees rejected before runtime,
+  omitted-vs-explicit defaults projecting equally but retaining distinct raw hashes.
+- [ ] Accept approved 1–32 bindings, including alternate keys/root and scalar/null/
+  array/object values, within shared raw/model/mapped and final worker JSON 1 MiB
+  caps. title/body is a fixture, not an allowlist. Unregistered schemaId gives
+  ADAPTER_UNAVAILABLE; malformed descriptor/request gives INVALID_PACKAGE/
+  INPUT_INVALID; known unavailable observations give UNSUPPORTED_REQUIREMENT.
+  Media references stay inert JSON with no resolution or implied rendering.
 - [ ] Approved test packages use hashed numeric Typst projection, licensed fonts
   and local PNG. Normal/equal-wrap/overflow and alternate-binding fixtures use
   actual admission/compiler; missing font/file errors and partial reports preserve

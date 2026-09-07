@@ -390,7 +390,7 @@ wrapper callback exception cannot poison a later render.
 ```ts
 export type TypstTemplateRenderRequest = Readonly<{
   package: AdmittedTemplatePackage;
-  inputJson: string;
+  inputJson: Uint8Array; // exact caller-supplied raw UTF-8 JSON bytes
   variantId: string;
   mode: "layout" | "pdf";
   page: TemplatePageRequest;
@@ -411,14 +411,20 @@ positive and less than half either dimension. No implicit page defaults. The
 request establishes page intent; actual PDF dimensions are compared, not copied
 into requestedPage. Package approval and content schema are checked before run.
 
-First platform binding supports schemaId `press-content`: bounded inputJson
-validates with existing PressContentSchema, then bindTemplateContent applies the
-approved descriptor's RFC6901 mapping to that validated model. Accept its 1–32
-bounded bindings, not an adapter-specific key allowlist. Preserve the producer's
-pointer/prototype restrictions and 1 MiB input limit; cap mapped JSON and the final
-/job/data.json serialization at 1 MiB each. JSON scalars, null, arrays and objects
-from validated PressContent are legitimate values; no additional value-type
-restriction is needed because binding does not evaluate code or resolve resources.
+First platform input model is schemaId `press-content`, with a raw PressContent
+root, not a bindings envelope. Import PRESS_CONTENT_INPUT_MODEL from the artifact
+owner's press-template-input-models.ts and call
+`prepareTemplateContent(descriptor.content, request.inputJson, [PRESS_CONTENT_INPUT_MODEL])`
+once after request/requirements preflight and before runtime.execute. This shared
+producer checks bounded raw JSON/forbidden keys/depth/nodes **before** domain Zod
+can strip unknown keys, then validates/defaults the root, checks bounded finite
+JSON again, projects RFC6901 bindings and hashes canonical mapped JSON. No Typst
+pre-parse, schema-first stripping, second defaulting pass or separate binder.
+Accept the approved descriptor's 1–32 bounded bindings (including empty root),
+not an adapter-specific key allowlist. The producer owns raw/model/mapped 1 MiB
+caps and pointer/prototype rules; cap final /job/data.json at 1 MiB too. JSON
+scalars, null, arrays and objects selected from validated PressContent are valid;
+binding neither evaluates code nor resolves resources.
 
 `title:/tagline` and `body:/longBio` are the first fixture's mapping, not a universal
 ABI. That fixture supplies strings for its own text rendering; other approved
@@ -428,13 +434,17 @@ admitted package assets are mapped as files. A template attempting to read a
 missing/unmapped file still receives a real compiler/resource failure. Existing
 CSS member/highlight/photo/truncation policies are untouched, not silently replaced
 by Typst. No claim that unused fields or media references appear in the output.
-Record actual mapping selections (original pointers) and parsed/defaulted input
-hash; report decisions cover only platform mapping/parameters, not all decisions
-inside arbitrary Typst source. Other schemaIds reject here; neutral package/card
-portability remains the artifact owner's contract, not a second rendering product.
+Record actual mapping selections (original pointers); report decisions cover
+only platform mapping/parameters, not all decisions inside arbitrary Typst source.
+A well-formed unregistered schemaId returns ADAPTER_UNAVAILABLE; malformed mapping/
+request/model input uses the producer's INVALID_PACKAGE/INPUT_INVALID distinction.
+Known unavailable observations return UNSUPPORTED_REQUIREMENT. Neutral card
+portability remains a contract fixture, not a second rendering product.
 
-Hash exact inputJson bytes, deterministic mapped JSON, and actual /job/data.json
-bytes separately. dataJson is `{bindings:<mapped object>,variantId:<id>}` on wire;
+Use prepareTemplateContent's inputSha256 (exact original raw bytes) and
+mappedInputSha256 (after defaults/projection) unchanged; do not label a parsed/
+defaulted root hash as raw-input provenance. Hash actual /job/data.json bytes
+separately. dataJson is `{bindings:<mapped object>,variantId:<id>}` on wire;
 the wrapper passes `.bindings` to render and variant is available through
 sys.inputs. The renderInput engine-input hash covers the exact dataJson bytes;
 package digest plus wrapper hash separately bind executable input. No new hash
@@ -505,10 +515,14 @@ New API unit tests: `tests/services/template-runtime.test.ts` (both immutable
 reference branches, local ID with no RepoDigests, tag/digest mismatch rejection,
 protocol bounds, cancellation/create ambiguity, cleanup failure quarantine), and
 `tests/services/typst-template-render.test.ts` (requirements union, engine/page/input
-preflight, no source execution on rejection, partial reports). Binding tests accept
-approved alternate keys and scalar/null/array/object values, preserve bounded
-pointer/prototype/size failures, and assert media JSON causes no storage/network
-resolution. Required images rejects before execution; missing-file diagnostics
+preflight, no source execution on rejection, partial reports). Adapter seam tests
+use the real shared preparation and root-model callback: forbidden/deep unknown
+raw subtrees fail before stripping/defaulting or runtime.execute; omitted defaults
+and explicit defaults project identically while raw-byte hashes differ. Accept
+approved alternate keys/root and scalar/null/array/object values, preserve bounded
+pointer/prototype/size failures, distinguish unregistered schemaId from malformed
+input and unavailable observations, and assert media JSON causes no storage/network
+resolution. The complete preparation matrix remains producer-owned. Required images rejects before execution; missing-file diagnostics
 remain actual execution evidence. Mocks prove these interfaces, not hard limits. Do not clone the shared admission malformed-input
 matrix or assert only Docker flags. Existing browser/press/route regression tests
 must pass unchanged; no public route or E2E journey is added.
@@ -541,7 +555,9 @@ New `apps/api/tests/integration/typst-template-render.test.ts` uses real admissi
 real container/compiler and the real bundled inspector. Approved **test-only**
 package fixtures under `apps/api/tests/fixtures/typst-template/` include source,
 generated numeric projection source asset, licensed TTF regular/bold, local PNG,
-manifest and normal/equal-wrap/overflow JSON. The fixture entrypoint imports and
+manifest and normal/equal-wrap/overflow raw PressContent-root JSON bytes (no
+content/bindings envelope). Fixtures use the shared model's defaults before
+projection, not a separately parsed input path. The fixture entrypoint imports and
 uses the projection's spacing definitions; its caller supplies requested page
 inches from PRESS_PRIMITIVES point values divided by 72. Test actual use, not just
 an unused asset hash. Use two equal-character narrow/wide bodies and assert
@@ -574,7 +590,7 @@ API test:integration using their real package scripts. Shared has no build scrip
 
 ## Simplification, risks and stop conditions
 
-- Reuse admission/content binding/report/error/PDF-inspection owners; keep one
+- Reuse admission/prepareTemplateContent/report/error/PDF-inspection owners; keep one
   runtime reused later by programmatic orchestration. No generic job queue,
   container platform, second package schema or duplicated PDF parser.
 - Keep experiment code/evidence isolated rather than promoting its inherited-env,
