@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-contract
 kind: feature
-stage: review
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: [press-kit-template-artifact-experiments, press-kit-template-registry]
@@ -887,3 +887,35 @@ sections as a minimal reporting seam, without changing layout policy or output
 semantics. Live-page tests correctly omit `fit` from required observations
 because web-pagination reports `fit: not-applicable`. No production hard
 containment or Typst execution claim was added.
+
+## Review record
+
+- **Weight:** standard
+- **Independent review:** one cross-model Astra pass on 2026-09-07
+- **Verdict:** Request changes
+- **Adjudication:** 8/8 receiver-confirmed; 0 rejected; 0 parked
+
+All receiver-confirmed findings were fixed in the corrective commit:
+
+| Finding | Fix and discriminating test |
+| --- | --- |
+| B1 | Re-validate projected bindings for forbidden keys, depth, node count, and canonical bytes, counting duplicated roots (`apps/api/src/services/template-content-binding.ts:384-400`). Projection depth/node/forbidden and byte-amplification regressions are covered by `apps/api/tests/services/template-content-binding.test.ts:97-132`. |
+| B2 | Track document/stylesheet/font/image requests through the final print-media readiness acceptance window, force background/pseudo-background resolution, and finalize failures after serialization (`apps/api/src/services/browser-pdf.ts:467-499,646-857`). Delayed print-only HTTP failure is exercised with real Chromium in `apps/api/tests/integration/template-artifact.test.ts:451-461`. |
+| B3 | Observe all live `document.images`, preserve stable generated refs, emit fallback/failed/omitted outcomes honestly, and fail closed on invalid instrumentation (`apps/api/src/services/browser-pdf.ts:817-841`; `apps/api/src/services/press-template-render.ts:267-294`). Real-Chromium marked-fallback and unmarked live-image regressions are in `apps/api/tests/integration/template-artifact.test.ts:416-450,516-536`. |
+| B4 | Removed fabricated array-shaped geometry fallback; structured capture mocks now exercise the production measurement shape. Admission path fixtures cover symlink, hardlink, FIFO, mutations, and exact file/count limits (`apps/api/src/services/template-admission.ts:132-150`; `apps/api/tests/services/template-admission.test.ts:105-214`). Authorization denial-before-I/O and unconditional unavailable-observation assertions are in `apps/api/tests/services/press-template-render.test.ts:103-142`; stale geometry mocks are updated in `apps/api/tests/services/browser-pdf.test.ts:245-258`. |
+| I1 | Resource references are protocol-aware: data URLs collapse to `data:`, HTTP(S) references use a neutral origin `/resource` identifier, and marker refs remain stable (`apps/api/src/services/browser-pdf.ts:117-133`). HTTP signed-path and data-payload regressions are in `apps/api/tests/integration/template-artifact.test.ts:463-474,544-564`. |
+| I2 | Missing browser image/resource capture is `not-observed`, never an empty success list; inspected PDF geometry is attached before single-page policy rejection (`apps/api/src/services/press-template-render.ts:267-294,464-468`). Unit regressions are in `apps/api/tests/services/press-template-render.test.ts:121-169`. |
+| I3 | Concurrent member/highlight evidence is captured locally and merged by input order without changing rendering concurrency (`apps/api/src/services/press-pdf.ts:633-658`). Controlled reversed-delay preparation test: `apps/api/tests/services/press-pdf.test.ts:298-326`. |
+| I4 | The integration font fixture resolves from `import.meta.dirname`, not an absolute checkout path (`apps/api/tests/integration/template-artifact.test.ts:38`). |
+
+Final verification:
+
+| Command | Outcome |
+| --- | --- |
+| `bun run --filter @snc/shared typecheck` | PASS |
+| `bun run --filter @snc/shared test` | PASS — 25 files, 746 tests |
+| `bun run --filter @snc/api typecheck` | PASS |
+| `bun run --filter @snc/api test:unit` | PASS — 132 files, 2,098 tests |
+| `bun run --filter @snc/api test:integration` | PASS — 15 files, 72 tests |
+
+No finding was judged differently on re-inspection.
