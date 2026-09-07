@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-contract-schemas-admission
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-artifact-contract
 depends_on: []
@@ -83,3 +83,28 @@ execution. Built-ins report the current server build, not author-revision equali
 No sibling prerequisite. CSS evidence consumes these exact producer contracts;
 no Typst, IDML or primitive implementation is required. Feature owner records
 verification here and closes directly to done only after actual green proof.
+
+## Implementation notes
+
+Implemented units 1–2 in the shared and API layers:
+
+- Added strict shared artifact schemas, bounded finite JSON, report observations,
+  descriptor reference refinements, and the public shared re-export.
+- Added `TemplateArtifactError` with the fixed reason/status map.
+- Added immutable verified asset snapshots with extension/signature checks,
+  metadata/byte quotas, asset-set digests, and fresh read copies.
+- Added private-directory admission with lstat/O_NOFOLLOW identity checks,
+  bounded inventory capture, raw-manifest/full-package approval digest binding,
+  and delegated snapshot reads.
+- Added requirement capability checks and the one bounded UTF-8 JSON/default/
+  RFC-6901 projection/canonical-hash preparation pipeline, plus trusted Press
+  input model adapters.
+- Added focused schema, admission, snapshot, and content-binding tests, including
+  the existing licensed Liberation Sans fixture for font-only snapshot coverage.
+
+## Verification
+
+- `bun run --filter @snc/shared typecheck` — passed.
+- `bun run --filter @snc/shared test` — passed (24 files, 727 tests).
+- `bun run --filter @snc/api typecheck` — passed.
+- `bun run --filter @snc/api test:unit` — passed (130 files, 2074 tests).

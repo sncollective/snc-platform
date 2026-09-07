@@ -799,3 +799,17 @@ existing external contract, not a new compatibility framework.
   primitive types enter the contract. Shared geometry values retain explicit
   observation units; declarations/previews are not observed fit. Unsupported
   observations fail closed; not-observed/failed/not-applicable are distinct.
+
+## Implementation notes — schemas-admission (2026-09-07)
+
+Units 1–2 are implemented without adding dependencies or touching renderer,
+PDF, registry, or route code. The shared module now owns the strict descriptor,
+asset, requirement, profile, observation/report, and bounded finite-JSON
+schemas. The API admission core captures a private directory once, validates
+raw manifest and payload identities, computes the manifest-inclusive approval
+digest, and delegates immutable copied bytes to the common asset snapshot (whose
+rights metadata is intentionally distinct from approval). Requirement checks
+fail closed for unsupported capabilities. Content preparation is the sole
+bounded raw-JSON/model/default/RFC-6901/canonical-hash pipeline; Press content
+and release models are trusted source-owned adapters. The acceptance tests use
+an existing licensed Liberation Sans fixture and no new binary or dependency.
