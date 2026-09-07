@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-primitives-compiler-idml
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-primitives-compiler
 depends_on: [press-kit-template-primitives-compiler-source-and-css]
@@ -30,8 +30,19 @@ They must not open, render, archive, or treat the projection as an IDML
 fidelity result.
 
 Acceptance evidence:
-- [ ] The return type and values match the frozen parent interface exactly.
-- [ ] No XML composition, escaping helper, frame constant, ZIP writer, or
+- [x] The return type and values match the frozen parent interface exactly.
+- [x] No XML composition, escaping helper, frame constant, ZIP writer, or
   renderer adapter is added here.
-- [ ] Repeated projections are stable and malformed/unit-bearing source data
+- [x] Repeated projections are stable and malformed/unit-bearing source data
   fails before projection.
+
+## Implementation discovery
+
+The IDML boundary is implemented as a deeply frozen values-only projection.
+It maps the two page boxes and nine spacing point values without adding XML,
+frame dimensions, ZIP handling, or renderer behavior. The shared test compares
+the exact object shape and verifies malformed unit-bearing input is rejected
+before projection.
+
+Verification: shared typecheck and test (25 files / 746 tests), plus API
+typecheck, passed.

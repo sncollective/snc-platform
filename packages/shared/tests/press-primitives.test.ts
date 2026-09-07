@@ -7,6 +7,7 @@ import {
   parsePressPrimitiveSet,
   pointsToCssPixels,
   projectPressPrimitivesToCss,
+  projectPressPrimitivesToIdml,
   projectPressPrimitivesToTypst,
 } from "../src/press-primitives.js";
 
@@ -159,6 +160,40 @@ describe("Typst projection", () => {
       "",
     ].join("\n"));
     expect(first.text).not.toMatch(/version|metadata|font|color|article|image|frame/i);
+  });
+});
+
+describe("IDML value projection", () => {
+  it("returns the exact deterministic point dictionary and nothing else", () => {
+    const first = projectPressPrimitivesToIdml();
+    const second = projectPressPrimitivesToIdml();
+    expect(first).toEqual(second);
+    expect(first).toEqual({
+      target: "idml",
+      pages: {
+        letter: { widthPt: 612, heightPt: 792 },
+        halfLetter: { widthPt: 396, heightPt: 612 },
+      },
+      spacing: {
+        baselinePt: 3,
+        insetPt: 36,
+        gutterPt: 9,
+        space1Pt: 3,
+        space2Pt: 6,
+        space3Pt: 9,
+        space4Pt: 12,
+        space6Pt: 18,
+        space8Pt: 24,
+      },
+    });
+    expect(Object.keys(first).sort()).toEqual(["pages", "spacing", "target"]);
+  });
+
+  it("rejects malformed source before producing values", () => {
+    const malformed = clonePrimitives();
+    const spacing = malformed.spacing as Record<string, unknown>;
+    spacing.space8 = { value: 24, unit: "pt" };
+    expect(() => projectPressPrimitivesToIdml(malformed as never)).toThrow(TypeError);
   });
 });
 

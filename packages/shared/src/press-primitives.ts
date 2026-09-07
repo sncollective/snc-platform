@@ -203,3 +203,32 @@ export function projectPressPrimitivesToTypst(source?: PressPrimitiveSet): Typst
   ].join("\n");
   return { target: "typst", text };
 }
+
+export function projectPressPrimitivesToIdml(source?: PressPrimitiveSet): IdmlValueProjection {
+  const primitives = sourceForProjection(source);
+  const { pages, spacing } = primitives;
+  return Object.freeze({
+    target: "idml",
+    pages: Object.freeze({
+      letter: Object.freeze({
+        widthPt: pages.letter.width.valuePt,
+        heightPt: pages.letter.height.valuePt,
+      }),
+      halfLetter: Object.freeze({
+        widthPt: pages.halfLetter.width.valuePt,
+        heightPt: pages.halfLetter.height.valuePt,
+      }),
+    }),
+    spacing: Object.freeze({
+      baselinePt: spacing.baseline.valuePt,
+      insetPt: spacing.inset.valuePt,
+      gutterPt: spacing.gutter.valuePt,
+      space1Pt: spacing.space1.valuePt,
+      space2Pt: spacing.space2.valuePt,
+      space3Pt: spacing.space3.valuePt,
+      space4Pt: spacing.space4.valuePt,
+      space6Pt: spacing.space6.valuePt,
+      space8Pt: spacing.space8.valuePt,
+    }),
+  });
+}
