@@ -56,8 +56,8 @@ export const TemplateRuntimeConfigSchema = z.strictObject({
 export type TemplateRuntimeConfig = Readonly<z.infer<typeof TemplateRuntimeConfigSchema>>;
 
 export const TemplatePageRequestSchema = z.strictObject({
-  widthIn: z.number().finite().gt(0).lte(24),
-  heightIn: z.number().finite().gt(0).lte(24),
+  widthIn: z.number().finite().gte(1).lte(24),
+  heightIn: z.number().finite().gte(1).lte(24),
   insetPt: z.number().finite().positive().lt(864),
 }).superRefine((page, context) => {
   if (page.insetPt >= page.widthIn * 72 / 2 || page.insetPt >= page.heightIn * 72 / 2) {

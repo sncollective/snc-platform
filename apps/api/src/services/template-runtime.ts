@@ -244,12 +244,16 @@ const freezeTree = async (root: string): Promise<void> => {
 };
 
 const stageSnapshot = async (root: string, input: TemplateWorkerInput, admitted: AdmittedTemplatePackage, id: string): Promise<string> => {
+  await ensurePrivateDirectory(root);
   const jobDirectory = join(root, "jobs", id);
   const inputDirectory = join(jobDirectory, "input");
   await ensurePrivateDirectory(jobDirectory);
   await ensurePrivateDirectory(inputDirectory);
-  const inventory = admitted.assetSnapshot.assets.map((asset) => ({ id: asset.id, path: asset.path, kind: asset.kind, sha256: asset.sha256, byteLength: asset.byteLength }));
-  await writeFile(join(inputDirectory, "inventory.json"), JSON.stringify({ input, assets: inventory }), { mode: 0o400 });
+  const inventory = admitted.assetSnapshot.assets.map((asset) => ({ id: asset.id, path: asset.path, kind: asset.kind, sha256: asset.sha256, byteLength: asset.byteLength, provenance: asset.provenance }));
+  // The descriptor is controller-owned metadata, not package input. The worker
+  // gates it before adding any admitted source to the compiler; asset bytes are
+  // still independently verified inside the worker.
+  await writeFile(join(inputDirectory, "inventory.json"), JSON.stringify({ input, descriptor: admitted.descriptor, packageDigest: admitted.digest, assets: inventory }), { mode: 0o400 });
   for (const asset of admitted.assetSnapshot.assets) {
     const content = admitted.readAsset(asset.id);
     if (!content.ok) throw new Error("admitted asset disappeared");
@@ -271,11 +275,16 @@ const writeJournal = async (path: string, journal: Journal): Promise<void> => {
 
 const removeJournal = async (path: string): Promise<void> => { await rm(path, { force: true }); };
 
-const reconcileJournal = async (path: string, imageId: string): Promise<Result<void, TemplateArtifactError>> => {
+const reconcileJournal = async (path: string, imageId: string, jobRoot: string, expectedContainerName: string): Promise<Result<void, TemplateArtifactError>> => {
   let raw: string;
-  try { raw = await readFile(path, "utf8"); } catch { return ok(undefined); }
+  try {
+    raw = await readFile(path, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return ok(undefined);
+    return adapterUnavailable("Runtime journal could not be read; operator recovery is required");
+  }
   const journal = parseJson<Journal>(new TextEncoder().encode(raw));
-  if (!journal || typeof journal.containerName !== "string" || typeof journal.staging !== "string" || typeof journal.token !== "string") return adapterUnavailable("Runtime journal is malformed; operator recovery is required");
+  if (!journal || typeof journal.containerName !== "string" || typeof journal.staging !== "string" || typeof journal.token !== "string" || journal.containerName !== expectedContainerName || !/^[a-f0-9]{48}$/.test(journal.token) || !journal.staging.startsWith(`${resolve(jobRoot, "jobs")}/`) || resolve(journal.staging) !== journal.staging || !resolve(journal.staging).startsWith(`${resolve(jobRoot, "jobs")}/`)) return adapterUnavailable("Runtime journal is malformed; operator recovery is required");
   const inspected = await inspectContainer(journal.containerName);
   if (!inspected.ok) {
     if (inspected.error.message.toLowerCase().includes("not found") || inspected.error.message.toLowerCase().includes("no such")) {
@@ -478,6 +487,8 @@ class TemplateRuntimeHandle implements TemplateRuntime {
     const parsedInput = TemplateWorkerInputSchema.safeParse(input);
     if (!parsedInput.success) return fail(new TemplateArtifactError("INPUT_INVALID", "Template worker input is invalid"));
     if (!admitted || typeof admitted.readAsset !== "function") return fail(new TemplateArtifactError("INVALID_PACKAGE", "Admitted template package is invalid"));
+    const source = admitted.descriptor?.source;
+    if (source && (source.kind !== "typst" || source.engineVersion !== ENGINE_VERSION)) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template source engine version is unsupported"));
     if (this.activeContainer) return fail(new TemplateArtifactError("ADAPTER_UNAVAILABLE", "Template runtime slot is busy"));
     const attempt = token();
     const containerName = safeSlot(this.config.deploymentId);
@@ -602,7 +613,7 @@ export const createTemplateRuntime = async (
     const image = await inspectImage(reference);
     if (!image.ok) return image;
     const journal = journalPath(resolve(validConfig.data.jobRoot), validConfig.data.deploymentId);
-    const reconciled = await reconcileJournal(journal, image.value.imageId);
+    const reconciled = await reconcileJournal(journal, image.value.imageId, validConfig.data.jobRoot, safeSlot(validConfig.data.deploymentId));
     if (!reconciled.ok) return reconciled;
     const profile = verifyProfile();
     if (!profile.ok) return profile;

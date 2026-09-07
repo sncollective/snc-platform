@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""PID 1 for one template attempt.
+"""PID 1 for one contained Typst template attempt.
 
-This module deliberately contains no compiler and no imported package execution at
-this checkpoint. It is the process-boundary owner: its monotonic deadline starts
-before a future Bun child, diagnostics are bounded, descendants are reaped, and
-its only wire output is one length-prefixed frame.
+The controller owns this command and the supervisor owns the deadline. The Bun
+compiler is always a child, diagnostics are bounded, descendants are reaped,
+and the only protocol emitted to the controller is one length-prefixed frame.
 """
 from __future__ import annotations
 
@@ -26,7 +25,12 @@ WALL_SECONDS = 30.0
 MAX_HEADER = 256 * 1024
 MAX_PDF = 16 * 1024 * 1024
 MAX_STDERR = 64 * 1024
-MAX_JSON = 2 * 1024 * 1024  # input JSON (the wire report header remains 256 KiB)
+MAX_STDOUT = 64 * 1024
+MAX_JSON = 2 * 1024 * 1024  # staged inventory (the wire report header remains 256 KiB)
+COMPILER_PATH = "/opt/template-render/src/typst-worker.ts"
+BUN_PATH = "/opt/bun/bun"
+REPORT_PATH = "/output/report.json"
+PDF_PATH = "/output/result.pdf"
 
 TERMINATING = False
 
@@ -37,14 +41,31 @@ def _bounded(value: str, limit: int = 4096) -> str:
 
 def _failure_observations() -> dict[str, dict[str, str]]:
     return {
-        "layout": {"status": "not-observed", "reason": "Worker ABI is not enabled in this containment checkpoint"},
-        "fit": {"status": "not-observed", "reason": "Worker ABI is not enabled in this containment checkpoint"},
-        "decisions": {"status": "not-observed", "reason": "Worker ABI is not enabled in this containment checkpoint"},
-        "images": {"status": "not-observed", "reason": "Worker ABI is not enabled in this containment checkpoint"},
-        "resourceFailures": {"status": "not-observed", "reason": "Worker ABI is not enabled in this containment checkpoint"},
-        "pdf": {"status": "not-applicable", "reason": "Worker ABI is not enabled in this containment checkpoint"},
-        "glyphFonts": {"status": "not-observed", "reason": "Worker ABI is not enabled in this containment checkpoint"},
-        "resourceBytes": {"status": "not-observed", "reason": "Worker ABI is not enabled in this containment checkpoint"},
+        "layout": {"status": "not-observed", "reason": "Typst wrapper layout was not observed"},
+        "fit": {"status": "not-observed", "reason": "Typst wrapper fit was not observed"},
+        "decisions": {"status": "not-observed", "reason": "Typst adapter decisions were not observed"},
+        "images": {"status": "not-observed", "reason": "Typst image placement is not observed by this runtime"},
+        "resourceFailures": {"status": "not-observed", "reason": "Typst resource diagnostics were not observed"},
+        "pdf": {"status": "not-applicable", "reason": "PDF inspection belongs to the protected render-proof checkpoint"},
+        "glyphFonts": {"status": "not-observed", "reason": "Glyph-font selection is not observed by this runtime"},
+        "resourceBytes": {"status": "not-observed", "reason": "Resource byte accounting is not observed by this runtime"},
+    }
+
+
+def _fallback_runtime() -> dict[str, object]:
+    digest = hashlib.sha256(b"").hexdigest()
+    return {
+        "wrapperSha256": digest,
+        "wasmSha256": digest,
+        "lockSha256": digest,
+        "bunVersion": "1.3.12",
+        "pythonVersion": sys.version.split()[0],
+        "jsVersion": "0.7.0",
+        "osRelease": os.uname().release,
+        "architecture": os.uname().machine,
+        "fontAssetIds": [],
+        "mappedAssetIds": [],
+        "fitScope": "wrapper-returned-normal-flow",
     }
 
 
@@ -52,22 +73,10 @@ def _frame(job_id: str, reason: str, message: str, render_input_sha256: str | No
     header = {
         "status": "failure",
         "jobId": job_id,
-        "engineVersion": "0.14.2",
+        "engineVersion": "unknown",
         "renderInputSha256": render_input_sha256 or hashlib.sha256(b"").hexdigest(),
         "observations": _failure_observations(),
-        "runtime": {
-            "wrapperSha256": hashlib.sha256(b"checkpoint-1").hexdigest(),
-            "wasmSha256": hashlib.sha256(b"checkpoint-1").hexdigest(),
-            "lockSha256": hashlib.sha256(b"checkpoint-1").hexdigest(),
-            "bunVersion": "1.3.12",
-            "pythonVersion": sys.version.split()[0],
-            "jsVersion": "0.7.0",
-            "osRelease": os.uname().release,
-            "architecture": os.uname().machine,
-            "fontAssetIds": [],
-            "mappedAssetIds": [],
-            "fitScope": "wrapper-returned-normal-flow",
-        },
+        "runtime": _fallback_runtime(),
         "failure": {"reason": reason, "message": _bounded(message)},
         "pdfByteLength": 0,
     }
@@ -75,6 +84,51 @@ def _frame(job_id: str, reason: str, message: str, render_input_sha256: str | No
     if len(payload) > MAX_HEADER:
         raise RuntimeError("worker frame header exceeds bound")
     return struct.pack(">I", len(payload)) + payload
+
+
+def _frame_from_report(report: object, pdf: bytes, expected_job_id: str) -> tuple[bytes, bool]:
+    if not isinstance(report, dict):
+        return _frame(expected_job_id, "RENDER_FAILED", "Worker report is invalid"), False
+    status = report.get("status")
+    job_id = report.get("jobId")
+    engine_version = report.get("engineVersion")
+    render_hash = report.get("renderInputSha256")
+    observations = report.get("observations")
+    runtime = report.get("runtime")
+    failure = report.get("failure")
+    pdf_length = report.get("pdfByteLength")
+    if (
+        status not in ("ok", "failure") or job_id != expected_job_id or
+        not isinstance(engine_version, str) or not isinstance(render_hash, str) or
+        not isinstance(observations, dict) or not isinstance(runtime, dict) or
+        not isinstance(pdf_length, int) or pdf_length < 0 or pdf_length > MAX_PDF
+    ):
+        return _frame(expected_job_id, "RENDER_FAILED", "Worker report failed protocol validation"), False
+    if status == "ok" and failure is not None:
+        return _frame(expected_job_id, "RENDER_FAILED", "Worker success report contained a failure"), False
+    if status == "failure" and (not isinstance(failure, dict) or not isinstance(failure.get("reason"), str) or not isinstance(failure.get("message"), str) or pdf_length != 0):
+        return _frame(expected_job_id, "RENDER_FAILED", "Worker failure report contained invalid output"), False
+    if pdf_length != len(pdf):
+        return _frame(expected_job_id, "RENDER_FAILED", "Worker PDF length is inconsistent"), False
+    allowed_runtime = (
+        "wrapperSha256", "wasmSha256", "lockSha256", "bunVersion", "pythonVersion",
+        "jsVersion", "osRelease", "architecture", "fontAssetIds", "mappedAssetIds", "fitScope",
+    )
+    frame_runtime = {key: runtime[key] for key in allowed_runtime if key in runtime}
+    header = {
+        "status": status,
+        "jobId": job_id,
+        "engineVersion": engine_version,
+        "renderInputSha256": render_hash,
+        "observations": observations,
+        "runtime": frame_runtime,
+        "failure": failure,
+        "pdfByteLength": pdf_length,
+    }
+    payload = json.dumps(header, separators=(",", ":")).encode("utf-8")
+    if len(payload) > MAX_HEADER:
+        return _frame(expected_job_id, "RENDER_FAILED", "Worker report exceeds the protocol bound"), False
+    return struct.pack(">I", len(payload)) + payload + pdf, status == "ok"
 
 
 def _same_uid_descendants() -> list[int]:
@@ -200,34 +254,145 @@ def _write_frame_bounded(frame: bytes, deadline: float) -> None:
             continue
 
 
+def _run_compiler(deadline: float) -> tuple[int | None, bool, bytes, bool]:
+    """Run the fixed compiler child while draining both bounded diagnostics."""
+    try:
+        child = subprocess.Popen(
+            [BUN_PATH, "--no-env-file", "run", COMPILER_PATH],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            close_fds=True,
+        )
+    except OSError:
+        return None, False, b"", False
+
+    assert child.stdout is not None and child.stderr is not None
+    output_fds = (child.stdout.fileno(), child.stderr.fileno())
+    for fd in output_fds:
+        os.set_blocking(fd, False)
+    stdout_size = 0
+    stderr_size = 0
+    stderr_chunks: list[bytes] = []
+    flooded = False
+    timed_out = False
+    open_fds = set(output_fds)
+    while open_fds:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            timed_out = True
+            child.kill()
+            _terminate_tree()
+            break
+        try:
+            readable, _, _ = select.select(list(open_fds), [], [], min(0.1, remaining))
+        except (OSError, ValueError):
+            break
+        for fd in readable:
+            while True:
+                try:
+                    chunk = os.read(fd, 16 * 1024)
+                except BlockingIOError:
+                    break
+                except OSError:
+                    open_fds.discard(fd)
+                    break
+                if not chunk:
+                    open_fds.discard(fd)
+                    break
+                if fd == output_fds[0]:
+                    stdout_size += len(chunk)
+                    if stdout_size > MAX_STDOUT:
+                        flooded = True
+                else:
+                    stderr_size += len(chunk)
+                    if stderr_size <= MAX_STDERR:
+                        stderr_chunks.append(chunk)
+                    else:
+                        flooded = True
+        if child.poll() is not None and not readable:
+            # The next select/read cycle closes both pipes; retaining this loop
+            # drains bytes already buffered before we inspect report.json.
+            continue
+    if timed_out or flooded:
+        try:
+            child.kill()
+        except OSError:
+            pass
+        _terminate_tree()
+    try:
+        code = child.wait(timeout=max(0.0, deadline - time.monotonic()))
+    except (subprocess.TimeoutExpired, OSError):
+        _terminate_tree()
+        try:
+            code = child.wait(timeout=1.0)
+        except (subprocess.TimeoutExpired, OSError):
+            code = None
+    return code, flooded, b"".join(stderr_chunks), timed_out
+
+
+def _read_worker_result(job_id: str, code: int | None, flooded: bool, timed_out: bool) -> tuple[bytes, bool]:
+    if timed_out:
+        return _frame(job_id, "RENDER_TIMEOUT", "Contained Typst worker exceeded its wall deadline"), False
+    if flooded:
+        return _frame(job_id, "RENDER_FAILED", "Contained Typst worker diagnostics exceeded the protocol bound"), False
+    try:
+        report_path = Path(REPORT_PATH)
+        if report_path.is_symlink() or not report_path.is_file():
+            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker did not produce a report"), False
+        report_bytes = report_path.read_bytes()
+        if len(report_bytes) > MAX_HEADER:
+            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker report exceeded the protocol bound"), False
+        report = json.loads(report_bytes.decode("utf-8"))
+        pdf_path = Path(PDF_PATH)
+        if pdf_path.is_symlink() or not pdf_path.exists():
+            pdf = b""
+        elif not pdf_path.is_file():
+            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker output is not a regular file"), False
+        else:
+            pdf = pdf_path.read_bytes()
+        if len(pdf) > MAX_PDF:
+            return _frame(job_id, "LIMIT_EXCEEDED", "Contained Typst worker PDF exceeds the output bound"), False
+        frame, success = _frame_from_report(report, pdf, job_id)
+        if success and code != 0:
+            return _frame(job_id, "RENDER_FAILED", "Contained Typst worker exited unexpectedly after success"), False
+        return frame, success
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
+        return _frame(job_id, "RENDER_FAILED", "Contained Typst worker report could not be read"), False
+
+
 def main() -> int:
     deadline = time.monotonic() + WALL_SECONDS
     signal.signal(signal.SIGTERM, _on_term)
     signal.signal(signal.SIGINT, _on_term)
     try:
-        job_id, _request = _read_request()
-        raw_data_json = _request.get("dataJson", "")
+        job_id, request = _read_request()
+        raw_data_json = request.get("dataJson", "")
         if not isinstance(raw_data_json, str):
             raise RuntimeError("staged data JSON is invalid")
         render_input_sha256 = hashlib.sha256(raw_data_json.encode("utf-8")).hexdigest()
     except Exception as error:  # noqa: BLE001 - sanitize at the boundary
-        job_id = "runtime-failure"
         try:
-            frame = _frame(job_id, "INPUT_INVALID", str(error))
+            frame = _frame("runtime-failure", "INPUT_INVALID", str(error))
             _write_frame_bounded(frame, deadline)
         except Exception:
             return 1
         return 1
 
-    # Checkpoint 1 intentionally refuses to execute package/compiler source.
-    # The ABI worker is added only after this image has passed the containment
-    # proof and the exact final image is re-proven.
+    # The command, image filesystem and environment are controller-owned. The
+    # worker reads the immutable /input snapshot and writes only /output files.
     try:
-        frame = _frame(job_id, "ADAPTER_UNAVAILABLE", "Typst worker ABI is not enabled in the contained-runtime checkpoint", render_input_sha256)
+        code, flooded, _stderr, timed_out = _run_compiler(deadline)
+        frame, success = _read_worker_result(job_id, code, flooded, timed_out)
         _write_frame_bounded(frame, deadline)
-        return 1
+        return 0 if success else 1
     except (BrokenPipeError, TimeoutError, OSError):
         _terminate_tree()
+        try:
+            frame = _frame(job_id, "RENDER_FAILED", "Contained Typst worker protocol transfer failed", render_input_sha256)
+            _write_frame_bounded(frame, deadline)
+        except Exception:
+            pass
         return 1
 
 

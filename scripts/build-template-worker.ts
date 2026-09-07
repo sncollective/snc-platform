@@ -55,7 +55,7 @@ export const buildTemplateWorker = async (options: { readonly tag?: string } = {
   const context = await mkdtemp(join(tmpdir(), "snc-template-worker-build-"));
   try {
     // This is a fresh, explicit allowlist. Never pass the repository as Docker context.
-    for (const relative of ["Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py"]) {
+    for (const relative of ["Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py", "src/typst-worker.ts", "src/typst-wrapper.typ"]) {
       const source = join(worker, relative);
       const destination = join(context, relative);
       await cp(source, destination, { recursive: false });
@@ -63,7 +63,7 @@ export const buildTemplateWorker = async (options: { readonly tag?: string } = {
     const inspector = join(root, "apps", "api", "src", "services", "template-pdf-inspection.ts");
     await cp(inspector, join(context, "template-pdf-inspection.ts"));
     await writeFile(join(context, "ALLOWLIST.txt"), [
-      "Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py", "template-pdf-inspection.ts",
+      "Dockerfile", ".dockerignore", "package.json", "bun.lock", "src/supervisor.py", "src/probe-worker.py", "src/typst-worker.ts", "src/typst-wrapper.typ", "template-pdf-inspection.ts",
     ].join("\n") + "\n", { mode: 0o444 });
     const tag = options.tag ?? `snc-template-worker:provision-${Date.now().toString(36)}`;
     const build = await run("docker", ["build", "--no-cache", "--pull=false", "--build-arg", `BASE_IMAGE=${base.reference}`, "--build-arg", "BUN_VERSION=1.3.12", "--tag", tag, context]);
