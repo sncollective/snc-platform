@@ -8,7 +8,7 @@ depends_on: [press-kit-template-artifact-experiments, press-kit-template-registr
 release_binding: null
 gate_origin: null
 created: 2026-09-04
-updated: 2026-09-05
+updated: 2026-09-07
 ---
 
 # Template package artifact contract + trusted admission
@@ -107,6 +107,41 @@ IR, card engine, or speculative feature-level API signatures.
   board-game product core, or production workflow migration is required.
 - Contract tests do not require a production Typst renderer or an IDML bridge.
   Those engine-specific paths may consume the accepted contract later.
+
+## Design-to-autopilot handoff (operator, 2026-09-07)
+
+The operator agreed to design the full remaining epic before transferring
+main orchestration to GLM-5.3: artifact contract, minimal primitives, Typst
+execution, and IDML interchange. Freeze producer interfaces first, then design
+dependent consumers against those declared contracts. Dependencies still gate
+implementation readiness; a completed design does not claim its code exists.
+Stop this pass before implementation. Keep Codex implementation workers and
+Astra review; do not inherit GLM for workers. The operator changes the main
+model through Pi's model picker after the implementation-ready handoff.
+
+A fresh Astra architecture consultation confirms two material scope decisions
+must be resolved before writing final interfaces or advancing stage:
+
+1. **Execution guarantees:** recommended first slice is directory+JSON admission
+   for reviewed, trusted source-bound CSS adapters, with explicit rejection of
+   unavailable required capabilities. Defer hard CPU/memory/process-tree
+   containment to the proposed Typst execution owner inside this epic before
+   any imported executable template is run. Alternative: deliver full containment here,
+   which requires a larger runtime/provisioning design. Current shared Chromium
+   has deadlines and page concurrency, not demonstrated aggregate hard limits;
+   agent cgroup controls are not writable. Tool presence is not enforcement proof.
+2. **Report floor:** recommended first slice measures print-DOM geometry/fit,
+   actual selection/truncation/fallback and image readiness/resource failures.
+   Mark glyph-font use, uninspected PDF geometry and uncaptured resource-byte
+   identity as not observed rather than fabricating completeness. Alternative:
+   require those measurements now, with explicit font/PDF instrumentation scope.
+   Requested page size, DOM geometry and emitted PDF geometry are distinct.
+
+These recommendations refine promises in the brief and are PENDING operator
+approval, not silent reductions of guarantees. After approval, align this
+feature, epic and consumer prerequisite assumptions, then finish exact units,
+errors, meaningful tests, checkpoints and the bounded autopilot entry prompt.
+No implementation or main-model switch has occurred in this design step.
 
 ## Foundation references
 
