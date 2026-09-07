@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-contract
 kind: feature
-stage: implementing
+stage: review
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-integration
 depends_on: [press-kit-template-artifact-experiments, press-kit-template-registry]
@@ -849,3 +849,41 @@ inspector producer.
 Verification for this checkpoint: API typecheck, shared typecheck, and the
 full API unit suite passes (132 files, 2,089 tests). The next checkpoint owns the
 real-Chromium integration proof.
+
+## Implementation summary
+
+All four contract checkpoints are implemented and integrated:
+
+- **Schemas/admission** (`28a700d`): strict shared artifact/report schemas,
+  bounded finite JSON, private-directory admission, approval-bound immutable
+  asset snapshots, requirement checks, and the single trusted content
+  preparation/defaulting/projection/hash pipeline.
+- **PDF inspection** (`19ec963`): `pdf-lib@1.17.1` parser-entry bounds,
+  fail-closed malformed/encrypted/page-limit/geometry handling, and actual
+  media/crop/rotation observations.
+- **CSS evidence** (`01b77eb`): source-bound registry preparation, explicit
+  selection/truncation/fallback evidence, per-call browser capture, second
+  print-media asset settle, fit/layout/image/resource observations, and
+  schema-valid reports with unavailable glyph/resource-byte states.
+- **Integrated contract proof** (`89418b9`): real Chromium and real inspector
+  integration tests for admitted private packages, trusted local HTTP CSS/font/
+  image resources, normal/equal-wrap/overflow/layout-only/failure/EPK/live
+  pagination paths, raw-vs-mapped hashes, repeat-run determinism, and a
+  retained real application head. Legacy library PDF assertions now use the
+  same inspector instead of regex parsing.
+
+The final verification run is green: shared typecheck; shared tests (24 files,
+727 tests); API typecheck; API unit tests (132 files, 2,089 tests); and API
+integration tests (13 files, 66 tests). The real Chromium reports include the
+browser version and adapter build, and every integrated PDF geometry assertion
+comes from `inspectTemplatePdf`.
+
+### Deviations and discoveries
+
+The integrated equal-wrap proof required a measurable body region; the prior
+prepared one-sheet markup exposed only the fixed sheet root. Commit `89418b9`
+adds a stable `story` region marker to the horizontal and vertical About
+sections as a minimal reporting seam, without changing layout policy or output
+semantics. Live-page tests correctly omit `fit` from required observations
+because web-pagination reports `fit: not-applicable`. No production hard
+containment or Typst execution claim was added.
