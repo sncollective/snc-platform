@@ -116,3 +116,15 @@ preflight the carrier subset, import the baseline, perform the disposable
 canonical XML prototype and compare baseline/edited source and references
 within the recorded two-repeat budgets. Missing positive input is not a pass;
 checkpoints 2 and 3 remain unopened.
+
+### Path chosen (2026-09-08)
+
+Operator will self-author both pairs via an InDesign trial at their station
+(not an Adobe user otherwise; fetched/public pairs ruled out — no genuine
+IDML+author-exported-PDF pairs exist publicly, the OFL static-font content
+profile is bespoke, and the edited-state pair cannot be fetched by
+construction). Exact authoring instructions committed at
+`scripts/experiments/press-templates/idml/fixtures/supported/OPERATOR-GUIDE.md`
+(Liberation Sans static TTFs pinned by hash; export-before-save-as pairing
+order; Letter baseline + two-change edited state). Blocker unchanged until
+the four files land.
