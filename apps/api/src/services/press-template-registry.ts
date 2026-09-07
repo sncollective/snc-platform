@@ -5,6 +5,10 @@ import {
   ONE_SHEET_ORIENTATIONS,
   PDF_EXPORT_THEMES,
   defaultDestinationUrl,
+  prepareCreatorOneSheet,
+  prepareLivePage,
+  prepareReleaseEpk,
+  prepareReleaseSheet,
   renderCreatorOneSheetPdf,
   renderOnePagerPdf,
   renderReleaseEpkPdf,
@@ -185,6 +189,7 @@ const bandSheetRegistration = {
   ) => resolveCreatorOneSheetOrientation(requested, content) === "vertical"
     ? verticalBandSheetVariant
     : horizontalBandSheetVariant,
+  prepare: prepareCreatorOneSheet,
   render: renderCreatorOneSheetPdf,
 } as const satisfies {
   readonly productId: "band-sheet";
@@ -195,6 +200,7 @@ const bandSheetRegistration = {
     requested: (typeof ONE_SHEET_ORIENTATIONS)[number],
     content: Pick<PressContent, "banner" | "aboutPhoto">,
   ) => (typeof bandSheetVariants)[number];
+  readonly prepare: typeof prepareCreatorOneSheet;
   readonly render: typeof renderCreatorOneSheetPdf;
 };
 
@@ -220,11 +226,13 @@ const releaseSheetRegistration = {
   productId: "release-sheet",
   label: "Release one-sheet",
   variants: releaseSheetVariants,
+  prepare: prepareReleaseSheet,
   render: renderReleaseOneSheetPdf,
 } as const satisfies {
   readonly productId: "release-sheet";
   readonly label: string;
   readonly variants: typeof releaseSheetVariants;
+  readonly prepare: typeof prepareReleaseSheet;
   readonly render: typeof renderReleaseOneSheetPdf;
 };
 
@@ -267,12 +275,14 @@ const releaseEpkRegistration = {
   label: "Release EPK companion",
   variants: releaseEpkVariants,
   resolveMode: resolveReleaseEpkMode,
+  prepare: prepareReleaseEpk,
   render: renderReleaseEpkPdf,
 } as const satisfies {
   readonly productId: "release-epk";
   readonly label: string;
   readonly variants: typeof releaseEpkVariants;
   readonly resolveMode: typeof resolveReleaseEpkMode;
+  readonly prepare: typeof prepareReleaseEpk;
   readonly render: typeof renderReleaseEpkPdf;
 };
 
@@ -298,11 +308,13 @@ const livePageOnePagerRegistration = {
   productId: "live-page-one-pager",
   label: "Live-page one-pager",
   variants: livePageOnePagerVariants,
+  prepare: prepareLivePage,
   render: renderOnePagerPdf,
 } as const satisfies {
   readonly productId: "live-page-one-pager";
   readonly label: string;
   readonly variants: typeof livePageOnePagerVariants;
+  readonly prepare: typeof prepareLivePage;
   readonly render: typeof renderOnePagerPdf;
 };
 

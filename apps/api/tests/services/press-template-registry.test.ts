@@ -29,6 +29,10 @@ import {
   PRESS_TEMPLATE_REGISTRY,
 } from "../../src/services/press-template-registry.js";
 import {
+  prepareCreatorOneSheet,
+  prepareLivePage,
+  prepareReleaseEpk,
+  prepareReleaseSheet,
   renderCreatorOneSheetPdf,
   renderOnePagerPdf,
   renderReleaseEpkPdf,
@@ -177,6 +181,13 @@ describe("press template registry", () => {
     expect(PRESS_TEMPLATE_REGISTRY.releaseEpk.resolveMode({ ...release, photos: [] })).toBe("solo");
     expect(PRESS_TEMPLATE_REGISTRY.releaseEpk.resolveMode({ ...release, photos: [image, image] })).toBe("solo");
     expect(PRESS_TEMPLATE_REGISTRY.releaseEpk.resolveMode({ ...release, photos: [image, image, image] })).toBe("triptych");
+  });
+
+  it("binds source preparation beside the unchanged public renderer", () => {
+    expect(PRESS_TEMPLATE_REGISTRY.bandSheet.prepare).toBe(prepareCreatorOneSheet);
+    expect(PRESS_TEMPLATE_REGISTRY.releaseSheet.prepare).toBe(prepareReleaseSheet);
+    expect(PRESS_TEMPLATE_REGISTRY.releaseEpk.prepare).toBe(prepareReleaseEpk);
+    expect(PRESS_TEMPLATE_REGISTRY.livePageOnePager.prepare).toBe(prepareLivePage);
   });
 
   it("keeps each product adapter bound to its existing renderer", () => {

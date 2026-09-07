@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { eq } from "drizzle-orm";
 import QRCode from "qrcode";
 
@@ -14,6 +16,9 @@ import type {
   PressImageSlotName,
   ReleaseOneSheet,
   SocialLink,
+  TemplateDecision,
+  TemplateImageObservation,
+  TemplateJsonValue,
 } from "@snc/shared";
 
 import { db } from "../db/connection.js";
@@ -23,6 +28,7 @@ import { buildPressImageUrl } from "../lib/imgproxy.js";
 import { rootLogger } from "../logging/logger.js";
 import { storage } from "../storage/index.js";
 import { BrowserPdfSinglePageFitError, renderBrowserPdf } from "./browser-pdf.js";
+import type { BrowserPdfOptions } from "./browser-pdf.js";
 import type { PressGravity } from "../lib/imgproxy.js";
 
 export const EXPORT_VOICES = ["parent", "studio", "tv", "records"] as const;
@@ -75,6 +81,14 @@ export type RenderReleaseEpkInput = {
   readonly destinationUrl?: string;
 };
 
+export type PreparedPressTemplate = {
+  options: BrowserPdfOptions;
+  variantId: string;
+  decisions: TemplateDecision[];
+  images: TemplateImageObservation[];
+  effectiveParameters: Record<string, TemplateJsonValue>;
+};
+
 export interface ResolvedPdfExportIdentity {
   readonly voice: ExportVoice;
   readonly creatorDecoration: CreatorBrandColor | null;
@@ -101,6 +115,78 @@ export const resolvePdfExportIdentity = (
       ? identity.creatorBrandColor
       : null,
   };
+};
+
+type DimensionMemo = Map<string, Promise<ImageDimensions | null>>;
+
+type PreparationCapture = {
+  readonly decisions: TemplateDecision[];
+  readonly images: TemplateImageObservation[];
+  readonly memberDimensionMemo: DimensionMemo;
+};
+
+const sha256Text = (value: string): string => createHash("sha256").update(value).digest("hex");
+const normalizedText = (value: string): string => value.replace(/\s+/g, " ").trim();
+
+const recordSelection = (
+  capture: PreparationCapture,
+  binding: string,
+  pointers: readonly string[],
+  beforeCount: number,
+  afterCount: number,
+  reason: string,
+): void => {
+  capture.decisions.push({
+    kind: "selection",
+    binding,
+    pointers: [...pointers],
+    reason,
+    beforeCount,
+    afterCount,
+    effective: { selectedPointers: [...pointers] },
+  });
+};
+
+const recordTextDecision = (
+  capture: PreparationCapture,
+  binding: string,
+  pointer: string,
+  reason: string,
+  before: string,
+  after: string,
+): void => {
+  const beforeNormalized = normalizedText(before);
+  const afterNormalized = normalizedText(after);
+  capture.decisions.push({
+    kind: "truncation",
+    binding,
+    pointers: [pointer],
+    reason,
+    beforeCount: null,
+    afterCount: null,
+    effective: {
+      beforeLength: beforeNormalized.length,
+      afterLength: afterNormalized.length,
+      resultingTextSha256: sha256Text(afterNormalized),
+    },
+  });
+};
+
+const recordParameter = (
+  capture: PreparationCapture,
+  binding: string,
+  reason: string,
+  effective: TemplateJsonValue,
+): void => {
+  capture.decisions.push({
+    kind: "parameter",
+    binding,
+    pointers: [],
+    reason,
+    beforeCount: null,
+    afterCount: null,
+    effective,
+  });
 };
 
 const escapeHtml = (value: string): string => value
@@ -262,10 +348,16 @@ const resolvePrintImageUrl = async (
   image: PressImage | null | undefined,
   creatorId: string,
   target: PrintImageSpec,
+  capture?: PreparationCapture,
+  inputPointer?: string,
+  marker?: string,
 ): Promise<string | null> => {
   if (!image || (!isOwnedPressKey(image.key, creatorId) && !isLibraryAssetKey(image.key))) return null;
   try {
-    const dimensions = await loadPrintImageDimensions(image.key);
+    const dimensions = capture
+      ? await memoizedPrintImageDimensions(image.key, capture.memberDimensionMemo)
+      : await loadPrintImageDimensions(image.key);
+    if (!dimensions) throw new ValidationError("Image dimensions are unavailable");
     const retained = retainedCropDimensions(dimensions.width, dimensions.height, image, target);
     if (retained.width < target.width || retained.height < target.height) {
       rootLogger.warn({
@@ -275,8 +367,32 @@ const resolvePrintImageUrl = async (
         required: `${target.width}x${target.height}`,
       }, "Press PDF image is below 300ppi after crop at its printed size");
     }
+    if (capture) {
+      capture.images.push({
+        ref: marker ?? `${target.slot}:${image.key}`,
+        inputPointer: inputPointer ?? null,
+        assetId: null,
+        outcome: "ready",
+        reason: null,
+        targetPixels: { width: target.width, height: target.height },
+        naturalPixels: { width: dimensions.width, height: dimensions.height },
+        domBox: null,
+      });
+    }
     return buildPressImageUrl(image, target.slot, target.width, target.height, ...(target.gravity ? [target.gravity] : [])).src;
   } catch (error) {
+    if (capture) {
+      capture.images.push({
+        ref: marker ?? `${target.slot}:${image.key}`,
+        inputPointer: inputPointer ?? null,
+        assetId: null,
+        outcome: "fallback",
+        reason: "image validation failed; template fallback rendered",
+        targetPixels: { width: target.width, height: target.height },
+        naturalPixels: null,
+        domBox: null,
+      });
+    }
     rootLogger.warn(
       { error: error instanceof Error ? error.message : String(error), key: image.key },
       "Press PDF image could not be validated; rendering without it",
@@ -291,14 +407,16 @@ const photoFigure = (
   src: string | null,
   fallbackLabel: string,
   style = "",
+  marker?: string,
 ): string => {
+  const markerAttribute = marker ? ` data-template-image="${escapeHtml(marker)}"` : "";
   const media = src
     ? `<img src="${escapeHtml(src)}" alt="${escapeHtml(image?.alt ?? "")}">`
     : `<div class="media-fallback" aria-label="${escapeHtml(fallbackLabel)}"></div>`;
   const credit = image?.credit
     ? `<figcaption>${escapeHtml(image.credit)}</figcaption>`
     : "";
-  return `<figure class="${className}"${style ? ` style="${style}"` : ""}>${media}${credit}</figure>`;
+  return `<figure class="${className}"${markerAttribute}${style ? ` style="${style}"` : ""}>${media}${credit}</figure>`;
 };
 
 const humanUrl = (url: string): string => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
@@ -340,18 +458,23 @@ const oneSheetCss = (qrSizePx: number): string => `
 
 `;
 
-const memberDimensionMemo = new Map<string, ImageDimensions>();
-
-const memberWindowHeight = async (key: string, fallback = 75, boxWidth = 60): Promise<number> => {
-  let dims = memberDimensionMemo.get(key);
-  if (!dims) {
-    try {
-      dims = await loadPrintImageDimensions(key);
-      memberDimensionMemo.set(key, dims);
-    } catch {
-      return fallback;
-    }
+const memoizedPrintImageDimensions = async (key: string, memo: DimensionMemo): Promise<ImageDimensions | null> => {
+  let pending = memo.get(key);
+  if (!pending) {
+    pending = loadPrintImageDimensions(key).catch(() => null);
+    memo.set(key, pending);
   }
+  return pending;
+};
+
+const memberWindowHeight = async (
+  key: string,
+  memo: DimensionMemo,
+  fallback = 75,
+  boxWidth = 60,
+): Promise<number> => {
+  const dims = await memoizedPrintImageDimensions(key, memo);
+  if (!dims) return fallback;
   // Window follows the upload's aspect at the box width, clamped to a sane portrait
   // range (square floor .. just past 4:6). 4:5 -> 1.25x, 4:6 -> 1.5x the width.
   return Math.min(Math.round(boxWidth * 1.6), Math.max(boxWidth, Math.round(boxWidth * dims.height / dims.width)));
@@ -368,9 +491,14 @@ const oneSheetLeadTarget = (vertical: boolean): PrintImageSpec => vertical
   ? { slot: "about", width: 725, height: 3000 }
   : { slot: "banner", width: 2294, height: 1163, gravity: "no" };
 
+const oneSheetLeadPointer = (content: PressContent, vertical: boolean): string => vertical
+  ? (content.aboutPhoto ? "/aboutPhoto" : content.banner ? "/banner" : "/gallery/0")
+  : (content.banner ? "/banner" : content.gallery[0] ? "/gallery/0" : "/aboutPhoto");
+
 const resolveMemberImagePlan = async (
   member: PressContent["members"][number],
   vertical: boolean,
+  memo: DimensionMemo = new Map(),
 ): Promise<{
   readonly boxWidth: number;
   readonly windowHeight: number | null;
@@ -379,7 +507,7 @@ const resolveMemberImagePlan = async (
   const boxWidth = vertical ? 60 : 72;
   const fallbackHeight = vertical ? 75 : 80;
   const windowHeight = member.photo
-    ? await memberWindowHeight(member.photo.key, fallbackHeight, boxWidth)
+    ? await memberWindowHeight(member.photo.key, memo, fallbackHeight, boxWidth)
     : null;
   const printWidth = vertical ? 188 : 225;
   return {
@@ -419,21 +547,25 @@ export const resolveCreatorOneSheetSlotGeometry = async (
   return targets;
 };
 
-const renderMember = async (member: PressContent["members"][number], creatorId: string, vertical: boolean): Promise<string> => {
+const renderMember = async (
+  member: PressContent["members"][number],
+  creatorId: string,
+  vertical: boolean,
+  capture?: PreparationCapture,
+  pointer?: string,
+): Promise<string> => {
   // Aspect-derived WYSIWYG, both orientations: the window follows the upload's true
   // aspect at its box width (vertical 60px, horizontal 72px); the print spec matches.
-  const { boxWidth, windowHeight, target } = await resolveMemberImagePlan(member, vertical);
-  const src = await resolvePrintImageUrl(
-    member.photo,
-    creatorId,
-    target,
-  );
+  const { boxWidth, windowHeight, target } = await resolveMemberImagePlan(member, vertical, capture?.memberDimensionMemo);
+  const src = await resolvePrintImageUrl(member.photo, creatorId, target, capture, pointer ? `${pointer}/photo` : undefined, pointer ? `member:${pointer}` : undefined);
   const figure = windowHeight && member.photo
-    ? photoFigure("", member.photo, src, `${member.name} portrait`, `width:${boxWidth}px;height:${windowHeight}px`)
-    : photoFigure("", member.photo, src, `${member.name} portrait`);
+    ? photoFigure("", member.photo, src, `${member.name} portrait`, `width:${boxWidth}px;height:${windowHeight}px`, pointer ? `member:${pointer}` : undefined)
+    : photoFigure("", member.photo, src, `${member.name} portrait`, "", pointer ? `member:${pointer}` : undefined);
+  const bio = member.bio ? truncateAtWord(member.bio, vertical ? 60 : 72) : null;
+  if (capture && member.bio && bio) recordTextDecision(capture, "members", `${pointer ?? "/members"}/bio`, `member bio ${vertical ? 60 : 72}-character word truncation`, member.bio, bio);
   return vertical
-    ? `<article class="v-member">${figure}<div><h3>${escapeHtml(member.name)}</h3>${member.role ? `<p class="role">${escapeHtml(member.role)}</p>` : ""}${member.bio ? `<p class="v-member-bio">${escapeHtml(truncateAtWord(member.bio, 60))}</p>` : ""}</div></article>`
-    : `<article class="member">${figure}<div><h3>${escapeHtml(member.name)}</h3>${member.role ? `<p class="role">${escapeHtml(member.role)}</p>` : ""}${member.bio ? `<p class="member-bio">${escapeHtml(truncateAtWord(member.bio, 72))}</p>` : ""}</div></article>`;
+    ? `<article class="v-member">${figure}<div><h3>${escapeHtml(member.name)}</h3>${member.role ? `<p class="role">${escapeHtml(member.role)}</p>` : ""}${bio ? `<p class="v-member-bio">${escapeHtml(bio)}</p>` : ""}</div></article>`
+    : `<article class="member">${figure}<div><h3>${escapeHtml(member.name)}</h3>${member.role ? `<p class="role">${escapeHtml(member.role)}</p>` : ""}${bio ? `<p class="member-bio">${escapeHtml(bio)}</p>` : ""}</div></article>`;
 };
 
 const highlightImageTarget = (vertical: boolean): PrintImageSpec => {
@@ -441,14 +573,18 @@ const highlightImageTarget = (vertical: boolean): PrintImageSpec => {
   return { slot: "cover", width: size, height: size };
 };
 
-const renderHighlight = async (highlight: PressContent["highlights"][number], creatorId: string, vertical: boolean): Promise<string> => {
-  const src = await resolvePrintImageUrl(
-    highlight.coverArt,
-    creatorId,
-    highlightImageTarget(vertical),
-  );
-  const figure = photoFigure("", highlight.coverArt, src, `${highlight.title} artwork`);
-  const copy = `<div>${highlight.eyebrow ? `<span class="eyebrow">${escapeHtml(highlight.eyebrow)}</span>` : ""}<h2>${escapeHtml(highlight.title)}</h2>${highlight.metric ? `<p class="metric">${escapeHtml(highlight.metric)}</p>` : highlight.description ? `<p>${escapeHtml(truncateAtWord(highlight.description, 68))}</p>` : ""}</div>`;
+const renderHighlight = async (
+  highlight: PressContent["highlights"][number],
+  creatorId: string,
+  vertical: boolean,
+  capture?: PreparationCapture,
+  pointer?: string,
+): Promise<string> => {
+  const src = await resolvePrintImageUrl(highlight.coverArt, creatorId, highlightImageTarget(vertical), capture, pointer ? `${pointer}/coverArt` : undefined, pointer ? `highlight:${pointer}` : undefined);
+  const figure = photoFigure("", highlight.coverArt, src, `${highlight.title} artwork`, "", pointer ? `highlight:${pointer}` : undefined);
+  const description = !highlight.metric && highlight.description ? truncateAtWord(highlight.description, 68) : null;
+  if (capture && highlight.description && description) recordTextDecision(capture, "highlights", `${pointer ?? "/highlights"}/description`, "highlight description 68-character word truncation when metric is absent", highlight.description, description);
+  const copy = `<div>${highlight.eyebrow ? `<span class="eyebrow">${escapeHtml(highlight.eyebrow)}</span>` : ""}<h2>${escapeHtml(highlight.title)}</h2>${highlight.metric ? `<p class="metric">${escapeHtml(highlight.metric)}</p>` : description ? `<p>${escapeHtml(description)}</p>` : ""}</div>`;
   return `<article class="${vertical ? "v-highlight" : "highlight"}">${figure}${copy}</article>`;
 };
 
@@ -464,16 +600,14 @@ const oneSheetHtml = async (input: {
   destinationUrl: string;
   orientation: Exclude<OneSheetOrientation, "auto">;
   density?: "normal" | "compact" | "tight";
+  capture?: PreparationCapture;
 }): Promise<{ readonly bodyHtml: string; readonly style: string }> => {
   const { creator, content, destinationUrl, orientation } = input;
   const density = input.density ?? "normal";
   const vertical = orientation === "vertical";
+  const capture = input.capture;
   const lead = oneSheetLeadImage(content, vertical);
-  const leadSrc = await resolvePrintImageUrl(
-    lead,
-    creator.id,
-    oneSheetLeadTarget(vertical),
-  );
+  const leadSrc = await resolvePrintImageUrl(lead, creator.id, oneSheetLeadTarget(vertical), capture, oneSheetLeadPointer(content, vertical), "lead");
   const qrOptions = { errorCorrectionLevel: "M" as const, margin: 4 };
   const moduleCount = QRCode.create(destinationUrl, qrOptions).modules.size + qrOptions.margin * 2;
   const qrSizePx = Math.ceil(Math.max(0.8 * 96, moduleCount * 0.4 / 25.4 * 96) / 4) * 4;
@@ -485,13 +619,26 @@ const oneSheetHtml = async (input: {
     ...qrOptions,
     color: { dark: QR_DARK, light: QR_LIGHT },
   });
-  const members = await Promise.all(content.members.slice(0, 4).map((member) => renderMember(member, creator.id, vertical)));
-  const highlights = await Promise.all(content.highlights.slice(0, vertical ? 2 : 3).map((highlight) => renderHighlight(highlight, creator.id, vertical)));
+  const selectedMembers = content.members.slice(0, 4);
+  const selectedHighlights = content.highlights.slice(0, vertical ? 2 : 3);
+  if (capture) {
+    recordSelection(capture, "members", selectedMembers.map((_, index) => `/members/${index}`), content.members.length, selectedMembers.length, "members cap 4");
+    recordSelection(capture, "highlights", selectedHighlights.map((_, index) => `/highlights/${index}`), content.highlights.length, selectedHighlights.length, `highlights ${vertical ? "vertical" : "horizontal"} cap ${vertical ? 2 : 3}`);
+    recordSelection(capture, "forFansOf", content.forFansOf.slice(0, 7).map((_, index) => `/forFansOf/${index}`), content.forFansOf.length, Math.min(content.forFansOf.length, 7), "fans cap 7");
+    recordSelection(capture, "streamingLinks", content.streamingLinks.slice(0, 5).map((_, index) => `/streamingLinks/${index}`), content.streamingLinks.length, Math.min(content.streamingLinks.length, 5), "streaming links cap 5");
+    recordSelection(capture, "pressQuotes", content.pressQuotes.slice(0, vertical ? 1 : 2).map((_, index) => `/pressQuotes/${index}`), content.pressQuotes.length, Math.min(content.pressQuotes.length, vertical ? 1 : 2), `quotes ${vertical ? "vertical" : "horizontal"} cap ${vertical ? 1 : 2}`);
+    recordParameter(capture, "orientation", "resolved one-sheet orientation", orientation);
+    recordParameter(capture, "density", "pinned orientation density", density);
+  }
+  const members = await Promise.all(selectedMembers.map((member, index) => renderMember(member, creator.id, vertical, capture, `/members/${index}`)));
+  const highlights = await Promise.all(selectedHighlights.map((highlight, index) => renderHighlight(highlight, creator.id, vertical, capture, `/highlights/${index}`)));
   const bioSource = content.longBio || content.shortBio || "";
   const paragraphs = bioSource.split(/\n\s*\n/).map((value) => value.trim()).filter(Boolean);
-  const verticalBio = truncateAtWord(paragraphs[0] || content.shortBio || "", 440);
+  const sourceBio = paragraphs[0] || content.shortBio || "";
+  const verticalBio = truncateAtWord(sourceBio, 440);
   // Horizontal matches the vertical's treatment: first paragraph only, same 440-char truncation.
-  const horizontalBio = [truncateAtWord(paragraphs[0] ?? content.shortBio ?? "", 440)];
+  const horizontalBio = [truncateAtWord(sourceBio, 440)];
+  if (capture) recordTextDecision(capture, "content", content.longBio ? "/longBio" : "/shortBio", "first bio paragraph and 440-character word truncation", bioSource, vertical ? verticalBio : horizontalBio.join("\n\n"));
   const fans = content.forFansOf.slice(0, 7).join(" · ");
   const destinations = content.streamingLinks.slice(0, 5)
     .map((link) => `<a class="destination" href="${escapeHtml(link.url)}">${escapeHtml(link.label)}</a>`)
@@ -503,11 +650,11 @@ const oneSheetHtml = async (input: {
   const booking = content.bookingContactEmail;
   const instagramLink = creator.socialLinks.find((link) => link.platform === "instagram");
   const instagramHandle = instagramLink?.url.replace(/\/+$/, "").split("/").pop();
-  const leadFigure = photoFigure(vertical ? "rail" : "hero", lead, leadSrc, `${creator.displayName} lead photo`);
+  const leadFigure = photoFigure(vertical ? "rail" : "hero", lead, leadSrc, `${creator.displayName} lead photo`, "", "lead");
 
   const horizontalBody = `
 <header class="mast"><strong>S/NC · Press</strong><span>${escapeHtml(creator.displayName)} · ${new Date().getUTCFullYear()}</span><span>One-sheet 01/01</span></header>
-<div class="hero">${leadFigure.replace(/^<figure class="hero">|<\/figure>$/g, "")}<div class="hero-copy"><h1>${escapeHtml(creator.displayName)}</h1><p class="facts">${content.location ? `<b>${escapeHtml(content.location)}</b>` : ""}${content.tagline ? accentQuotedSegments(content.tagline) : ""}</p></div></div>
+<div class="hero" data-template-image="lead">${leadFigure.replace(/^<figure class="hero"[^>]*>|<\/figure>$/g, "")}<div class="hero-copy"><h1>${escapeHtml(creator.displayName)}</h1><p class="facts">${content.location ? `<b>${escapeHtml(content.location)}</b>` : ""}${content.tagline ? accentQuotedSegments(content.tagline) : ""}</p></div></div>
 <section class="story"><span class="kicker">About</span>${content.shortBio ? `<p class="deck">${escapeHtml(content.shortBio)}</p>` : ""}<div class="bio"><p>${escapeHtml(horizontalBio[0] ?? "")}</p>${horizontalBio[1] ? `<p>${escapeHtml(horizontalBio[1])}</p>` : ""}</div>${content.pressQuotes.slice(0, 2).map(quoteBlock).join("")}</section>
 ${fans ? `<div class="fans page-section grid"><span class="kicker">For fans of</span><p class="fan-line">${escapeHtml(fans)}</p></div>` : ""}
 ${members.length ? `<section class="page-section"><span class="kicker section-label">Members</span><div class="members">${members.join("")}</div></section>` : ""}
@@ -519,7 +666,7 @@ ${liveDatesLink ? `<section class="page-section live-link"><span class="kicker">
 <div class="spread">${leadFigure}<div class="copy"><header class="mast"><strong>S/NC · Press</strong><span>Artist one-sheet · ${new Date().getUTCFullYear()}</span></header><section class="title"><h1>${escapeHtml(creator.displayName)}</h1><p class="location">${content.location ? `<span>${escapeHtml(content.location)}</span>` : ""}${content.tagline ? `<span class="tagline">${accentQuotedSegments(content.tagline)}</span>` : ""}</p></section><section class="v-about"><span class="kicker">About</span>${content.shortBio ? `<p class="deck">${escapeHtml(content.shortBio)}</p>` : ""}<p class="v-bio">${escapeHtml(verticalBio)}</p></section>${content.pressQuotes[0] ? quoteBlock(content.pressQuotes[0]) : ""}${fans ? `<section class="v-fans"><span class="kicker">For fans of</span><p class="fan-line">${escapeHtml(fans)}</p></section>` : ""}${members.length ? `<section class="v-content"><span class="kicker section-label">Members</span><div class="v-members">${members.join("")}</div></section>` : ""}${highlights.length ? `<section class="v-content"><span class="kicker section-label">Highlights</span><div class="v-highlights">${highlights.join("")}</div></section>` : ""}${liveDatesLink ? `<section class="v-live"><span class="kicker">Live dates</span>${liveDatesLink}</section>` : ""}<footer class="v-actions"><div class="v-listen"><div><span class="kicker">Listen · scan or type</span><a class="url" href="${escapeHtml(destinationUrl)}">${escapeHtml(humanUrl(destinationUrl))}</a>${destinations ? `<p class="destinations">${destinations}</p>` : ""}${instagramHandle && instagramLink ? `<p class="destinations ig-line"><a class="destination" href="${escapeHtml(instagramLink.url)}">@${escapeHtml(instagramHandle)}</a></p>` : ""}</div><div class="qr">${qr}</div></div><div class="v-contact"><div class="contact"><span>Press</span><strong>${escapeHtml(contact)}</strong>${booking ? `<span>·</span><span>Booking</span><strong>${escapeHtml(booking)}</strong>` : ""}<span>·</span><span>IG</span><a class="ig" href="${escapeHtml(SNC_INSTAGRAM_URL)}">@signaltonoise.co</a></div></div></footer>${content.photographyCredits ? `<p class="photo-credits">Photography: ${escapeHtml(content.photographyCredits)}</p>` : ""}</div></div>`;
 
   return {
-    bodyHtml: `<article data-pdf-sheet class="sheet ${vertical ? "vertical" : "horizontal"}${density !== "normal" ? ` density-${density}` : ""}">${vertical ? verticalBody : horizontalBody}</article>`,
+    bodyHtml: `<article data-pdf-sheet class="sheet ${vertical ? "vertical" : "horizontal"}${density !== "normal" ? ` density-${density}` : ""}" data-template-region="sheet">${vertical ? verticalBody : horizontalBody}</article>`,
     style: oneSheetCss(qrSizePx),
   };
 };
@@ -539,6 +686,7 @@ const releaseSheetCoverTarget = (): PrintImageSpec => ({
 const releaseSheet = async (
   release: ReleaseOneSheet,
   creatorId: string,
+  capture?: PreparationCapture,
 ): Promise<{
   readonly bodyHtml: string;
   readonly style: string;
@@ -549,13 +697,16 @@ const releaseSheet = async (
         { key: release.artKey, alt: artAlt, credit: null },
         creatorId,
         releaseSheetCoverTarget(),
+        capture,
+        "/artKey",
+        "cover",
       )
     : null;
   const titleHtml = artSrc
-    ? `<div class="release-mast"><figure class="release-art"><img src="${escapeHtml(artSrc)}" alt="${escapeHtml(artAlt)}"></figure><h1>${escapeHtml(release.title)}</h1></div>`
+    ? `<div class="release-mast"><figure class="release-art" data-template-image="cover"><img src="${escapeHtml(artSrc)}" alt="${escapeHtml(artAlt)}"></figure><h1>${escapeHtml(release.title)}</h1></div>`
     : `<h1>${escapeHtml(release.title)}</h1>`;
   return {
-  bodyHtml: `<article data-pdf-sheet class="release-sheet">
+  bodyHtml: `<article data-pdf-sheet class="release-sheet" data-template-region="sheet">
 <header class="release-brand">S/NC RECORDS · RELEASE ONE-SHEET</header>
 ${titleHtml}
 <div class="release-columns">
@@ -638,12 +789,24 @@ const exportDocumentAttributes = (
   "data-export-voice": resolvePdfExportIdentity(identity).voice,
 });
 
-/** Print the live web template with an explicit light-paper export identity. */
-export const renderOnePagerPdf = async (input: RenderOnePagerInput): Promise<Buffer> => renderBrowserPdf({
-  url: input.pageUrl,
-  documentAttributes: exportDocumentAttributes(input.exportIdentity),
-  style: buildPdfExportStyle(input.exportIdentity),
+/** Prepare the live web template without changing the legacy public renderer. */
+export const prepareLivePage = async (input: RenderOnePagerInput): Promise<PreparedPressTemplate> => ({
+  options: {
+    url: input.pageUrl,
+    documentAttributes: exportDocumentAttributes(input.exportIdentity),
+    style: buildPdfExportStyle(input.exportIdentity),
+  },
+  variantId: "web",
+  decisions: [],
+  images: [],
+  effectiveParameters: Object.freeze({}),
 });
+
+/** Print the live web template with an explicit light-paper export identity. */
+export const renderOnePagerPdf = async (input: RenderOnePagerInput): Promise<Buffer> => {
+  const prepared = await prepareLivePage(input);
+  return renderBrowserPdf(prepared.options);
+};
 
 /** Resolve the requested orientation using the banner/about/empty precedence. */
 export const resolveCreatorOneSheetOrientation = (
@@ -653,30 +816,32 @@ export const resolveCreatorOneSheetOrientation = (
   ? (content.banner ? "horizontal" : content.aboutPhoto ? "vertical" : "horizontal")
   : requested;
 
-/** Render a curated single-page creator press sheet from the locked orientation-specific layouts.
- * Deterministic template (operator ruling, 2026-09-02): each orientation renders at exactly one
- * pinned density — vertical: compact, horizontal: normal — so the same content always produces
- * the same layout. Over-budget content fails loudly as BrowserPdfSinglePageFitError (route maps
- * to a 400 with trim guidance) instead of silently re-tiering. Supersedes the auto density
- * ladder, which served the iteration phase but made review rounds chase moving targets. */
-export const renderCreatorOneSheetPdf = async (input: RenderCreatorOneSheetInput): Promise<Buffer> => {
-  const destinationUrl = input.destinationUrl
-    ?? defaultDestinationUrl(input.creator, input.content, input.pressPageUrl);
+/** Prepare the curated single-page creator press sheet at its pinned policy branch. */
+export const prepareCreatorOneSheet = async (input: RenderCreatorOneSheetInput): Promise<PreparedPressTemplate> => {
+  const capture: PreparationCapture = { decisions: [], images: [], memberDimensionMemo: new Map() };
+  const destinationUrl = input.destinationUrl ?? defaultDestinationUrl(input.creator, input.content, input.pressPageUrl);
   const orientation = resolveCreatorOneSheetOrientation(input.orientation, input.content);
-  const sheet = await oneSheetHtml({
-    creator: input.creator,
-    content: input.content,
-    destinationUrl,
-    orientation,
-    density: orientation === "vertical" ? "compact" : "normal",
-  });
-  return renderBrowserPdf({
-    url: input.pressPageUrl,
-    replaceBodyHtml: sheet.bodyHtml,
-    documentAttributes: exportDocumentAttributes(input.exportIdentity),
-    style: `${buildPdfExportStyle(input.exportIdentity)}\n${sheet.style}`,
-    singlePage: true,
-  });
+  const density = orientation === "vertical" ? "compact" : "normal";
+  const sheet = await oneSheetHtml({ creator: input.creator, content: input.content, destinationUrl, orientation, density, capture });
+  return {
+    options: {
+      url: input.pressPageUrl,
+      replaceBodyHtml: sheet.bodyHtml,
+      documentAttributes: exportDocumentAttributes(input.exportIdentity),
+      style: `${buildPdfExportStyle(input.exportIdentity)}\n${sheet.style}`,
+      singlePage: true,
+    },
+    variantId: orientation,
+    decisions: [...capture.decisions],
+    images: [...capture.images].sort((left, right) => left.ref.localeCompare(right.ref)),
+    effectiveParameters: Object.freeze({ orientation, density, destinationUrl }),
+  };
+};
+
+/** Render a curated single-page creator press sheet from the locked orientation-specific layouts. */
+export const renderCreatorOneSheetPdf = async (input: RenderCreatorOneSheetInput): Promise<Buffer> => {
+  const prepared = await prepareCreatorOneSheet(input);
+  return renderBrowserPdf(prepared.options);
 };
 
 const EPK_PAGE = { widthIn: 5.5, heightIn: 8.5 } as const;
@@ -712,22 +877,29 @@ const composeTriptychHero = async (
   panels: readonly PressImage[],
   creatorId: string,
   spec: { readonly width: number; readonly height: number },
+  capture?: PreparationCapture,
 ): Promise<string | null> => {
   const cell = spec.width / 3;
   const seam = Math.round(cell * 0.09); // ~50px at hero print width - soft blend
   const embeds: string[] = [];
   for (const panel of panels) {
     if (!isOwnedPressKey(panel.key, creatorId) && !isLibraryAssetKey(panel.key)) return null;
-    const download = await storage.download(panel.key);
-    if (!download.ok) return null;
-    const reader = download.value.stream.getReader();
-    const chunks: Uint8Array[] = [];
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
+    let bytes: Buffer;
+    try {
+      bytes = await readImageBuffer(panel.key);
+    } catch {
+      return null;
     }
-    const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+    if (capture) capture.images.push({
+      ref: `triptych:/photos/${embeds.length}`,
+      inputPointer: `/photos/${embeds.length}`,
+      assetId: null,
+      outcome: "ready",
+      reason: null,
+      targetPixels: { width: spec.width, height: spec.height },
+      naturalPixels: null,
+      domBox: null,
+    });
     embeds.push(`data:image/jpeg;base64,${bytes.toString("base64")}`);
   }
   const panelDefs = [0, 1, 2].map((index) => {
@@ -759,7 +931,9 @@ const releaseEpkSheet = async (
   release: ReleaseOneSheet,
   creatorId: string,
   destinationUrl: string,
+  capture?: PreparationCapture,
 ): Promise<{
+  readonly mode: "solo" | "triptych";
   readonly bodyHtml: string;
   readonly style: string;
 }> => {
@@ -769,23 +943,41 @@ const releaseEpkSheet = async (
   const coverSpec = epkCoverTarget();
 
   const triptych = mode === "triptych"
-    ? await composeTriptychHero(release.photos.slice(0, 3), creatorId, EPK_TRIPTYCH_SIZE)
+    ? await composeTriptychHero(release.photos.slice(0, 3), creatorId, EPK_TRIPTYCH_SIZE, capture)
     : null;
+  if (capture) {
+    const selectedPhotoPointers = (mode === "triptych"
+      ? [0, 1, 2, ...(release.photos[3] ? [3] : [])]
+      : [0, ...(release.photos[1] ? [1] : [])])
+      .filter((index) => Boolean(release.photos[index]));
+    recordSelection(capture, "photos", selectedPhotoPointers.map((index) => `/photos/${index}`), release.photos.length, selectedPhotoPointers.length, `EPK ${mode} photo selection with threshold 3`);
+    recordParameter(capture, "contentMode", "resolved EPK photo mode", mode);
+    if (!release.photos[0] && release.artKey) {
+      capture.decisions.push({ kind: "fallback", binding: "photos", pointers: ["/photos/0", "/artKey"], reason: "no hero photo; release artwork rendered as hero", beforeCount: release.photos.length, afterCount: 1, effective: { renderedPointer: "/artKey" } });
+    }
+    if (mode === "triptych" && triptych === null) {
+      capture.images.splice(0, capture.images.length, ...capture.images.filter((image) => !image.ref.startsWith("triptych:")));
+      capture.decisions.push({ kind: "fallback", binding: "photos", pointers: ["/photos"], reason: "triptych image preparation failed; solo hero fallback rendered", beforeCount: release.photos.length, afterCount: 1, effective: { declaredMode: "triptych", renderedMode: "solo" } });
+    }
+  }
   const heroImage = release.photos[0]
     ?? (release.artKey ? { key: release.artKey, alt: `${release.title} artwork`, credit: null } : null);
   const heroSrc = triptych
-    ?? (heroImage ? await resolvePrintImageUrl(heroImage, creatorId, heroSpec) : null);
+    ?? (heroImage ? await resolvePrintImageUrl(heroImage, creatorId, heroSpec, capture, release.photos[0] ? "/photos/0" : "/artKey", "hero") : null);
   // Mode-dependent body slot: solo hero (photos.length < 3) -> photos[1];
   // triptych -> photos[3] (outside the panel slice). Single-photo configs render bodyless.
   const bodyImage = release.photos[mode === "triptych" ? 3 : 1] ?? null;
   const duoSrc = bodyImage
-    ? await resolvePrintImageUrl(bodyImage, creatorId, duoSpec)
+    ? await resolvePrintImageUrl(bodyImage, creatorId, duoSpec, capture, `/photos/${mode === "triptych" ? 3 : 1}`, "body")
     : null;
   const coverSrc = release.artKey
     ? await resolvePrintImageUrl(
         { key: release.artKey, alt: `${release.title} single artwork`, credit: null },
         creatorId,
         coverSpec,
+        capture,
+        "/artKey",
+        "cover",
       )
     : null;
 
@@ -820,6 +1012,10 @@ const releaseEpkSheet = async (
   )].join(" · ");
   const pulls = release.lyricPulls.slice(0, 4);
   const story = release.story ? truncateAtWord(release.story, 700) : "";
+  if (capture) {
+    recordSelection(capture, "lyricPulls", pulls.map((_, index) => `/lyricPulls/${index}`), release.lyricPulls.length, pulls.length, "EPK lyric pulls cap 4");
+    if (release.story) recordTextDecision(capture, "release", "/story", "EPK story 700-character word truncation", release.story, story);
+  }
   const heroAlt = heroImage?.alt ?? `${release.title} hero`;
   const qrOptions = { errorCorrectionLevel: "M" as const, margin: 4 };
   const moduleCount = QRCode.create(destinationUrl, qrOptions).modules.size + qrOptions.margin * 2;
@@ -830,9 +1026,10 @@ const releaseEpkSheet = async (
   const qr = await QRCode.toString(destinationUrl, { type: "svg", ...qrOptions, color: { dark: QR_DARK, light: QR_LIGHT } });
 
   return {
-    bodyHtml: `<article data-pdf-sheet class="epk-sheet">
+    mode,
+    bodyHtml: `<article data-pdf-sheet class="epk-sheet" data-template-region="sheet">
 <header class="mast"><strong>S/NC RECORDS</strong><span>SINGLE EPK</span></header>
-${heroSrc ? `<div class="hero ${triptych ? "hero-triptych" : "hero-solo"}"><img src="${escapeHtml(heroSrc)}" alt="${escapeHtml(heroAlt)}"><div class="hero-copy"><div><span class="artist">Animal Future</span><h1>${escapeHtml(release.title)}</h1></div><div class="facts">${release.catalogNumber ? `<b>${escapeHtml(release.catalogNumber)}</b>` : ""}${facts.map((fact) => escapeHtml(fact)).join(" · ")}</div></div></div>` : `<div class="hero hero-empty"><h1>${escapeHtml(release.title)}</h1></div>`}
+${heroSrc ? `<div class="hero ${triptych ? "hero-triptych" : "hero-solo"}" data-template-image="hero"><img src="${escapeHtml(heroSrc)}" alt="${escapeHtml(heroAlt)}"><div class="hero-copy"><div><span class="artist">Animal Future</span><h1>${escapeHtml(release.title)}</h1></div><div class="facts">${release.catalogNumber ? `<b>${escapeHtml(release.catalogNumber)}</b>` : ""}${facts.map((fact) => escapeHtml(fact)).join(" · ")}</div></div></div>` : `<div class="hero hero-empty"><h1>${escapeHtml(release.title)}</h1></div>`}
 <div class="epk-body">
 <div>
 ${pulls.length ? `<div class="pull">&ldquo;${escapeHtml(pulls[0] ?? "")}&rdquo;</div>` : ""}
@@ -840,10 +1037,10 @@ ${story ? `<p class="story">${accentQuotedSegments(story)}</p>` : ""}
 </div>
 ${pulls.length > 1 ? `<div class="pulls">${pulls.slice(1).map((pull) => `<div class="pull-line">&ldquo;${escapeHtml(pull)}&rdquo;</div>`).join("")}</div>` : ""}
 <div class="support">
-${duoSrc ? `<img class="duo" src="${escapeHtml(duoSrc)}" alt="${escapeHtml(bodyImage?.alt ?? "live photo")}">` : ""}
+${duoSrc ? `<img class="duo" data-template-image="body" src="${escapeHtml(duoSrc)}" alt="${escapeHtml(bodyImage?.alt ?? "live photo")}">` : ""}
 <div class="col">
 <div class="rows">${creditRows.map(({ label, value, raw }) => `<div class="row"><span>${escapeHtml(label)}</span><b>${raw ? value : escapeHtml(value)}</b></div>`).join("")}</div>
-${coverSrc ? `<div class="cover-row"><img class="cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(release.title)} cover art"><span>Album artwork</span></div>` : ""}
+${coverSrc ? `<div class="cover-row"><img class="cover" data-template-image="cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(release.title)} cover art"><span>Album artwork</span></div>` : ""}
 </div>
 </div>
 </div>
@@ -888,33 +1085,55 @@ ${coverSrc ? `<div class="cover-row"><img class="cover" src="${escapeHtml(coverS
   };
 };
 
-/** Render the half-Letter single-release EPK companion. Deterministic: one pinned layout;
- * over-budget content fails loudly for the route to map. */
+/** Prepare the half-Letter single-release EPK companion at its actual mode branch. */
+export const prepareReleaseEpk = async (input: RenderReleaseEpkInput): Promise<PreparedPressTemplate> => {
+  const capture: PreparationCapture = { decisions: [], images: [], memberDimensionMemo: new Map() };
+  const destinationUrl = input.destinationUrl ?? input.release.preSaveUrl ?? input.pressPageUrl ?? "";
+  const sheet = await releaseEpkSheet(input.release, input.creatorId, destinationUrl, capture);
+  return {
+    options: {
+      url: input.pressPageUrl,
+      replaceBodyHtml: sheet.bodyHtml,
+      documentAttributes: exportDocumentAttributes(input.exportIdentity),
+      style: `${buildPdfExportStyle(input.exportIdentity)}\n${sheet.style}`,
+      singlePage: true,
+      refineCreditWraps: true,
+      pageSize: EPK_PAGE,
+    },
+    variantId: sheet.mode,
+    decisions: [...capture.decisions],
+    images: [...capture.images].sort((left, right) => left.ref.localeCompare(right.ref)),
+    effectiveParameters: Object.freeze({ contentMode: sheet.mode, destinationUrl }),
+  };
+};
+
+/** Render the half-Letter single-release EPK companion. */
 export const renderReleaseEpkPdf = async (input: RenderReleaseEpkInput): Promise<Buffer> => {
-  const destinationUrl = input.destinationUrl
-    ?? input.release.preSaveUrl
-    ?? input.pressPageUrl
-    ?? "";
-  const sheet = await releaseEpkSheet(input.release, input.creatorId, destinationUrl);
-  return renderBrowserPdf({
-    url: input.pressPageUrl,
-    replaceBodyHtml: sheet.bodyHtml,
-    documentAttributes: exportDocumentAttributes(input.exportIdentity),
-    style: `${buildPdfExportStyle(input.exportIdentity)}\n${sheet.style}`,
-    singlePage: true,
-    refineCreditWraps: true,
-    pageSize: EPK_PAGE,
-  });
+  const prepared = await prepareReleaseEpk(input);
+  return renderBrowserPdf(prepared.options);
+};
+
+/** Prepare a release one-sheet through the retained-head browser export contract. */
+export const prepareReleaseSheet = async (input: RenderReleaseOneSheetInput): Promise<PreparedPressTemplate> => {
+  const capture: PreparationCapture = { decisions: [], images: [], memberDimensionMemo: new Map() };
+  const sheet = await releaseSheet(input.release, input.creatorId, capture);
+  return {
+    options: {
+      url: input.pressPageUrl,
+      replaceBodyHtml: sheet.bodyHtml,
+      documentAttributes: exportDocumentAttributes(input.exportIdentity),
+      style: `${buildPdfExportStyle(input.exportIdentity)}\n${sheet.style}`,
+      singlePage: true,
+    },
+    variantId: "standard",
+    decisions: [...capture.decisions],
+    images: [...capture.images].sort((left, right) => left.ref.localeCompare(right.ref)),
+    effectiveParameters: Object.freeze({ orientation: "portrait" }),
+  };
 };
 
 /** Render a release one-sheet through the shared retained-head browser export contract. */
 export const renderReleaseOneSheetPdf = async (input: RenderReleaseOneSheetInput): Promise<Buffer> => {
-  const sheet = await releaseSheet(input.release, input.creatorId);
-  return renderBrowserPdf({
-    url: input.pressPageUrl,
-    replaceBodyHtml: sheet.bodyHtml,
-    documentAttributes: exportDocumentAttributes(input.exportIdentity),
-    style: `${buildPdfExportStyle(input.exportIdentity)}\n${sheet.style}`,
-    singlePage: true,
-  });
+  const prepared = await prepareReleaseSheet(input);
+  return renderBrowserPdf(prepared.options);
 };

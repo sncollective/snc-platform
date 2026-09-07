@@ -10,6 +10,8 @@ const makePage = (overrides: Record<string, unknown> = {}) => {
   const page = {
     setDefaultTimeout: vi.fn(),
     setDefaultNavigationTimeout: vi.fn(),
+    on: vi.fn(),
+    off: vi.fn(),
     route: vi.fn().mockImplementation((_pattern: string, handler: { (route: { continue: () => void }): void }) => {
       // Script-blocking pass-through: the mock never aborts; production blocks scripts here.
     }),
@@ -52,6 +54,94 @@ afterEach(() => {
 });
 
 describe("browser PDF adapter", () => {
+  it("returns structured per-call capture after print-media readiness", async () => {
+    const page = makePage({
+      evaluate: vi.fn()
+        .mockResolvedValueOnce({ timeout: false, failed: [] })
+        .mockResolvedValueOnce({ timeout: false, failed: [] })
+        .mockResolvedValueOnce({
+          missing: false,
+          root: { x: 0, y: 0, width: 816, height: 1056 },
+          regions: [{ id: "sheet", box: { x: 0, y: 0, width: 816, height: 1056 }, dom: { clientWidth: 816, clientHeight: 1056, scrollWidth: 816, scrollHeight: 1056 } }],
+          problems: [],
+        })
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce("<html><body>fixture</body></html>"),
+    });
+    const { adapter } = await loadAdapter({ pages: [page] });
+
+    const result = await adapter.renderBrowserPdfWithReport(
+      { html: "<article data-pdf-sheet data-template-region='sheet'></article>", singlePage: true },
+      { mode: "layout", maxOutputBytes: 16 * 1024 * 1024, maxPdfPages: 100 },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.pdf).toBeNull();
+    expect(result.value.browserVersion).toBe("Chromium test");
+    expect(result.value.printDomSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(result.value.observations.layout.status).toBe("observed");
+    expect(result.value.observations.fit).toMatchObject({ status: "observed", value: { fits: true } });
+    expect(page.emulateMedia).toHaveBeenCalledWith({ media: "print" });
+    expect(page.close).toHaveBeenCalledOnce();
+  });
+
+  it("returns captured asset failures without serializing PDF output", async () => {
+    const page = makePage({
+      evaluate: vi.fn()
+        .mockResolvedValueOnce({ timeout: false, failed: ["https://img.test/broken.jpg"] })
+        .mockResolvedValueOnce({ timeout: false, failed: [] })
+        .mockResolvedValueOnce({
+          missing: false,
+          root: { x: 0, y: 0, width: 816, height: 1056 },
+          regions: [],
+          problems: [],
+        })
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce("<html><body>fixture</body></html>"),
+    });
+    const { adapter } = await loadAdapter({ pages: [page] });
+
+    const result = await adapter.renderBrowserPdfWithReport(
+      { html: "<img src='broken.jpg'>" },
+      { mode: "pdf", maxOutputBytes: 16 * 1024 * 1024, maxPdfPages: 100 },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.pdf).toBeNull();
+    expect(result.value.observations.resourceFailures).toMatchObject({ status: "observed", value: [{ kind: "request-failed" }] });
+    expect(page.pdf).not.toHaveBeenCalled();
+  });
+
+  it("returns captured fit overflow without serializing PDF output", async () => {
+    const page = makePage({
+      evaluate: vi.fn()
+        .mockResolvedValueOnce({ timeout: false, failed: [] })
+        .mockResolvedValueOnce({ timeout: false, failed: [] })
+        .mockResolvedValueOnce({
+          missing: false,
+          root: { x: 0, y: 0, width: 816, height: 1056 },
+          regions: [],
+          problems: [{ code: "vertical-overflow", regionId: null, message: "vertical content overflow" }],
+        })
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce("<html><body>fixture</body></html>"),
+    });
+    const { adapter } = await loadAdapter({ pages: [page] });
+
+    const result = await adapter.renderBrowserPdfWithReport(
+      { html: "<article class='sheet'></article>", singlePage: true },
+      { mode: "pdf", maxOutputBytes: 16 * 1024 * 1024, maxPdfPages: 100 },
+    );
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.pdf).toBeNull();
+    expect(result.value.observations.fit).toMatchObject({ status: "observed", value: { fits: false } });
+    expect(page.pdf).not.toHaveBeenCalled();
+  });
+
   it("validates document preparation options before launching Chromium", async () => {
     const { adapter, launch } = await loadAdapter();
 

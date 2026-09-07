@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-artifact-contract-css-evidence
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-artifact-contract
 depends_on: [press-kit-template-artifact-contract-pdf-inspection]
@@ -63,3 +63,29 @@ Depends on the implemented pdf-inspection producer (and transitively the
 schemas/admission checkpoint). Unit fault injection may mock it, but the module
 must exist and pass its real tests before this consumer closes. Integrated
 real-Chromium proof belongs to the next checkpoint.
+
+## Implementation notes — css-evidence (2026-09-07)
+
+Implemented the source-bound CSS preparation/reporting seam without changing
+route or public PDF renderer behavior. Registry entries now carry preparation
+functions beside the unchanged render identities. Preparation records actual
+selection, truncation, EPK mode/fallback, and image outcomes from the rendering
+branches, uses per-call member-dimension memo state, and bounds triptych source
+reads with the existing image reader.
+
+The reporting browser path is per-call and structured: it captures browser
+version, print-DOM identity, print-media layout/fit, marked image geometry,
+and sorted request/resource failures while intentionally identifying blocked
+scripts. It performs a second asset settle after print-media activation and
+skips only PDF serialization in layout mode. The reporting service validates
+exact press mappings, context/origin, descriptor/caller requirements, all
+image references before metadata/storage preparation, and assembles complete
+reports with the fixed `trusted-css-existing` profile. Glyph use and resource
+bytes remain explicitly not-observed; PDF geometry is supplied by the
+implemented inspector.
+
+## Verification
+
+- `bun run --filter @snc/api typecheck` — passed
+- `bun run --filter @snc/shared typecheck` — passed
+- `bun run --filter @snc/api test:unit` — passed (132 files, 2,089 tests)

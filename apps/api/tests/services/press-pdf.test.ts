@@ -41,6 +41,8 @@ vi.mock("../../src/lib/imgproxy.js", () => ({
 
 import {
   EXPORT_VOICES,
+  prepareCreatorOneSheet,
+  prepareReleaseEpk,
   renderCreatorOneSheetPdf,
   renderOnePagerPdf,
   renderReleaseEpkPdf,
@@ -273,6 +275,40 @@ describe("press PDF rendering", () => {
       bannerTarget?.heightPx,
       "no",
     );
+  });
+
+  it("prepares policy evidence from the same branch that builds the one-sheet", async () => {
+    const prepared = await prepareCreatorOneSheet({
+      creator,
+      content: {
+        ...contentFixture,
+        forFansOf: ["A", "B", "C", "D", "E", "F", "G", "H"],
+        members: Array.from({ length: 5 }, (_, index) => ({ name: `Member ${index}`, bio: "A bio" })),
+      },
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+      orientation: "horizontal",
+    });
+    expect(prepared.variantId).toBe("horizontal");
+    expect(prepared.options.singlePage).toBe(true);
+    expect(prepared.decisions.find((decision) => decision.binding === "members")).toMatchObject({ beforeCount: 5, afterCount: 4 });
+    expect(prepared.decisions.find((decision) => decision.binding === "forFansOf")).toMatchObject({ beforeCount: 8, afterCount: 7 });
+  });
+
+  it("prepares EPK mode evidence without a second image planner pass", async () => {
+    const prepared = await prepareReleaseEpk({
+      release: { ...releaseFixture, photos: [
+        { key: "creators/creator_animalfuture/press/0.jpg", alt: "0" },
+        { key: "creators/creator_animalfuture/press/1.jpg", alt: "1" },
+        { key: "creators/creator_animalfuture/press/2.jpg", alt: "2" },
+      ] },
+      creatorId: creator.id,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    });
+    expect(prepared.variantId).toBe("triptych");
+    expect(prepared.decisions.find((decision) => decision.binding === "contentMode")).toMatchObject({ effective: "triptych" });
+    expect(mockStorageDownload).toHaveBeenCalledTimes(3);
   });
 
   it("renders the locked horizontal one-sheet with retained-head body markup and print floors", async () => {

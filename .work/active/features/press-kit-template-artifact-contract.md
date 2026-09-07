@@ -825,3 +825,27 @@ quarter-turn rotations. Focused real pdf-lib fixtures cover multi-page
 geometry, explicit and default CropBoxes, rotations, malformed/truncated,
 overbudget, over-page-limit, encrypted, negative-box, and invalid-rotation
 cases. API typecheck and the full unit suite pass (2,081 tests).
+
+## Implementation notes — css-evidence (2026-09-07)
+
+Unit 3 now provides source-bound preparation and reporting through
+`press-template-render.ts`. The existing registry render identities and public
+PDF exports remain unchanged while each product shares a preparation branch
+that emits actual selection/truncation/fallback/image evidence. Per-call member
+dimension memo state replaces the old module-global memo, and triptych embeds
+use the bounded image reader.
+
+The structured Chromium path captures print-media geometry after a second asset
+settle, fit issues, marked image observations, print-DOM hashing, browser
+provenance, and sorted per-call resource failures. The service performs exact
+adapter mapping and descriptor/requirement/context preflight, authorizes every
+supplied image reference before preparation I/O, validates the server-composed
+creator press URL, and assembles schema-valid complete/partial reports under
+the fixed `trusted-css-existing` profile. Layout-only still typesets; PDF
+serialization is the only skipped phase. Glyph-font use and resource-byte
+identity remain explicitly not-observed, and PDF geometry comes from the
+inspector producer.
+
+Verification for this checkpoint: API typecheck, shared typecheck, and the
+full API unit suite passes (132 files, 2,089 tests). The next checkpoint owns the
+real-Chromium integration proof.
