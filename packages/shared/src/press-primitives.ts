@@ -181,3 +181,25 @@ export function projectPressPrimitivesToCss(source?: PressPrimitiveSet): CssProj
   ].join("\n");
   return { target: "css", text };
 }
+
+export function projectPressPrimitivesToTypst(source?: PressPrimitiveSet): TypstProjection {
+  const primitives = sourceForProjection(source);
+  const { pages, spacing } = primitives;
+  const text = [
+    `#let snc_page_letter_width = ${pointValue(pages.letter.width)}`,
+    `#let snc_page_letter_height = ${pointValue(pages.letter.height)}`,
+    `#let snc_page_half_letter_width = ${pointValue(pages.halfLetter.width)}`,
+    `#let snc_page_half_letter_height = ${pointValue(pages.halfLetter.height)}`,
+    `#let snc_print_baseline = ${pointValue(spacing.baseline)}`,
+    `#let snc_print_inset = ${pointValue(spacing.inset)}`,
+    `#let snc_print_gutter = ${pointValue(spacing.gutter)}`,
+    `#let snc_print_space_1 = ${pointValue(spacing.space1)}`,
+    `#let snc_print_space_2 = ${pointValue(spacing.space2)}`,
+    `#let snc_print_space_3 = ${pointValue(spacing.space3)}`,
+    `#let snc_print_space_4 = ${pointValue(spacing.space4)}`,
+    `#let snc_print_space_6 = ${pointValue(spacing.space6)}`,
+    `#let snc_print_space_8 = ${pointValue(spacing.space8)}`,
+    "",
+  ].join("\n");
+  return { target: "typst", text };
+}

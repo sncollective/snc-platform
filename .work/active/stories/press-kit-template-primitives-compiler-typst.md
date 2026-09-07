@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-primitives-compiler-typst
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-primitives-compiler
 depends_on: [press-kit-template-primitives-compiler-source-and-css]
@@ -33,9 +33,21 @@ alone is not sufficient. Do not emit a PDF from the shared module and do not
 claim production WASM/CLI equivalence.
 
 Acceptance evidence:
-- [ ] Repeated calls are byte-identical and contain only earned numeric
+- [x] Repeated calls are byte-identical and contain only earned numeric
   definitions.
-- [ ] The existing CLI/probe harness compiles an imported generated definition.
-- [ ] Template-specific content/article/image values remain fixture-owned.
-- [ ] No artifact-contract schemas, font substitution, or execution ownership
+- [x] The existing CLI/probe harness compiles an imported generated definition.
+- [x] Template-specific content/article/image values remain fixture-owned.
+- [x] No artifact-contract schemas, font substitution, or execution ownership
   enters shared code.
+
+## Implementation discovery
+
+The Typst projection uses a fixed thirteen-line order (four page definitions
+followed by the nine spacing definitions) with a trailing newline and no
+metadata. The CLI checkpoint uses a temporary directory and imports the exact
+projection text as `generated.typ`; it does not rewrite the committed
+experiment fixtures. Typst 0.15.0 compiled the half-letter fixture without
+diagnostics, and `inspectTemplatePdf` confirmed 396×612pt media/crop boxes.
+
+Verification: shared typecheck and test (25 files / 744 tests), API typecheck,
+and the real Typst CLI integration fixture (1 file / 1 test) passed.

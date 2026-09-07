@@ -7,6 +7,7 @@ import {
   parsePressPrimitiveSet,
   pointsToCssPixels,
   projectPressPrimitivesToCss,
+  projectPressPrimitivesToTypst,
 } from "../src/press-primitives.js";
 
 const generatedCssPath = new URL("../../../apps/web/src/styles/tokens/generated/press-primitives.css", import.meta.url);
@@ -132,6 +133,32 @@ describe("press primitive CSS owner", () => {
     expect(templateA).not.toMatch(/--print-[\w-]+\s*:/);
     expect(templateB).not.toMatch(/--print-[\w-]+\s*:/);
     expect(generated).not.toMatch(/--press-(?:space|baseline|inset|gutter)/);
+  });
+});
+
+describe("Typst projection", () => {
+  it("is deterministic and emits only the fixed ordered point definitions", () => {
+    const first = projectPressPrimitivesToTypst();
+    const second = projectPressPrimitivesToTypst();
+    expect(first).toEqual(second);
+    expect(first.target).toBe("typst");
+    expect(first.text).toBe([
+      "#let snc_page_letter_width = 612pt",
+      "#let snc_page_letter_height = 792pt",
+      "#let snc_page_half_letter_width = 396pt",
+      "#let snc_page_half_letter_height = 612pt",
+      "#let snc_print_baseline = 3pt",
+      "#let snc_print_inset = 36pt",
+      "#let snc_print_gutter = 9pt",
+      "#let snc_print_space_1 = 3pt",
+      "#let snc_print_space_2 = 6pt",
+      "#let snc_print_space_3 = 9pt",
+      "#let snc_print_space_4 = 12pt",
+      "#let snc_print_space_6 = 18pt",
+      "#let snc_print_space_8 = 24pt",
+      "",
+    ].join("\n"));
+    expect(first.text).not.toMatch(/version|metadata|font|color|article|image|frame/i);
   });
 });
 
