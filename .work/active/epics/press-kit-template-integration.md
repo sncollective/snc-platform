@@ -364,3 +364,30 @@ commit boundaries; do not advance this epic ahead of unfinished features.
 - `apps/api/src/routes/press.routes.ts` — current public product routes and
   error mapping
 - `packages/shared/src/press.ts` — current PressContent and image-slot model
+
+## Implementation-autopilot run state (2026-09-08, pre-reboot checkpoint)
+
+Executed by GLM-5.3 orchestrator per the frozen handoff (Luna xhigh workers,
+Astra xhigh standard reviews). Five of six child features are terminal-done;
+the run is BLOCKED on the IDML operator input, not complete.
+
+- artifact-contract: done — 4 checkpoints (28a700d, 19ec963, 01b77eb, 89418b9/a24f6a6),
+  one Astra pass Request-changes → 8/8 findings fixed (057ef78), closed 0ccb3a3.
+- primitives-compiler: done — 3 checkpoints (d937596, dd536a4, 4264066, a938eda),
+  Astra Approve-with-comments, 1 finding fixed in-closure, closed 8c80d88.
+- typst-track: done — 3 checkpoints (d2a9933, 8274198, 478a090e/c7a21fe), Astra
+  Request-changes → 8/8 fixed (c5810898) incl. in-worker protected PDF inspection
+  and production-boundary proof 22/22 on image sha256:c197801f…, closed a79b5c1c.
+- idml-interchange: implementing, BLOCKED on operator input since 4021103 —
+  feasibility machinery + negative reproduction complete; feasibility.py exits 2
+  awaiting the designer-authored baseline + edited-state IDML/PDF pairs under
+  scripts/experiments/press-templates/idml/fixtures/supported/ (manifest schema
+  committed there). Checkpoints 2/3 unopened; no reject-all/no-op closure permitted.
+- Parked outside the arc: idea-color-leaks-triptych-pigments (pre-epic web-suite
+  red, verified at 1bda4ff baseline; 4a09116).
+
+Remaining to finish this epic after the IDML pair arrives: run the bounded
+native gate (feasibility.py), then bounded-carrier → writer-proof checkpoints,
+then typst-free IDML closure, epic aggregate review, and the autopilot final
+completion review. Verification baseline at this boundary: shared 746 tests;
+API unit 2,113; API integration 87; both typechecks green.
