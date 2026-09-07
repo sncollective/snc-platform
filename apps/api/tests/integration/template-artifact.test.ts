@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
 import { eq } from "drizzle-orm";
@@ -35,7 +35,7 @@ const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes)
 
 // This is a checked-in, licensed experiment fixture. It is served only by the
 // controlled localhost HTTP head below; see scripts/experiments/press-templates.
-const FONT_PATH = "/home/agent/projects/SNC/platform/scripts/experiments/press-templates/typst/fixtures/fonts/LiberationSans-Regular.ttf";
+const FONT_PATH = resolve(import.meta.dirname, "../../../../scripts/experiments/press-templates/typst/fixtures/fonts/LiberationSans-Regular.ttf");
 const IMAGE_BYTES = Uint8Array.from(Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
   "base64",
@@ -56,7 +56,7 @@ const liveRequirements = (): TemplateRenderRequirements => ({
 
 let server: Server | null = null;
 let origin = "";
-let syntheticMode: "normal" | "broken-image" | "print-only-failure" | "live-multipage" = "normal";
+let syntheticMode: "normal" | "broken-image" | "print-only-failure" | "print-only-delayed" | "print-only-signed" | "live-multipage" | "live-image" | "data-image-failure" = "normal";
 let requestPaths: string[] = [];
 let fontBytes = new Uint8Array();
 let imageKey = "";
@@ -102,15 +102,19 @@ const syntheticCss = (): string => `
 }
 html, body { margin: 0; font-family: "SNC Fixture Sans", sans-serif; }
 @page { size: letter portrait; margin: 0; }
-${syntheticMode === "print-only-failure"
-    ? `@media print { [data-template-region="sheet"] { background-image: url("${origin}/print-only-missing.png") !important; background-size: 1px 1px; } }`
+${syntheticMode === "print-only-failure" || syntheticMode === "print-only-delayed" || syntheticMode === "print-only-signed"
+    ? `@media print { [data-template-region="sheet"] { background-image: url("${origin}/${syntheticMode === "print-only-signed" ? "signed/path-secret.png?token=secret-signature" : "print-only-missing.png"}") !important; background-size: 1px 1px; } }`
     : ""}
 `;
 
 const syntheticPage = (): string => {
   const paragraphs = syntheticMode === "live-multipage"
     ? Array.from({ length: 90 }, (_, index) => `<p>Live-page pagination fixture paragraph ${index + 1}. This content is intentionally long enough to produce several actual PDF pages in Chromium.</p>`).join("")
-    : "<main>Controlled trusted CSS fixture head</main>";
+    : syntheticMode === "live-image"
+      ? `<main>Live image fixture</main><img src="${origin}/live-image.png" alt="live fixture">`
+      : syntheticMode === "data-image-failure"
+        ? "<main>Data image failure fixture</main><img src=\"data:image/png;base64,not-a-real-image\" alt=\"broken data fixture\">"
+        : "<main>Controlled trusted CSS fixture head</main>";
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${origin}/synthetic.css"></head><body>${paragraphs}</body></html>`;
 };
 
@@ -129,9 +133,18 @@ const startSyntheticServer = async (): Promise<void> => {
       response.end(Buffer.from(fontBytes));
       return;
     }
-    if (requestUrl.pathname === "/print-only-missing.png") {
-      response.writeHead(404, { "content-type": "text/plain" });
-      response.end("missing print resource");
+    if (requestUrl.pathname === "/print-only-missing.png" || requestUrl.pathname.startsWith("/signed/")) {
+      const sendMissing = (): void => {
+        response.writeHead(404, { "content-type": "text/plain" });
+        response.end("missing print resource");
+      };
+      if (syntheticMode === "print-only-delayed" || syntheticMode === "print-only-signed") setTimeout(sendMissing, 250);
+      else sendMissing();
+      return;
+    }
+    if (requestUrl.pathname === "/live-image.png") {
+      response.writeHead(200, { "content-type": "image/png", "content-length": IMAGE_BYTES.byteLength });
+      response.end(Buffer.from(IMAGE_BYTES));
       return;
     }
     if (requestUrl.pathname.includes("/plain/s3://")) {
@@ -400,6 +413,23 @@ describe("integrated template artifact contract", () => {
     expect(result.value.report.observations.pdf).toMatchObject({ status: "not-applicable" });
   });
 
+  it("reports a marked fallback container as fallback rather than ready", async () => {
+    syntheticMode = "normal";
+    const missingKey = `creators/${syntheticCreatorId}/press/not-uploaded.png`;
+    const result = await renderBand({
+      ...DEFAULT_PRESS_CONTENT,
+      enabled: true,
+      banner: { key: missingKey, alt: "Missing fallback image" },
+    }, "pdf");
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.report.observations.images).toMatchObject({ status: "observed" });
+    if (result.value.report.observations.images.status === "observed") {
+      const lead = result.value.report.observations.images.value.find((image) => image.ref === "lead");
+      expect(lead?.outcome).toBe("fallback");
+    }
+  });
+
   it("reports broken image resources as ASSET_FAILED with captured evidence", async () => {
     syntheticMode = "broken-image";
     requestPaths = [];
@@ -418,15 +448,27 @@ describe("integrated template artifact contract", () => {
     }
   });
 
-  it("captures a print-only resource failure after print media activation", async () => {
-    syntheticMode = "print-only-failure";
+  it("captures a delayed print-only resource failure after print media activation", async () => {
+    syntheticMode = "print-only-delayed";
     const result = await renderBand({ ...DEFAULT_PRESS_CONTENT, enabled: true }, "pdf");
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.reason).toBe("ASSET_FAILED");
     expect(result.error.report?.observations.resourceFailures).toMatchObject({ status: "observed" });
     if (result.error.report?.observations.resourceFailures.status === "observed") {
-      expect(result.error.report.observations.resourceFailures.value.some((failure) => failure.ref.endsWith("/print-only-missing.png"))).toBe(true);
+      expect(result.error.report.observations.resourceFailures.value.some((failure) => failure.status === 404)).toBe(true);
+    }
+  });
+
+  it("does not expose signed HTTP paths or query credentials in resource refs", async () => {
+    syntheticMode = "print-only-signed";
+    const result = await renderBand({ ...DEFAULT_PRESS_CONTENT, enabled: true }, "pdf");
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.reason).toBe("ASSET_FAILED");
+    if (result.error.report?.observations.resourceFailures.status === "observed") {
+      expect(result.error.report.observations.resourceFailures.value.some((failure) => failure.ref === `${origin}/resource`)).toBe(true);
+      expect(result.error.report.observations.resourceFailures.value.every((failure) => !failure.ref.includes("secret-signature") && !failure.ref.includes("token"))).toBe(true);
     }
   });
 
@@ -469,6 +511,45 @@ describe("integrated template artifact contract", () => {
     expect(result.value.report.requestedPage).toEqual({ widthIn: 5.5, heightIn: 8.5 });
     expect(result.value.report.observations.layout).toMatchObject({ status: "observed", value: { unit: "css-px", root: { width: 528, height: 816 } } });
     expect(result.value.report.observations.pdf).toMatchObject({ status: "observed", value: { pageCount: 1, pages: [{ mediaBox: { x: 0, y: 0, width: 396, height: 612 }, cropBox: { x: 0, y: 0, width: 396, height: 612 }, rotationDegrees: 0 }] } });
+  });
+
+  it("observes unmarked live-page images with stable references", async () => {
+    syntheticMode = "live-image";
+    const result = await renderPressTemplate({
+      package: livePackage,
+      inputJson: encoder.encode(JSON.stringify({ ...DEFAULT_PRESS_CONTENT, enabled: true })),
+      variantId: "web",
+      mode: "layout",
+      requirements: { observations: ["images"], guarantees: [] },
+      parameters: {},
+    }, contextFor(syntheticCreatorId));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.report.observations.images).toMatchObject({ status: "observed" });
+    if (result.value.report.observations.images.status === "observed") {
+      expect(result.value.report.observations.images.value).toEqual(expect.arrayContaining([
+        expect.objectContaining({ ref: "live-image:0", outcome: "ready" }),
+      ]));
+    }
+  });
+
+  it("fails closed for an uninstrumented data-image failure without leaking its payload", async () => {
+    syntheticMode = "data-image-failure";
+    const result = await renderPressTemplate({
+      package: livePackage,
+      inputJson: encoder.encode(JSON.stringify({ ...DEFAULT_PRESS_CONTENT, enabled: true })),
+      variantId: "web",
+      mode: "layout",
+      requirements: { observations: ["images", "resourceFailures"], guarantees: [] },
+      parameters: {},
+    }, contextFor(syntheticCreatorId));
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.reason).toBe("ASSET_FAILED");
+    if (result.error.report?.observations.resourceFailures.status === "observed") {
+      expect(result.error.report.observations.resourceFailures.value.some((failure) => failure.ref === "data:")).toBe(true);
+      expect(result.error.report.observations.resourceFailures.value.every((failure) => !failure.ref.includes("not-a-real-image"))).toBe(true);
+    }
   });
 
   it("inspects a real multi-page live-page render with web-pagination fit semantics", async () => {

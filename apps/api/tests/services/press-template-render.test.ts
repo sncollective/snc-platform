@@ -6,10 +6,12 @@ import {
   ok,
 } from "@snc/shared";
 
-const { mockCapture, mockInspect, mockCanUseAsset } = vi.hoisted(() => ({
+const { mockCapture, mockInspect, mockCanUseAsset, mockDbSelect, mockStorageDownload } = vi.hoisted(() => ({
   mockCapture: vi.fn(),
   mockInspect: vi.fn(),
   mockCanUseAsset: vi.fn(),
+  mockDbSelect: vi.fn(),
+  mockStorageDownload: vi.fn(),
 }));
 
 vi.mock("../../src/services/browser-pdf.js", () => ({
@@ -19,8 +21,8 @@ vi.mock("../../src/services/browser-pdf.js", () => ({
 }));
 vi.mock("../../src/services/template-pdf-inspection.js", () => ({ inspectTemplatePdf: mockInspect }));
 vi.mock("../../src/services/library.js", () => ({ canUseAsset: mockCanUseAsset }));
-vi.mock("../../src/db/connection.js", () => ({ db: { select: vi.fn() } }));
-vi.mock("../../src/storage/index.js", () => ({ storage: { download: vi.fn() } }));
+vi.mock("../../src/db/connection.js", () => ({ db: { select: mockDbSelect } }));
+vi.mock("../../src/storage/index.js", () => ({ storage: { download: mockStorageDownload } }));
 vi.mock("../../src/lib/imgproxy.js", () => ({ buildPressImageUrl: vi.fn() }));
 
 import { getFrontendBaseUrl } from "../../src/lib/route-utils.js";
@@ -72,6 +74,8 @@ const capture = {
 describe("source-bound press template reporting", () => {
   beforeEach(() => {
     mockCanUseAsset.mockReset().mockResolvedValue(true);
+    mockDbSelect.mockReset();
+    mockStorageDownload.mockReset();
     mockInspect.mockReset().mockReturnValue(ok({ pageCount: 1, pages: [{ index: 0, mediaBox: { x: 0, y: 0, width: 612, height: 792 }, cropBox: { x: 0, y: 0, width: 612, height: 792 }, rotationDegrees: 0 }] }));
     mockCapture.mockReset().mockResolvedValue(ok(capture));
   });
@@ -94,6 +98,71 @@ describe("source-bound press template reporting", () => {
     expect(result.value.report.observations.glyphFonts.status).toBe("not-observed");
     expect(result.value.report.observations.resourceBytes.status).toBe("not-observed");
     expect(result.value.pdf).toBeNull();
+  });
+
+  it("rejects denied library assets before metadata or storage access", async () => {
+    mockCanUseAsset.mockResolvedValue(false);
+    const foreignKey = `library/aa/${"b".repeat(64)}.png`;
+    const result = await renderPressTemplate({
+      package: { descriptor, digest, approval: {} as never, assetSnapshot: {} as never, readAsset: vi.fn() } as never,
+      inputJson: new TextEncoder().encode(JSON.stringify({ ...DEFAULT_PRESS_CONTENT, banner: { key: foreignKey, alt: "foreign" } })),
+      variantId: "horizontal",
+      mode: "layout",
+      requirements: { observations: [], guarantees: [] },
+      parameters: {},
+    }, context);
+
+    expect(result).toMatchObject({ ok: false, error: { reason: "INPUT_FORBIDDEN" } });
+    expect(mockCanUseAsset).toHaveBeenCalledWith(context.actor, foreignKey);
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockStorageDownload).not.toHaveBeenCalled();
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
+
+  it("rejects unavailable image observations unconditionally instead of treating them as empty", async () => {
+    mockCapture.mockResolvedValueOnce(ok({
+      ...capture,
+      observations: {
+        ...capture.observations,
+        images: { status: "not-observed", reason: "capture unavailable" },
+      },
+    }));
+    const result = await renderPressTemplate({
+      package: { descriptor, digest, approval: {} as never, assetSnapshot: {} as never, readAsset: vi.fn() } as never,
+      inputJson: new TextEncoder().encode(JSON.stringify(DEFAULT_PRESS_CONTENT)),
+      variantId: "horizontal",
+      mode: "layout",
+      requirements: { observations: ["images"], guarantees: [] },
+      parameters: {},
+    }, context);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.reason).toBe("UNSUPPORTED_REQUIREMENT");
+  });
+
+  it("preserves inspected PDF geometry before rejecting a single-page policy violation", async () => {
+    mockCapture.mockResolvedValueOnce(ok({ ...capture, pdf: new Uint8Array([37, 80, 68, 70]) }));
+    mockInspect.mockReturnValueOnce(ok({
+      pageCount: 2,
+      pages: [
+        { index: 0, mediaBox: { x: 0, y: 0, width: 612, height: 792 }, cropBox: { x: 0, y: 0, width: 612, height: 792 }, rotationDegrees: 0 },
+        { index: 1, mediaBox: { x: 0, y: 0, width: 612, height: 792 }, cropBox: { x: 0, y: 0, width: 612, height: 792 }, rotationDegrees: 0 },
+      ],
+    }));
+    const result = await renderPressTemplate({
+      package: { descriptor, digest, approval: {} as never, assetSnapshot: {} as never, readAsset: vi.fn() } as never,
+      inputJson: new TextEncoder().encode(JSON.stringify(DEFAULT_PRESS_CONTENT)),
+      variantId: "horizontal",
+      mode: "pdf",
+      requirements: { observations: [], guarantees: [] },
+      parameters: {},
+    }, context);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.reason).toBe("FIT_REJECTED");
+      expect(result.error.report?.observations.pdf).toMatchObject({ status: "observed", value: { pageCount: 2 } });
+    }
   });
 
   it("rejects a registered adapter's envelope binding before browser or storage work", async () => {

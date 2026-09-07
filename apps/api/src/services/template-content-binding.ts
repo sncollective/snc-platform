@@ -381,6 +381,9 @@ export const prepareTemplateContent = (
     return failure("LIMIT_EXCEEDED", "Validated template input exceeds the canonical byte limit");
   }
 
+  if (parsedMapping.data.bindings.some((binding) => FORBIDDEN_KEYS.has(binding.name))) {
+    return failure("INPUT_INVALID", "Template binding name is forbidden");
+  }
   const bindings: Record<string, TemplateJsonValue> = {};
   for (const binding of parsedMapping.data.bindings) {
     const selected = project(validatedCopy, binding.pointer);
@@ -391,6 +394,10 @@ export const prepareTemplateContent = (
     }
     bindings[binding.name] = cloneJson(selected.value);
   }
+  // Projection can duplicate a large subtree and adds a wrapper level. Re-run
+  // the same structural walk after projection so the returned record cannot
+  // evade depth/node limits that were enforced on the validated root.
+  if (!inspectJson(bindings)) return failure("INPUT_INVALID", "Mapped template content is not bounded finite JSON");
   const frozenBindings = deepFreeze(bindings);
   let mappedCanonical: string;
   try {

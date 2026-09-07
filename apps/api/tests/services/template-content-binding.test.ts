@@ -33,6 +33,13 @@ const model: TrustedTemplateInputModel = {
   },
 };
 
+const identityModel: TrustedTemplateInputModel = {
+  schemaId: "card-deck-fixture",
+  validateAndDefault(raw: TemplateJsonValue) {
+    return ok(raw);
+  },
+};
+
 const hash = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 const reasonOf = (result: { readonly ok: boolean; readonly error?: TemplateArtifactError }): string | undefined =>
   result.ok ? undefined : result.error?.reason;
@@ -85,5 +92,40 @@ describe("prepareTemplateContent", () => {
       validateAndDefault: () => ok({ value: Number.POSITIVE_INFINITY }),
     };
     expect(reasonOf(prepareTemplateContent(mapping, new TextEncoder().encode("{}"), [badModel]))).toBe("INPUT_INVALID");
+  });
+
+  it("bounds projected roots, including wrapper depth and duplicate node amplification", () => {
+    let nested: Record<string, TemplateJsonValue> = {};
+    for (let index = 0; index < 31; index += 1) nested = { child: nested };
+    const depthResult = prepareTemplateContent(
+      { schemaId: "card-deck-fixture", bindings: [{ name: "root", pointer: "", required: true }] },
+      new TextEncoder().encode(JSON.stringify(nested)),
+      [identityModel],
+    );
+    expect(reasonOf(depthResult)).toBe("INPUT_INVALID");
+
+    const rows = Array.from({ length: 30_000 }, () => 0);
+    const amplified = prepareTemplateContent(
+      { schemaId: "card-deck-fixture", bindings: [{ name: "left", pointer: "/rows", required: true }, { name: "right", pointer: "/rows", required: true }] },
+      new TextEncoder().encode(JSON.stringify({ rows })),
+      [identityModel],
+    );
+    expect(reasonOf(amplified)).toBe("INPUT_INVALID");
+  });
+
+  it("rejects forbidden binding names and mapped byte-cap amplification", () => {
+    const forbidden = prepareTemplateContent(
+      { schemaId: "card-deck-fixture", bindings: [{ name: "constructor", pointer: "", required: true }] },
+      new TextEncoder().encode("{}"),
+      [identityModel],
+    );
+    expect(reasonOf(forbidden)).toBe("INPUT_INVALID");
+
+    const mappedBytes = prepareTemplateContent(
+      { schemaId: "card-deck-fixture", bindings: [{ name: "left", pointer: "/value", required: true }, { name: "right", pointer: "/value", required: true }] },
+      new TextEncoder().encode(JSON.stringify({ value: "x".repeat(700_000) })),
+      [identityModel],
+    );
+    expect(reasonOf(mappedBytes)).toBe("LIMIT_EXCEEDED");
   });
 });

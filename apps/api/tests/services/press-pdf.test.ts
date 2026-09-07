@@ -295,6 +295,35 @@ describe("press PDF rendering", () => {
     expect(prepared.decisions.find((decision) => decision.binding === "forFansOf")).toMatchObject({ beforeCount: 8, afterCount: 7 });
   });
 
+  it("orders concurrent member evidence by input pointer rather than completion timing", async () => {
+    const members = [
+      { name: "Member A", bio: "A member biography that records a decision.", photo: { key: "creators/creator_animalfuture/press/member-a.jpg", alt: "A" } },
+      { name: "Member B", bio: "Another member biography that records a decision.", photo: { key: "creators/creator_animalfuture/press/member-b.jpg", alt: "B" } },
+    ];
+    const prepareWithDelays = async (aDelay: number, bDelay: number) => {
+      mockStorageDownload.mockImplementation(async (key: string) => {
+        const delay = key.endsWith("member-a.jpg") ? aDelay : key.endsWith("member-b.jpg") ? bDelay : 0;
+        if (delay > 0) await new Promise<void>((resolve) => setTimeout(resolve, delay));
+        return downloadResult();
+      });
+      return prepareCreatorOneSheet({
+        creator,
+        content: { ...contentFixture, banner: null, members },
+        pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+        exportIdentity: recordsIdentity,
+        orientation: "horizontal",
+      });
+    };
+
+    const first = await prepareWithDelays(30, 0);
+    const second = await prepareWithDelays(0, 30);
+    expect(first.decisions).toEqual(second.decisions);
+    expect(first.decisions.filter((decision) => decision.binding === "members" && decision.kind === "truncation").map((decision) => decision.pointers[0])).toEqual([
+      "/members/0/bio",
+      "/members/1/bio",
+    ]);
+  });
+
   it("prepares EPK mode evidence without a second image planner pass", async () => {
     const prepared = await prepareReleaseEpk({
       release: { ...releaseFixture, photos: [

@@ -246,7 +246,12 @@ describe("browser PDF adapter", () => {
     const page = makePage({
       evaluate: vi.fn()
         .mockResolvedValueOnce([])
-        .mockResolvedValueOnce(["vertical content overflow"]),
+        .mockResolvedValueOnce({
+          missing: false,
+          root: { x: 0, y: 0, width: 816, height: 1056 },
+          regions: [],
+          problems: [{ code: "vertical-overflow", regionId: null, message: "vertical content overflow" }],
+        }),
     });
     const { adapter } = await loadAdapter({ pages: [page] });
 

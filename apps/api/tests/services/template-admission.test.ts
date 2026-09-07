@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
-import { chmod, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile as execFileCallback } from "node:child_process";
+import { chmod, link, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -9,6 +11,7 @@ import type { TemplateExecutionProfile, TemplatePackageDescriptor } from "@snc/s
 
 import { admitTemplateDirectory, checkTemplateRequirements } from "../../src/services/template-admission.js";
 
+const execFile = promisify(execFileCallback);
 const sha256 = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 const descriptorFor = (bytes: Uint8Array): TemplatePackageDescriptor => ({
@@ -96,6 +99,130 @@ describe("admitTemplateDirectory", () => {
       if (!carrier.ok) expect(carrier.error.reason).toBe("UNSUPPORTED_FORMAT");
     } finally {
       await rm(fixture.directory, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects symlinks, hardlinks, and special-file entries", async () => {
+    const fixture = await writePackage();
+    try {
+      await symlink("data/input.json", join(fixture.directory, "alias.json"));
+      const symlinkResult = await admitTemplateDirectory(fixture.directory, {
+        digest: "a".repeat(64), approvedBy: "operator", approvedAt: "2026-09-07T00:00:00.000Z",
+      });
+      expect(symlinkResult.ok).toBe(false);
+      if (!symlinkResult.ok) expect(symlinkResult.error.reason).toBe("PATH_INVALID");
+    } finally {
+      await rm(fixture.directory, { recursive: true, force: true });
+    }
+
+    const hardlinkFixture = await writePackage();
+    try {
+      await link(join(hardlinkFixture.directory, "data/input.json"), join(hardlinkFixture.directory, "alias.json"));
+      const hardlinkResult = await admitTemplateDirectory(hardlinkFixture.directory, {
+        digest: "a".repeat(64), approvedBy: "operator", approvedAt: "2026-09-07T00:00:00.000Z",
+      });
+      expect(hardlinkResult.ok).toBe(false);
+      if (!hardlinkResult.ok) expect(hardlinkResult.error.reason).toBe("PATH_INVALID");
+    } finally {
+      await rm(hardlinkFixture.directory, { recursive: true, force: true });
+    }
+
+    const specialFixture = await writePackage();
+    try {
+      await execFile("mkfifo", [join(specialFixture.directory, "pipe.json")]);
+      const specialResult = await admitTemplateDirectory(specialFixture.directory, {
+        digest: "a".repeat(64), approvedBy: "operator", approvedAt: "2026-09-07T00:00:00.000Z",
+      });
+      expect(specialResult.ok).toBe(false);
+      if (!specialResult.ok) expect(specialResult.error.reason).toBe("PATH_INVALID");
+    } finally {
+      await rm(specialFixture.directory, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a mutation before capture and keeps a captured snapshot stable afterward", async () => {
+    const fixture = await writePackage();
+    try {
+      await writeFile(join(fixture.directory, "data/input.json"), new TextEncoder().encode('{"rows":[{"name":"Changed"}]}'));
+      const originalManifest = await readFile(join(fixture.directory, "template.json"));
+      const changed = await admitTemplateDirectory(fixture.directory, await approvalFor(fixture.directory, originalManifest, fixture.bytes));
+      expect(changed.ok).toBe(false);
+      if (!changed.ok) expect(["INTEGRITY_MISMATCH", "NOT_APPROVED"]).toContain(changed.error.reason);
+    } finally {
+      await rm(fixture.directory, { recursive: true, force: true });
+    }
+
+    const duringFixture = await writePackage();
+    try {
+      const manifest = await readFile(join(duringFixture.directory, "template.json"));
+      const approval = await approvalFor(duringFixture.directory, manifest, duringFixture.bytes);
+      const admission = admitTemplateDirectory(duringFixture.directory, approval);
+      await new Promise<void>((resolve) => setImmediate(() => {
+        void writeFile(join(duringFixture.directory, "data/input.json"), new TextEncoder().encode('{"rows":[{"name":"During"}]}')).finally(resolve);
+      }));
+      const during = await admission;
+      expect(during.ok).toBe(false);
+      if (!during.ok) expect(["INTEGRITY_MISMATCH", "NOT_APPROVED"]).toContain(during.error.reason);
+    } finally {
+      await rm(duringFixture.directory, { recursive: true, force: true });
+    }
+
+    const stableFixture = await writePackage();
+    try {
+      const manifest = await readFile(join(stableFixture.directory, "template.json"));
+      const approval = await approvalFor(stableFixture.directory, manifest, stableFixture.bytes);
+      const admitted = await admitTemplateDirectory(stableFixture.directory, approval);
+      expect(admitted.ok).toBe(true);
+      await writeFile(join(stableFixture.directory, "data/input.json"), new TextEncoder().encode('{"rows":[{"name":"After"}]}'));
+      if (admitted.ok) {
+        const snapshot = admitted.value.readAsset("input");
+        expect(snapshot.ok).toBe(true);
+        if (snapshot.ok) expect(snapshot.value).toEqual(stableFixture.bytes);
+      }
+    } finally {
+      await rm(stableFixture.directory, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts exact file and payload-count quota boundaries", async () => {
+    const fileFixture = await writePackage();
+    try {
+      const bytes = new Uint8Array(8 * 1024 * 1024).fill(0x20);
+      bytes[0] = 0x7b;
+      bytes[1] = 0x7d;
+      const descriptor = descriptorFor(bytes);
+      await writeFile(join(fileFixture.directory, "data/input.json"), bytes, { mode: 0o600 });
+      const manifest = new TextEncoder().encode(JSON.stringify(descriptor));
+      await writeFile(join(fileFixture.directory, "template.json"), manifest, { mode: 0o600 });
+      const result = await admitTemplateDirectory(fileFixture.directory, await approvalFor(fileFixture.directory, manifest, bytes));
+      expect(result.ok).toBe(true);
+    } finally {
+      await rm(fileFixture.directory, { recursive: true, force: true });
+    }
+
+    const countFixture = await writePackage();
+    try {
+      const provenance = { origin: "test", revision: null, license: "test", redistribution: "allowed" as const, embedding: "allowed" as const };
+      const bytes = new TextEncoder().encode("{}");
+      const files = Array.from({ length: 128 }, (_, index) => ({
+        id: index === 0 ? "input" : `asset-${index}`,
+        path: index === 0 ? "data/input.json" : `licenses/${index}.txt`,
+        kind: index === 0 ? "data" as const : "license" as const,
+      }));
+      const descriptor = { ...descriptorFor(bytes), assets: files.map((file) => ({ ...file, sha256: sha256(bytes), byteLength: bytes.byteLength, provenance })) };
+      await rm(join(countFixture.directory, "data"), { recursive: true, force: true });
+      await mkdir(join(countFixture.directory, "data"), { mode: 0o700 });
+      await writeFile(join(countFixture.directory, "data/input.json"), bytes, { mode: 0o600 });
+      await mkdir(join(countFixture.directory, "licenses"), { mode: 0o700 });
+      for (const file of files.slice(1)) await writeFile(join(countFixture.directory, file.path), bytes, { mode: 0o600 });
+      const manifest = new TextEncoder().encode(JSON.stringify(descriptor));
+      await writeFile(join(countFixture.directory, "template.json"), manifest, { mode: 0o600 });
+      const entries = files.map((file) => [file.path, bytes.byteLength, sha256(bytes)] as const).sort((left, right) => left[0].localeCompare(right[0]));
+      const approval = { digest: sha256(new TextEncoder().encode(JSON.stringify([sha256(manifest), entries]))), approvedBy: "operator", approvedAt: "2026-09-07T00:00:00.000Z" };
+      const result = await admitTemplateDirectory(countFixture.directory, approval);
+      expect(result.ok).toBe(true);
+    } finally {
+      await rm(countFixture.directory, { recursive: true, force: true });
     }
   });
 

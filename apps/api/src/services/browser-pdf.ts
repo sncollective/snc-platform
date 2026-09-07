@@ -115,11 +115,18 @@ const requestedPageFor = (options: BrowserPdfOptions): { readonly widthIn: numbe
 });
 
 const safeResourceRef = (raw: string): string => {
+  if (!raw.includes("://") && !raw.startsWith("data:") && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,2047}$/.test(raw)) return raw;
   try {
     const parsed = new URL(raw);
-    return `${parsed.origin}${parsed.pathname}`.slice(0, 2048);
+    if (parsed.protocol === "data:") return "data:";
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      // Keep only a neutral origin-based identifier. Query strings and path
+      // components can both carry signed URLs or opaque storage credentials.
+      return `${parsed.origin}/resource`;
+    }
+    return `${parsed.protocol}//resource`;
   } catch {
-    return raw.split(/[?#]/, 1)[0]?.slice(0, 2048) ?? "unknown resource";
+    return /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,2047}$/.test(raw) ? raw : "resource";
   }
 };
 
@@ -170,11 +177,18 @@ const reportImage = (raw: unknown): TemplateImageObservation | null => {
   const value = raw as Record<string, unknown>;
   if (typeof value.ref !== "string" || !reportRect(value.domBox)) return null;
   const natural = value.naturalPixels;
+  const outcome = value.outcome === "ready"
+    || value.outcome === "failed"
+    || value.outcome === "fallback"
+    || value.outcome === "omitted"
+    ? value.outcome
+    : null;
+  if (!outcome) return null;
   return {
-    ref: value.ref,
+    ref: safeResourceRef(value.ref),
     inputPointer: null,
     assetId: null,
-    outcome: value.outcome === "failed" ? "failed" : "ready",
+    outcome,
     reason: typeof value.reason === "string" ? value.reason : null,
     targetPixels: null,
     naturalPixels: typeof natural === "object" && natural !== null
@@ -448,6 +462,42 @@ type BrowserResourceEvent = {
   readonly message: string;
 };
 
+const TRACKED_RESOURCE_TYPES = new Set(["document", "stylesheet", "font", "image"]);
+
+const waitForTrackedResources = async (
+  pending: ReadonlySet<Request>,
+  deadline: number,
+  notifyOnChange: (waiter: () => void) => void,
+): Promise<boolean> => {
+  while (pending.size > 0) {
+    const remaining = remainingMs(deadline);
+    if (remaining === 0) return false;
+    const changed = await new Promise<boolean>((resolve) => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(true);
+      };
+      notifyOnChange(finish);
+      if (pending.size === 0) finish();
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        resolve(false);
+      }, remaining);
+    });
+    if (!changed && pending.size > 0) return false;
+  }
+  // Give style recalculation and Playwright's response dispatch one final turn;
+  // this closes the acceptance window without polling in fixed intervals.
+  const remaining = remainingMs(deadline);
+  if (remaining > 0) await new Promise<void>((resolve) => setTimeout(resolve, Math.min(25, remaining)));
+  return pending.size === 0;
+};
+
 const measuredPage = async (page: Page, deadline: number, singlePage: boolean): Promise<{
   readonly layout: TemplateLayoutGeometry;
   readonly fit: TemplateFit;
@@ -517,16 +567,6 @@ const measuredPage = async (page: Page, deadline: number, singlePage: boolean): 
       problems,
     };
   }, singlePage), deadline, () => { void page.close().catch(() => undefined); });
-  if (Array.isArray(raw)) {
-    const legacyIssues = raw.filter((issue): issue is string => typeof issue === "string");
-    return {
-      layout: { unit: "css-px", root: { x: 0, y: 0, width: 816, height: 1056 }, regions: [] },
-      fit: {
-        fits: legacyIssues.length === 0,
-        issues: legacyIssues.map((message) => ({ code: "legacy-fit", regionId: null, message })),
-      },
-    };
-  }
   if (typeof raw !== "object" || raw === null || (raw as { missing?: boolean }).missing) {
     throw new BrowserPdfPreflightError("Template render root is missing");
   }
@@ -565,8 +605,22 @@ const renderOnPageWithReport = async (
   let capturedFit: TemplateFit | null = null;
   let capturedImages: TemplateImageObservation[] | null = null;
   let capturedPrintDomSha256: string | null = null;
+  let requestHandler: ((request: Request) => void) | null = null;
   let requestFailedHandler: ((request: Request) => void) | null = null;
   let responseHandler: ((response: Response) => void) | null = null;
+  const pendingResources = new Set<Request>();
+  let pendingWaiter: (() => void) | null = null;
+  const notifyPendingChange = (waiter: () => void): void => {
+    pendingWaiter = waiter;
+  };
+  const settlePending = (request: Request): void => {
+    if (!pendingResources.delete(request)) return;
+    const waiter = pendingWaiter;
+    pendingWaiter = null;
+    waiter?.();
+  };
+  const readinessFailures: BrowserResourceEvent[] = [];
+  const assetDeadline = Math.min(deadline, Date.now() + ASSET_WAIT_CAP_MS);
   const partialCapture = (): BrowserPdfCapture => ({
     pdf: null,
     browserVersion,
@@ -576,12 +630,12 @@ const renderOnPageWithReport = async (
       layout: capturedLayout ? { status: "observed", value: capturedLayout } : { status: "not-observed", reason: "Browser capture stopped before layout measurement" },
       fit: capturedFit ? { status: "observed", value: capturedFit } : { status: "not-observed", reason: "Browser capture stopped before fit measurement" },
       images: capturedImages ? { status: "observed", value: capturedImages } : { status: "not-observed", reason: "Browser capture stopped before image measurement" },
-      resourceFailures: { status: "observed", value: resourceEvents.map((event) => ({ ref: event.ref, kind: event.kind, resourceType: event.resourceType, status: event.status, message: event.message })) },
+      resourceFailures: { status: "observed", value: [...resourceEvents, ...readinessFailures].map((event) => ({ ref: event.ref, kind: event.kind, resourceType: event.resourceType, status: event.status, message: event.message })) },
       pdf: { status: "not-observed", reason: "Browser capture stopped before PDF inspection" },
     },
   });
   const addResourceEvent = (event: BrowserResourceEvent): void => {
-    if (!["document", "stylesheet", "font", "image"].includes(event.resourceType)) return;
+    if (!TRACKED_RESOURCE_TYPES.has(event.resourceType)) return;
     resourceEvents.push(event);
   };
   try {
@@ -589,7 +643,11 @@ const renderOnPageWithReport = async (
     page = await createPage(browser, deadline);
     page.setDefaultTimeout(Math.max(1, remainingMs(deadline)));
     page.setDefaultNavigationTimeout(Math.max(1, remainingMs(deadline)));
+    requestHandler = (request) => {
+      if (TRACKED_RESOURCE_TYPES.has(request.resourceType())) pendingResources.add(request);
+    };
     requestFailedHandler = (request) => {
+      settlePending(request);
       const url = request.url();
       if (request.resourceType() === "script" && intentionalScripts.has(url)) return;
       addResourceEvent({
@@ -603,6 +661,7 @@ const renderOnPageWithReport = async (
     responseHandler = (response) => {
       const status = response.status();
       const responseRequest = response.request();
+      settlePending(responseRequest);
       const responseType = responseRequest.resourceType();
       if (responseType === "script" && intentionalScripts.has(response.url())) return;
       if (status >= 400) {
@@ -615,6 +674,7 @@ const renderOnPageWithReport = async (
         });
       }
     };
+    page.on("request", requestHandler);
     page.on("requestfailed", requestFailedHandler);
     page.on("response", responseHandler);
     await page.route("**/*", (route) => {
@@ -646,6 +706,15 @@ const renderOnPageWithReport = async (
     if (options.style) await withinDeadline(page.addStyleTag({ content: options.style }), deadline);
 
     const readiness = await withinDeadline(page.evaluate(async (assetTimeoutMs) => {
+      // Reading computed backgrounds forces print-independent style resolution;
+      // the browser then tracks those CSS image requests through the host listener.
+      void getComputedStyle(document.documentElement).backgroundImage;
+      void getComputedStyle(document.body).backgroundImage;
+      for (const element of document.querySelectorAll<HTMLElement>("*")) {
+        void getComputedStyle(element).backgroundImage;
+        void getComputedStyle(element, "::before").backgroundImage;
+        void getComputedStyle(element, "::after").backgroundImage;
+      }
       const timeout = new Promise<"timeout">((resolve) => window.setTimeout(() => resolve("timeout"), assetTimeoutMs));
       const loaded = Promise.all([
         document.fonts.ready.then(() => "fonts" as const),
@@ -659,10 +728,12 @@ const renderOnPageWithReport = async (
       ]);
       const result = await Promise.race([loaded, timeout]);
       return result === "timeout" ? { timeout: true, failed: [] as string[] } : { timeout: false, failed: result.filter((value): value is string => value !== null && value !== "fonts") };
-    }, Math.min(ASSET_WAIT_CAP_MS, remainingMs(deadline))), deadline, () => {
+    }, Math.max(1, Math.min(ASSET_WAIT_CAP_MS, remainingMs(assetDeadline)))), deadline, () => {
       void page?.close().catch(() => undefined);
     });
-    const readinessFailures: BrowserResourceEvent[] = [];
+    if (!(await waitForTrackedResources(pendingResources, assetDeadline, notifyPendingChange))) {
+      readinessFailures.push({ ref: "document", resourceType: "image", status: null, kind: "readiness-timeout", message: "asset readiness timed out" });
+    }
     if (readiness && typeof readiness === "object") {
       const value = readiness as { timeout?: unknown; failed?: unknown };
       if (value.timeout === true) readinessFailures.push({ ref: "document", resourceType: "image", status: null, kind: "readiness-timeout", message: "asset readiness timed out" });
@@ -674,6 +745,13 @@ const renderOnPageWithReport = async (
     // Print-only styles can trigger a second wave of fonts/images. The reporting
     // path deliberately waits again after media activation before measuring.
     const printReadiness = await withinDeadline(page.evaluate(async (assetTimeoutMs) => {
+      void getComputedStyle(document.documentElement).backgroundImage;
+      void getComputedStyle(document.body).backgroundImage;
+      for (const element of document.querySelectorAll<HTMLElement>("*")) {
+        void getComputedStyle(element).backgroundImage;
+        void getComputedStyle(element, "::before").backgroundImage;
+        void getComputedStyle(element, "::after").backgroundImage;
+      }
       const timeout = new Promise<"timeout">((resolve) => window.setTimeout(() => resolve("timeout"), assetTimeoutMs));
       const loaded = Promise.all([
         document.fonts.ready.then(() => "fonts" as const),
@@ -687,9 +765,12 @@ const renderOnPageWithReport = async (
       ]);
       const result = await Promise.race([loaded, timeout]);
       return result === "timeout" ? { timeout: true, failed: [] as string[] } : { timeout: false, failed: result.filter((value): value is string => value !== null && value !== "fonts") };
-    }, Math.min(ASSET_WAIT_CAP_MS, remainingMs(deadline))), deadline, () => {
+    }, Math.max(1, Math.min(ASSET_WAIT_CAP_MS, remainingMs(assetDeadline)))), deadline, () => {
       void page?.close().catch(() => undefined);
     });
+    if (!(await waitForTrackedResources(pendingResources, assetDeadline, notifyPendingChange))) {
+      readinessFailures.push({ ref: "document", resourceType: "image", status: null, kind: "readiness-timeout", message: "print asset readiness timed out" });
+    }
     if (printReadiness && typeof printReadiness === "object") {
       const value = printReadiness as { timeout?: unknown; failed?: unknown };
       if (value.timeout === true) readinessFailures.push({ ref: "document", resourceType: "image", status: null, kind: "readiness-timeout", message: "print asset readiness timed out" });
@@ -711,38 +792,73 @@ const renderOnPageWithReport = async (
     const measured = await measuredPage(page, deadline, options.singlePage ?? false);
     capturedLayout = measured.layout;
     capturedFit = measured.fit;
-    const imageRaw = await withinDeadline(page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-template-image]")].map((element) => {
-      const rect = element.getBoundingClientRect();
-      const image = element.matches("img") ? element as HTMLImageElement : element.querySelector<HTMLImageElement>("img");
-      return {
-        ref: element.dataset.templateImage ?? "image",
-        domBox: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-        naturalPixels: image ? { width: image.naturalWidth, height: image.naturalHeight } : null,
-        outcome: image && image.complete && image.naturalWidth === 0 ? "failed" : "ready",
-        reason: image && image.complete && image.naturalWidth === 0 ? "image is not ready" : null,
+    const imageRaw = await withinDeadline(page.evaluate(() => {
+      const observations: Array<{
+        ref: string;
+        domBox: { x: number; y: number; width: number; height: number };
+        naturalPixels: { width: number; height: number } | null;
+        outcome: "ready" | "failed" | "fallback" | "omitted";
+        reason: string | null;
+      }> = [];
+      const observedImages = new Set<HTMLImageElement>();
+      const append = (ref: string, element: HTMLElement, image: HTMLImageElement | null): void => {
+        if (image) observedImages.add(image);
+        const rect = element.getBoundingClientRect();
+        const failed = image?.complete === true && image.naturalWidth === 0;
+        const omitted = image !== null && !image.complete;
+        observations.push({
+          ref,
+          domBox: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+          naturalPixels: image ? { width: image.naturalWidth, height: image.naturalHeight } : null,
+          outcome: image === null ? "fallback" : failed ? "failed" : omitted ? "omitted" : "ready",
+          reason: image === null ? "template fallback is rendered" : failed ? "image is not ready" : omitted ? "image readiness did not complete" : null,
+        });
       };
-    })), deadline);
-    const images = Array.isArray(imageRaw)
-      ? imageRaw.map(reportImage).filter((image): image is TemplateImageObservation => image !== null)
-      : [];
-    capturedImages = images;
+      for (const element of document.querySelectorAll<HTMLElement>("[data-template-image]")) {
+        const image = element.matches("img") ? element as HTMLImageElement : element.querySelector<HTMLImageElement>("img");
+        append(element.dataset.templateImage ?? "image", element, image);
+      }
+      // Live pages do not carry template markers. Observe every actual page image
+      // with a stable generated ref, while avoiding duplicate marked descendants.
+      let liveIndex = 0;
+      for (const image of document.images) {
+        if (observedImages.has(image)) continue;
+        append(`live-image:${liveIndex}`, image, image);
+        liveIndex += 1;
+      }
+      return observations;
+    }), deadline);
+    const parsedImages = Array.isArray(imageRaw) ? imageRaw.map(reportImage) : null;
+    const imagesComplete = parsedImages !== null && parsedImages.every((image): image is TemplateImageObservation => image !== null);
+    const images = imagesComplete ? parsedImages : [];
+    const imageObservation: BrowserPdfCapture["observations"]["images"] = imagesComplete
+      ? { status: "observed", value: images }
+      : { status: "not-observed", reason: "Browser image instrumentation returned an invalid observation" };
+    if (imagesComplete) capturedImages = images;
     const html = await withinDeadline(page.evaluate(() => document.documentElement.outerHTML), deadline);
     if (typeof html !== "string") throw new BrowserPdfPreflightError("Rendered DOM serialization is unavailable");
     const serialized = new TextEncoder().encode(html);
     if (serialized.byteLength > REPORT_DOM_LIMIT_BYTES) throw new BrowserPdfPreflightError("Rendered DOM exceeds the report serialization limit");
     const printDomSha256 = createHash("sha256").update(serialized).digest("hex");
     capturedPrintDomSha256 = printDomSha256;
-    const events = [...resourceEvents, ...readinessFailures].sort((left, right) => `${left.ref}\u0000${left.resourceType}\u0000${left.status ?? ""}\u0000${left.message}`.localeCompare(`${right.ref}\u0000${right.resourceType}\u0000${right.status ?? ""}\u0000${right.message}`));
-    const resourceFailures: TemplateResourceFailure[] = events.map((event) => ({ ref: event.ref, kind: event.kind, resourceType: event.resourceType, status: event.status, message: event.message }));
-    const pdf = captureMode === "pdf" && resourceFailures.length === 0 && (!options.singlePage || measured.fit.fits)
-      ? await withinDeadline(page.pdf({
+    let pdf: Uint8Array | null = null;
+    if (captureMode === "pdf" && resourceEvents.length === 0 && readinessFailures.length === 0 && (!options.singlePage || measured.fit.fits)) {
+      const serializedPdf = await withinDeadline(page.pdf({
         width: `${requestedPage.widthIn}in`, height: `${requestedPage.heightIn}in`, printBackground: true,
         preferCSSPageSize: true, displayHeaderFooter: false,
         ...(options.singlePage ? { margin: { top: "0", right: "0", bottom: "0", left: "0" } } : {}),
-      }), deadline)
-      : null;
-    const output = pdf ? new Uint8Array(pdf) : null;
-    if (output && output.byteLength > maxOutputBytes) throw new BrowserPdfPreflightError("PDF output exceeds the configured byte limit");
+      }), deadline);
+      pdf = new Uint8Array(serializedPdf);
+      if (pdf.byteLength > maxOutputBytes) throw new BrowserPdfPreflightError("PDF output exceeds the configured byte limit");
+    }
+    // Finalize failure evidence only after serialization (when requested) and
+    // the tracked-resource acceptance window have both closed.
+    if (!(await waitForTrackedResources(pendingResources, assetDeadline, notifyPendingChange))) {
+      readinessFailures.push({ ref: "document", resourceType: "image", status: null, kind: "readiness-timeout", message: "asset readiness timed out" });
+    }
+    const events = [...resourceEvents, ...readinessFailures].sort((left, right) => `${left.ref}\u0000${left.resourceType}\u0000${left.status ?? ""}\u0000${left.message}`.localeCompare(`${right.ref}\u0000${right.resourceType}\u0000${right.status ?? ""}\u0000${right.message}`));
+    const resourceFailures: TemplateResourceFailure[] = events.map((event) => ({ ref: event.ref, kind: event.kind, resourceType: event.resourceType, status: event.status, message: event.message }));
+    const output = resourceFailures.length === 0 ? pdf : null;
     return {
       pdf: output,
       browserVersion,
@@ -751,7 +867,7 @@ const renderOnPageWithReport = async (
       observations: {
         layout: { status: "observed", value: measured.layout },
         fit: { status: "observed", value: measured.fit },
-        images: { status: "observed", value: images },
+        images: imageObservation,
         resourceFailures: { status: "observed", value: resourceFailures },
         pdf: captureMode === "layout"
           ? { status: "not-applicable", reason: "PDF serialization skipped in layout mode" }
@@ -762,6 +878,7 @@ const renderOnPageWithReport = async (
     throw new BrowserReportFailure(cause, partialCapture());
   } finally {
     if (page) {
+      if (requestHandler) page.off("request", requestHandler);
       if (requestFailedHandler) page.off("requestfailed", requestFailedHandler);
       if (responseHandler) page.off("response", responseHandler);
       if (!page.isClosed()) await page.close().catch(() => undefined);

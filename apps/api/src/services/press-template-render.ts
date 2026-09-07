@@ -19,7 +19,6 @@ import type {
   TemplateImageObservation,
   TemplateJsonValue,
   TemplateRenderReport,
-  TemplateResourceFailure,
   TemplateVariantDescriptor,
   Result,
 } from "@snc/shared";
@@ -241,7 +240,7 @@ const mergeImages = (
   const byRef = new Map(captured.value.map((image) => [image.ref, image]));
   const merged = prepared.map((image) => {
     const observed = byRef.get(image.ref);
-    return observed ? { ...image, domBox: observed.domBox, naturalPixels: observed.naturalPixels, outcome: observed.outcome === "failed" ? "failed" : image.outcome } : image;
+    return observed ? { ...image, domBox: observed.domBox, naturalPixels: observed.naturalPixels, outcome: observed.outcome } : image;
   });
   const preparedRefs = new Set(prepared.map((image) => image.ref));
   return [...merged, ...captured.value.filter((image) => !preparedRefs.has(image.ref))]
@@ -259,15 +258,14 @@ const withReport = (
   outcome: TemplateRenderReport["outcome"],
   requirements: TemplateRenderRequirements,
 ): TemplateRenderReport => {
-  const emptyResourceFailures: TemplateResourceFailure[] = [];
   const browserObservations = capture?.observations;
   const live = product === "live-page-one-pager";
   const layout = browserObservations?.layout ?? { status: "not-observed" as const, reason: "Browser capture did not complete" };
   const fit = live
     ? { status: "not-applicable" as const, reason: "Web-pagination does not have a single-sheet fit" }
     : browserObservations?.fit ?? { status: "not-observed" as const, reason: "Browser capture did not complete" };
-  const images = browserObservations?.images ?? { status: "observed" as const, value: [] };
-  const resourceFailures = browserObservations?.resourceFailures ?? { status: "observed" as const, value: emptyResourceFailures };
+  const images = browserObservations?.images ?? { status: "not-observed" as const, reason: "Browser capture did not complete; image observations are unavailable" };
+  const resourceFailures = browserObservations?.resourceFailures ?? { status: "not-observed" as const, reason: "Browser capture did not complete; resource failure observations are unavailable" };
   const pdf = browserObservations?.pdf ?? { status: request.mode === "layout" ? "not-applicable" as const : "not-observed" as const, reason: request.mode === "layout" ? "PDF serialization skipped in layout mode" : "PDF was not inspected" };
   return {
     package: { id: request.package.descriptor.id, digest: request.package.digest },
@@ -287,7 +285,11 @@ const withReport = (
       layout: layout.status === "observed" ? { status: "observed", value: layout.value } : layout,
       fit,
       decisions: { status: "observed", value: [...prepared.decisions] },
-      images: images.status === "observed" ? { status: "observed", value: mergeImages(prepared.images, images) } : images,
+      images: images.status === "observed"
+        ? prepared.images.some((image) => !images.value.some((observed) => observed.ref === image.ref))
+          ? { status: "not-observed" as const, reason: "Browser capture omitted one or more prepared image observations" }
+          : { status: "observed" as const, value: mergeImages(prepared.images, images) }
+        : images,
       resourceFailures,
       pdf,
       glyphFonts: { status: "not-observed", reason: "CSS readiness does not observe glyph usage" },
@@ -459,9 +461,11 @@ export const renderPressTemplate = async (
     };
     return failure(inspected.error.reason, inspected.error.message, failedReport);
   }
+  // Preserve the genuine PDF inspection before applying the registered
+  // pagination policy, including the rejected multi-page case.
+  report = { ...report, observations: { ...report.observations, pdf: { status: "observed", value: inspected.value } } };
   const pagination = registration.variants.find((entry) => entry.id === prepared.variantId)?.pagination;
   if (pagination === "single-page" && inspected.value.pageCount !== 1) return failure("FIT_REJECTED", "Single-page template emitted multiple pages", report);
-  report = { ...report, observations: { ...report.observations, pdf: { status: "observed", value: inspected.value } } };
   for (const observation of requirements.value.observations) {
     const value = report.observations[observation];
     if (value.status !== "observed") return failure("UNSUPPORTED_REQUIREMENT", `Required observation ${observation} was not observed`, report);

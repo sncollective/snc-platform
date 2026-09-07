@@ -630,8 +630,32 @@ const oneSheetHtml = async (input: {
     recordParameter(capture, "orientation", "resolved one-sheet orientation", orientation);
     recordParameter(capture, "density", "pinned orientation density", density);
   }
-  const members = await Promise.all(selectedMembers.map((member, index) => renderMember(member, creator.id, vertical, capture, `/members/${index}`)));
-  const highlights = await Promise.all(selectedHighlights.map((highlight, index) => renderHighlight(highlight, creator.id, vertical, capture, `/highlights/${index}`)));
+  // Preparation is concurrent for I/O, but evidence is merged in input order;
+  // completion timing must never change the report's decision sequence.
+  const memberCaptures: PreparationCapture[] = [];
+  const members = await Promise.all(selectedMembers.map((member, index) => {
+    const childCapture = capture
+      ? { decisions: [], images: [], memberDimensionMemo: capture.memberDimensionMemo }
+      : undefined;
+    if (childCapture) memberCaptures[index] = childCapture;
+    return renderMember(member, creator.id, vertical, childCapture, `/members/${index}`);
+  }));
+  if (capture) for (const childCapture of memberCaptures) {
+    capture.decisions.push(...childCapture.decisions);
+    capture.images.push(...childCapture.images);
+  }
+  const highlightCaptures: PreparationCapture[] = [];
+  const highlights = await Promise.all(selectedHighlights.map((highlight, index) => {
+    const childCapture = capture
+      ? { decisions: [], images: [], memberDimensionMemo: capture.memberDimensionMemo }
+      : undefined;
+    if (childCapture) highlightCaptures[index] = childCapture;
+    return renderHighlight(highlight, creator.id, vertical, childCapture, `/highlights/${index}`);
+  }));
+  if (capture) for (const childCapture of highlightCaptures) {
+    capture.decisions.push(...childCapture.decisions);
+    capture.images.push(...childCapture.images);
+  }
   const bioSource = content.longBio || content.shortBio || "";
   const paragraphs = bioSource.split(/\n\s*\n/).map((value) => value.trim()).filter(Boolean);
   const sourceBio = paragraphs[0] || content.shortBio || "";

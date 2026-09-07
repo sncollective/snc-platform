@@ -130,7 +130,18 @@ const readLeaf = async (
     }
     if (isGroupOrWorldWritable(Number(before.mode))) return rejected("PATH_INVALID", "Template package contains a writable file");
     if (before.size > BigInt(maxBytes)) return rejected("LIMIT_EXCEEDED", "Template package file exceeds its byte limit");
-    const bytes = new Uint8Array(await handle.readFile());
+    const chunks: Buffer[] = [];
+    let size = 0;
+    const chunkSize = 64 * 1024;
+    while (true) {
+      const chunk = Buffer.allocUnsafe(chunkSize);
+      const read = await handle.read(chunk, 0, chunk.byteLength, null);
+      if (read.bytesRead === 0) break;
+      size += read.bytesRead;
+      if (size > maxBytes) return rejected("LIMIT_EXCEEDED", "Template package file exceeds its byte limit");
+      chunks.push(chunk.subarray(0, read.bytesRead));
+    }
+    const bytes = new Uint8Array(Buffer.concat(chunks, size));
     const after = await handle.stat({ bigint: true });
     if (!sameStat(before, after) || BigInt(bytes.byteLength) !== before.size) {
       return rejected("INTEGRITY_MISMATCH", "Template package file changed during capture");
