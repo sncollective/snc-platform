@@ -1,0 +1,61 @@
+---
+id: press-kit-template-idml-interchange-writer-proof
+kind: story
+stage: implementing
+tags: [press, templates, media-pipeline]
+parent: press-kit-template-idml-interchange
+depends_on: [press-kit-template-idml-interchange-bounded-carrier]
+release_binding: null
+gate_origin: null
+created: 2026-09-07
+updated: 2026-09-07
+---
+
+# Real IDML editing and independent fixed-reference fidelity
+
+Design checkpoint 3 of [the feature](../features/press-kit-template-idml-interchange.md).
+One feature owner carries this with the preceding checkpoints. All paths/APIs
+remain planned; no implementation or native verification is claimed by design.
+
+## Work
+
+Implement planned apps/api/src/services/idml-writer.ts and the exact
+writeIdmlTemplate/IdmlWritePlan/IdmlWriteReceipt/IdmlFidelityEvidenceSchema
+interfaces in idml-interchange.ts. The feature defines supported fields and
+rejection/preservation semantics; checkpoint 1's earned matrix may narrow them,
+not silently broaden them.
+
+Consume the primitive owner's point dictionary by reference and the artifact
+owner's immutable resource package/asset rights. Frame composition and XML belong
+to this writer; no shared font/color/version/fixture-layout additions. Require
+complete valid IDs/fonts and a matching source hash, change actual text/geometry,
+retain source-owned styles/swatches and proven scaffold bytes, escape XML safely,
+write deterministic bounded ZIP and re-inspect against the intended plan.
+Return no partial artifact on failure. Unobserved arbitrary-output fidelity stays
+not-observed in the write receipt; do not invent a render report or execution profile.
+
+## Acceptance evidence
+
+- [ ] Changed text and rectangle geometry produce valid non-no-op IDML, survive
+  actual read/write/read, retain exact resource hashes and escape special text.
+  Unsupported constructs, missing rights/font bindings, invalid plans and limits
+  fail visibly with no output.
+- [ ] Original negative corpus remains unchanged and negative/unsupported.
+- [ ] Baseline and independently referenced edited-state writer outputs pass
+  the feature's native/reference metrics twice on the exact checkpoint-1 build;
+  record source/reference/output/font hashes, export settings and residual limits.
+  Opening alone and own-reader round-trip alone are insufficient.
+- [ ] apps/api/tests/services/idml-interchange.test.ts and new integration/
+  idml-interchange.test.ts exercise actual library/resource admission/PDF inspection.
+  API typecheck, test:unit, test:integration and the explicit native feasibility
+  command pass. Missing native tools or required reference inputs block proof,
+  never create a green skip.
+- [ ] Extend evidence/README and the domain docs only where their supported-subset
+  assertions need reconciliation; preserve historical provenance and exclusions.
+
+No native production preview, arbitrary imported source execution, SLA parser,
+public endpoint or games/prepress work. Production-native execution would require
+an explicit dependency on the Typst-owned verified containment foundation and a
+newly proven Scribus profile/protocol/report alignment; local Scribus is not that
+foundation. Feature closes only after all three checkpoints and integrated review;
+an unresolved fidelity gate may stop full-epic autopilot.
