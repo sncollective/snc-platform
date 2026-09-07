@@ -624,3 +624,9 @@ API test:integration using their real package scripts. Shared has no build scrip
 - `apps/api/src/services/browser-pdf.ts`
 - `apps/api/src/services/press-template-registry.ts`
 - `packages/shared/src/press.ts`
+
+## Implementation notes — contained-runtime checkpoint
+
+The contained-runtime checkpoint is implemented without changing this feature's stage. New runtime/protocol services provide strict immutable image references, the fixed `typst-docker-cgroup2` profile, bounded length-prefixed worker framing, token-owned Docker lifecycle, private admitted-byte staging, durable journal/quarantine behavior and a `TemplateRuntimeFailure` capture seam for later ABI/report integration. The worker image is built from a fresh explicit allowlist and records the real digest-pinned Python base plus Bun 1.3.12, Python 3.12, Typst JS 0.7.0 and pdf-lib 1.17.1.
+
+The final local config ID verified on 2026-09-07 was `sha256:e463d35a7acb...6fd3d09` (base `python:3.12-slim-bookworm@sha256:782412e85d0f0984994c290652577d4018aff08145c85b262bb63dc0c7522254`; worker lock digest `3cd36af9ab4c...62bdceaf`). The trusted same-boundary probe observed cgroup2 CPU/memory/swap/pids limits, CPU throttling, pids fanout enforcement, aggregate child-memory OOM counters, private namespaces, no network, no-new-privileges, zero capabilities, read-only input/root, nonroot identity and bounded tmpfs. The supervisor intentionally refuses imported source until checkpoint 2; any ABI/image byte change requires a fresh proof receipt.

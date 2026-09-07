@@ -1,0 +1,8 @@
+*
+!Dockerfile
+!package.json
+!bun.lock
+!src/
+!src/supervisor.py
+!src/probe-worker.py
+!template-pdf-inspection.ts
