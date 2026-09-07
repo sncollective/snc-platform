@@ -14,7 +14,8 @@ updated: 2026-09-07
 # Earn a useful bounded IDML/Scribus subset before building the library
 
 Design checkpoint 1 of [the feature](../features/press-kit-template-idml-interchange.md),
-not a separate worker assignment. All implementation remains planned.
+not a separate worker assignment. The evidence machinery is implemented; positive
+fidelity evidence and any earned subset remain planned.
 
 ## Work and evidence
 
@@ -69,5 +70,49 @@ attempts, stop blocked with measurements in this item.** Leave stage implementin
 leave checkpoints 2/3 unstarted, and halt full-epic autopilot for operator direction
 if necessary. Do not close this checkpoint merely for discovering a failure.
 A new source/build or broader budget requires an explicit revised gate. The
-independent Typst/CSS path remains usable. No feasibility verification has run
-as part of this design pass.
+independent Typst/CSS path remains usable. The feasibility machinery now runs;
+its current receipt is blocked because required positive evidence is absent.
+
+## Implementation notes — checkpoint 1
+
+Implemented the evidence-only gate machinery under
+`scripts/experiments/press-templates/idml/`: `run.py` now records source/
+reference/output hashes, Scribus executable identity, bounded export settings,
+font inventory, Poppler/Pillow/platform versions, 150 dpi raster metadata and
+bounded native logs. `import_probe.py` records the Scripter probe identity,
+font preflight and settings exposed by the installed PDF exporter. The existing
+four receipt regressions remain green.
+
+Added `feasibility.py`, `feasibility.json`, `SUPPORTED.md`,
+`fixtures/supported/manifest.json`, and `requirements.txt` pinned to
+`Pillow==11.1.0`. The metric harness calls the artifact owner's
+`inspectTemplatePdf`, Poppler bbox/text/raster tools and Pillow; paired-PNG
+vision review is explicitly recorded as not established. The unchanged
+negative corpus was run twice on the exact Scribus 1.6.6 build: both imports
+completed 20 pages but failed fidelity, with A4→Letter deltas of +16.724 pt ×
+−49.890 pt and first-page native frame displacement up to 396 pt (text frame
+`+306,+396 pt`). No derived subset was needed; the writer prototype was not run because it
+requires a positive source import. API unit tests passed (2103 tests).
+
+## Blocker
+
+This checkpoint remains `stage: implementing` and blocked. The operator must
+provide both an independently authored, licensed, single-page baseline pair
+and separately authored edited-state pair, each placed under
+`scripts/experiments/press-templates/idml/fixtures/supported/` and registered
+in `fixtures/supported/manifest.json`. Each pair must include the IDML hash
+recorded at reference export, one-page PDF and hash, all asset/font byte hashes,
+author/tool/export metadata, explicit license/redistribution permission,
+independent-authorship confirmation, Letter or half-letter page declaration,
+visible rectangle + editable text declaration, translated nonzero-local frame
+evidence, and a disposable `prototype` plan naming the source story/
+rectangle IDs, replacement plain text and canonical pageBox. An explicitly
+selected operator-provisioned Scribus 1.7.3
+binary/digest may be added to the gate, but is optional and is never downloaded
+by this machinery.
+
+Once both pair slots and metadata are complete, one bounded gate run can
+preflight the carrier subset, import the baseline, perform the disposable
+canonical XML prototype and compare baseline/edited source and references
+within the recorded two-repeat budgets. Missing positive input is not a pass;
+checkpoints 2 and 3 remain unopened.

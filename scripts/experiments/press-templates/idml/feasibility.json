@@ -1,0 +1,2765 @@
+{
+  "schemaVersion": 1,
+  "gate": "press-kit-template-idml-interchange-feasibility",
+  "startedAt": "2026-09-07T20:35:08Z",
+  "budgets": {
+    "wallSeconds": 1200,
+    "runsPerBuildPerCase": 2,
+    "nativeGroupSeconds": 45,
+    "termGraceSeconds": 2,
+    "killReapSeconds": 5,
+    "toolInspectionSeconds": 30,
+    "pdfBytes": 16777216,
+    "pdfPages": 100,
+    "capturedLogBytes": 1048576,
+    "rasterDpi": 150,
+    "rasterPixelsPerPage": 4000000
+  },
+  "status": "blocked",
+  "negative_fixture": {
+    "source_sha256": "a9f41c004ff683f393a62282c1d4d839de4a9bbc746d1837294fd8bbc1584d65",
+    "reference_sha256": "d5b68e11961a9e5d56bd1cde85428bb83b90fc03c9ed9c2fd431dc76e9e285c0",
+    "reference_pdf_geometry": {
+      "pageCount": 20,
+      "pages": [
+        {
+          "index": 0,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 1,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 2,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 3,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 4,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 5,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 6,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 7,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 8,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 9,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 10,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 11,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 12,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 13,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 14,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 15,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 16,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 17,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 18,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        },
+        {
+          "index": 19,
+          "mediaBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "cropBox": {
+            "x": 0,
+            "y": 0,
+            "width": 595.276,
+            "height": 841.89
+          },
+          "rotationDegrees": 0
+        }
+      ]
+    },
+    "inspected_structure": {
+      "source_sha256": "a9f41c004ff683f393a62282c1d4d839de4a9bbc746d1837294fd8bbc1584d65",
+      "archive_entries": 70,
+      "expanded_bytes": 64533,
+      "spread_count": 20,
+      "spreads": [
+        {
+          "path": "Spreads/Spread_uf5a830.xml",
+          "id": "uf5a830",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_uffe1af.xml",
+          "id": "uffe1af",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u1fc123.xml",
+          "id": "u1fc123",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u6eb09c.xml",
+          "id": "u6eb09c",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u2f452d.xml",
+          "id": "u2f452d",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u4c03e7.xml",
+          "id": "u4c03e7",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_uc70c73.xml",
+          "id": "uc70c73",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u08ea51.xml",
+          "id": "u08ea51",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u261eb1.xml",
+          "id": "u261eb1",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_ub0faba.xml",
+          "id": "ub0faba",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_ufe0695.xml",
+          "id": "ufe0695",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u469b1d.xml",
+          "id": "u469b1d",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_uc284ea.xml",
+          "id": "uc284ea",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_uf25c96.xml",
+          "id": "uf25c96",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u6b341c.xml",
+          "id": "u6b341c",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_ud344fc.xml",
+          "id": "ud344fc",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_udf763b.xml",
+          "id": "udf763b",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u9eb527.xml",
+          "id": "u9eb527",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_ub923f8.xml",
+          "id": "ub923f8",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        },
+        {
+          "path": "Spreads/Spread_u499b42.xml",
+          "id": "u499b42",
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ],
+          "pages": 1
+        }
+      ],
+      "page_count": 20,
+      "pages": [
+        {
+          "id": "uc30d38",
+          "spread": "uf5a830",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u0207e6",
+          "spread": "uffe1af",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "uee286e",
+          "spread": "u1fc123",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u2f4634",
+          "spread": "u6eb09c",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u847622",
+          "spread": "u2f452d",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "uc35e8e",
+          "spread": "u4c03e7",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u471f50",
+          "spread": "uc70c73",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u471bf3",
+          "spread": "u08ea51",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u03ddd9",
+          "spread": "u261eb1",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "uc975ff",
+          "spread": "ub0faba",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "ua9a531",
+          "spread": "ufe0695",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u55983e",
+          "spread": "u469b1d",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u68e09d",
+          "spread": "uc284ea",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u2a3c6a",
+          "spread": "uf25c96",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u378611",
+          "spread": "u6b341c",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u45124b",
+          "spread": "ud344fc",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "ubfa63e",
+          "spread": "udf763b",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "ud8714e",
+          "spread": "u9eb527",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "ued766e",
+          "spread": "ub923f8",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "id": "u20ca68",
+          "spread": "u499b42",
+          "box": [
+            0.0,
+            0.0,
+            595.276,
+            841.89
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "frame_count": 40,
+      "story_count": 20,
+      "content_count": 20,
+      "first_page_frames": [
+        {
+          "id": "u272880",
+          "page": "uc30d38",
+          "spread": "uf5a830",
+          "kind": "TextFrame",
+          "box": [
+            0.0,
+            0.0,
+            360.0,
+            24.0
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            36.0,
+            36.0
+          ],
+          "story": "u240c3b"
+        },
+        {
+          "id": "uca95bb",
+          "page": "uc30d38",
+          "spread": "uf5a830",
+          "kind": "Rectangle",
+          "box": [
+            0.0,
+            0.0,
+            100.0,
+            100.0
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            0.0,
+            1.0,
+            247.638,
+            370.945
+          ],
+          "story": null
+        }
+      ],
+      "known_structure": {
+        "designmap": true,
+        "spreads": true,
+        "pages": true,
+        "rectangular_path_geometry": true,
+        "standalone_stories": true,
+        "resources": [
+          "Graphic.xml",
+          "Fonts.xml",
+          "Styles.xml",
+          "Preferences.xml"
+        ],
+        "opaque_scaffolding": [
+          "XML/BackingStory.xml",
+          "XML/Tags.xml",
+          "XML/Mapping.xml"
+        ]
+      }
+    },
+    "entry_hashes": [
+      {
+        "path": "mimetype",
+        "sha256": "127a4c4308435b6fa6435093a8a3fd94bbd642951f3f59622b005af4c3090f2a",
+        "byte_length": 43
+      },
+      {
+        "path": "designmap.xml",
+        "sha256": "c1a7fc3dcc0505e530c18f432a9ecabd047815ee8bce0f9cbb74b52eeecdc27a",
+        "byte_length": 4104
+      },
+      {
+        "path": "META-INF/container.xml",
+        "sha256": "8e01e78059d948f6f40e61bb5da9a19760b30a96822f5538ebb571f917136520",
+        "byte_length": 230
+      },
+      {
+        "path": "Resources/Graphic.xml",
+        "sha256": "10cc361618595f00320930bb7698dedf9b349f1b619a3c0f3128d221b7649b0c",
+        "byte_length": 530
+      },
+      {
+        "path": "Resources/Fonts.xml",
+        "sha256": "d6d40b5c7b31ad32917fcc15f90b8485cf1bd9be69a2378f00b3274a7ec5e15e",
+        "byte_length": 2056
+      },
+      {
+        "path": "Resources/Styles.xml",
+        "sha256": "548caac466620762ff330ebd6fe63851cf46584de5249c459e0925acaf1d23b1",
+        "byte_length": 1158
+      },
+      {
+        "path": "Resources/Preferences.xml",
+        "sha256": "14dee02445f4b51418daf14aad12029de2c915899413620d3c0454d7c42c6215",
+        "byte_length": 219
+      },
+      {
+        "path": "XML/BackingStory.xml",
+        "sha256": "eb6b0ea2a88572e4baed90d860ce850c120e06f72335d52518e039ba2da8d665",
+        "byte_length": 244
+      },
+      {
+        "path": "XML/Tags.xml",
+        "sha256": "0a9c19873f93d7bcb767ea035f8d1bc1e39b63900737436840950258eb307277",
+        "byte_length": 209
+      },
+      {
+        "path": "XML/Mapping.xml",
+        "sha256": "6c521df2d971c92f0e675a64964196ebda4250c4e961d2838be0b99332a2e546",
+        "byte_length": 156
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u15fffe.xml",
+        "sha256": "e962e4c7ca904216e6b48290036d4a4d960ce4e8c81993e5c92ef9e5bd79f4b8",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u48fb07.xml",
+        "sha256": "5ae5f4090b8ba27f370580e269b5a4386deb4e70e91d317d1aa1645d997146b1",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_ub8dd80.xml",
+        "sha256": "1e5b287f1d8e82ae6c125260e02f5e98d81993706d7528f5a3f00f392acdf956",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u03cbfd.xml",
+        "sha256": "5a6870e26657c7e8888dc81e5beb3241665e5e4dac3a3c4361f8028e04fdc4d3",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u82ad2a.xml",
+        "sha256": "ec2aba78f2e7e2033c2fb968e0889f19b1a70cfdc4af2944e8b6e156ad0d7ab1",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_ue4d16d.xml",
+        "sha256": "6758001d7e05218f592be45e58a00454cdf4e26a5be90db495ee9f2b24f0ad45",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u0fa20a.xml",
+        "sha256": "6aa79e4bfbcd177f035e966a2dbb845717e04a49a01c90abcbb86c43cb079726",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u6c3b20.xml",
+        "sha256": "59ca2bb2b42375c627fe38a21f444500a97e7f7b02431f766385d2b66461af95",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_uea4d74.xml",
+        "sha256": "89508a1761092ea8ef0ea0209ac8dd7306c787fd7cedcb86562f893334bf77eb",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u38b200.xml",
+        "sha256": "c5e6a1d52401c865cd03d398797109e05fed69d1a7d704974f53993eebfcb19d",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u61b983.xml",
+        "sha256": "c5d6c9f89e187169f59a8c9e7f94035f43ff451539d2b51c6160f49aa048d893",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u17b4cf.xml",
+        "sha256": "32d0e26fa2e4ff69a5d4aa8b5b70ded3b71fef1250ad6cec5ef614196970c9af",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u71daec.xml",
+        "sha256": "2e9e9b24f2bf006035f18add0a2907c74a23584e58ce770a1fad7ac9f1d3a098",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u7f016e.xml",
+        "sha256": "1d68d5e4fed55da5e69d6a0849c9268f115e1795c937ede1b93ad92e5fa7a671",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u4341d4.xml",
+        "sha256": "0ea3f8097ff69a99430fab87cc4fb87bf6f2a56272f0a4faccc5d76601f14da6",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u8787d7.xml",
+        "sha256": "b7b87655c089429750b92bb3ea7d571651556beb63c47a5448fd762baf1dfb64",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u8604b2.xml",
+        "sha256": "d38dacbb57c090a6e316e382f111fcb0cb963ca3a152523c6b65da5002f52ef3",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u4e7af5.xml",
+        "sha256": "cc25be240e1d19181aacd99a8cbb556b65304e3956f3ff31d8c77e26b21a493c",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u0cc324.xml",
+        "sha256": "2316722461863adde787db70e43c37b2c90b61971cd8f861783227029145717e",
+        "byte_length": 419
+      },
+      {
+        "path": "MasterSpreads/MasterSpread_u90b27e.xml",
+        "sha256": "7fc6c7744247df9b4c79c1f418b40ded7bc9c50e3ee646ac1f1072e14a971440",
+        "byte_length": 419
+      },
+      {
+        "path": "Spreads/Spread_uf5a830.xml",
+        "sha256": "a99d830ff7f616cf9a820f5d324927cb21cb7d184d1a2da729ad7d63c17fbebd",
+        "byte_length": 1882
+      },
+      {
+        "path": "Spreads/Spread_uffe1af.xml",
+        "sha256": "39f686875cb82b115259f82c19dcae65eecc20ef4bbd9f67ced06032a90ff94c",
+        "byte_length": 1889
+      },
+      {
+        "path": "Spreads/Spread_u1fc123.xml",
+        "sha256": "c48c634c706324abfc91daa4d4fa1c9290d046b8334d690dc8ba3244b07614b6",
+        "byte_length": 1894
+      },
+      {
+        "path": "Spreads/Spread_u6eb09c.xml",
+        "sha256": "8546f33b8a708b378d4a7e3dc5da5661878c7ccc29214460b3757b6dd6df41c5",
+        "byte_length": 1896
+      },
+      {
+        "path": "Spreads/Spread_u2f452d.xml",
+        "sha256": "ce1a1915741c08b1cb1ffcd337b9e0cb0322e7605413e93b9e7fae55b0d05d12",
+        "byte_length": 1904
+      },
+      {
+        "path": "Spreads/Spread_u4c03e7.xml",
+        "sha256": "1a2ac3290d483f98c42c868a31dbc779a7e1893edfda531c6c2d0d8ef18abde7",
+        "byte_length": 1884
+      },
+      {
+        "path": "Spreads/Spread_uc70c73.xml",
+        "sha256": "e17aa32f56f80fc3aad2d56742fd8ecdd0124fced34d7eb4ccdc46af8ca43e7a",
+        "byte_length": 1886
+      },
+      {
+        "path": "Spreads/Spread_u08ea51.xml",
+        "sha256": "ba6b8192fde843009f63ba0d7acc8253c188d332ee78c1a4ec33b768f1d4be05",
+        "byte_length": 1885
+      },
+      {
+        "path": "Spreads/Spread_u261eb1.xml",
+        "sha256": "303ddff75dc2f434ed3f2658ac783492d50f24498e34a9aaf699f8f4b68432c7",
+        "byte_length": 1905
+      },
+      {
+        "path": "Spreads/Spread_ub0faba.xml",
+        "sha256": "bf2b4b5ec5794a10ce9af37927714fe227c7dc8fdbf92abd11eef405ffb122a7",
+        "byte_length": 1900
+      },
+      {
+        "path": "Spreads/Spread_ufe0695.xml",
+        "sha256": "bfa30a40121db74d932d2e35b72eefbc82a7d4b8f2461d392cf653cf2581c1da",
+        "byte_length": 1900
+      },
+      {
+        "path": "Spreads/Spread_u469b1d.xml",
+        "sha256": "7898815f1b1d764108e29bb6ee3d349eef3dbdd2566cca5ac8a64674fc6dae8e",
+        "byte_length": 1890
+      },
+      {
+        "path": "Spreads/Spread_uc284ea.xml",
+        "sha256": "d93774290372c599c54f78ff1cc3cd295d20f73591fbb7ecf50e854096897f7a",
+        "byte_length": 1885
+      },
+      {
+        "path": "Spreads/Spread_uf25c96.xml",
+        "sha256": "df3e24963c3ff8fc2f8b75bcd6e416b523f7fb0b07b00f56b9effa2681dde99e",
+        "byte_length": 1889
+      },
+      {
+        "path": "Spreads/Spread_u6b341c.xml",
+        "sha256": "aaa0b94f481154019fb08cb568627e3f8580cefb4694f5d69b46f6f4d0e45ba8",
+        "byte_length": 1889
+      },
+      {
+        "path": "Spreads/Spread_ud344fc.xml",
+        "sha256": "e5adca7198980d42656aed30d5df7fb1c4056c9634b26d13317b0e592ac2cdc6",
+        "byte_length": 1888
+      },
+      {
+        "path": "Spreads/Spread_udf763b.xml",
+        "sha256": "6be8a384fac7d168ece26da9bb90570bae74403e62569d195565dfe1aa881b6b",
+        "byte_length": 1888
+      },
+      {
+        "path": "Spreads/Spread_u9eb527.xml",
+        "sha256": "2491e28481977c711a1b1a059295ee4d02724cfea9ce4ee98ab6320312b54677",
+        "byte_length": 1917
+      },
+      {
+        "path": "Spreads/Spread_ub923f8.xml",
+        "sha256": "fd477d92a9d4a49d46ef326092a47a8f2da6b65416010b659a3426e79c77efdb",
+        "byte_length": 1919
+      },
+      {
+        "path": "Spreads/Spread_u499b42.xml",
+        "sha256": "13672ba1d5460b04a652125de740f43f477c44e4e8b406d06b4633aee0bb4e18",
+        "byte_length": 1921
+      },
+      {
+        "path": "Stories/Story_u240c3b.xml",
+        "sha256": "43e61d898367aa3e68ae100c63b0512e6b675ae827af3b9b968f5909ccd4d15f",
+        "byte_length": 458
+      },
+      {
+        "path": "Stories/Story_u2c2782.xml",
+        "sha256": "81918050d7504fdf05637f4ea1bc33ab5407d81fd2287cd8d8018f6e2f3dff57",
+        "byte_length": 465
+      },
+      {
+        "path": "Stories/Story_ua3e887.xml",
+        "sha256": "fdf402bf23167ad2ad0105479eb908ccc53033069e63849564d866e5412c1710",
+        "byte_length": 470
+      },
+      {
+        "path": "Stories/Story_u700563.xml",
+        "sha256": "54895f9e104ebbd1a8ad5997e72ded760f45884b7e2f109556c6488a6c591fef",
+        "byte_length": 459
+      },
+      {
+        "path": "Stories/Story_u33cd9b.xml",
+        "sha256": "7a9fb555b79534746c34b429cd26378ee20ec2cb6fd7e31ca426931e47203e5c",
+        "byte_length": 459
+      },
+      {
+        "path": "Stories/Story_u05b93a.xml",
+        "sha256": "d90358fbc7e5be0b6e0c7fff881dc6f3a50a0c85b77402b45859068cfc107bc3",
+        "byte_length": 459
+      },
+      {
+        "path": "Stories/Story_u289219.xml",
+        "sha256": "72af93ebe5ba52e0515af994fafcd491757dfa686d466733993cea5c19a998d8",
+        "byte_length": 460
+      },
+      {
+        "path": "Stories/Story_u244e5c.xml",
+        "sha256": "966fe46472aac63b37dc6cf09e244ec051d7148f1a7b5990d4580f03f1f1a93f",
+        "byte_length": 460
+      },
+      {
+        "path": "Stories/Story_u32cb54.xml",
+        "sha256": "a1d668d3b303994868c81a0b87818f6d32ea7693cd73926de918411ca6e4a422",
+        "byte_length": 460
+      },
+      {
+        "path": "Stories/Story_u235c26.xml",
+        "sha256": "53525ea66d302ce549b7b8bbaa5153dade3bb9d8829ec9041c8410020794694b",
+        "byte_length": 465
+      },
+      {
+        "path": "Stories/Story_ufc486c.xml",
+        "sha256": "a4105dc8b2fcc926cf29308e3fa2e1c57cfae9399beef10f7d356f2b4c57a072",
+        "byte_length": 463
+      },
+      {
+        "path": "Stories/Story_u256e90.xml",
+        "sha256": "7ee543caea612945ab34d970ab0f4550b0b0c24e1370bc0ee90dd94dc833a44e",
+        "byte_length": 466
+      },
+      {
+        "path": "Stories/Story_ude2905.xml",
+        "sha256": "efdba8275ac0d304a7c2eb8e230b1a853f0cbc9827b5d65a0aa3ba642a6aede9",
+        "byte_length": 461
+      },
+      {
+        "path": "Stories/Story_ue69454.xml",
+        "sha256": "f57d793bbfb032e50cadb566c7c4ee9754d69ea4f09988e8419940da102e26c0",
+        "byte_length": 464
+      },
+      {
+        "path": "Stories/Story_udcf63e.xml",
+        "sha256": "49ce1f9ab95cd87b54cc2b2197a0d9e04faade57fe574f57fd536dd2250006a3",
+        "byte_length": 464
+      },
+      {
+        "path": "Stories/Story_u80c369.xml",
+        "sha256": "5403bbc149d5b11b4e89f5a5a5c5fa6ef4d4f48631f212049d66154f3b5f0ff2",
+        "byte_length": 459
+      },
+      {
+        "path": "Stories/Story_u2e4352.xml",
+        "sha256": "6c62645d9b42476c16a3ba14e30bd0c5eaf1f5c038bedaf67a3428f3bba1ad05",
+        "byte_length": 459
+      },
+      {
+        "path": "Stories/Story_u2527cf.xml",
+        "sha256": "c37e4557526e5869d9db83dffa6d6351d6fb2e6d2c481a0eded9047251412716",
+        "byte_length": 480
+      },
+      {
+        "path": "Stories/Story_udf38ee.xml",
+        "sha256": "90650d868328a21c03775c9e9c7807183146b04c50699194fc1f9ba92f87c0c4",
+        "byte_length": 480
+      },
+      {
+        "path": "Stories/Story_ud6a609.xml",
+        "sha256": "7046ddfdbacddbf075fdf69e48a23e05a157a408c2e64ae84e8bbe73e58ac4fd",
+        "byte_length": 482
+      }
+    ],
+    "derived_subset": {
+      "performed": false,
+      "reason": "optional geometry-only derivation was not needed; original corpus retained unchanged"
+    }
+  },
+  "tooling_preflight": {
+    "builds": [
+      {
+        "path": "/home/agent/Applications/Scribus/scribus-1.6.6-linux-x86_64.AppImage",
+        "sha256": "3919deb7d93ea46377c041074ebe48cba15258ed0a4fe07dde8290b5efb4442e",
+        "version": "Run experimental bundle that bundles everything\nScribus Version 1.6.6\n\nScribus, Open Source Desktop Publishing\n---------------------------------------\nHomepage:       https://www.scribus.net\nDocumentation:  https://docs.scribus.net\nWiki:           https://wiki.scribus.net\nIssues:         https://bugs.scribus.net\n\n",
+        "exit_code": 0,
+        "selected_build": "1.6.6",
+        "release_identity_ok": true
+      },
+      {
+        "selected_build": "1.7.3",
+        "release_identity_ok": false,
+        "path": null,
+        "sha256": null,
+        "version": "unavailable",
+        "unavailable_reason": "no operator-provisioned Scribus 1.7.3 selected; no download attempted"
+      }
+    ],
+    "python": {
+      "version": "3.13.5",
+      "implementation": "CPython"
+    },
+    "platform": {
+      "system": "Linux",
+      "release": "6.12.100+deb13-amd64",
+      "machine": "x86_64"
+    },
+    "poppler": {
+      "pdfinfo": {
+        "path": "/usr/bin/pdfinfo",
+        "sha256": "a1a371340d7b76e7d501da9136cc9256dfdb9cbdf09300520d7a3b4465343e67",
+        "version": "pdfinfo version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC\n",
+        "exit_code": 0
+      },
+      "pdftotext": {
+        "path": "/usr/bin/pdftotext",
+        "sha256": "7fe3559cac3ba61dd93650a1ba90499b9fc488184ef8d0f2f1305ddf52c0378b",
+        "version": "pdftotext version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC\n",
+        "exit_code": 0
+      },
+      "pdftoppm": {
+        "path": "/usr/bin/pdftoppm",
+        "sha256": "f22d753dfb4c31c9f0198d608982dac5b06a3c5d9a08d7d9bf0c6004f08a1a56",
+        "version": "pdftoppm version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC\n",
+        "exit_code": 0
+      },
+      "pdffonts": {
+        "path": "/usr/bin/pdffonts",
+        "sha256": "98044d6f76642d38a99067ac6da41b25a293dd26f05973ba557a9bcae34b877c",
+        "version": "pdffonts version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC\n",
+        "exit_code": 0
+      }
+    },
+    "pillow": {
+      "version": "11.1.0",
+      "verified": true
+    }
+  },
+  "candidate_pairs": {
+    "baseline": {
+      "name": "baseline",
+      "complete": false,
+      "reasons": [
+        "baseline.source path is missing",
+        "baseline.referencePdf path is missing",
+        "baseline.author metadata is missing",
+        "baseline.tool metadata is missing",
+        "baseline.export metadata is missing",
+        "baseline.permission must document redistribution permission",
+        "baseline must be independently authored, not self-rendered",
+        "baseline.assets must list matched static OFL font/resource hashes",
+        "baseline.fontBindings must name exact static OFL face identities",
+        "baseline must contain a visible filled rectangle",
+        "baseline must contain an editable text frame",
+        "baseline.pageSize must be letter or half-letter",
+        "baseline must identify a translated frame with nonzero local bounds",
+        "baseline.prototype must provide story/rectangle IDs, replacement text and pageBox"
+      ],
+      "source_sha256": null,
+      "reference_sha256": null,
+      "font_files": [],
+      "font_names": [],
+      "prototype": {
+        "storyId": null,
+        "text": null,
+        "rectangleId": null,
+        "pageBox": null
+      }
+    },
+    "edited": {
+      "name": "edited",
+      "complete": false,
+      "reasons": [
+        "edited.source path is missing",
+        "edited.referencePdf path is missing",
+        "edited.author metadata is missing",
+        "edited.tool metadata is missing",
+        "edited.export metadata is missing",
+        "edited.permission must document redistribution permission",
+        "edited must be independently authored, not self-rendered",
+        "edited.assets must list matched static OFL font/resource hashes",
+        "edited.fontBindings must name exact static OFL face identities",
+        "edited must contain a visible filled rectangle",
+        "edited must contain an editable text frame",
+        "edited.pageSize must be letter or half-letter",
+        "edited must identify a translated frame with nonzero local bounds",
+        "edited.prototype must provide story/rectangle IDs, replacement text and pageBox"
+      ],
+      "source_sha256": null,
+      "reference_sha256": null,
+      "font_files": [],
+      "font_names": [],
+      "prototype": {
+        "storyId": null,
+        "text": null,
+        "rectangleId": null,
+        "pageBox": null
+      }
+    }
+  },
+  "machinery": {
+    "run_py_extended": true,
+    "import_probe_extended": true,
+    "owner_pdf_inspector": true,
+    "poppler_text_bbox_layout": true,
+    "pillow_raster_measurement": true,
+    "fidelity_metric_harness": true,
+    "paired_png_vision_review": {
+      "status": "not-established",
+      "reason": "no positive pair; vision review is a recorded gate limitation"
+    },
+    "writer_prototype": {
+      "status": "not-run",
+      "reason": "prototype is permitted only after positive source import"
+    },
+    "receipt_regressions": true
+  },
+  "negative_reproduction": [
+    {
+      "build": "1.6.6",
+      "attempt": 1,
+      "exit_code": 0,
+      "stdout": "{\"output\": \"/home/agent/projects/SNC/platform/scripts/experiments/press-templates/idml/results/probe-i1vfw74c\", \"import_completed\": true, \"fidelity\": \"failed\"}\n",
+      "stderr": "",
+      "output": "results/probe-i1vfw74c",
+      "status": "completed",
+      "import_completed": true,
+      "fidelity": "failed",
+      "source_sha256": "a9f41c004ff683f393a62282c1d4d839de4a9bbc746d1837294fd8bbc1584d65",
+      "reference_sha256": "d5b68e11961a9e5d56bd1cde85428bb83b90fc03c9ed9c2fd431dc76e9e285c0",
+      "candidate_pdf_sha256": "ef170233d4ec3f43584b39b85e8508dbe05f9c380ea4a7c8a02bdfb90f01529a",
+      "candidate_pdf_byte_length": 27097,
+      "pages_imported": 20,
+      "scripter_version": "not-exposed-by-scribus",
+      "font_preflight": {
+        "required": [
+          "Open Sans Bold",
+          "Open Sans Bold Italic",
+          "Open Sans Italic",
+          "Open Sans Regular"
+        ],
+        "available_count": 71,
+        "required_available": [
+          "Open Sans Bold",
+          "Open Sans Bold Italic",
+          "Open Sans Italic",
+          "Open Sans Regular"
+        ],
+        "missing": []
+      },
+      "export_settings": {
+        "file": "/home/agent/projects/SNC/platform/scripts/experiments/press-templates/idml/results/probe-i1vfw74c/candidate.pdf",
+        "pages": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "thumbnails": 0,
+        "compress": 1,
+        "compressmtd": 0,
+        "quality": 0,
+        "resolution": 300,
+        "version": 14,
+        "binding": 0,
+        "fontEmbedding": 0,
+        "fonts": [],
+        "outdst": 0,
+        "bleedMarks": 0,
+        "cropMarks": 0,
+        "registrationMarks": 0,
+        "colorMarks": 0,
+        "markOffset": 0.0,
+        "unexposed_known_settings": [
+          "thumbnailscale",
+          "bleedRight",
+          "bleedLeft",
+          "bleedTop",
+          "bleedBottom",
+          "printer",
+          "profile",
+          "intent",
+          "fixedStrokeWidth",
+          "includeLayers"
+        ]
+      },
+      "tooling": {
+        "scribus": {
+          "path": "/home/agent/Applications/Scribus/scribus-1.6.6-linux-x86_64.AppImage",
+          "sha256": "3919deb7d93ea46377c041074ebe48cba15258ed0a4fe07dde8290b5efb4442e",
+          "version": "Run experimental bundle that bundles everything\nScribus Version 1.6.6\n\nScribus, Open Source Desktop Publishing\n---------------------------------------\nHomepage:       https://www.scribus.net\nDocumentation:  https://docs.scribus.net\nWiki:           https://wiki.scribus.net\nIssues:         https://bugs.scribus.net"
+        },
+        "scripter": {
+          "probe": "import_probe.py",
+          "probe_version": "idml-import-probe/2"
+        },
+        "poppler": {
+          "pdfinfo": {
+            "command": "pdfinfo",
+            "path": "/usr/bin/pdfinfo",
+            "sha256": "a1a371340d7b76e7d501da9136cc9256dfdb9cbdf09300520d7a3b4465343e67",
+            "version": "pdfinfo version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          },
+          "pdftotext": {
+            "command": "pdftotext",
+            "path": "/usr/bin/pdftotext",
+            "sha256": "7fe3559cac3ba61dd93650a1ba90499b9fc488184ef8d0f2f1305ddf52c0378b",
+            "version": "pdftotext version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          },
+          "pdftoppm": {
+            "command": "pdftoppm",
+            "path": "/usr/bin/pdftoppm",
+            "sha256": "f22d753dfb4c31c9f0198d608982dac5b06a3c5d9a08d7d9bf0c6004f08a1a56",
+            "version": "pdftoppm version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          },
+          "pdffonts": {
+            "command": "pdffonts",
+            "path": "/usr/bin/pdffonts",
+            "sha256": "98044d6f76642d38a99067ac6da41b25a293dd26f05973ba557a9bcae34b877c",
+            "version": "pdffonts version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          }
+        },
+        "python": {
+          "version": "3.13.5",
+          "implementation": "CPython"
+        },
+        "pillow": {
+          "version": "11.1.0"
+        },
+        "platform": {
+          "system": "Linux",
+          "release": "6.12.100+deb13-amd64",
+          "machine": "x86_64",
+          "processor": ""
+        },
+        "fonts": [
+          {
+            "path": "fixtures/fonts/OpenSans-Bold.ttf",
+            "sha256": "3a1047b3cb66cb09116c3d61213f88fb5bdea15b607db8ef4ded50d544d7d899",
+            "byte_length": 130492
+          },
+          {
+            "path": "fixtures/fonts/OpenSans-BoldItalic.ttf",
+            "sha256": "8fe1b33c23b8fdedce523e4c137d3c004e9a217b21e7ca27669a0fe7880b1595",
+            "byte_length": 135772
+          },
+          {
+            "path": "fixtures/fonts/OpenSans-Italic.ttf",
+            "sha256": "761896fc69bc93ce7794dbc483c975af243885aef1c593921444d72933360954",
+            "byte_length": 136044
+          },
+          {
+            "path": "fixtures/fonts/OpenSans-Regular.ttf",
+            "sha256": "3199e9a428d9eb72c6a826914379b8437b259ed217c1c1ef70d23450d6c2385a",
+            "byte_length": 130504
+          }
+        ],
+        "font_derivation": [
+          {
+            "source": "OpenSans.ttf",
+            "sourceSha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+            "axes": {
+              "wght": 400,
+              "wdth": 100
+            },
+            "output": "OpenSans-Regular.ttf",
+            "sha256": "3199e9a428d9eb72c6a826914379b8437b259ed217c1c1ef70d23450d6c2385a"
+          },
+          {
+            "source": "OpenSans.ttf",
+            "sourceSha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+            "axes": {
+              "wght": 700,
+              "wdth": 100
+            },
+            "output": "OpenSans-Bold.ttf",
+            "sha256": "3a1047b3cb66cb09116c3d61213f88fb5bdea15b607db8ef4ded50d544d7d899"
+          },
+          {
+            "source": "OpenSans-Italic.ttf",
+            "sourceSha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+            "axes": {
+              "wght": 400,
+              "wdth": 100
+            },
+            "output": "OpenSans-Italic.ttf",
+            "sha256": "761896fc69bc93ce7794dbc483c975af243885aef1c593921444d72933360954"
+          },
+          {
+            "source": "OpenSans-Italic.ttf",
+            "sourceSha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+            "axes": {
+              "wght": 700,
+              "wdth": 100
+            },
+            "output": "OpenSans-BoldItalic.ttf",
+            "sha256": "8fe1b33c23b8fdedce523e4c137d3c004e9a217b21e7ca27669a0fe7880b1595"
+          }
+        ],
+        "budgets": {
+          "native_group_seconds": 45,
+          "term_grace_seconds": 2,
+          "kill_reap_seconds": 5,
+          "tool_seconds": 30,
+          "pdf_bytes": 16777216,
+          "pdf_pages": 100,
+          "log_bytes": 1048576,
+          "raster_dpi": 150,
+          "raster_pixels_per_page": 4000000
+        }
+      },
+      "log_truncated": false,
+      "reference_pages": 20,
+      "candidate_page_geometry": {
+        "pageCount": 20,
+        "pages": [
+          {
+            "index": 0,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 1,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 2,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 3,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 4,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 5,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 6,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 7,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 8,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 9,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 10,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 11,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 12,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 13,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 14,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 15,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 16,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 17,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 18,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 19,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          }
+        ]
+      },
+      "geometry_deltas": {
+        "first_page": [
+          {
+            "id": "u272880",
+            "kind": "TextFrame",
+            "expected_page_box_pt": [
+              36.0,
+              36.0,
+              360.0,
+              24.0
+            ],
+            "observed_native_box_pt": [
+              342.0,
+              432.0,
+              360.0,
+              24.0
+            ],
+            "delta_pt": [
+              306.0,
+              396.0,
+              0.0,
+              0.0
+            ],
+            "max_abs_delta_pt": 396.0
+          },
+          {
+            "id": "uca95bb",
+            "kind": "Rectangle",
+            "expected_page_box_pt": [
+              247.638,
+              370.945,
+              100.0,
+              100.0
+            ],
+            "observed_native_box_pt": [
+              553.638,
+              766.9449999999999,
+              100.00000000000003,
+              100.0
+            ],
+            "delta_pt": [
+              306.0,
+              395.99999999999994,
+              2.842170943040401e-14,
+              0.0
+            ],
+            "max_abs_delta_pt": 395.99999999999994
+          }
+        ],
+        "missing_frames": [],
+        "max_abs_delta_pt": 396.0
+      },
+      "page_size_delta_pt": [
+        16.724000000000046,
+        -49.889999999999986
+      ]
+    },
+    {
+      "build": "1.6.6",
+      "attempt": 2,
+      "exit_code": 0,
+      "stdout": "{\"output\": \"/home/agent/projects/SNC/platform/scripts/experiments/press-templates/idml/results/probe-_kla_erb\", \"import_completed\": true, \"fidelity\": \"failed\"}\n",
+      "stderr": "",
+      "output": "results/probe-_kla_erb",
+      "status": "completed",
+      "import_completed": true,
+      "fidelity": "failed",
+      "source_sha256": "a9f41c004ff683f393a62282c1d4d839de4a9bbc746d1837294fd8bbc1584d65",
+      "reference_sha256": "d5b68e11961a9e5d56bd1cde85428bb83b90fc03c9ed9c2fd431dc76e9e285c0",
+      "candidate_pdf_sha256": "dcf0a73169ec7029f65de899c566781b80ccab314648fc9d75a0bfafcb008c89",
+      "candidate_pdf_byte_length": 27097,
+      "pages_imported": 20,
+      "scripter_version": "not-exposed-by-scribus",
+      "font_preflight": {
+        "required": [
+          "Open Sans Bold",
+          "Open Sans Bold Italic",
+          "Open Sans Italic",
+          "Open Sans Regular"
+        ],
+        "available_count": 71,
+        "required_available": [
+          "Open Sans Bold",
+          "Open Sans Bold Italic",
+          "Open Sans Italic",
+          "Open Sans Regular"
+        ],
+        "missing": []
+      },
+      "export_settings": {
+        "file": "/home/agent/projects/SNC/platform/scripts/experiments/press-templates/idml/results/probe-_kla_erb/candidate.pdf",
+        "pages": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20
+        ],
+        "thumbnails": 0,
+        "compress": 1,
+        "compressmtd": 0,
+        "quality": 0,
+        "resolution": 300,
+        "version": 14,
+        "binding": 0,
+        "fontEmbedding": 0,
+        "fonts": [],
+        "outdst": 0,
+        "bleedMarks": 0,
+        "cropMarks": 0,
+        "registrationMarks": 0,
+        "colorMarks": 0,
+        "markOffset": 0.0,
+        "unexposed_known_settings": [
+          "thumbnailscale",
+          "bleedRight",
+          "bleedLeft",
+          "bleedTop",
+          "bleedBottom",
+          "printer",
+          "profile",
+          "intent",
+          "fixedStrokeWidth",
+          "includeLayers"
+        ]
+      },
+      "tooling": {
+        "scribus": {
+          "path": "/home/agent/Applications/Scribus/scribus-1.6.6-linux-x86_64.AppImage",
+          "sha256": "3919deb7d93ea46377c041074ebe48cba15258ed0a4fe07dde8290b5efb4442e",
+          "version": "Run experimental bundle that bundles everything\nScribus Version 1.6.6\n\nScribus, Open Source Desktop Publishing\n---------------------------------------\nHomepage:       https://www.scribus.net\nDocumentation:  https://docs.scribus.net\nWiki:           https://wiki.scribus.net\nIssues:         https://bugs.scribus.net"
+        },
+        "scripter": {
+          "probe": "import_probe.py",
+          "probe_version": "idml-import-probe/2"
+        },
+        "poppler": {
+          "pdfinfo": {
+            "command": "pdfinfo",
+            "path": "/usr/bin/pdfinfo",
+            "sha256": "a1a371340d7b76e7d501da9136cc9256dfdb9cbdf09300520d7a3b4465343e67",
+            "version": "pdfinfo version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          },
+          "pdftotext": {
+            "command": "pdftotext",
+            "path": "/usr/bin/pdftotext",
+            "sha256": "7fe3559cac3ba61dd93650a1ba90499b9fc488184ef8d0f2f1305ddf52c0378b",
+            "version": "pdftotext version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          },
+          "pdftoppm": {
+            "command": "pdftoppm",
+            "path": "/usr/bin/pdftoppm",
+            "sha256": "f22d753dfb4c31c9f0198d608982dac5b06a3c5d9a08d7d9bf0c6004f08a1a56",
+            "version": "pdftoppm version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          },
+          "pdffonts": {
+            "command": "pdffonts",
+            "path": "/usr/bin/pdffonts",
+            "sha256": "98044d6f76642d38a99067ac6da41b25a293dd26f05973ba557a9bcae34b877c",
+            "version": "pdffonts version 25.03.0\nCopyright 2005-2025 The Poppler Developers - http://poppler.freedesktop.org\nCopyright 1996-2011, 2022 Glyph & Cog, LLC"
+          }
+        },
+        "python": {
+          "version": "3.13.5",
+          "implementation": "CPython"
+        },
+        "pillow": {
+          "version": "11.1.0"
+        },
+        "platform": {
+          "system": "Linux",
+          "release": "6.12.100+deb13-amd64",
+          "machine": "x86_64",
+          "processor": ""
+        },
+        "fonts": [
+          {
+            "path": "fixtures/fonts/OpenSans-Bold.ttf",
+            "sha256": "3a1047b3cb66cb09116c3d61213f88fb5bdea15b607db8ef4ded50d544d7d899",
+            "byte_length": 130492
+          },
+          {
+            "path": "fixtures/fonts/OpenSans-BoldItalic.ttf",
+            "sha256": "8fe1b33c23b8fdedce523e4c137d3c004e9a217b21e7ca27669a0fe7880b1595",
+            "byte_length": 135772
+          },
+          {
+            "path": "fixtures/fonts/OpenSans-Italic.ttf",
+            "sha256": "761896fc69bc93ce7794dbc483c975af243885aef1c593921444d72933360954",
+            "byte_length": 136044
+          },
+          {
+            "path": "fixtures/fonts/OpenSans-Regular.ttf",
+            "sha256": "3199e9a428d9eb72c6a826914379b8437b259ed217c1c1ef70d23450d6c2385a",
+            "byte_length": 130504
+          }
+        ],
+        "font_derivation": [
+          {
+            "source": "OpenSans.ttf",
+            "sourceSha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+            "axes": {
+              "wght": 400,
+              "wdth": 100
+            },
+            "output": "OpenSans-Regular.ttf",
+            "sha256": "3199e9a428d9eb72c6a826914379b8437b259ed217c1c1ef70d23450d6c2385a"
+          },
+          {
+            "source": "OpenSans.ttf",
+            "sourceSha256": "36643644f318a812aab2d2ed3bb98f8cf0872527f835fe9398d95fe6b9adb878",
+            "axes": {
+              "wght": 700,
+              "wdth": 100
+            },
+            "output": "OpenSans-Bold.ttf",
+            "sha256": "3a1047b3cb66cb09116c3d61213f88fb5bdea15b607db8ef4ded50d544d7d899"
+          },
+          {
+            "source": "OpenSans-Italic.ttf",
+            "sourceSha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+            "axes": {
+              "wght": 400,
+              "wdth": 100
+            },
+            "output": "OpenSans-Italic.ttf",
+            "sha256": "761896fc69bc93ce7794dbc483c975af243885aef1c593921444d72933360954"
+          },
+          {
+            "source": "OpenSans-Italic.ttf",
+            "sourceSha256": "fe269381e992f32e135801740998544d6235061e37c93ec067ad2be3edd5b17b",
+            "axes": {
+              "wght": 700,
+              "wdth": 100
+            },
+            "output": "OpenSans-BoldItalic.ttf",
+            "sha256": "8fe1b33c23b8fdedce523e4c137d3c004e9a217b21e7ca27669a0fe7880b1595"
+          }
+        ],
+        "budgets": {
+          "native_group_seconds": 45,
+          "term_grace_seconds": 2,
+          "kill_reap_seconds": 5,
+          "tool_seconds": 30,
+          "pdf_bytes": 16777216,
+          "pdf_pages": 100,
+          "log_bytes": 1048576,
+          "raster_dpi": 150,
+          "raster_pixels_per_page": 4000000
+        }
+      },
+      "log_truncated": false,
+      "reference_pages": 20,
+      "candidate_page_geometry": {
+        "pageCount": 20,
+        "pages": [
+          {
+            "index": 0,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 1,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 2,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 3,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 4,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 5,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 6,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 7,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 8,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 9,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 10,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 11,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 12,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 13,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 14,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 15,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 16,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 17,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 18,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          },
+          {
+            "index": 19,
+            "mediaBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "cropBox": {
+              "x": 0,
+              "y": 0,
+              "width": 612,
+              "height": 792
+            },
+            "rotationDegrees": 0
+          }
+        ]
+      },
+      "geometry_deltas": {
+        "first_page": [
+          {
+            "id": "u272880",
+            "kind": "TextFrame",
+            "expected_page_box_pt": [
+              36.0,
+              36.0,
+              360.0,
+              24.0
+            ],
+            "observed_native_box_pt": [
+              342.0,
+              432.0,
+              360.0,
+              24.0
+            ],
+            "delta_pt": [
+              306.0,
+              396.0,
+              0.0,
+              0.0
+            ],
+            "max_abs_delta_pt": 396.0
+          },
+          {
+            "id": "uca95bb",
+            "kind": "Rectangle",
+            "expected_page_box_pt": [
+              247.638,
+              370.945,
+              100.0,
+              100.0
+            ],
+            "observed_native_box_pt": [
+              553.638,
+              766.9449999999999,
+              100.00000000000003,
+              100.0
+            ],
+            "delta_pt": [
+              306.0,
+              395.99999999999994,
+              2.842170943040401e-14,
+              0.0
+            ],
+            "max_abs_delta_pt": 395.99999999999994
+          }
+        ],
+        "missing_frames": [],
+        "max_abs_delta_pt": 396.0
+      },
+      "page_size_delta_pt": [
+        16.724000000000046,
+        -49.889999999999986
+      ]
+    }
+  ],
+  "positive_reproduction": [
+    {
+      "status": "not-run",
+      "reason": "required positive baseline/edited pairs are missing"
+    }
+  ],
+  "outcome": "not-established",
+  "blocked_reason": "Required positive proof is missing: provide one independently authored, licensed, single-page baseline IDML/PDF pair and a separately authored edited-state pair with the manifest metadata/permission; no reference was self-rendered.",
+  "missing_requirements": [
+    "baseline.source path is missing",
+    "baseline.referencePdf path is missing",
+    "baseline.author metadata is missing",
+    "baseline.tool metadata is missing",
+    "baseline.export metadata is missing",
+    "baseline.permission must document redistribution permission",
+    "baseline must be independently authored, not self-rendered",
+    "baseline.assets must list matched static OFL font/resource hashes",
+    "baseline.fontBindings must name exact static OFL face identities",
+    "baseline must contain a visible filled rectangle",
+    "baseline must contain an editable text frame",
+    "baseline.pageSize must be letter or half-letter",
+    "baseline must identify a translated frame with nonzero local bounds",
+    "baseline.prototype must provide story/rectangle IDs, replacement text and pageBox",
+    "edited.source path is missing",
+    "edited.referencePdf path is missing",
+    "edited.author metadata is missing",
+    "edited.tool metadata is missing",
+    "edited.export metadata is missing",
+    "edited.permission must document redistribution permission",
+    "edited must be independently authored, not self-rendered",
+    "edited.assets must list matched static OFL font/resource hashes",
+    "edited.fontBindings must name exact static OFL face identities",
+    "edited must contain a visible filled rectangle",
+    "edited must contain an editable text frame",
+    "edited.pageSize must be letter or half-letter",
+    "edited must identify a translated frame with nonzero local bounds",
+    "edited.prototype must provide story/rectangle IDs, replacement text and pageBox"
+  ],
+  "elapsedSeconds": 44.671
+}

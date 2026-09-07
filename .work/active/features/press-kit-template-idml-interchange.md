@@ -22,8 +22,9 @@ reference govern conformance; opening an archive is not fidelity. CSS remains th
 production renderer. No public ingestion/render endpoint, executable template
 registration, SLA parser, game workflow, Paged Rust engine, MCP or PDF/X finisher.
 
-**Design complete; all paths/interfaces below are planned, not implemented.**
-Implementation starts with a feasibility gate, not a broad parser/library build.
+**Design complete; checkpoint-1 evidence machinery is implemented, while the
+production paths/interfaces below remain planned and unimplemented.** The
+feasibility gate deliberately precedes any broad parser/library investment.
 The existing negative experiment being done does not satisfy this feature. A
 failed gate blocks this feature and may stop full-epic autopilot, as the operator
 explicitly permits; it does not block the independent CSS/Typst path. Never close
@@ -535,9 +536,10 @@ helpers when useful, never replace the negative evidence with the new baseline.
 Only this feature and its three child stories were written. work-view resolves
 all checkpoints; the active dependency graph is acyclic, targeted document links
 pass (8 references/4 files), and git diff --check passes. Metadata/API inspection
-used ephemeral package reads only. No production tests, native program runs,
-implementation, installations, commits or pushes were performed. Stage implementing
-means the planned design is ready to execute, not that its fidelity gate passed.
+used ephemeral package reads only. The checkpoint-1 implementation now runs the
+native negative probe and API unit verification; no production IDML library or
+installation was performed. Stage implementing remains correct because the
+positive fidelity gate is blocked.
 
 ## Foundation references
 
@@ -548,3 +550,21 @@ means the planned design is ready to execute, not that its fidelity gate passed.
 - `.work/active/features/press-kit-template-artifact-contract.md`
 - `.work/active/features/press-kit-template-primitives-compiler.md`
 - `.work/active/features/press-kit-template-typst-track.md`
+
+## Implementation notes — checkpoint 1
+
+Checkpoint 1 machinery is now implemented under
+`scripts/experiments/press-templates/idml/`. The unchanged geometry corpus was
+reproduced twice on verified Scribus 1.6.6 with all four pinned static Open Sans
+faces. Both runs imported 20 pages and remained a completed negative fidelity
+result: the A4 reference became Letter (+16.724 pt width, −49.890 pt height)
+and first-page geometry displaced by up to 396 pt. Receipts include executable
+hash/build, Scripter/export settings, font/tool inventory, owner PDF geometry,
+Poppler text/raster evidence and bounded logs.
+
+`feasibility.py` performs the receipt self-check and exits nonzero while the
+operator-provisioned positive baseline and edited-state pairs are absent.
+`SUPPORTED.md` keeps diagnostic XML observations separate from the explicitly
+not-earned write subset; the candidate manifest and Pillow pin provide the
+operator insertion point. No writer prototype or production IDML code was
+started, and checkpoints 2/3 remain unopened.

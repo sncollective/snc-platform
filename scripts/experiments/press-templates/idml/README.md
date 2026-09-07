@@ -42,10 +42,9 @@ The script validates pinned hashes, creates an isolated HOME containing all
 four required font faces, invokes Scribus with isolated preferences and a
 45-second process-group deadline, and validates its success receipt's count,
 page sequence and shape. It independently checks the exported PDF's total
-against that receipt before inspecting every page size, extracting fonts/text,
-and rasterizing page 1 of
-both outputs without hiding canvas differences by resizing one to match the
-other. Results are ignored under `results/probe-*/`.
+against that receipt before inspecting every page size, extracting fonts/text and bbox-layout data, and rasterizing every page at
+150 dpi without hiding canvas differences by resizing one to match the other.
+Results are ignored under `results/probe-*/`.
 
 A completed probe exits zero even when the measured **fidelity is failed**.
 The terminal message and `comparison.json` distinguish these states. A timeout,
@@ -81,8 +80,31 @@ source unchanged and excludes dev-only renderer/git dependencies. Pin/select
 an appropriate installed toolchain explicitly rather than triggering an
 unintended global toolchain update. Do not regenerate the reference PDF.
 
+## Checkpoint-1 feasibility gate
+
+Run the bounded gate with:
+
+```sh
+python3 scripts/experiments/press-templates/idml/feasibility.py
+```
+
+It verifies the unchanged negative fixture twice on exact Scribus 1.6.6,
+preflights all four static OFL faces, calls the artifact owner's
+`inspectTemplatePdf`, records Poppler bbox/text/raster and Pillow measurements,
+and writes the committed `feasibility.json` receipt. A nonzero exit is correct
+until the operator supplies both positive pair slots in
+`fixtures/supported/manifest.json`. Place those independently authored,
+licensed baseline and edited IDML/PDF pairs under `fixtures/supported/`; never
+self-render or repair a reference. An operator may explicitly pass a verified
+1.7.3 build with `--scribus-1-7-3`, but this machinery never downloads one.
+See [SUPPORTED.md](SUPPORTED.md) for the diagnostic matrix and not-earned
+write subset. `requirements.txt` pins the already-installed Pillow 11.1.0;
+no installation is performed by the gate.
+
 ## Recorded outcome
 
-See [EVIDENCE.md](EVIDENCE.md). The observed import completes, but does **not**
-preserve this fixture's page dimensions or first-page placement. This is
-negative evidence against assuming “opens in Scribus” means a faithful bridge.
+See [EVIDENCE.md](EVIDENCE.md) and the latest committed
+[feasibility.json](feasibility.json). The observed import completes, but does
+**not** preserve this fixture's page dimensions or first-page placement. This
+is negative evidence against assuming “opens in Scribus” means a faithful
+bridge.

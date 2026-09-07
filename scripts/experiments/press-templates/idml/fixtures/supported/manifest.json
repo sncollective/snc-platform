@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 1,
+  "state": "awaiting-operator-input",
+  "purpose": "Candidate manifest for the bounded positive IDML/Scribus gate; null slots are not evidence.",
+  "requirements": {
+    "singlePage": true,
+    "pageSizes": ["letter", "half-letter"],
+    "visibleFilledRectangle": true,
+    "editableTextFrame": true,
+    "matchedStaticOflFont": true,
+    "translatedFrameWithNonzeroLocalBounds": true,
+    "independentReference": true,
+    "editedStatePair": true
+  },
+  "pairs": {
+    "baseline": {
+      "source": {
+        "path": null,
+        "sha256": null,
+        "hashRecordedAtReferenceExport": false
+      },
+      "referencePdf": {
+        "path": null,
+        "sha256": null
+      },
+      "assets": [],
+      "fontBindings": [],
+      "author": {
+        "name": null,
+        "organization": null,
+        "contact": null
+      },
+      "tool": {
+        "name": null,
+        "version": null,
+        "build": null
+      },
+      "export": {
+        "preset": null,
+        "timestamp": null,
+        "settings": {}
+      },
+      "permission": {
+        "license": null,
+        "redistributionAllowed": false,
+        "evidence": null
+      },
+      "independent": false,
+      "translatedNonzeroLocalFrame": false,
+      "visibleFilledRectangle": false,
+      "prototype": {
+        "storyId": null,
+        "text": null,
+        "rectangleId": null,
+        "pageBox": null
+      },
+      "editableTextFrame": false,
+      "pageSize": null
+    },
+    "edited": {
+      "source": {
+        "path": null,
+        "sha256": null,
+        "hashRecordedAtReferenceExport": false
+      },
+      "referencePdf": {
+        "path": null,
+        "sha256": null
+      },
+      "assets": [],
+      "fontBindings": [],
+      "author": {
+        "name": null,
+        "organization": null,
+        "contact": null
+      },
+      "tool": {
+        "name": null,
+        "version": null,
+        "build": null
+      },
+      "export": {
+        "preset": null,
+        "timestamp": null,
+        "settings": {}
+      },
+      "permission": {
+        "license": null,
+        "redistributionAllowed": false,
+        "evidence": null
+      },
+      "independent": false,
+      "translatedNonzeroLocalFrame": false,
+      "visibleFilledRectangle": false,
+      "prototype": {
+        "storyId": null,
+        "text": null,
+        "rectangleId": null,
+        "pageBox": null
+      },
+      "editableTextFrame": false,
+      "pageSize": null
+    }
+  }
+}
