@@ -26,6 +26,7 @@ import {
 import { storage } from "../../src/storage/index.js";
 import { libraryRawRoutes } from "../../src/routes/library-raw.routes.js";
 import { validateOwnedPressKeys } from "../../src/services/press-images.js";
+import { inspectTemplatePdf } from "../../src/services/template-pdf-inspection.js";
 import {
   buildPdfExportStyle,
   renderCreatorOneSheetPdf,
@@ -304,15 +305,30 @@ describe("content library integration", () => {
     expect(await upsertPressConfig(creator.id, content)).toMatchObject({ ok: true });
     expect(await publishPressConfig(creator.id)).toMatchObject({ ok: true });
 
+    const expectLetterPdf = async (bytes: Uint8Array): Promise<void> => {
+      expect(Buffer.from(bytes).subarray(0, 4).toString("ascii")).toBe("%PDF");
+      const inspected = await inspectTemplatePdf(bytes, {
+        maxOutputBytes: 16 * 1024 * 1024,
+        maxPdfPages: 100,
+      });
+      expect(inspected.ok).toBe(true);
+      if (!inspected.ok) return;
+      expect(inspected.value.pageCount).toBe(1);
+      expect(inspected.value.pages[0]).toMatchObject({
+        index: 0,
+        mediaBox: { x: 0, y: 0, width: 612, height: 792 },
+        cropBox: { x: 0, y: 0, width: 612, height: 792 },
+        rotationDegrees: 0,
+      });
+    };
+
     const fullA = await renderOnePagerPdf({ pageUrl: pressPageUrl, exportIdentity });
-    expect(fullA.subarray(0, 4).toString("ascii")).toBe("%PDF");
-    expect(fullA.toString("latin1")).toContain("/MediaBox [0 0 612 792]");
+    await expectLetterPdf(fullA);
 
     expect(await upsertPressConfig(creator.id, { template: "B" })).toMatchObject({ ok: true });
     expect(await publishPressConfig(creator.id)).toMatchObject({ ok: true });
     const fullB = await renderOnePagerPdf({ pageUrl: pressPageUrl, exportIdentity });
-    expect(fullB.subarray(0, 4).toString("ascii")).toBe("%PDF");
-    expect(fullB.toString("latin1")).toContain("/MediaBox [0 0 612 792]");
+    await expectLetterPdf(fullB);
 
     const horizontal = await renderCreatorOneSheetPdf({
       creator,
@@ -386,18 +402,14 @@ describe("content library integration", () => {
     });
 
     for (const buffer of [horizontal, vertical, release]) {
-      const pdfText = buffer.toString("latin1");
-      expect(buffer.subarray(0, 4).toString("ascii")).toBe("%PDF");
       expect(buffer.length).toBeGreaterThan(100);
-      expect(pdfText.match(/\/Type \/Page\b/g)).toHaveLength(1);
-      expect(pdfText.match(/\/MediaBox \[0 0 612 792\]/g)).toHaveLength(1);
-      expect(pdfText).not.toContain("--voice-");
+      await expectLetterPdf(buffer);
+      expect(buffer.toString("latin1")).not.toContain("--voice-");
     }
 
     const withArtText = withArt.toString("latin1");
     const imageXObjects = (text: string) => text.match(/\/Subtype \/Image/g)?.length ?? 0;
-    expect(withArt.subarray(0, 4).toString("ascii")).toBe("%PDF");
-    expect(withArtText.match(/\/Type \/Page\b/g)).toHaveLength(1);
+    await expectLetterPdf(withArt);
     expect(imageXObjects(withArtText)).toBeGreaterThan(0);
     expect(imageXObjects(withArtText)).toBeGreaterThan(
       imageXObjects(release.toString("latin1")),
