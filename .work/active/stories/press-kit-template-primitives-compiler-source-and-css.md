@@ -1,7 +1,7 @@
 ---
 id: press-kit-template-primitives-compiler-source-and-css
 kind: story
-stage: implementing
+stage: done
 tags: [press, templates, media-pipeline]
 parent: press-kit-template-primitives-compiler
 depends_on: [press-kit-template-artifact-contract]
@@ -44,10 +44,27 @@ API typecheck/unit/integration and existing web tests; there is no shared build
 script to invoke.
 
 Acceptance evidence:
-- [ ] Source and public types match the frozen parent interfaces with no
+- [x] Source and public types match the frozen parent interfaces with no
   version/color/font fields.
-- [ ] Generated CSS is reproducible, uses the named existing print variables,
+- [x] Generated CSS is reproducible, uses the named existing print variables,
   and has one declaration owner.
-- [ ] A/B local duplicate declarations and fallback/alias bridges are absent.
-- [ ] Shared/API/web tests run through actual project commands; real Chromium
+- [x] A/B local duplicate declarations and fallback/alias bridges are absent.
+- [x] Shared/API/web tests run through actual project commands; real Chromium
   and the shared inspector verify unchanged computed geometry/PDF boxes.
+
+## Implementation discovery
+
+The generator lives at `scripts/generate-press-primitives-css.ts`. It is an
+explicit build-time script (not request-path code) that creates the generated
+token directory and writes exactly `projectPressPrimitivesToCss(PRESS_PRIMITIVES).text`.
+The generated owner is imported by `apps/web/src/styles/tokens/index.css`; A and B
+retain only their consumer declarations. The Chromium integration fixture uses
+both generated page variables and literal half-letter values and records matching
+528×816 CSS-pixel fit geometry and 396×612pt PDF boxes.
+
+Verification for this checkpoint: shared typecheck, shared test (25 files / 743
+tests), API typecheck, targeted web token tests (1 file / 25 tests), and the
+real Chromium API integration fixture (1 file / 1 test) passed. The full web
+color-leaks suite still reports pre-existing raw SVG pigments in the forbidden
+`apps/api/src/services/press-pdf.ts` producer (lines 916 and 919); that file was
+not changed per scope.

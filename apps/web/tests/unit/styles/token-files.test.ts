@@ -24,6 +24,7 @@ const COMPOSED_TOKEN_FILES = [
   "geometry.css",
   "voices/resolution.css",
   "spacing.css",
+  "generated/press-primitives.css",
   "elevation.css",
   "motion.css",
   "breakpoints.css",

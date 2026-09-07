@@ -15,15 +15,6 @@
 
 @media print {
   .template {
-    --print-baseline: 4px;
-    --print-inset: 48px;
-    --print-gutter: 12px;
-    --print-space-1: 4px;
-    --print-space-2: 8px;
-    --print-space-3: 12px;
-    --print-space-4: 16px;
-    --print-space-6: 24px;
-    --print-space-8: 32px;
     --font-size-xs: 8.67px;
     --font-size-sm: 10px;
     width: 7.5in;

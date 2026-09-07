@@ -1,0 +1,15 @@
+:root {
+  --press-page-letter-width: 612pt;
+  --press-page-letter-height: 792pt;
+  --press-page-half-letter-width: 396pt;
+  --press-page-half-letter-height: 612pt;
+  --print-baseline: 4px;
+  --print-inset: 48px;
+  --print-gutter: 12px;
+  --print-space-1: 4px;
+  --print-space-2: 8px;
+  --print-space-3: 12px;
+  --print-space-4: 16px;
+  --print-space-6: 24px;
+  --print-space-8: 32px;
+}

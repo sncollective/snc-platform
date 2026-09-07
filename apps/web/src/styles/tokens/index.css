@@ -17,6 +17,7 @@
 @import "./geometry.css";
 @import "./voices/resolution.css";
 @import "./spacing.css";
+@import "./generated/press-primitives.css";
 @import "./elevation.css";
 @import "./motion.css";
 @import "./breakpoints.css";
