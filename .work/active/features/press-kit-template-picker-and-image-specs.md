@@ -8,7 +8,7 @@ depends_on: [press-kit-template-artifact-contract]
 release_binding: null
 gate_origin: null
 created: 2026-09-03
-updated: 2026-09-05
+updated: 2026-09-07
 ---
 
 # Press-kit template picker + per-slot image spec surface
@@ -28,6 +28,14 @@ registry: the picker reads declared product/variant capabilities and capacity
 vocabulary, while renderer reports provide resolved geometry and observed fit.
 It does not maintain a second registry, capacity oracle, or layout-constant
 mirror. The programmatic sibling remains separate.
+
+Negotiate the observations needed by each UI action. The 2C CSS contract adds
+actual PDF page metadata, but the initial Typst adapter does not yet observe
+per-image placement; it must not inherit CSS image-spec claims automatically.
+A required unavailable image/font/resource observation fails closed rather than
+turning declarations into verified guidance. Layout-only cannot supply PDF
+metadata from output it did not produce. This does not defer package asset
+identity or existing CSS image-readiness checks.
 
 ## Template and variant model
 

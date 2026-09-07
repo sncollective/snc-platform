@@ -8,7 +8,7 @@ depends_on: []
 release_binding: null
 gate_origin: null
 created: 2026-09-04
-updated: 2026-09-06
+updated: 2026-09-07
 ---
 
 # Press-kit template integration (platform lane)
@@ -50,12 +50,21 @@ production or IDML support to be accepted.
   opaque input to the Scripter/MCP experiment; the platform does not claim an
   SLA interchange surface. The operator's board-game production stays outside
   the platform and supplies design constraints, not platform code.
-- **The trusted core is separate from execution.** Admission is reviewed and
-  operator-installed only. Bounded ZIP/XML traversal checks reject traversal,
-  symlink, expansion, and XXE hazards; uncontrolled package-root filesystem
-  or network access is forbidden; CPU/time/memory/concurrency/output bounds,
-  isolation, and cancellation are explicit checks. WASM is not treated as
-  automatic safety inside the API process.
+- **The trusted core is separate from execution (approved 1A).** Admission is
+  private directory+JSON, reviewed/operator-installed only, with bounded
+  paths/files/bytes, no symlinks and verified identities. Outer ZIP/XML carriers
+  are rejected rather than parsed; specialized IDML handling belongs to its
+  own feature. Only source-bound trusted CSS adapters execute initially with
+  their honestly described existing profile. Hard CPU/memory/process-tree
+  containment belongs to the Typst execution feature inside this epic and must
+  be verified before imported executable source can run. No package can grant
+  its own approval, network access or stronger enforcement capability.
+- **Report scope is approved 2C.** Measure DOM fit/geometry, selection/fallback
+  and asset-readiness/failures, plus actual PDF page count/media/crop geometry
+  and rotation. Requested settings and emitted PDF geometry stay distinct.
+  Glyph-font use and uncaptured runtime resource-byte identities remain not
+  observed; callers requiring unavailable verification fail closed. Package
+  asset hashes remain mandatory. No commercial-print certification is implied.
 - **Descriptors do not become truth by being imported.** Package declarations,
   capacity examples, and previews are untrusted claims to verify. The shared
   vocabulary and provenance are useful across engines, but the per-render
@@ -81,10 +90,12 @@ production or IDML support to be accepted.
 
 ## Decomposition
 
-Six features make the dependency graph explicit. The experiment is the first
-learning deliverable; the registry remains an independent parallel
-consolidation lane. No parent-level ordering is used as a substitute for a
-producer dependency.
+Six features make the dependency graph explicit. Registry and experiments
+are complete. Contract implementation precedes the primitive feature's reuse
+of its real PDF inspector; the shared primitive module itself remains
+independent of contract types. Typst execution and IDML consume the frozen
+producers, with no Typst dependency on IDML. No parent-level ordering replaces
+an actual producer dependency.
 
 ### Child features
 
@@ -94,10 +105,10 @@ producer dependency.
 - `press-kit-template-registry` — declarative inventory of four existing
   products, variant capabilities, template-owned planned targets, and
   unmeasured capacity-fixture declarations — depends on: `[]`
-- `press-kit-template-primitives-compiler` — smallest proven portable
-  primitives subset, emitted to CSS/Typst/IDML target forms without absorbing
-  CSS-only layout behavior — depends on:
-  `[press-kit-template-artifact-experiments]`
+- `press-kit-template-primitives-compiler` — numeric page/print-spacing values,
+  emitted as CSS/Typst definitions and an IDML point dictionary; templates keep
+  composition and color/font projections stay deferred — depends on:
+  `[press-kit-template-artifact-experiments, press-kit-template-artifact-contract]`
 - `press-kit-template-artifact-contract` — provisional package descriptor,
   trusted reviewed admission, distinct render reports, and CSS-adapter
   contract tests — depends on:
@@ -106,10 +117,11 @@ producer dependency.
   artifact contract and primitives, with measured layout evidence — depends
   on: `[press-kit-template-primitives-compiler,
   press-kit-template-artifact-contract]`
-- `press-kit-template-idml-interchange` — supported IDML subset, round-trip and
-  Scribus bridge evidence, and exact print-finisher recipe evidence — depends
-  on: `[press-kit-template-artifact-experiments,
-  press-kit-template-primitives-compiler]`
+- `press-kit-template-idml-interchange` — positive-reference feasibility gate,
+  bounded inert carrier and supported writer proof; no production native preview
+  or commercial-print guarantee — depends on:
+  `[press-kit-template-artifact-experiments, press-kit-template-primitives-compiler,
+  press-kit-template-artifact-contract]`
 
 ### Sibling producer dependencies
 
@@ -119,9 +131,10 @@ producer dependency.
   capabilities and the contract's capacity vocabulary rather than copying
   registry magic numbers.
 - `press-kit-programmatic-surface` remains a top-level sibling and depends on
-  `press-kit-template-artifact-contract`. Its render manifest projects the
-  descriptor and per-render observations; it does not define a competing
-  contract or independent fit authority.
+  `press-kit-template-artifact-contract` and `press-kit-template-typst-track`.
+  It consumes the report contract and completed contained execution foundation,
+  not a competing worker or independent fit authority. No dependency points
+  back from this epic to that service.
 
 ## Simplification arcs
 
@@ -206,6 +219,108 @@ producer dependency.
   Registry and experiments are complete; primitives-compiler and artifact-
   contract are ready for design. This does not approve production adapters or
   the game exporter, and the epic remains implementing.
+
+## Full design handoff to GLM (operator, 2026-09-07)
+
+Design all four remaining features before implementation handoff: artifact
+contract, minimal primitives, Typst execution, IDML interchange. Freeze the
+producer interfaces first, then design consumers against them. Existing
+implementation dependencies remain gates for execution, not reasons to claim
+planned code already exists. No code implementation or main-model switch is
+part of this design pass.
+
+Hard execution containment has an owner inside this epic (Typst execution),
+not an external programmatic-service dependency. The service later reuses that
+foundation. The IDML feasibility/fidelity gate must stop on unsupported results,
+not declare a failed bridge done; it must not block the working CSS/Typst path.
+
+Deferred outside this arc: idea-press-font-resource-observability,
+idea-press-commercial-print-verification, idea-template-archive-carrier, and
+idea-cross-engine-color-font-primitives, and idea-typst-image-observations.
+Table-games continuation is independently owned and is not an implementation
+gate here. GLM will orchestrate Codex workers and standard fresh Astra review
+with explicit model routing, item-local evidence and no push.
+
+## Implementation-autopilot handoff (design review pending)
+
+The operator approved a full design-first handoff. The four remaining feature
+bodies and their checkpoint stories are the implementation specification, not
+this chat. No production implementation or main-model switch has occurred.
+
+### Frozen owner/interface map
+
+- Contract owns shared template-artifact schemas, directory admission/approval,
+  copied asset snapshots, content binding, required-capability checks, source-bound
+  CSS observations and actual PDF inspection. cpuQuota is aggregate CPU rate;
+  cpuMs is a separate cumulative ceiling or null. No primitive types enter it.
+- Primitives own numeric point page/spacing data and CSS/Typst/IDML-value
+  projections. No unused color/font/version fields or template frame composition.
+  Its feature depends on contract's PDF inspection for integration verification;
+  the shared primitive module itself stays independent.
+- Typst owns the contained per-job runtime, immutable local/config or repository
+  image references, fixed render(data)->content ABI, exact engine0.14.2 check,
+  explicit requested canvas, bounded flow measurement and protected PDF inspection.
+  The complete final worker image must be proven; changed images invalidate proof.
+- IDML owns a specialized bounded inert carrier/writer, not a runtime or admission
+  exception. Its first checkpoint requires independently referenced positive
+  geometry/text evidence; none is assumed available from the negative corpus.
+  No reject-all/no-op implementation or input manipulation can close that feature.
+
+### Execution scope and order
+
+Scope only this epic and its active descendants. Do not pick unrelated work,
+parked ideas, the transferred game exporter, or the top-level picker/programmatic
+features. Prefer contract → primitives → Typst execution → IDML gate so useful
+CSS/Typst work can land before the uncertain branch. Follow declared dependencies;
+IDML does not depend on Typst. Serialize source changes that overlap shared
+barrels, API package/lockfiles or press rendering, or isolate worktrees explicitly.
+One implementation owner per feature, checkpoint stories as ordering/acceptance
+records. Do not dispatch one agent per story by default.
+
+### Stop conditions and publication
+
+- Missing immutable image/provisioning, unreadable staging, failed real containment
+  or lifecycle proof: keep the affected Typst checkpoint active and report the
+  operator action. No local/API-process fallback, privileged/socket mount, silent
+  budget relaxation or global Docker/sandbox change.
+- Missing/failed independently paired positive IDML input/output proof within its
+  bounded gate: keep that branch active/blocked, continue other ready scoped work,
+  and never turn a completed negative probe into feature completion.
+- Material producer-interface, ABI, trust or promised-observation change: record
+  the design discrepancy before proceeding; no unilateral broader architecture.
+  Routine implementation corrections within the frozen contract are allowed.
+- Real tooling absence is not a green skip. Tests cannot be weakened to match
+  output. No package activation, deployment, external issue filing or push without
+  an explicit operator request. Build/test-local artifacts are not production
+  approval. Do not modify table-games or other projects.
+
+### Verification and review
+
+Use actual package commands: shared typecheck/test; API typecheck/test:unit/
+ test:integration; web tests/build for changed CSS consumers; the planned real
+Chromium/PDF and contained-runtime checks. The shared package has no build script.
+Preserve source inputs and recorded baseline evidence. No raw PDF-byte equality
+as a universal layout gate, no font readiness relabeled as glyph use, and no
+runtime policy fields relabeled as enforcement evidence.
+
+Main orchestration: GLM-5.3 high after the operator selects it. Workers:
+openai-codex/gpt-5.6-luna xhigh; fresh feature/epic/completion review:
+openai-codex/gpt-6-astra xhigh. Pass model explicitly on every dispatch; never
+inherit GLM for workers. Review weight standard: one independent pass at each
+required boundary, adjudicate/fix/verify without automatic re-review. Child
+stories close on verification, not independent review. Follow real stage and
+commit boundaries; do not advance this epic ahead of unfinished features.
+
+### Prompt for the switched session
+
+> Use agile-workflow autopilot to implement press-kit-template-integration from
+> its frozen feature designs and this handoff. Scope only this epic's descendants;
+> prefer contract, primitives, Typst, then the IDML gate, honoring dependencies.
+> GLM orchestrates; use explicit Codex Luna xhigh workers and Astra xhigh reviews,
+> standard review weight. Domain docs and this epic are the approved foundation
+> equivalents. Continue until scoped work is done or genuinely blocked, honoring
+> the recorded safety/fidelity stop conditions. No design expansion, no games-side
+> work, no production activation, and no push.
 
 ## Foundation references
 

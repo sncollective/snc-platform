@@ -103,21 +103,24 @@ existing CSS product registry is complete and remains independent.
 
 ## Shared primitives, not shared layout
 
-Extract only colors, font identities, physical units, spacing and geometry
-primitives demonstrated useful across working consumers. The existing
-CSS token tree is a source to inspect, not a wholesale migration target.
-Selectors, cascade, responsive expressions and route-resolved aliases
-remain CSS-specific. Preserve observable behavior, not stylesheet bytes;
-the color-leaks test is only one check, not equivalence proof.
+The initial implementation scope is numeric: Letter/half-letter page sizes
+and the existing print-spacing values, represented in points. CSS emits the
+existing print-variable names from one generated owner, Typst emits numeric
+definitions, and the IDML writer consumes a point dictionary. Template-specific
+article/image/frame dimensions remain composition, not shared constants.
+Do not add unused color/font/version fields merely for possible future needs.
 
-CSS custom properties, Typst definitions and the supported IDML
-swatches/styles are projections of this small shared subset. Expand it
-when real consumers require more. Templates retain composition and
-identity; no generic layout engine or board-game product core is required.
-Font dependencies include exact files, weights/axes, fallback policy,
-hashes and redistribution/embedding permissions. Colors retain explicit
-color-space meaning; printer profiles are target-specific policy, not
-implicit transformations of web RGB tokens.
+The existing CSS token tree is a source to inspect, not a wholesale migration
+target. Selectors, cascade, responsive expressions, route aliases, color-mode
+policy and font loading remain with their current owners. Preserve computed
+behavior; the color-leaks test alone is not equivalence proof. Keep generated
+source/projection hashes rather than a hand-maintained primitive version label.
+
+Color/font projections can follow evidence and real consumers outside this
+initial arc. Exact font files, weights/axes, fallback choices, hashes and
+redistribution/embedding permissions still belong to package assets/callers;
+those requirements are not deferred. No implicit CMYK conversion or commercial
+print guarantee follows from primitive data.
 
 ## Package declarations and render observations
 
@@ -127,11 +130,25 @@ Previews and tested capacity examples accompany it as fixture evidence.
 Platform adapters may remain `PressContent`-specific; card-shaped data is
 a portability probe for the envelope, not a second platform product.
 
-A **render report** records observed fit, resolved geometry, output and
-font/asset/engine provenance for one actual input. Descriptors and reports
-share vocabulary and provenance links, not object identity or authority.
-Imported previews and capacity claims must be validated, not treated as
-measurements of future content.
+A **render report** records evidence for one actual invocation. The approved
+initial CSS slice measures print-DOM geometry/fit, selection/truncation/fallback,
+image readiness and resource failures, plus actual PDF page count, media/crop
+boxes and rotation when PDF is produced. Requested page settings, CSS-pixel
+measurements and emitted PDF-point geometry are distinct. Layout-only output
+cannot provide PDF evidence that was never generated.
+
+Glyph-font usage and uncaptured runtime resource-byte identities remain
+explicitly not observed; package-provided asset hashes are not actual-use
+capture. The first Typst adapter also leaves per-image placement unobserved
+while preserving real missing-resource diagnostics. A caller requiring an
+unavailable observation or execution guarantee fails closed. No empty success
+list may stand in for unsupported instrumentation.
+
+Descriptors and reports share vocabulary/provenance, not authority. Imported
+previews and capacity claims are declarations to validate, not measurements of
+future content. Source-bound CSS code and approved Typst modules retain explicit
+trust/measurement scopes; a measured flow box is not generic painted-ink or
+no-content-loss certification.
 
 Capacity guidance distinguishes explicit selection/truncation policy,
 tested examples or conservative limits, and authoritative layout of the
@@ -142,16 +159,34 @@ an engine solely on raw PDF byte differences.
 
 ## Admission and print boundaries
 
-Start with reviewed, operator-installed packages, not public arbitrary
-uploads. Admission must bound archive/XML processing and reject traversal,
-symlink escapes, oversized expansion and external entity/resource
-resolution. Rendering needs package-root file access, no uncontrolled
-network/dependency downloads, and bounded time, memory, concurrency and
-output size. Verify failure containment rather than assuming WASM or the
-existing browser request filter is a sandbox.
+Start with private operator-installed directories and a strict JSON manifest,
+not public arbitrary uploads. Approval comes from the trusted operator/caller
+and exact digest; a manifest cannot approve itself or grant network access.
+Capture bounded verified bytes with safe paths/no symlinks rather than reopen
+mutable source paths during execution. Outer ZIP/XML carriers are rejected;
+IDML's specialized bounded ZIP/XML reader is a separate owner.
 
-For physical printing, validate a particular printer recipe: output
-intent/ICC profiles, trim/bleed, font embedding, transparency and effective
-image resolution. Record an exact tested tool build and output inspection.
-Neither a Scribus version floor nor generated swatches prove PDF/X or
-print conformance.
+Initial execution binds only existing trusted source-bound CSS adapters with
+their honestly weaker shared-browser profile. Package files are distinct from
+trusted platform HTTP CSS/fonts/images; do not claim package-root/no-network or
+hard aggregate memory/CPU protection for that existing path.
+
+The Typst execution feature owns the contained per-job foundation inside this
+epic. No imported executable source runs until actual CPU-rate, aggregate memory,
+process-tree, filesystem/network and independent wall-supervisor controls are
+proven on the exact worker image. A local immutable image ID supports development
+without a registry push; deployment repository digests are separately verified.
+No runtime pull, API-resident fallback or policy declaration counts as proof.
+The later programmatic service reuses this foundation rather than creating a
+competing worker. The fixed module ABI returns content; its measured normal-flow
+scope and independently inspected PDF are not a universal fidelity guarantee.
+
+IDML delivery begins with a bounded positive-reference feasibility gate. Missing
+or failing independently referenced geometry/text evidence stops that branch;
+it does not block the working CSS/Typst path or justify an automatic new renderer.
+No production native-preview runtime is implied by the inert reader/writer.
+
+Commercial-print verification is outside this initial arc. When required, validate
+an actual printer recipe, ICC/output intent, trim/bleed, fonts, transparency and
+effective resolution on an exact build. Basic PDF structure, a Scribus version
+floor or generated swatches do not prove PDF/X or print conformance.

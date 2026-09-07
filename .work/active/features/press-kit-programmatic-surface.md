@@ -4,11 +4,11 @@ kind: feature
 stage: drafting
 tags: [press, api, media-pipeline, devx]
 parent: null
-depends_on: [press-kit-template-artifact-contract]
+depends_on: [press-kit-template-artifact-contract, press-kit-template-typst-track]
 release_binding: null
 gate_origin: null
 created: 2026-09-03
-updated: 2026-09-05
+updated: 2026-09-07
 ---
 
 # Programmatic press-kit surface (agent/API twin)
@@ -18,6 +18,23 @@ programmatic consumers. It consumes the artifact contract as the producer
 boundary; that dependency transitively brings the registry's product identity
 and declared capabilities. It must not create a second package contract or
 make imported declarations the authority for what a renderer actually did.
+
+## Approved integration boundary (2026-09-07)
+
+The operator selected 1A + 2C for the template-integration arc: contract/admission
+first for trusted source-bound CSS, with hard imported-code containment owned
+by the Typst execution feature inside that epic. This API/service consumes that
+foundation; its dependency on the completed Typst execution feature makes
+that producer explicit. It must not invent a second enforcement runtime or
+infer hard containment from legacy CSS deadlines/concurrency.
+
+The initial common report includes actual PDF page count/media/crop geometry
+and rotation alongside DOM fit/geometry, selection/fallback and asset failures.
+Deep glyph-font use and uncaptured runtime resource-byte identities remain not
+observed (parked as idea-press-font-resource-observability); required unavailable
+observations/guarantees fail closed. This does not defer package asset hashing
+or verification already provided by the renderer. Commercial-print certification
+and the generic archive carrier are outside the current arc.
 
 ## Tier 1 — accepted in full
 
@@ -57,11 +74,12 @@ not synthesized from package declarations.
 
 ## Tier 3 — accepted
 
-- **Decoupled render worker:** keep rendering in a stable process that the dev
-  API does not reincarnate on working-tree changes. Worker execution inherits
-  reviewed package admission, CPU/time/memory/concurrency/output bounds,
-  isolation, cancellation, and cleanup. WASM is not assumed safe merely
-  because it runs in-process.
+- **Decoupled render service:** keep service/queue orchestration stable across
+  dev API restarts, reusing the execution foundation delivered by the Typst
+  execution feature. Do not build a competing worker. Before exposing imported
+  source execution, wire its concrete prerequisite and verify the selected
+  profile's actual bounds, isolation, cancellation and cleanup. Legacy trusted
+  CSS remains explicitly weaker; WASM is not automatically contained.
 - **Schema discoverability:** expose discoverability for the PressContent
   adapter and package/variant vocabulary through a durable schema or typed
   client surface without duplicating the artifact contract.
@@ -93,7 +111,9 @@ consumer-specific API signature is designed in this planning item.
 
 - Render metadata is a projection of the accepted artifact descriptor plus
   distinct per-render observations, including resolved geometry, fit/overflow,
-  image specs, luminance, fonts/assets, and build provenance.
+  image specs, luminance where implemented, observation availability, actual
+  PDF page geometry, and build provenance. Font readiness/declarations are not
+  relabeled as actual glyph usage.
 - Dry-run fit performs layout/typesetting even if it skips PDF serialization;
   normal, equal-length/differently-wrapping, and deliberate-overflow fixtures
   demonstrate honest guidance and loud failure.
@@ -101,8 +121,9 @@ consumer-specific API signature is designed in this planning item.
   does not silently drop content while moving callers to structured I/O.
 - Variant parameters are tied to tested capacity and determinism evidence;
   render diffs distinguish geometry changes from timestamp/build metadata.
-- A decoupled worker proves bounds, isolation, cancellation, interruption
-  cleanup, and concurrency behavior on the actual selected execution path.
+- Service integration exercises the verified execution foundation's bounds,
+  isolation, cancellation, interruption cleanup and concurrency on the selected
+  path; unavailable profiles cannot be silently replaced by legacy execution.
 - REST and MCP-shaped callers share the same contract semantics; neither path
   trusts imported previews/capacity nor treats WASM as automatic isolation.
 
