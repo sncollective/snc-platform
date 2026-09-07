@@ -26,7 +26,10 @@ zero does not mean a pass.
 
 Acquire at most one independently authored licensed positive single-page
 Letter/half-letter text+rectangle pair, with exact export-time IDML hash,
-reference PDF, matched static font assets and author/export provenance. Request
+reference PDF, matched static font assets and author/export provenance. It must
+include a translated frame with nonzero local bounds; compare native/reference
+page-relative geometry using the parent's localBox/rawTransform -> pageBox
+convention, not raw local coordinates. Request
 an independently referenced edited state for checkpoint 3 at the same time.
 No self-rendered reference, input repair or typography claim from the existing
 Minion/Open Sans mismatch. Derived corpus diagnostics retain source content and
@@ -44,6 +47,10 @@ fixtures/supported/manifest.json. Freeze supported fields/scaffold hashes and
 passing build only from successful positive source AND prototype comparisons.
 Reuse the artifact owner's inspectTemplatePdf for actual PDF geometry. Prototype
 scripts remain fixture evidence, not production native execution or containment.
+Prototype canonical output uses local (0,0) frame bounds and page-origin-adjusted
+translation; source and output must match the same independent reference without
+double translation. Preserve the source/reference pair rather than manufacturing
+matched coordinates or weakening the gate.
 
 ## Acceptance and hard stop
 

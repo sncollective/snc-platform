@@ -33,8 +33,14 @@ entry/count/ratio/UTF-8/XML depth/node/text quotas in the feature, with early ab
 no filesystem extraction and no network/font/image resolution. Structural limits
 are not hard CPU/memory/process containment.
 
-Inventory actual page/spread transforms, frame geometry, stories, styles,
-swatches, font declarations and Link references in the format-specific rows.
+Inventory localBox and rawTransform separately for pages/frames, raw spread
+transforms, group/page ownership, stories/styles/swatches/fonts and inert Links.
+Use the parent's exact pt/x-right/y-down, GeometricBounds and affine composition
+convention; never label transformed/local bounds as page-relative interchangeably.
+Implement projectIdmlInspectionToPlanFrames(snapshot) in idml-subset.ts: earned
+single-page subset, identity page/spread and ungrouped translation-only frames;
+subtract page origin once to return plan pageBox values. Unsupported transform/
+group cases return UNSUPPORTED_SUBSET; ambiguous pageId stays null plus an issue.
 Only the earned explicit construct/scaffold matrix is writable; unknown semantics
 are reported and prohibit writing rather than being silently dropped/preserved.
 Freeze inspection/private captured bytes and return copied entries. Preserve
@@ -48,6 +54,9 @@ carrier features, XML DOCTYPE/entities/UTF-8/namespaces/quotas, reference integr
 unknown constructs, snapshot mutation and cancellation cleanup. Include the real
 negative corpus as inspectable declarations with unsupported issues, not writable
 proof. The positive fixture is actually writable; reject-all does not pass.
+Exercise nonzero frame-local origin plus translation and nonzero page origin
+against the parent's numerical example; reject scale/rotation/shear/group and
+ambiguous-page conversion rather than returning plausible false page coordinates.
 
 API typecheck and test:unit must pass; run shared typecheck/test for imported
 contract validation. No parser mocks or success inferred from string snapshots.

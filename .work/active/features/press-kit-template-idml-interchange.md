@@ -85,7 +85,10 @@ These are evidence/harness files, not a production adapter or another design doc
 2. Establish a positive, useful subset with one independent, licensed,
    single-page designer-authored IDML/PDF pair: Letter or half-letter, a visible
    filled rectangle and editable text frame using an exactly matched static OFL
-   font. Preflight the candidate against the carrier quotas/rejections and frozen
+   font. The paired source must include a translated frame with nonzero local
+   bounds, so coordinate conversion is proven against independent geometry, not
+   only zero-origin generated fixtures. Preflight the candidate against the
+   carrier quotas/rejections and frozen
    candidate write subset below before native runs; a natively passing but
    structurally unsupported source cannot unlock checkpoint 2. Require source
    hash recorded at reference export, PDF hash, asset hashes, author/tool/export
@@ -142,8 +145,10 @@ is advertised until the other size independently passes the same gate.
 
 An IDML snapshot is an immutable collection of verified archive bytes and an
 inspection of design intent. It is **not AdmittedTemplatePackage**, approval to
-execute, or a TemplateRenderReport. Local assets may come from an already admitted
-resource package; directory admission still rejects IDML/ZIP/XML unchanged.
+execute, or a TemplateRenderReport. Font resources use the artifact owner's
+TemplateAssetSnapshot, built directly from declared metadata/bytes or reused as
+admittedPackage.assetSnapshot; no source/content/variants/fixtures are required
+for a font-only bundle. Directory admission still rejects IDML/ZIP/XML unchanged.
 
 Planned production files, all under `apps/api/src/services/`:
 `idml-interchange.ts` (public boundary/types), `idml-carrier.ts` (private ZIP/XML
@@ -155,7 +160,7 @@ is their exact shape contract; snapshots alone are opaque API interfaces.
 ```ts
 // Imports by reference: Result/AppError, TemplateAsset, TemplateAssetProvenance,
 // TemplatePdfGeometry, IdmlValueProjection from @snc/shared;
-// AdmittedTemplatePackage from template-admission.ts.
+// TemplateAssetSnapshot/createTemplateAssetSnapshot from template-asset-snapshot.ts.
 export type IdmlIssue = Readonly<{
   code: "unsupported-construct" | "unresolved-reference" | "invalid-value";
   entry: string; elementId: string | null; field: string; message: string;
@@ -164,10 +169,12 @@ export type IdmlBox = Readonly<{ xPt: number; yPt: number; widthPt: number; heig
 export type IdmlTransform = readonly [number, number, number, number, number, number];
 export type IdmlInspection = Readonly<{
   sourceSha256: string; entries: readonly TemplateAsset[];
-  pages: readonly { id: string; spreadId: string; box: IdmlBox;
-    transform: IdmlTransform; masterId: string | null }[];
-  frames: readonly { id: string; pageId: string; kind: "rectangle" | "text";
-    box: IdmlBox; transform: IdmlTransform; storyId: string | null;
+  spreads: readonly { id: string; rawTransform: IdmlTransform }[];
+  pages: readonly { id: string; spreadId: string; localBox: IdmlBox;
+    rawTransform: IdmlTransform; masterId: string | null }[];
+  frames: readonly { id: string; spreadId: string; pageId: string | null;
+    parentGroupId: string | null; kind: "rectangle" | "text";
+    localBox: IdmlBox; rawTransform: IdmlTransform; storyId: string | null;
     objectStyleId: string; fillId: string; strokeId: string; strokePt: number }[];
   stories: readonly { id: string; text: string; paragraphStyleId: string;
     characterStyleId: string }[];
@@ -190,13 +197,16 @@ export const inspectIdmlArchive: (
 ) => Promise<Result<IdmlSnapshot, IdmlInterchangeError>>;
 export type IdmlWritePlan = Readonly<{
   sourceSha256: string; page: "letter" | "halfLetter";
-  frames: readonly { id: string; box: IdmlBox }[];
+  frames: readonly { id: string; pageBox: IdmlBox }[];
   stories: readonly { id: string; text: string }[];
   fonts: readonly { fontId: string; assetId: string }[];
 }>;
+export const projectIdmlInspectionToPlanFrames: (
+  source: IdmlSnapshot,
+) => Result<IdmlWritePlan["frames"], IdmlInterchangeError>;
 export type IdmlWriteReceipt = Readonly<{
   sourceSha256: string; outputSha256: string; outputByteLength: number;
-  planSha256: string; primitivesSha256: string; resourcePackageDigest: string;
+  planSha256: string; primitivesSha256: string; assetSnapshotDigest: string;
   preservedEntries: readonly { path: string; sha256: string }[];
   changedEntries: readonly { path: string; beforeSha256: string; afterSha256: string }[];
   fontAssets: readonly TemplateAsset[];
@@ -204,7 +214,7 @@ export type IdmlWriteReceipt = Readonly<{
 }>;
 export const writeIdmlTemplate: (
   source: IdmlSnapshot, plan: IdmlWritePlan, primitives: IdmlValueProjection,
-  resources: AdmittedTemplatePackage, signal?: AbortSignal,
+  assetSnapshot: TemplateAssetSnapshot, signal?: AbortSignal,
 ) => Promise<Result<{ bytes: Uint8Array; receipt: IdmlWriteReceipt }, IdmlInterchangeError>>;
 export type IdmlFailureReason = "INVALID_ARCHIVE" | "LIMIT_EXCEEDED" |
   "PATH_INVALID" | "INTEGRITY_MISMATCH" | "INVALID_XML" | "UNSUPPORTED_SUBSET" |
@@ -230,6 +240,52 @@ makes writable false. Arrays/strings also obey the carrier quotas below.
 Snapshots freeze inspection and keep private copies; readEntry returns a copy.
 Check caller input size before copying, copy once before async work, and never
 reopen a caller path. No filesystem/network access in these library functions.
+
+### Coordinate contract and narrow inspection-to-plan conversion
+
+All coordinates are points (1/72 inch), x right/y down. IdmlBox xPt/yPt locate
+the box's top-left in the explicitly named space; width/height are positive.
+Raw IDML GeometricBounds `[top,left,bottom,right]` maps to localBox
+`{xPt:left,yPt:top,widthPt:right-left,heightPt:bottom-top}`. For rectangles carrying
+only PathGeometry, derive those local bounds from the four corner anchors; when
+both representations exist they must agree. No transform is applied. Inspection retains these
+**local**, untransformed values, not bounding rectangles mislabeled page-relative.
+IdmlTransform is `[a,b,c,d,tx,ty]`, mapping `x'=a*x+c*y+tx`,
+`y'=b*x+d*y+ty`. Composition `Tparent ∘ Tchild` applies child first (column-vector
+matrix product parent × child), never the reverse. rawTransform preserves the
+source ItemTransform tuple; absent transforms use only the format's identity
+default `[1,0,0,1,0,0]`, not an inferred geometry repair.
+
+A page's transform maps page-local to spread; an ungrouped frame's maps frame-local
+to spread; spread transform maps to pasteboard. A grouped frame's tuple remains
+relative to its immediate group and is labeled parentGroupId; no group flattening
+is attempted. Unresolved/ambiguous page ownership is pageId:null plus an issue,
+not an invented association. Inspection records unsupported raw transforms and
+issues with writable:false rather than pretending they are page coordinates.
+
+projectIdmlInspectionToPlanFrames in idml-subset.ts is the only inspection-to-plan
+conversion. It requires the earned writable single-page subset, identity page/
+spread transforms and ungrouped translation-only frames (`a=d=1,b=c=0`), complete
+page ownership and finite positive bounds. Otherwise return UNSUPPORTED_SUBSET
+with issues; no general affine inverse/bounding-box or group-transform framework.
+Let `P=(page.localBox.xPt+page.rawTransform[4], page.localBox.yPt+page.rawTransform[5])`
+be the page top-left in spread coordinates. Each result's pageBox origin is
+`(frame.localBox.xPt+frame.rawTransform[4]-P.x,
+frame.localBox.yPt+frame.rawTransform[5]-P.y)`; dimensions are unchanged. PageBox
+`(0,0)` means the physical page top-left, not the spread/pasteboard origin.
+Page origin is subtracted exactly once. The writer retains the supported source
+page origin while selecting primitive-owned page dimensions; emits frame-local
+bounds/PathPoints from `(0,0)` to `(width,height)` and translation
+`[1,0,0,1,P.x+pageBox.xPt,P.y+pageBox.yPt]`. It never retains the old frame-local
+origin/translation on top of a page-relative plan. A caller seeds plan.frames with
+this helper, then explicitly edits pageBox/text; writing cannot silently convert
+an unsupported inspected transform.
+
+Example: page.localBox origin `(-306,-396)`, identity page transform; frame.localBox
+`(10,20,100,30)`, rawTransform `[1,0,0,1,-250,-300]` yields pageBox `(66,116,100,30)`.
+Canonical output has frame.localBox `(0,0,100,30)` and translation `(-240,-280)`;
+reinspection/helper returns the same pageBox. Native/reference comparison uses
+this page-relative geometry, never raw localBox equality.
 
 ### Actual carrier bounds and dependency APIs
 
@@ -320,8 +376,10 @@ root, nested groups, gradients, spot colors or ICC conversion. Font declarations
 may inventory axes from the known source, but writable input requires static
 faces/zero design axes and exact source family/style/PostScript binding; fallback
 policy is **reject**, never substitution. Every declared face, including unused
-faces needed at open time, binds to a font-kind asset of the immutable resource
-package, verified bytes/hash and allowed embedding/redistribution. The writer
+faces needed at open time, binds to a font-kind asset of TemplateAssetSnapshot,
+with verified bytes/hash and caller-claimed allowed embedding/redistribution
+checked before consumption. The common factory validates bounded metadata/bytes,
+not legal approval or template execution. The writer
 checks declared identity/bindings and verified bytes; only the fixed native gate
 checks that those files actually resolve to the declared face. Do not infer font
 metadata or actual glyph use from a filename/hash. No global font
@@ -343,11 +401,14 @@ Writer details:
   complete font bindings and a gate-supported page. Plan selects canonical page
   dimensions from projectPressPrimitivesToIdml's point dictionary; no copied
   constants or fixture frame layout. Templates explicitly own x/y/width/height;
-  inset/gutter/spacing may be used by the caller to derive them. All frames must
-  remain within page bounds. Values are not evidence of actual text fit.
+  inset/gutter/spacing may be used by the caller to derive them. plan.frames uses
+  pageBox exclusively, seeded through projectIdmlInspectionToPlanFrames rather
+  than copying inspection.localBox. All frames must remain within page bounds.
+  Values are not evidence of actual text fit.
 - Re-emit Page bounds and related supported preference/master bounds consistently;
   do not add guessed preferences to repair the failed corpus. Emit explicit
-  rectangular PathPoints and ItemTransform translation, story Content/Br, and
+  zero-origin local rectangular PathPoints and the page-origin-adjusted
+  ItemTransform translation defined above, story Content/Br, and
   designmap references from the inspected IDs. Preserve supported resource XML
   and proven opaque entries byte-for-byte. Unknown constructs reject **before**
   any output is returned. No raw caller XML, eval or generalized XML AST API.
@@ -364,11 +425,15 @@ Writer details:
   spread bytes when requested, never just passes through the input archive.
 - Return fresh bytes and receipt only on complete success; sanitize caught parser/
   I/O/dependency errors. Digest exact output; plan/primitives use fixed-key-order
-  JSON bytes (frame/story/font arrays canonicalized by source order). Bind resource
-  package digest. A write receipt deliberately says fidelity:not-observed: fixed
+  JSON bytes (frame/story/font arrays canonicalized by source order). Set
+  assetSnapshotDigest to the supplied port's verified asset-set digest, using the
+  artifact owner's exact metadata/rights/hash recipe; it is not a template package
+  approval digest. A write receipt deliberately says fidelity:not-observed: fixed
   reference proof does not certify arbitrary new text, fit or every output.
-  Font files remain a separate admitted resource package, not automatically
-  embedded/distributed in the IDML ZIP. Missing rights/bindings are ASSET_REJECTED.
+  Font files remain separate snapshot resources, not automatically embedded or
+  distributed in the IDML ZIP. Missing rights/bindings are ASSET_REJECTED. Reuse
+  TemplateAsset/TemplateAssetProvenance schemas and createTemplateAssetSnapshot
+  quotas/digest/copy discipline; no duplicate JSON schema or resource carrier.
 
 Planned `IdmlFidelityEvidenceSchema` in idml-interchange.ts is a fixture-only
 receipt: `{sourceSha256, candidateSha256, referenceSha256, referenceInputSha256:
@@ -400,16 +465,28 @@ CRC/size/overlap/encryption/ZIP64/descriptor cases; actual streamed expansion an
 quota boundaries; invalid UTF-8, DOCTYPE/entities, namespace spoofing/depth/nodes,
 reference cycles/unknown constructs, mutation/abort/cleanup and rights/hash
 failures. Valid entity escaping, exact resources preserved and a changed story/
-rectangle survive write/reinspect. No private-node snapshots as proof of fidelity.
+rectangle survive write/reinspect. Assert the nonzero-local/translated-frame and
+nonzero-page-origin example above through helper -> write -> reinspection/helper;
+compare pageBox, not raw transform/localBox equality. Rotation/shear/scale/groups,
+ambiguous page ownership and unsupported page/spread transforms cannot yield
+writable plan frames. No private-node snapshots as proof of fidelity.
 
 Add `apps/api/tests/integration/idml-interchange.test.ts` for real library +
-resource admission + owner's PDF inspector on pinned supported artifacts (no
+asset snapshot + owner's PDF inspector on pinned supported artifacts (no
 native process required by ordinary API integration). Fixed native acceptance
 uses `python3 scripts/experiments/press-templates/idml/feasibility.py`; it returns
 nonzero for failed/missing required positive proof. Preserve original run.py's
 completed-negative semantics and its four receipt regressions. Final writer
 outputs for baseline AND independently referenced edited state must pass native
-metrics twice on the selected build, including actual text/geometry changes.
+metrics twice on the selected build, including the paired source's translated
+nonzero-local frame and canonical zero-origin output with actual text/geometry
+changes. Include a real licensed font-only createTemplateAssetSnapshot bundle
+without a template descriptor, then reuse a full admitted package's assetSnapshot
+for the same writer input. A direct factory snapshot of that full inventory must
+match admittedPackage.assetSnapshot.digest despite different manifest approvals;
+a font-only subset is a different inventory and need not share that digest.
+Changed rights claims or bytes change asset identity. Caller-buffer/readAsset mutation cannot alter either
+write. These resource cases do not replace the independent native/reference proof.
 Original negative input remains negative/unsupported, not rewritten into green.
 Missing tooling/positive input is a failed prerequisite, never a green skip.
 
@@ -422,7 +499,8 @@ helpers when useful, never replace the negative evidence with the new baseline.
 ## Producer alignment, containment and risks
 
 - **Artifact contract:** explicit direct dependency added for TemplateAsset,
-  TemplateAssetProvenance, immutable resource reads, TemplatePdfGeometry and
+  TemplateAssetProvenance, TemplateAssetSnapshot/createTemplateAssetSnapshot,
+  copied resource reads and asset-set digest, TemplatePdfGeometry and
   inspectTemplatePdf. No new descriptor source kind/admission exception/report
   extension needed for inert IDML authoring. Errors remain IDML-specific Results;
   native proof is fixture evidence, not a render adapter's executable report.
