@@ -241,7 +241,30 @@ Table-games continuation is independently owned and is not an implementation
 gate here. GLM will orchestrate Codex workers and standard fresh Astra review
 with explicit model routing, item-local evidence and no push.
 
-## Implementation-autopilot handoff (design review pending)
+## Integrated design review (2026-09-07)
+
+One standard fresh Astra design review covered all four remaining features and
+13 checkpoints. Overall ownership/order, 1A + 2C boundaries and containment/gate
+scope were accepted. Three P2 clarifications must be fixed before handoff:
+- Make schemaId the input-model identity with one bounded raw JSON → model
+  validation/defaulting → projection → mapped-hash pipeline across engines.
+- Give IDML fonts a verified asset-snapshot port, not a fake full template package.
+- Define IDML local/spread/page-relative boxes and transform composition so a
+  translated inspected frame cannot be translated again during writing.
+
+No new operator question. All three clarifications are now resolved in
+4ba0506 (common input pipeline/asset snapshot), 73d4b6c (Typst consumer) and
+6abba5c (IDML coordinates/resource consumer). Host verification checked the
+producer/consumer signatures, stale-name sweep, coordinate arithmetic,
+dependency closure, story stages, document links and diff hygiene. No second
+independent pass is required by standard weight.
+
+**Design verdict: ready for implementation, with the recorded provisioning and
+IDML positive-evidence gates.** This is design approval, not proof that any new
+runtime, parser, renderer or enforcement code exists. Implementation has not
+begun; no main-model switch or push occurred.
+
+## Implementation-autopilot handoff (ready)
 
 The operator approved a full design-first handoff. The four remaining feature
 bodies and their checkpoint stories are the implementation specification, not
@@ -253,6 +276,10 @@ this chat. No production implementation or main-model switch has occurred.
   copied asset snapshots, content binding, required-capability checks, source-bound
   CSS observations and actual PDF inspection. cpuQuota is aggregate CPU rate;
   cpuMs is a separate cumulative ceiling or null. No primitive types enter it.
+  prepareTemplateContent owns raw bounded bytes → input-root validation/defaults
+  → projection → mapped hash across both engines. schemaId names the input model.
+  TemplateAssetSnapshot also serves font-only resources without a fake template
+  descriptor; asset-set digest is not full-package approval.
 - Primitives own numeric point page/spacing data and CSS/Typst/IDML-value
   projections. No unused color/font/version fields or template frame composition.
   Its feature depends on contract's PDF inspection for integration verification;
@@ -265,6 +292,9 @@ this chat. No production implementation or main-model switch has occurred.
   exception. Its first checkpoint requires independently referenced positive
   geometry/text evidence; none is assumed available from the negative corpus.
   No reject-all/no-op implementation or input manipulation can close that feature.
+  Inspection keeps localBox/rawTransform; write plans use pageBox relative to
+  the page top-left. The explicit conversion applies translation/page origin
+  once; unsupported transforms cannot masquerade as page-relative geometry.
 
 ### Execution scope and order
 
@@ -296,8 +326,8 @@ records. Do not dispatch one agent per story by default.
 
 ### Verification and review
 
-Use actual package commands: shared typecheck/test; API typecheck/test:unit/
- test:integration; web tests/build for changed CSS consumers; the planned real
+Use actual package commands: shared typecheck/test; API typecheck, test:unit and
+test:integration; web tests/build for changed CSS consumers; the planned real
 Chromium/PDF and contained-runtime checks. The shared package has no build script.
 Preserve source inputs and recorded baseline evidence. No raw PDF-byte equality
 as a universal layout gate, no font readiness relabeled as glyph use, and no

@@ -129,6 +129,15 @@ content-field binding, variants, asset dependencies and capabilities.
 Previews and tested capacity examples accompany it as fixture evidence.
 Platform adapters may remain `PressContent`-specific; card-shaped data is
 a portability probe for the envelope, not a second platform product.
+`schemaId` identifies the input model consistently across engines: bounded raw
+JSON checks precede model validation/defaulting, then projection and hashing.
+CSS and Typst must not give the same model ID different root/binding semantics.
+
+A verified asset-only snapshot carries identities, rights declarations, copied
+bytes and an asset-set digest independently of a full template descriptor.
+IDML font resources therefore need no fictitious executable source, variants or
+fixture records. Asset verification does not itself approve code execution or
+prove legal permission; consumers retain their required rights checks.
 
 A **render report** records evidence for one actual invocation. The approved
 initial CSS slice measures print-DOM geometry/fit, selection/truncation/fallback,
@@ -185,6 +194,11 @@ IDML delivery begins with a bounded positive-reference feasibility gate. Missing
 or failing independently referenced geometry/text evidence stops that branch;
 it does not block the working CSS/Typst path or justify an automatic new renderer.
 No production native-preview runtime is implied by the inert reader/writer.
+IDML inspection retains explicitly local boxes and raw parent transforms;
+write plans use page-relative boxes. A bounded conversion applies translation
+and page origin once, rather than copying inspected coordinates and applying
+the transform again. Unsupported transforms remain unsupported, not normalized
+away to make a fidelity test pass.
 
 Commercial-print verification is outside this initial arc. When required, validate
 an actual printer recipe, ICC/output intent, trim/bleed, fonts, transparency and
