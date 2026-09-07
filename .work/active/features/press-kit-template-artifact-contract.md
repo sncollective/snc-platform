@@ -308,6 +308,8 @@ success yet; their later owner extends the single schema.
 
 **Planned files:** `apps/api/src/services/template-admission.ts`,
 `apps/api/src/services/template-content-binding.ts`,
+`apps/api/src/services/template-asset-snapshot.ts`,
+`apps/api/src/services/press-template-input-models.ts`,
 `apps/api/src/services/template-artifact-error.ts`.
 The trickiest unit is binding approval to the exact bounded bytes later consumed,
 not validating a directory once and reopening changed paths during execution.
@@ -316,11 +318,23 @@ not validating a directory once and reopening changed paths during execution.
 export type TemplatePackageApproval = Readonly<{
   digest: string; approvedBy: string; approvedAt: string;
 }>;
+// template-asset-snapshot.ts owns the common verified asset port/factory.
+export interface TemplateAssetSnapshot {
+  readonly assets: readonly TemplateAsset[];
+  readonly digest: string; // verified asset-set identity, not approval
+  readAsset(assetId: string): Result<Uint8Array, TemplateArtifactError>;
+}
+export const createTemplateAssetSnapshot: (
+  assets: readonly TemplateAsset[],
+  contents: readonly Readonly<{ assetId: string; bytes: Uint8Array }>[],
+) => Result<TemplateAssetSnapshot, TemplateArtifactError>;
+// template-admission.ts consumes that port; approval still binds the full package.
 export interface AdmittedTemplatePackage {
   readonly descriptor: TemplatePackageDescriptor;
-  readonly digest: string;
+  readonly digest: string; // full package approval digest
   readonly approval: TemplatePackageApproval;
-  readAsset(assetId: string): Result<Uint8Array, TemplateArtifactError>;
+  readonly assetSnapshot: TemplateAssetSnapshot;
+  readAsset(assetId: string): Result<Uint8Array, TemplateArtifactError>; // delegates
 }
 export const admitTemplateDirectory: (
   directory: string, approval: TemplatePackageApproval,
@@ -329,14 +343,29 @@ export const checkTemplateRequirements: (
   required: TemplateRenderRequirements, profile: TemplateExecutionProfile,
   supported: readonly TemplateObservationKey[], mode: "layout" | "pdf",
 ) => Result<void, TemplateArtifactError>;
-export const bindTemplateContent: (
-  mapping: TemplateContentMapping, inputJson: string,
-) => Result<Record<string, TemplateJsonValue>, TemplateArtifactError>;
+// template-content-binding.ts owns the preparation port/result/pipeline.
+export interface TrustedTemplateInputModel {
+  readonly schemaId: string;
+  validateAndDefault(raw: TemplateJsonValue): Result<unknown, TemplateArtifactError>;
+}
+export type PreparedTemplateContent = Readonly<{
+  bindings: Readonly<Record<string, TemplateJsonValue>>;
+  inputSha256: string;
+  mappedInputSha256: string;
+}>;
+export const prepareTemplateContent: (
+  mapping: TemplateContentMapping, inputJson: Uint8Array,
+  models: readonly TrustedTemplateInputModel[],
+) => Result<PreparedTemplateContent, TemplateArtifactError>;
+// press-template-input-models.ts: trusted source-owned callbacks, never JSON code.
+export const PRESS_CONTENT_INPUT_MODEL: TrustedTemplateInputModel;
+export const PRESS_RELEASE_INPUT_MODEL: TrustedTemplateInputModel;
 ```
 
 Export `TemplateJsonValueSchema`/`TemplateJsonValue` from shared as bounded finite
 JSON; `JsonObjectSchema` is its local record form. Production implementations
-infer all wire types; only the opaque API handle/approval use these TS interfaces.
+infer all wire types; the handles, trusted validator port and preparation result
+above are API-only interfaces, not additional JSON/provenance schemas.
 
 - **Private-directory policy (Linux):** caller is a trusted operator/composition
   root supplying an already approved digest. Accepted owners are the running
@@ -374,22 +403,69 @@ infer all wire types; only the opaque API handle/approval use these TS interface
   `[path, byteLength, sha256]` tuples from actual captured buffers. Hash manifest
   **raw bytes**, not a reserialized object. Compare supplied approval digest only
   after validating the snapshot. Never issue approval automatically. Freeze the
-  parsed descriptor/approval; retain private byte copies; readAsset returns a
-  copy, never a mutable backing buffer or a path to reopen. No installation/cache
-  persistence service is added. Source edits after admission cannot affect it.
+  parsed descriptor/approval; construct assetSnapshot through the common factory
+  below and delegate readAsset to it. Never expose a mutable backing buffer or a
+  path to reopen. No installation/cache persistence service is added. Source
+  edits after admission cannot affect it.
+- **Verified asset-only port:** createTemplateAssetSnapshot requires 1–128 unique
+  TemplateAsset IDs/paths and exactly one provided byte buffer per declared ID;
+  missing/extra/duplicate buffers reject. Reuse the same shared asset/provenance
+  schemas, private path/kind/signature rules and depth-8 path limit; no second
+  carrier or provenance model. Bound metadata to 128 KiB canonical digest-input
+  bytes, each payload to 8 MiB and aggregate payload to 32 MiB before copies.
+  Copy buffers before hashing; verify declared byteLength/hash against those
+  copies. Deep-freeze cloned metadata and the handle; readAsset returns a fresh
+  copy or INPUT_INVALID for an absent ID. Invalid metadata/buffer inventory is
+  INVALID_PACKAGE; limits and hash mismatches use LIMIT_EXCEEDED and
+  INTEGRITY_MISMATCH. No filesystem/network I/O, template source/content/variants/
+  fixtures or caller approval record is required for a font-only set.
+  Asset-set digest is SHA-256 of UTF-8 JSON.stringify(["template-assets", rows]);
+  rows are ASCII path-sorted `[id,path,kind,byteLength,sha256,[origin,revision,
+  license,redistribution,embedding]]` tuples, with lengths/hashes verified from
+  captured bytes. This binds all declared metadata/rights claims but is **not**
+  the raw-manifest/full-package approval digest above. Provenance/rights remain
+  caller claims: consumers check allowed rights before consumption; identity
+  verification is not automatic legal approval. Directory admission reuses this
+  factory, retaining its stricter manifest-inclusive aggregate bound. IDML takes
+  the same port directly or reuses admittedPackage.assetSnapshot, not a phantom
+  executable package or new public resource endpoint.
 - **Inert is not executable:** `.typ` bytes can be admitted/identified, but this
   feature registers no Typst executor. Unknown adapter IDs cannot execute. CSS
   admits only a source-bound registry adapter; package source/assets never
   replace its HTML/CSS/script. Denied/unknown rights cannot be treated as permission
   by an asset-consuming adapter; unused evidence assets remain inert declarations.
-- **Binding:** parse at most 1 MiB input JSON, depth 32 and 50,000 nodes; reject
-  `__proto__`, `constructor`, `prototype` keys and pointer tokens. RFC 6901
-  pointers only (empty root allowed, correct `~0/~1`, no URI fragment, wildcard,
-  expression or prototype lookup); object reads use own properties, array tokens
-  are canonical in-range nonnegative integers. Missing required values error;
-  missing optional values omit the binding. Never eval, download a schema or
-  interpret a string as a URL to fetch. Hash exact inputJson bytes and deterministic
-  sorted-key mapped JSON, excluding server credentials, for report provenance.
+- **One preparation pipeline:** prepareTemplateContent owns the entire sequence;
+  neither CSS nor Typst pre-parses/Zod-validates input or reimplements projection.
+  (1) Bound inputJson to 1 MiB **before copying**, snapshot the supplied raw UTF-8
+  bytes, and hash those exact bytes as inputSha256. Strict UTF-8/JSON decoding and
+  a bounded token walk enforce depth 32 (root depth 1), 50,000 value/container/key
+  nodes and forbidden decoded keys `__proto__`, `constructor`, `prototype`
+  **before domain Zod can strip unknown keys**. Check every raw subtree, including
+  overwritten duplicate-key values; do not rely on walking JSON.parse output
+  alone. The bounded token check precedes object materialization with JSON.parse;
+  reject nonfinite decoded numbers before invoking the model callback too.
+  (2) Select the trusted registered model by mapping.schemaId and call its
+  validateAndDefault once on the raw root. schemaId identifies this input model,
+  not a bound field's schema. (3) Check the callback result again for bounded
+  finite JSON, forbidden keys, depth/nodes and <=1 MiB canonical bytes; reject
+  undefined/nonfinite/cyclic/non-JSON results, copy and deep-freeze it.
+  (4) Apply RFC 6901 projection to that validated/defaulted root: empty root
+  allowed, correct `~0/~1`, no URI fragment/wildcard/expression/prototype tokens;
+  own-property reads only and canonical in-range array integers. Missing required
+  values error; missing optional values omit the binding. Bound the resulting
+  binding object by the same depth/node/1 MiB limits, including duplicated roots.
+  (5) Return frozen bindings and mappedInputSha256 over canonical mapped JSON
+  **after defaults and projection**, never a raw/pre-default model hash.
+  Canonical JSON recursively sorts object keys by JS UTF-16 code-unit order,
+  preserves array order and uses JSON.stringify scalar spelling/no whitespace;
+  enforce encoded-byte caps while producing it. No eval/schema download/resource
+  resolution; server credentials/context never enter these hashes. Raw/model/
+  pointer failures use INPUT_INVALID; quotas use LIMIT_EXCEEDED.
+  PRESS_CONTENT_INPUT_MODEL (`press-content`) wraps existing PressContentSchema;
+  PRESS_RELEASE_INPUT_MODEL (`press-release`) wraps ReleaseOneSheetSchema. Both
+  live in the shared API helper press-template-input-models.ts so CSS and Typst
+  consume the same source-owned validators/defaults. Card contract tests supply
+  a trusted card-deck-fixture validator, not a downloadable schema.
 - **Requirements:** union descriptor requirements with caller requirements,
   never weaken either. Admission necessarily performs bounded package-directory
   I/O to validate/hash the snapshot. Render preflight then compares requirements
@@ -411,7 +487,13 @@ and status from a fixed local map. Reasons: `INVALID_PACKAGE`, `UNSUPPORTED_FORM
 become Result errors with sanitized messages; no absolute private paths or raw
 input in reports. Early admission/authorization failures have no report. Once
 rendering starts, failures carry whatever evidence was genuinely captured; PDF
-bytes are never returned on a failed Result.
+bytes are never returned on a failed Result. Malformed descriptor/mapping or
+unknown requirement names there use INVALID_PACKAGE; malformed request/unknown
+request requirement names use INPUT_INVALID. A well-formed schemaId not registered
+for the selected adapter, or an unavailable adapter, uses ADAPTER_UNAVAILABLE;
+this is not malformed JSON/model data. Known observation/guarantee names that the
+profile cannot supply use UNSUPPORTED_REQUIREMENT (including glyphFonts/images
+where unavailable), never the unknown-name classification.
 
 ### 3. Source-bound CSS reporting path (checkpoint: css-evidence)
 
@@ -422,7 +504,7 @@ The trusted context is supplied by an already authorized service/operator caller
 
 ```ts
 export type PressTemplateRenderRequest = Readonly<{
-  package: AdmittedTemplatePackage; inputJson: string; variantId?: string;
+  package: AdmittedTemplatePackage; inputJson: Uint8Array; variantId?: string;
   mode: "layout" | "pdf"; requirements: TemplateRenderRequirements;
   parameters: { orientation?: OneSheetOrientation; theme?: PdfExportTheme; destinationUrl?: string };
 }>;
@@ -461,11 +543,20 @@ there is no global report sink. Legacy browser exceptions remain unchanged.
   functions call the same preparation then legacy renderBrowserPdf; registry
   render function identity and exports stay intact. The new service dispatches
   `prepare` via PRESS_TEMPLATE_REGISTRY, then the reporting browser path.
-- Source adapterId is the existing PressProductId. New mapping schemaId is
-  `press-content` with a `content` binding for band/live products, or
-  `press-release` with a `release` binding for release products; validate those
-  values with existing PressContentSchema/ReleaseOneSheetSchema. Additional
-  bindings are rejected by these adapters, not by the neutral envelope. Resolve
+- Source adapterId is the existing PressProductId. Band/live products accept
+  exactly `{schemaId:"press-content",bindings:[{name:"content",pointer:"",required:true}]}`;
+  release products accept exactly
+  `{schemaId:"press-release",bindings:[{name:"release",pointer:"",required:true}]}`.
+  Their inputJson bytes contain the raw PressContent or ReleaseOneSheet root,
+  **not** a `{content:...}`/`{release:...}` envelope. After requirement/context and
+  mapping-shape preflight, call prepareTemplateContent(descriptor.content,
+  request.inputJson, [PRESS_CONTENT_INPUT_MODEL]) for band/live or the analogous
+  PRESS_RELEASE_INPUT_MODEL list for releases. Only a registered model's wrong
+  binding name/pointer/required flag is INVALID_PACKAGE; unregistered schemaId
+  is ADAPTER_UNAVAILABLE. Use returned bindings.content/release as the already
+  validated/defaulted model and returned hashes unchanged. Additional bindings
+  are rejected here, not by the neutral envelope. No second Zod/defaulting pass.
+  Resolve
   automatic band orientation and EPK mode using existing registry functions;
   caller variantId, if present, must match the actual resolved variant. Validate
   descriptor variant/pagination/output claims against the registry, never use
@@ -586,7 +677,17 @@ API merely because this helper exists.
 
 - **schemas-admission:** new `packages/shared/tests/template-artifact.test.ts`
    and `apps/api/tests/services/template-admission.test.ts`,
-   `template-content-binding.test.ts`. Temporary private directory factory, no
+   `template-asset-snapshot.test.ts`, `template-content-binding.test.ts`. Asset
+   tests cover real licensed font-only bytes with no template descriptor, reuse
+   from a full admitted package, metadata/input/output mutation isolation,
+   inventory/hash/quota failures and rights-claim digest changes without approval.
+   Preparation tests reject forbidden/deep/oversized unknown raw subtrees before
+   a stripping validator runs, including escaped keys/overwritten duplicates;
+   defaults precede root/field projection. Same semantic defaulted bindings with
+   different raw whitespace/omitted defaults retain different exact raw hashes
+   but identical mapped hashes. Test post-validator invalid/oversized values,
+   projection amplification and unregistered-model vs malformed-input vs known
+   unavailable-observation errors. Temporary private directory factory, no
    checked-in binary corpus. Exercise valid CSS and card declarations, untrusted
    previews/fixture claims, missing/wrong approval, path/alias/symlink/hardlink/
    special-file cases, exact byte/count boundaries, mutation before/during/after
@@ -602,6 +703,9 @@ API merely because this helper exists.
    reports with distinct inputs/resources, deadlines/queue/page/listener cleanup,
    print-only resource failures, overflow and PDF-required/layout-only rejection.
    Verify glyphFonts/resourceBytes stay unavailable, not empty observed arrays.
+   All CSS fixture descriptors use the exact required empty-root content/release
+   mapping above and raw input-model roots; assert those displayed forms and
+   reject envelope/non-root/optional/additional-binding forms for these adapters.
 - **pdf-inspection:** new services/template-pdf-inspection.test.ts uses actual
    pdf-lib-generated multi-page, differing MediaBox/CropBox and rotated PDFs;
    malformed/encrypted/oversized/page-limit cases exercise fail-closed behavior.
@@ -671,16 +775,20 @@ existing external contract, not a new compatibility framework.
   TemplateRenderRequirements, TemplateGuarantee, TemplateObservationKey,
   TemplateExecutionProfile, TemplateRenderReport and the named observation types.
   These are planned contracts; dependent designs import the implementation later.
-- **Admission owner:** admitTemplateDirectory returns AdmittedTemplatePackage;
-  readAsset returns copied Uint8Array bytes verified against descriptor identities.
-  Caller approval binds digest; manifest cannot approve itself or grant network.
-  Specialized IDML carrier handling stays separate and must produce compatible
-  asset/provenance identities, not smuggle ZIP/XML through directory admission.
+- **Admission/asset owner:** admitTemplateDirectory returns AdmittedTemplatePackage
+  with assetSnapshot and delegated copied readAsset. createTemplateAssetSnapshot
+  supplies the same verified port for font-only resources; asset-set digest is
+  distinct from full-package caller approval. Shared metadata/rights claims are
+  not legal certification. Specialized IDML handling stays separate; no ZIP/XML
+  exception to directory admission.
 - **Execution seam:** checkTemplateRequirements enforces descriptor+caller union
-  against server capabilities and output mode; bindTemplateContent is bounded
-  RFC6901 projection with no eval. renderPressTemplate proves this seam now with
-  trusted CSS and no imported code. Programmatic orchestration reuses it rather
-  than creating another worker or report vocabulary.
+  against capabilities/mode. prepareTemplateContent(mapping, rawBytes, trustedModels)
+  owns bounded raw checks -> input-root validation/defaults -> bounded finite model
+  -> RFC6901 bindings -> canonical mapped hash; exact raw hash remains separate.
+  CSS requires content/release empty-root bindings; Typst uses the same PressContent
+  validator with approved field bindings. No duplicated adapter pipeline or
+  separate public projection API. Programmatic orchestration reuses these owners and
+  the same errors/report vocabulary.
 - **Typst:** source requires exact engineVersion (measured WASM `0.14.2`, not JS
   package `0.7.0`); revision is only an author/source label. Its owner defines the
   fixed module ABI/render hook, rejects unsupported/mismatched engines before

@@ -22,14 +22,27 @@ worker assignment. No code exists from this design pass.
 Planned shared owner: `packages/shared/src/template-artifact.ts` with named
 Zod schemas/inferred types for descriptor, assets/provenance, mapping,
 requirements/profile and observations/report. Shared must not import Node or
-primitive types. API-only admission, content binding and error modules follow
-the exact parent signatures and limits.
+primitive types. API-only admission, template-asset-snapshot.ts,
+template-content-binding.ts, press-template-input-models.ts and error modules
+follow the exact parent signatures and limits.
 
 Admission requires caller approval of the exact snapshot digest, bounds and
 validates a private directory with template.json, rejects unsupported carriers
 without parsing, and serves copied verified bytes without reopening mutable
-paths. RFC6901 mapping operates on bounded JSON, never eval/prototype access or
-schema/resource fetching. Admitted Typst bytes remain inert; only the existing
+paths. AdmittedTemplatePackage exposes assetSnapshot and delegates readAsset to
+that same port. createTemplateAssetSnapshot(metadata, providedBuffers) also
+supports font-only resources with no source/content/variants/fixtures: reuse the
+parent's asset/provenance schemas, 128-asset/128-KiB-metadata/8-MiB-file/32-MiB-total
+bounds, immutable copies and exact asset-set digest recipe. That digest binds
+caller rights claims, not legal approval or the full package approval digest.
+
+prepareTemplateContent(mapping, rawBytes, trustedModels) is the sole pipeline:
+bounded raw UTF-8 JSON token/forbidden-key/depth/node checks before domain Zod
+strips anything -> trusted root validation/defaulting -> bounded finite JSON ->
+RFC6901 projection -> canonical mapped hash. Return frozen bindings plus exact
+raw inputSha256 and post-default/projection mappedInputSha256. No eval/prototype
+access or schema/resource fetching. Press models live in the common API helper;
+card tests provide a trusted model callback. Admitted Typst bytes remain inert; only the existing
 source-bound CSS adapter is initially executable. Source revision is an author
 label; Typst requires an exact engineVersion (measured WASM 0.14.2, not JS 0.7.0).
 The Typst owner defines its fixed ABI/hook and rejects unsupported engines before
@@ -48,8 +61,19 @@ execution. Built-ins report the current server build, not author-revision equali
   guarantees/observations, including PDF-required with layout-only mode. Earlier
   admission directory/hash reads are allowed; invalid render requirements must
   prevent downstream content authorization/metadata/storage and browser I/O.
-- Mapping tests cover valid escapes/root/arrays, missing required vs optional,
-  reserved prototype tokens, invalid pointers and bounded malformed JSON.
+- Preparation tests cover valid escapes/root/arrays, missing required vs optional,
+  reserved pointer tokens and malformed raw JSON. Forbidden/escaped keys and
+  deep/oversized unknown subtrees (including overwritten duplicate values) reject
+  before a stripping validator runs. Defaults precede projection; whitespace and
+  omitted-vs-explicit defaults change raw hashes but not equal mapped hashes.
+  Bound invalid/oversized callback results and projection amplification.
+- Distinguish malformed descriptor/request (INVALID_PACKAGE/INPUT_INVALID),
+  well-formed unregistered model (ADAPTER_UNAVAILABLE), and known unavailable
+  observation (UNSUPPORTED_REQUIREMENT); no source/downstream I/O on rejection.
+- Asset factory tests use real licensed font-only buffers and a full package's
+  assetSnapshot, proving identical asset-set digests independent of manifest
+  approval, rights-claim/hash changes, exact inventory/quotas and metadata/input/
+  returned-byte mutation isolation. Identity validation never grants legal rights.
 - At implementation, run `bun run --filter @snc/shared typecheck`,
   `bun run --filter @snc/shared test`, `bun run --filter @snc/api typecheck`,
   and targeted `bun run --filter @snc/api test:unit` verification.

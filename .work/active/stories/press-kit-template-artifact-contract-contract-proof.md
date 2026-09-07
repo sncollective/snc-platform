@@ -15,8 +15,10 @@ updated: 2026-09-07
 
 ## Design checkpoint
 
-Verify the complete admission -> mapping -> trusted CSS preparation -> print
-layout -> actual PDF inspection -> report boundary. The earlier pdf-inspection
+Verify admission -> prepareTemplateContent (bounded raw-byte checks, trusted
+model-root validation/defaults, bounded finite result, RFC6901 projection and
+mapped hash) -> trusted CSS preparation -> print layout -> actual PDF inspection
+-> report. The earlier pdf-inspection
 checkpoint already owns the real helper/dependency; this checkpoint consumes
 it rather than completing a previously mocked production import. No dependency is installed and no implementation test is claimed by
 this design checkpoint.
@@ -44,6 +46,11 @@ hard containment of Chromium or in-process parsing.
   `bun run --filter @snc/shared test`, `bun run --filter @snc/api typecheck`,
   `bun run --filter @snc/api test:unit` and
   `bun run --filter @snc/api test:integration` (no shared build script).
+- Fixtures supply raw PressContent/ReleaseOneSheet-root UTF-8 bytes and required
+  content/release bindings at pointer "", never wrapper input envelopes. Shared
+  preparation supplies exact raw inputSha256 and post-default/projection
+  mappedInputSha256; equal semantic inputs with different raw spelling/default
+  presence prove the distinction through the real CSS path.
 - Reports carry engine/build/input provenance and explicit unavailable glyph/font
   and resource-byte observations. Repeat checks compare layout, not raw PDF bytes.
 

@@ -20,6 +20,13 @@ and existing press-pdf.ts/browser-pdf.ts/press-template-registry.ts. Use the
 parent's exact planned request/context, preparation and capture signatures.
 This is not a new HTTP endpoint or worker; all production interfaces are planned.
 
+The reporting request carries inputJson:Uint8Array containing the raw model root.
+After requirements/context preflight, use prepareTemplateContent with the common
+PRESS_CONTENT_INPUT_MODEL or PRESS_RELEASE_INPUT_MODEL. Its bounded raw checks
+precede root validation/defaults, bounded finite JSON, projection and mapped hash;
+never pre-parse or revalidate/default binding values in this adapter. Band/live
+requires exactly content at pointer "", required:true, schemaId press-content;
+release requires release at pointer "", required:true, schemaId press-release.
 The reporting service validates actor/content and all image authorization before
 metadata/storage preparation. Registry-bound trusted preparation provides actual
 selection/truncation/fallback evidence and options. Instrument the real branches
@@ -29,6 +36,12 @@ package files or package-authorized network destinations.
 
 ## Acceptance evidence
 
+- All CSS descriptors/fixtures use the exact required empty-root mapping and raw
+  model-root bytes, not content/release input envelopes. Assert both displayed
+  descriptor forms; reject non-root/optional/additional bindings. Shared defaults
+  and raw/mapped hashes survive unchanged; unregistered schemaId is
+  ADAPTER_UNAVAILABLE, malformed mapping/input is INVALID_PACKAGE/INPUT_INVALID,
+  and known unavailable observations are UNSUPPORTED_REQUIREMENT.
 - Existing public PDF exports, route auth/errors and registry render identities
   remain; live-page one-pager retains web-pagination rather than forced one-page.
 - Regression cases preserve caps, word truncation, pinned density, EPK mode/body
