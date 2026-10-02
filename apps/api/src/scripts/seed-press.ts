@@ -198,7 +198,9 @@ const ANIMAL_FUTURE_PRESS_CONTENT: PressContent = {
       // the other pulls are available for a variant if the operator wants a
       // grid pass with a shortened story instead.
       lyricPulls: [
-        "You tryyyyyyy",
+        // Display-copy decision (operator, 2026-10-02): display pulls use the
+        // short form; canonical lyric filings keep the verbatim stylization.
+        "You try",
       ],
       photos: [
         { key: "creators/375328a0-b99f-4961-80c5-65f8140cf35b/press/banner-v01.jpg", alt: "Animal Future reflected in a narrow vehicle side mirror", credit: "Hayley Herriges" },
