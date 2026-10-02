@@ -1005,8 +1005,9 @@ const releaseEpkSheet = async (
       )
     : null;
 
+  // catalogNumber renders as the bold facts prefix in the hero template —
+  // do not repeat it inside the facts join (double render when set).
   const facts = [
-    release.catalogNumber,
     release.releaseDate,
     release.duration,
     release.genre,
@@ -1053,7 +1054,7 @@ const releaseEpkSheet = async (
     mode,
     bodyHtml: `<article data-pdf-sheet class="epk-sheet" data-template-region="sheet">
 <header class="mast"><strong>S/NC RECORDS</strong><span>SINGLE EPK</span></header>
-${heroSrc ? `<div class="hero ${triptych ? "hero-triptych" : "hero-solo"}" data-template-image="hero"><img src="${escapeHtml(heroSrc)}" alt="${escapeHtml(heroAlt)}"><div class="hero-copy"><div><span class="artist">Animal Future</span><h1>${escapeHtml(release.title)}</h1></div><div class="facts">${release.catalogNumber ? `<b>${escapeHtml(release.catalogNumber)}</b>` : ""}${facts.map((fact) => escapeHtml(fact)).join(" · ")}</div></div></div>` : `<div class="hero hero-empty"><h1>${escapeHtml(release.title)}</h1></div>`}
+${heroSrc ? `<div class="hero ${triptych ? "hero-triptych" : "hero-solo"}" data-template-image="hero"><img src="${escapeHtml(heroSrc)}" alt="${escapeHtml(heroAlt)}"><div class="hero-copy"><div><span class="artist">Animal Future</span><h1>${escapeHtml(release.title)}</h1></div><div class="facts">${release.catalogNumber ? `<b>${escapeHtml(release.catalogNumber)}</b> · ` : ""}${facts.map((fact) => escapeHtml(fact)).join(" · ")}</div></div></div>` : `<div class="hero hero-empty"><h1>${escapeHtml(release.title)}</h1></div>`}
 <div class="epk-body">
 <div>
 ${pulls.length ? `<div class="pull">&ldquo;${escapeHtml(pulls[0] ?? "")}&rdquo;</div>` : ""}

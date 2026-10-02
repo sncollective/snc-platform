@@ -16,7 +16,7 @@ if (process.env.ALLOW_DEMO_SEED !== "true") {
 const ANIMAL_FUTURE_PRESS_CONTENT: PressContent = {
   enabled: true,
   template: "A",
-  tagline: "New single “This Hell” out Sep 17, 2026 · debut LP “Survived By” in 2027",
+  tagline: "New single “It’s a Scam” out Oct 29 · debut LP “Survived By” in 2027",
   members: [
     { name: "LeAnna Warren", role: "vocals, electric guitar", bio: "Playful command of unapologetic lyrics and soaring melodies." },
     { name: "Charles Tyrie", role: "drums", bio: "Bringing a technical backbone energized by punk chops." },
@@ -75,9 +75,9 @@ const ANIMAL_FUTURE_PRESS_CONTENT: PressContent = {
   highlights: [
     {
       eyebrow: "Out now",
-      title: "The Illusionist",
+      title: "This Hell",
       description:
-        "First single from the debut LP Survived By — released Aug 6, 2026.",
+        "Out Sep 17, 2026 — second single from Survived By.",
     },
     {
       eyebrow: "Standout track",
@@ -87,8 +87,8 @@ const ANIMAL_FUTURE_PRESS_CONTENT: PressContent = {
     },
     {
       eyebrow: "Next single",
-      title: "This Hell",
-      description: "Out Sep 17, 2026 — second single from Survived By.",
+      title: "It’s a Scam",
+      description: "Out Oct 29, 2026 — third single from Survived By.",
     },
   ],
   releases: [
@@ -156,6 +156,58 @@ const ANIMAL_FUTURE_PRESS_CONTENT: PressContent = {
       ],
       preSaveUrl: "https://distrokid.com/hyperfollow/animalfuture1/this-hell?ref=release",
     },
+    {
+      slug: "its-a-scam",
+      title: "It’s a Scam",
+      catalogNumber: "SNCR-003",
+      releaseDate: "2026-10-29",
+      format: "digital single",
+      genre: "Alternative / indie rock",
+      // ISRC/UPC pending DistroKid issuance (cycle-3 brief, 2026-10-02) —
+      // null for the Tier-1 render; re-run the seed+fetch once issued.
+      isrc: null,
+      upc: null,
+      duration: "3:22",
+      personnel: [
+        "LeAnna Warren (vocals, electric guitar)",
+        "Charles Tyrie (drums)",
+        "Jarod Ford (bass)",
+        "Connor Mandli (electric guitar)",
+      ],
+      writtenBy: "LeAnna Warren (lyrics & music) · Charles Tyrie (music) · Jarod Ford (music) · Connor Mandli (music)",
+      producedBy: "Kevin Cook & Doug Wooldridge",
+      mixedMasteredBy: "Doug Wooldridge @ S/NC Studio",
+      copyrightLine: "℗ 2026 S/NC Records · © 2026 Warren, Tyrie, Ford, Mandli",
+      publisherLine: "S/NC Publishing",
+      label: "S/NC Records",
+      fcc: "clean",
+      // Cycle-2 operator precedent stands for v1: no album art on the single
+      // EPK (artKey null — hero photo carries the page). The cycle-3 manifest
+      // proposed af-s02-art-v01 as release face, but the cover row (+~94px)
+      // tips the half-letter fit against 4 lyric pulls; operator picks at
+      // review (face + drop theme-line pull fits with ~0px slack; face +
+      // 4 pulls does not).
+      artKey: null,
+      story:
+        "“It’s a Scam” is a late-night drive with only yourself for company, shameless brooding and the inner dialogue of trying to find light and comfort in the darkness. Shoegazing verses paint the scene with shimmering vibraphone and tender vocals, giving way to an undeniably catchy chorus straight from 90s alt rock radio. Directionless, lost, you’re left only with the final refrain: “You try”.\n\nThird single from the debut album “Survived By”, coming March 2027.",
+      // Fit call (half-letter, measured via the reporting path): the pull
+      // grid (+59px) does not fit alongside the story — this template ships
+      // ONE large pull (like This Hell). Per the brief’s shape note, the
+      // closer “doubles as the strongest lyric pull — the page can land on
+      // it”: the refrain is the pull. The slash-hook lives in the H1/story;
+      // the other pulls are available for a variant if the operator wants a
+      // grid pass with a shortened story instead.
+      lyricPulls: [
+        "You tryyyyyyy",
+      ],
+      photos: [
+        { key: "creators/375328a0-b99f-4961-80c5-65f8140cf35b/press/banner-v01.jpg", alt: "Animal Future reflected in a narrow vehicle side mirror", credit: "Hayley Herriges" },
+        { key: "creators/375328a0-b99f-4961-80c5-65f8140cf35b/press/gallery-duo-show-v01.jpg", alt: "Jarod Ford and LeAnna Warren performing live", credit: "Ariana Cord" },
+      ],
+      // HyperFollow not live until ~Oct 22 (post Tier-1 window start) — the
+      // linktree carries the QR/LISTEN destination until then (cycle-3 brief).
+      preSaveUrl: "https://linktr.ee/animalfutureofficial",
+    },
   ],
 };
 
@@ -191,12 +243,12 @@ const withPressImages = (creatorId: string): PressContent => {
     })),
     highlights: ANIMAL_FUTURE_PRESS_CONTENT.highlights.map((highlight) => ({
       ...highlight,
-      coverArt: highlight.title === "The Illusionist"
-        ? cover("this-hell-cover-v01.jpg", "The Illusionist single artwork (album cover art)")
+      coverArt: highlight.title === "This Hell"
+        ? cover("album-back-cover-v01.jpg", "This Hell single artwork (album back cover)")
         : highlight.title === "Get to You"
           ? cover("cover-get-to-you-v01.jpg", "Get to You single artwork")
-          : highlight.title === "This Hell"
-            ? cover("album-back-cover-v01.jpg", "This Hell single artwork (album back cover)")
+          : highlight.title === "It’s a Scam"
+            ? cover("af-s02-art-v01.jpg", "It’s a Scam single artwork (album cover art)")
             : highlight.coverArt,
     })),
     gallery: [
