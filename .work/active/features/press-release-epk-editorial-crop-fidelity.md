@@ -1,0 +1,152 @@
+---
+id: press-release-epk-editorial-crop-fidelity
+kind: feature
+stage: drafting
+tags: [press, content, media-pipeline]
+parent: null
+depends_on: []
+release_binding: null
+gate_origin: null
+created: 2026-10-13
+updated: 2026-10-13
+---
+
+# Release EPK: preserve editorial crops at placement-derived resolution
+
+## Brief
+
+Correct the baseline solo release-EPK photo path so each usage has one
+operator-approved editorial crop. Delivery may resample that selection but must
+not silently reframe it. Derive raster requirements from the actual print
+placement and declared print-resolution policy, rather than introducing a
+mismatched intermediate aspect or an undersized delivery cap.
+
+Campaign requested this focused scope after the operator retained the baseline
+and declined GRID, ART, POSTER, LETTER, and dark-companion explorations. This is
+not variant productionization or a redesign. Full-frame originals stay intact;
+crop metadata remains content-owned. Final photo selection, credits, taste
+approval, and sending remain campaign/operator responsibilities.
+
+## Strategic decisions
+
+- **Settled intent:** one authoritative editorial crop per usage; no silent
+  subsequent composition decision by imgproxy fill or CSS cover. Proportionate
+  resampling is allowed; neither preserving originals nor crop ownership means
+  embedding unbounded full-resolution originals in every PDF.
+- **Scope:** baseline solo EPK hero and body photo, with regression protection
+  for other consumers of shared image helpers. No general template-picker UI,
+  triptych redesign, or global press-image migration in this delivery.
+- **Pending operator choice:** constrain crop selection to a slot ratio for
+  edge-to-edge placement, or preserve an arbitrary crop using contain/padding.
+  Campaign recommends slot-ratio-constrained, but that is NOT approval. Campaign
+  is obtaining the answer; record it here before policy-dependent design or
+  implementation. Do not ask a duplicate policy question in parallel.
+- **Body geometry is unresolved:** current body height follows support/credits
+  content. A slot-constrained policy must address that variability explicitly;
+  0.63:1 is provisional preview guidance, not a stable ratio contract. Do not
+  silently fix its height, add padding, or let credits changes invalidate an
+  approved composition.
+- **Compatibility:** design must explicitly disposition absent crops and existing
+  incompatible crop ratios. Do not silently rewrite published crop metadata or
+  alter unrelated press products to make this release fit.
+
+## Grounding
+
+Current `apps/api/src/services/press-pdf.ts` solo hero requests 2294×1163,
+then CSS places it in 528×288 CSS pixels (396×216pt, 11:6). The body requests
+413×656, then cover-fills a 150px-wide, content-height-dependent bordered box.
+The recorded baseline body box is 150×237.078125 CSS pixels. The body delivery
+width alone is below 300ppi at that placement; higher-resolution uploads cannot
+remove the renderer's delivery cap.
+
+`apps/api/src/lib/imgproxy.ts` applies the persisted normalized source crop,
+then a fixed-ratio `rs:fill` with the requested gravity. CSS cover may crop
+again. An explicit crop therefore fixes an initial window, not the final visible
+window. Matching a crop to the hero's intermediate ratio cannot eliminate the
+later mismatch; matching the final frame ratio cannot eliminate the earlier
+mismatch. Schema values are rounded to six decimals, so proof needs a justified
+pixel-rounding tolerance rather than impossible exact floating-point identity.
+
+The campaign's cycle-2 contract says to deliver full-frame originals, with crops
+set content-side and cut by imgproxy. It establishes editorial ownership, not a
+historical universal final-crop guarantee; the current operator clarification
+supplies the stronger intent. Platform precedent is
+[press-member-print-spec-aspect](../stories/press-member-print-spec-aspect.md):
+that completed correction removed a portrait → square → portrait intermediate
+for member photos, but did not repair the EPK slots.
+
+## Acceptance boundaries
+
+- An approved explicit crop is preserved through image delivery and final PDF
+  placement, within documented rounding tolerance, without distortion or a
+  second unapproved crop. Aspect mismatch follows the selected policy visibly,
+  rather than defaulting to another fill operation.
+- Image delivery requirements derive from actual slot geometry and the declared
+  print target (current intended guidance: 300ppi). Verify effective resolution
+  from retained source pixels, delivered raster, and final placement; requesting
+  a larger raster or upsampling is not proof of native detail. Insufficient
+  source resolution receives an actionable, honest outcome.
+- Resolve border/content-box dimensions and content-dependent body height. Do
+  not replace today's detached magic numbers with another independent ratio
+  table or let loading order choose body geometry.
+- Preserve the baseline half-Letter page, content, theme, and single-page fit.
+  Any necessary visible geometry change is surfaced for approval, not hidden
+  under an image-pipeline fix.
+- Prove crop fidelity with identifiable edge-marker images through the real
+  image-processing and PDF path. Exercise off-center crops, differing original
+  aspects, edge/full-axis selections, mismatch handling, and low-resolution
+  inputs where they expose distinct failure modes. URL-string assertions alone
+  do not establish final visible framing.
+- Final evidence includes the 396×612pt PDF page, actual image placement and
+  clipping, preserved marker boundaries, effective resolution, and one-page
+  fit. Include representative credits-height variation and a representative
+  campaign render. Use a vision-capable reviewer for visual claims; geometry
+  checks alone do not establish a good composition.
+- Shared-helper regression checks cover unaffected press consumers. Do not claim
+  a universal final-crop guarantee for triptych or other products not qualified
+  by this item.
+
+## Simplification opportunity
+
+Remove redundant crop stages and detached raster-size constants on this path.
+Keep one template-owned geometry source used by rendering and evidence instead
+of layering a new crop framework over the existing one. Reuse normalized crop
+metadata and the image service where sufficient; no derived uploads, speculative
+schema versions, or general template-system rewrite.
+
+## Ownership, dependencies, and timing
+
+Top-level feature; no implementation dependency on the drafting template-picker
+feature. The existing image/renderer/evidence services are already available.
+[Press-kit template picker and image specs](press-kit-template-picker-and-image-specs.md)
+is a related future consumer, not a prerequisite or a substitute for this repair.
+No dependency edges were added; the scope-time blocking query returned none.
+
+Campaign's request names photo picks around October 6–8, final approval around
+October 8–10, and pitch cutoff October 15. The host date at scoping is
+**2026-10-13**: the first two windows have passed. Campaign has been asked to
+reconfirm its live deadline. Scoping is not a delivery promise; no verified
+repair date is committed, and the operator policy answer remains pending.
+
+If the repair cannot be implemented and proved before the actual send deadline,
+campaign may propose the existing-renderer fallback with crop rects treated as
+intent. That fallback requires explicit operator acceptance of the actual final
+render and known reframing/resolution limitations. It does not close this item
+or justify calling the crop contract repaired.
+
+## Implementation touchpoints and next step
+
+Direct-read grounding was sufficient; no exploratory fan-out or implementation
+was performed during scope. Expected touchpoints:
+
+- `apps/api/src/services/press-pdf.ts`
+- `apps/api/src/lib/imgproxy.ts`
+- Existing browser-PDF/reporting seams and tests as required by final-placement proof
+- `apps/api/tests/services/press-pdf.test.ts`
+- `apps/api/tests/lib/imgproxy.test.ts`
+- `apps/api/tests/services/press-template-render.test.ts`
+
+Next: receive the operator's aspect-policy answer, then run feature-design in
+this item. No production code, campaign seed, stored images, or deliverables
+changed by this scoping operation. Foundation roll-forward is not needed for
+this bounded scope; update any affected standing assertions with implementation.
