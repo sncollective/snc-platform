@@ -122,20 +122,24 @@ feature. The existing image/renderer/evidence services are already available.
 is a related future consumer, not a prerequisite or a substitute for this repair.
 No dependency edges were added; the scope-time blocking query returned none.
 
-Campaign confirmed on **2026-10-13** that October 15 remains the Tier-1
-pitch-send cutoff, but the refreshed presser is **off that critical path**.
-Pitches use existing kit-v1/linktree links; the refreshed presser follows as a
-second touch after photo selection, this repair, and operator approval. Work
-proceeds at normal priority without a compressed schedule or committed repair
-date. The operator's aspect-policy answer remains pending.
+Campaign's latest operator relay on **2026-10-13** puts the refreshed presser
+back on the October 15 Tier-1 pitch-send path, using the **existing renderer**:
+new photos and explicit editorial-intent crop rects, followed by verification
+and explicit operator approval of the actual final render with its known
+reframing/resolution limitations. Approval is still required; the relay does
+not establish that a final render has been accepted.
 
-If a verified, operator-approved refreshed render happens to land before sends,
-campaign may include it. Otherwise no imperfect-framing fallback approval is
-needed: defer the new sheet, not the pitches. Only if the operator explicitly
-insists on sending a refreshed sheet through the unrepaired renderer does the
-fallback apply: crop rects remain intent, and the operator must accept the
-actual final render with its known reframing/resolution limitations. That
-exception neither closes this item nor establishes a repaired crop contract.
+This full crop-fidelity repair is not a prerequisite for that accepted fallback
+and has no compressed delivery commitment. The operator's aspect-policy answer
+remains pending. Shipping a refreshed PDF through the existing path neither
+closes this item nor establishes a repaired crop contract.
+
+A separate time-sensitive request moves the baseline body photo from left to
+right of the credits. That order change need not wait for this repair. Its
+blast radius is awaiting operator clarification: all solo release EPKs versus
+only It's a Scam. Do not silently apply a shared-template flip to other releases
+or expand this crop-fidelity feature to absorb the placement request. Campaign
+continues photo selection while that scope is resolved.
 
 ## Implementation touchpoints and next step
 
