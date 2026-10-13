@@ -36,18 +36,19 @@ approval, and sending remain campaign/operator responsibilities.
 - **Scope:** baseline solo EPK hero and body photo, with regression protection
   for other consumers of shared image helpers. No general template-picker UI,
   triptych redesign, or global press-image migration in this delivery.
-- **Pending operator choice:** constrain crop selection to a slot ratio for
-  edge-to-edge placement, or preserve an arbitrary crop using contain/padding.
-  Campaign recommends slot-ratio-constrained. Its October 13 follow-up reports
-  the operator accepted slot-cropped candidates for this campaign (about 5.5%
-  body-width trim and an 11:6 hero window), and explicitly labels the inferred
-  general policy as inference. That supports a provisional design direction,
-  not confirmed approval of a universal constraint or a contain/padding escape
-  hatch. The operator's earlier preference for preserving the full crop remains
-  a conflicting signal. Campaign should obtain explicit confirmation of the
-  general policy before policy-dependent implementation; do not treat silence
-  as assent or add an escape hatch merely because it seems cheap. Do not ask a
-  duplicate policy question in parallel.
+- **Operator-confirmed policy (October 13):** option (a), slot-ratio-constrained
+  cropping for edge-to-edge placement. This is an explicit answer, not inference
+  from this campaign's accepted crops. General contain/padding is not the chosen
+  alternative.
+- **Operator design extension — consumable margins:** slots get bounded geometry
+  give to absorb near-native aspect ratios without cropping, using available
+  layout margin. The motivating example is this cycle's approximately 5.5%
+  body-width mismatch. Beyond the allowed band, editorial crop selection applies.
+  Feature-design must define the numerical tolerance, deterministic geometry and
+  fit budget, how the resolved ratio reaches preview/crop selection, and what
+  happens when slack is exhausted. The example is not an approved universal
+  threshold. Slot adaptation must not reintroduce a silent downstream reframe
+  after an editorial crop has been approved.
 - **Body geometry is unresolved:** current body height follows support/credits
   content. A slot-constrained policy must address that variability explicitly;
   0.63:1 is provisional preview guidance, not a stable ratio contract. Do not
@@ -138,7 +139,7 @@ not establish that a final render has been accepted.
 
 This full crop-fidelity repair is not a prerequisite for that accepted fallback
 and has no compressed delivery commitment. The operator's aspect-policy answer
-remains pending. Shipping a refreshed PDF through the existing path neither
+and consumable-margin extension are now available for feature-design. Shipping a refreshed PDF through the existing path neither
 closes this item nor establishes a repaired crop contract.
 
 A separate time-sensitive request moves the baseline body photo from left to
@@ -160,7 +161,7 @@ was performed during scope. Expected touchpoints:
 - `apps/api/tests/lib/imgproxy.test.ts`
 - `apps/api/tests/services/press-template-render.test.ts`
 
-Next: receive the operator's aspect-policy answer, then run feature-design in
-this item. No production code, campaign seed, stored images, or deliverables
-changed by this scoping operation. Foundation roll-forward is not needed for
+Next: run feature-design in this item with the confirmed slot-ratio policy and
+bounded consumable-margin requirement. No production code, campaign seed, stored
+images, or deliverables changed by this scoping operation. Foundation roll-forward is not needed for
 this bounded scope; update any affected standing assertions with implementation.
