@@ -65,6 +65,13 @@ approval, and sending remain campaign/operator responsibilities.
   guidance, not authorization to implement those controls while the feature is
   parked. Interim declared render overrides must not be advertised as persisted
   release settings.
+- **Nonbreaking emphasis (operator, October 13):** emphasized/accented phrases
+  wrap as units, never across line boundaries. Template design must preserve
+  this grouping (the motivating regression was red “Survived By” splitting
+  across two lines). Fit verification must cover reflow from nonbreaking spans;
+  do not silently shrink text, split the phrase, or drop copy to force a fit.
+  An overlong phrase requires a surfaced fit/content decision. This joins the
+  future template guidance; recording it does not resume the parked feature.
 - **Body geometry is unresolved:** current body height follows support/credits
   content. A slot-constrained policy must address that variability explicitly;
   0.63:1 is provisional preview guidance, not a stable ratio contract. Do not
