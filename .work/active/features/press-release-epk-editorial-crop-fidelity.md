@@ -38,9 +38,16 @@ approval, and sending remain campaign/operator responsibilities.
   triptych redesign, or global press-image migration in this delivery.
 - **Pending operator choice:** constrain crop selection to a slot ratio for
   edge-to-edge placement, or preserve an arbitrary crop using contain/padding.
-  Campaign recommends slot-ratio-constrained, but that is NOT approval. Campaign
-  is obtaining the answer; record it here before policy-dependent design or
-  implementation. Do not ask a duplicate policy question in parallel.
+  Campaign recommends slot-ratio-constrained. Its October 13 follow-up reports
+  the operator accepted slot-cropped candidates for this campaign (about 5.5%
+  body-width trim and an 11:6 hero window), and explicitly labels the inferred
+  general policy as inference. That supports a provisional design direction,
+  not confirmed approval of a universal constraint or a contain/padding escape
+  hatch. The operator's earlier preference for preserving the full crop remains
+  a conflicting signal. Campaign should obtain explicit confirmation of the
+  general policy before policy-dependent implementation; do not treat silence
+  as assent or add an escape hatch merely because it seems cheap. Do not ask a
+  duplicate policy question in parallel.
 - **Body geometry is unresolved:** current body height follows support/credits
   content. A slot-constrained policy must address that variability explicitly;
   0.63:1 is provisional preview guidance, not a stable ratio contract. Do not
