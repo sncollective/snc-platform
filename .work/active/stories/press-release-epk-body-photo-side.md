@@ -1,7 +1,7 @@
 ---
 id: press-release-epk-body-photo-side
 kind: story
-stage: review
+stage: done
 tags: [press, content]
 parent: null
 depends_on: []
@@ -101,3 +101,23 @@ pitch window, subject to actual verification, not a promised completion date.
   crop processing, hidden slug condition, or global reversal. No design deviation.
 - Execution/review: inline implementation, standard weight by default;
   standalone-story review remains bounded and inline.
+
+## Review (2026-10-13)
+
+**Verdict:** Approve.
+
+**Blockers:** none. **Important:** reporting-only tsx serialization defect parked
+separately; production Node rendering and placement proof pass. **Nits:** none.
+
+Bounded inline standalone-story review inspected schema/persistence consumers,
+renderer diff, tests, and PDF evidence. Optional enum preserves existing stored
+releases; conditional sibling ordering respects content ownership and existing
+escaping/asset checks. No auth, outbound request, migration, crop-policy, or
+unrelated-product behavior changes. Evidence covers missing/right/left and
+no-photo inputs plus actual PDF placement/fit and unchanged This Hell default.
+No foundation assertion was found invalidated; no documentation expansion is
+needed merely to enumerate an optional input. No independent code reviewer ran;
+visual verification used a vision-capable worker as required. Final refreshed
+photo taste approval remains with campaign/operator, not this story's close.
+
+Standard single bounded pass; no unresolved placement findings.
