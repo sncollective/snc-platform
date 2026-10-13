@@ -13,6 +13,15 @@ updated: 2026-10-13
 
 # Release EPK: preserve editorial crops at placement-derived resolution
 
+## Operator hold (2026-10-13)
+
+This workstream is explicitly parked at `drafting`. Retain the confirmed
+slot-ratio policy and consumable-margin input below, but do not dispatch
+feature-design or implementation without operator resumption. The operator
+prioritizes print-native framing over forcing the full repair into this
+campaign's send window. A separately requested bounded, filter-off 3:2 hero
+fit assessment is not permission to resume this feature.
+
 ## Brief
 
 Correct the baseline solo release-EPK photo path so each usage has one
@@ -130,18 +139,17 @@ feature. The existing image/renderer/evidence services are already available.
 is a related future consumer, not a prerequisite or a substitute for this repair.
 No dependency edges were added; the scope-time blocking query returned none.
 
-Campaign's latest operator relay on **2026-10-13** puts the refreshed presser
-back on the October 15 Tier-1 pitch-send path, using the **existing renderer**:
-new photos and explicit editorial-intent crop rects, followed by verification
-and explicit operator approval of the actual final render with its known
-reframing/resolution limitations. Approval is still required; the relay does
-not establish that a final render has been accepted.
+Campaign's latest operator relay on **2026-10-13** parks this full repair and
+requests a separate feasibility check for a bounded filter-off, full-frame 3:2
+hero treatment with a shorter story and the accepted right-hand body crop.
+No refreshed sheet is approved merely because a candidate rendered. If the
+bounded treatment does not fit or cannot be qualified by October 15, pitches
+proceed with linktree and the presser is deferred. There is no compressed
+schedule commitment for this parked feature.
 
-This full crop-fidelity repair is not a prerequisite for that accepted fallback
-and has no compressed delivery commitment. The operator's aspect-policy answer
-and consumable-margin extension are now available for feature-design. Shipping
-a refreshed PDF through the existing path neither closes this item nor
-establishes a repaired crop contract.
+The confirmed aspect policy and consumable-margin requirement remain design
+inputs for operator-authorized resumption. Shipping any bounded interim
+variant neither closes this item nor establishes the general crop contract.
 
 A separate time-sensitive request moves the baseline body photo from left to
 right of the credits. The operator selected an explicit per-release input,
@@ -162,8 +170,8 @@ was performed during scope. Expected touchpoints:
 - `apps/api/tests/lib/imgproxy.test.ts`
 - `apps/api/tests/services/press-template-render.test.ts`
 
-Next: run feature-design in this item with the confirmed slot-ratio policy and
-bounded consumable-margin requirement. No production code, campaign seed, stored
+Next: await explicit operator resumption; then run feature-design in this item
+with the confirmed slot-ratio policy and bounded consumable-margin requirement. No production code, campaign seed, stored
 images, or deliverables changed by this scoping operation. Foundation
 roll-forward is not needed for this bounded scope; update any affected standing
 assertions with implementation.
