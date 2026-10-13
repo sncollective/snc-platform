@@ -122,17 +122,20 @@ feature. The existing image/renderer/evidence services are already available.
 is a related future consumer, not a prerequisite or a substitute for this repair.
 No dependency edges were added; the scope-time blocking query returned none.
 
-Campaign's request names photo picks around October 6–8, final approval around
-October 8–10, and pitch cutoff October 15. The host date at scoping is
-**2026-10-13**: the first two windows have passed. Campaign has been asked to
-reconfirm its live deadline. Scoping is not a delivery promise; no verified
-repair date is committed, and the operator policy answer remains pending.
+Campaign confirmed on **2026-10-13** that October 15 remains the Tier-1
+pitch-send cutoff, but the refreshed presser is **off that critical path**.
+Pitches use existing kit-v1/linktree links; the refreshed presser follows as a
+second touch after photo selection, this repair, and operator approval. Work
+proceeds at normal priority without a compressed schedule or committed repair
+date. The operator's aspect-policy answer remains pending.
 
-If the repair cannot be implemented and proved before the actual send deadline,
-campaign may propose the existing-renderer fallback with crop rects treated as
-intent. That fallback requires explicit operator acceptance of the actual final
-render and known reframing/resolution limitations. It does not close this item
-or justify calling the crop contract repaired.
+If a verified, operator-approved refreshed render happens to land before sends,
+campaign may include it. Otherwise no imperfect-framing fallback approval is
+needed: defer the new sheet, not the pitches. Only if the operator explicitly
+insists on sending a refreshed sheet through the unrepaired renderer does the
+fallback apply: crop rects remain intent, and the operator must accept the
+actual final render with its known reframing/resolution limitations. That
+exception neither closes this item nor establishes a repaired crop contract.
 
 ## Implementation touchpoints and next step
 
