@@ -139,8 +139,9 @@ not establish that a final render has been accepted.
 
 This full crop-fidelity repair is not a prerequisite for that accepted fallback
 and has no compressed delivery commitment. The operator's aspect-policy answer
-and consumable-margin extension are now available for feature-design. Shipping a refreshed PDF through the existing path neither
-closes this item nor establishes a repaired crop contract.
+and consumable-margin extension are now available for feature-design. Shipping
+a refreshed PDF through the existing path neither closes this item nor
+establishes a repaired crop contract.
 
 A separate time-sensitive request moves the baseline body photo from left to
 right of the credits. The operator selected an explicit per-release input,
@@ -163,5 +164,6 @@ was performed during scope. Expected touchpoints:
 
 Next: run feature-design in this item with the confirmed slot-ratio policy and
 bounded consumable-margin requirement. No production code, campaign seed, stored
-images, or deliverables changed by this scoping operation. Foundation roll-forward is not needed for
-this bounded scope; update any affected standing assertions with implementation.
+images, or deliverables changed by this scoping operation. Foundation
+roll-forward is not needed for this bounded scope; update any affected standing
+assertions with implementation.
