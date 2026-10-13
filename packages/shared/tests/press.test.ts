@@ -53,6 +53,21 @@ describe("PressContentSchema", () => {
     },
   );
 
+  it.each([undefined, "left", "right"])("preserves per-release EPK photo side %s through draft and published schemas", (epkBodyPhotoSide) => {
+    const input = { releases: [{ ...release, ...(epkBodyPhotoSide ? { epkBodyPhotoSide } : {}) }] };
+    const patch = DraftPressConfigPatchSchema.parse(input);
+    const draft = DraftPressContentSchema.parse(patch);
+    const published = PressContentSchema.parse(JSON.parse(JSON.stringify(draft)));
+
+    expect(published.releases[0]?.epkBodyPhotoSide).toBe(epkBodyPhotoSide);
+  });
+
+  it.each(["bottom-right", "", null])("rejects unsupported EPK photo side %j", (epkBodyPhotoSide) => {
+    const input = { releases: [{ ...release, epkBodyPhotoSide }] };
+    expect(DraftPressConfigPatchSchema.safeParse(input).success).toBe(false);
+    expect(PressContentSchema.safeParse(input).success).toBe(false);
+  });
+
   it("rejects duplicate release slugs", () => {
     const result = PressContentSchema.safeParse({
       standoutTrack: null,

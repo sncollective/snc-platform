@@ -202,6 +202,8 @@ export const ReleaseOneSheetSchema = z.object({
   artKey: z.string().nullable().optional(),
   story: z.string().nullable().optional(),
   lyricPulls: z.array(z.string()).default([]),
+  /** EPK support-row placement; omission preserves the left-hand photo. */
+  epkBodyPhotoSide: z.enum(["left", "right"]).optional(),
   photos: z.array(PressImageSchema).default([]),
   preSaveUrl: z.string().url().nullable().optional(),
 });

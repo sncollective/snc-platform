@@ -135,11 +135,11 @@ remains pending. Shipping a refreshed PDF through the existing path neither
 closes this item nor establishes a repaired crop contract.
 
 A separate time-sensitive request moves the baseline body photo from left to
-right of the credits. That order change need not wait for this repair. Its
-blast radius is awaiting operator clarification: all solo release EPKs versus
-only It's a Scam. Do not silently apply a shared-template flip to other releases
-or expand this crop-fidelity feature to absorb the placement request. Campaign
-continues photo selection while that scope is resolved.
+right of the credits. The operator selected an explicit per-release input,
+with omitted values preserving left-hand placement for existing releases.
+Implementation is tracked by press-release-epk-body-photo-side; it does not wait
+for this repair or settle the crop-policy choice. Campaign owns photo selection
+and the release's placement value.
 
 ## Implementation touchpoints and next step
 

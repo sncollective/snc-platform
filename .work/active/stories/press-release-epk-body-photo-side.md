@@ -1,7 +1,7 @@
 ---
 id: press-release-epk-body-photo-side
 kind: story
-stage: implementing
+stage: review
 tags: [press, content]
 parent: null
 depends_on: []
@@ -56,3 +56,48 @@ points. Review weight: standard default, using the bounded inline
 standalone-story lane. No dependencies; separate drafting crop-fidelity feature
 remains blocked on the operator's aspect-policy answer. Target is the October 15
 pitch window, subject to actual verification, not a promised completion date.
+
+## Implementation and verification
+
+- Added the optional enum to `packages/shared/src/press.ts`; existing draft,
+  publish, JSON persistence, and artifact input paths already consume this
+  schema. No database migration or editor UI change.
+- Renderer constructs the body-image fragment once, places it before/after the
+  credits column, and reports resolved `epkBodyPhotoSide` in effective parameters.
+  Photo selection, gravity, resolution, CSS geometry, and escaping are unchanged.
+- Added six shared-schema cases (omitted/left/right round-trip through draft
+  and publication; invalid values reject) and four rendering cases (three
+  ordering/default cases plus no-photo/right). Right-order/evidence regressions
+  failed before implementation, then passed. No tests removed.
+- Full shared suite passed; API unit suite: 135 files / 2117 tests passed.
+  API integration gate: 18 files / 87 tests passed. Shared/API typechecks passed;
+  API build command passed (tsx runtime, no compiled build step). Diff check clean.
+- Real Chromium 148 PDF proof used existing stored It's a Scam content, with
+  left and right overrides in memory only, plus This Hell with the field omitted.
+  All rendered one 396×612pt page with fit:true and ready images. Body boxes:
+  left `(24, 507.921875, 150, 237.078125)` CSS px; right
+  `(354, 507.921875, 150, 237.078125)`; This Hell default matched left.
+- Extracted PDF text has identical token multisets for the left/right pair.
+  Reading order changes with column placement, so a raw text diff is not an
+  equality test. Exact catalog number, date, both contact emails, and linktree
+  destination checks passed.
+- Vision-capable Luna validation read actual PDF rasterizations: correct sides,
+  unchanged portrait orientation/proportions, no new clipping/overlap/content
+  loss, unchanged Scam hero/title/footer. Existing small credits text is not a
+  placement regression. This was visual validation, not independent code review.
+- The internal reporting seam fails under Node+tsx with `__name is not defined`;
+  parked separately as `idea-press-report-tsx-serialization`, not fixed here.
+  Reporting proof ran under native Bun. Separately, the actual production
+  `renderReleaseEpkPdf` path passed under Node+tsx; its right-hand PDF raster is
+  pixel-identical to the Bun reporting render at the tested 1400px raster size.
+  This distinguishes the reporting defect from production renderer behavior.
+- Ephemeral PDFs/PNGs and the detailed observation receipt are under
+  `/tmp/press-release-epk-body-photo-side/`; key outcomes are recorded above so
+  closure does not depend on temporary files. Verification made no DB writes.
+- Campaign was notified that the field is ready; campaign alone owns adding
+  `epkBodyPhotoSide: "right"` and the new photo/crop content. Platform placement
+  proof uses old photos and is NOT approval of the refreshed campaign sheet.
+- Simplification: single reusable image fragment; no layout framework, duplicate
+  crop processing, hidden slug condition, or global reversal. No design deviation.
+- Execution/review: inline implementation, standard weight by default;
+  standalone-story review remains bounded and inline.

@@ -1041,6 +1041,10 @@ const releaseEpkSheet = async (
     recordSelection(capture, "lyricPulls", pulls.map((_, index) => `/lyricPulls/${index}`), release.lyricPulls.length, pulls.length, "EPK lyric pulls cap 4");
     if (release.story) recordTextDecision(capture, "release", "/story", "EPK story 700-character word truncation", release.story, story);
   }
+  const bodyPhotoHtml = duoSrc
+    ? `<img class="duo" data-template-image="body" src="${escapeHtml(duoSrc)}" alt="${escapeHtml(bodyImage?.alt ?? "live photo")}">`
+    : "";
+  const bodyPhotoSide = release.epkBodyPhotoSide ?? "left";
   const heroAlt = heroImage?.alt ?? `${release.title} hero`;
   const qrOptions = { errorCorrectionLevel: "M" as const, margin: 4 };
   const moduleCount = QRCode.create(destinationUrl, qrOptions).modules.size + qrOptions.margin * 2;
@@ -1062,11 +1066,12 @@ ${story ? `<p class="story">${accentQuotedSegments(story)}</p>` : ""}
 </div>
 ${pulls.length > 1 ? `<div class="pulls">${pulls.slice(1).map((pull) => `<div class="pull-line">&ldquo;${escapeHtml(pull)}&rdquo;</div>`).join("")}</div>` : ""}
 <div class="support">
-${duoSrc ? `<img class="duo" data-template-image="body" src="${escapeHtml(duoSrc)}" alt="${escapeHtml(bodyImage?.alt ?? "live photo")}">` : ""}
+${bodyPhotoSide === "left" ? bodyPhotoHtml : ""}
 <div class="col">
 <div class="rows">${creditRows.map(({ label, value, raw }) => `<div class="row"><span>${escapeHtml(label)}</span><b>${raw ? value : escapeHtml(value)}</b></div>`).join("")}</div>
 ${coverSrc ? `<div class="cover-row"><img class="cover" data-template-image="cover" src="${escapeHtml(coverSrc)}" alt="${escapeHtml(release.title)} cover art"><span>Album artwork</span></div>` : ""}
 </div>
+${bodyPhotoSide === "right" ? bodyPhotoHtml : ""}
 </div>
 </div>
 <footer class="epk-footer"><div><span class="listen-label">${release.preSaveUrl ? "Pre-save · scan or type" : "Listen · scan or type"}</span><a class="listen" href="${escapeHtml(destinationUrl)}">${escapeHtml(humanUrl(destinationUrl))}</a>${photoCredits ? `<span class="photo-credits">Photography: ${escapeHtml(photoCredits)}</span>` : ""}</div><div class="qr">${qr}</div></footer>
@@ -1128,7 +1133,7 @@ export const prepareReleaseEpk = async (input: RenderReleaseEpkInput): Promise<P
     variantId: sheet.mode,
     decisions: [...capture.decisions],
     images: [...capture.images].sort((left, right) => left.ref.localeCompare(right.ref)),
-    effectiveParameters: Object.freeze({ contentMode: sheet.mode, destinationUrl }),
+    effectiveParameters: Object.freeze({ contentMode: sheet.mode, destinationUrl, epkBodyPhotoSide: input.release.epkBodyPhotoSide ?? "left" }),
   };
 };
 

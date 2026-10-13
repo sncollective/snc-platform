@@ -324,6 +324,42 @@ describe("press PDF rendering", () => {
     ]);
   });
 
+  it.each([undefined, "left", "right"] as const)("places the EPK body photo on %s (omission keeps left)", async (epkBodyPhotoSide) => {
+    const prepared = await prepareReleaseEpk({
+      release: {
+        ...releaseFixture,
+        ...(epkBodyPhotoSide ? { epkBodyPhotoSide } : {}),
+        photos: [
+          { key: `creators/${creator.id}/press/hero.jpg`, alt: "Hero" },
+          { key: `creators/${creator.id}/press/body.jpg`, alt: "Body" },
+        ],
+      },
+      creatorId: creator.id,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    });
+    const html = prepared.options.replaceBodyHtml!;
+    const photo = html.indexOf('data-template-image="body"');
+    const credits = html.indexOf('class="col"');
+    expect(photo).toBeGreaterThan(-1);
+    expect(credits).toBeGreaterThan(-1);
+    expect(photo < credits).toBe(epkBodyPhotoSide !== "right");
+    expect(prepared.effectiveParameters.epkBodyPhotoSide).toBe(epkBodyPhotoSide ?? "left");
+    expect(prepared.images.find((image) => image.ref === "body")?.targetPixels).toEqual({ width: 413, height: 656 });
+  });
+
+  it("keeps credits without an empty body image when right-side placement has no body photo", async () => {
+    const prepared = await prepareReleaseEpk({
+      release: { ...releaseFixture, epkBodyPhotoSide: "right" },
+      creatorId: creator.id,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    });
+    expect(prepared.options.replaceBodyHtml).not.toContain('data-template-image="body"');
+    expect(prepared.options.replaceBodyHtml).toContain('class="col"');
+    expect(prepared.options.replaceBodyHtml).toContain("Ada Example — vocals");
+  });
+
   it("prepares EPK mode evidence without a second image planner pass", async () => {
     const prepared = await prepareReleaseEpk({
       release: { ...releaseFixture, photos: [
