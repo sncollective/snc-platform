@@ -58,6 +58,13 @@ approval, and sending remain campaign/operator responsibilities.
   happens when slack is exhausted. The example is not an approved universal
   threshold. Slot adaptation must not reintroduce a silent downstream reframe
   after an editorial crop has been approved.
+- **Per-release controls (operator, October 13):** choices that vary between
+  releases should be explicit pipeline inputs rather than manual renderer edits.
+  Body-photo side already has such an input; future design should address hero
+  filter and ratio treatment at the same ownership boundary. This is design
+  guidance, not authorization to implement those controls while the feature is
+  parked. Interim declared render overrides must not be advertised as persisted
+  release settings.
 - **Body geometry is unresolved:** current body height follows support/credits
   content. A slot-constrained policy must address that variability explicitly;
   0.63:1 is provisional preview guidance, not a stable ratio contract. Do not
