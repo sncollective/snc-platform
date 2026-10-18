@@ -154,9 +154,21 @@ remove volumes or reseed. Reboot interrupts these services, including streaming;
 **human/live-stream activity was not audited** and requires operator/fleet outage
 coordination. No services were stopped or restarted for this checkpoint.
 
-After operator resumes, inspect service state before acting. If bootstrap is
-needed, the project command is `bash scripts/dev/start-dev.sh` (run via the
-background tool), but do not launch it merely because this note exists.
+Fleet supplied these manual recovery flags after the initial checkpoint:
+
+- `snc-postgres` has restart policy **no**: explicitly start it and wait for
+  healthy state under fleet coordination before bringing dependent applications up.
+- PM2 has **no boot unit**. Its stale September 26 dump includes an absent wiki
+  process. **Do not blindly run `pm2 resurrect`.**
+- After dependencies are ready and the operator resumes, coordinate this exact
+  application start with fleet from the platform root:
+  `pm2 start ecosystem.config.cjs --only api,web,web-staging`.
+- Inspect service state first; do not start duplicate processes. The generic
+  `scripts/dev/start-dev.sh` bootstrap is not a substitute for these recovery
+  checks and must not be launched blindly against the stale PM2 dump.
+
+These are post-resume instructions, not actions performed during checkpoint.
+No recovery commands, recipes, or new jobs were started.
 
 ## Recipe recovery — only when an authorized regeneration is needed
 
