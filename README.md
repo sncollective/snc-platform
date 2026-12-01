@@ -412,6 +412,7 @@ Domain-specific documentation lives in `docs/`:
 | [Calendar](docs/calendar.md) | Cooperative calendar, iCal feed |
 | [Content](docs/content.md) | Publishing lifecycle, storage backends, access gating |
 | [Creators](docs/creators.md) | Creator profiles, team membership |
+| [Direction](docs/direction.md) | What the platform is for, who uses it, and the Now / Next / Later horizons |
 | [Feature Flags](docs/feature-flags.md) | Domain-level feature flag system |
 | [Job Queues](docs/job-queues.md) | pg-boss background jobs (media processing, playout) |
 | [Logging](docs/logging.md) | Structured logging conventions |

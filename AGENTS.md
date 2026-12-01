@@ -202,6 +202,9 @@ system is, never how it got there). Git history is the audit trail.
 
 ### Platform specifics
 
+- **Product direction.** `docs/direction.md` states what the platform is for, who uses it
+  and the Now / Next / Later horizons. Scope new work and triage parked ideas against it;
+  an idea that fits no horizon is raised with the operator rather than parked silently.
 - **Machine-provable verification.** A green unit, integration or e2e proof for a
   machine-provable surface is a valid close. Human re-confirmation is required only
   where no deterministic proof exists yet, and that residual carries a follow-up item
