@@ -2,11 +2,11 @@
 id: "vfrnqamp-tusd-hooks-authenticate-the-caller-and-authorize-before-touching-storage"
 title: "tusd hooks: authenticate the caller and authorize before touching storage"
 created: "2026-12-01T04:57:58Z"
-updated: "2026-12-01T05:05:07Z"
+updated: "2026-12-01T06:38:02Z"
 workflow: "dev"
 tags: ["bug","security","integration"]
 surfaces: ["api","docs"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["content"]
 ---
