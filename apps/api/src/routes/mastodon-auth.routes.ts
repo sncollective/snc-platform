@@ -1,7 +1,8 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
+import { validator } from "../lib/validator.js";
 import { config } from "../config.js";
 import {
   startMastodonAuth,

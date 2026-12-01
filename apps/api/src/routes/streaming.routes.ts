@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
 import {
@@ -12,6 +12,7 @@ import {
   UpdateSimulcastDestinationSchema,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { getChannelList } from "../services/srs.js";
 import {
   createStreamKey,

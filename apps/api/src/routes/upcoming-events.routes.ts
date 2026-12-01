@@ -1,10 +1,11 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { and, gt, eq, isNull, asc } from "drizzle-orm";
 import { z } from "zod";
 
 import { UpcomingEventsResponseSchema } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { calendarEvents } from "../db/schema/calendar.schema.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";

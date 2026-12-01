@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { describeRoute, validator } from "hono-openapi";
+import { describeRoute } from "hono-openapi";
 import { z } from "zod";
 
 import { CreateInviteSchema } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { requireCreatorPermission } from "../services/creator-team.js";

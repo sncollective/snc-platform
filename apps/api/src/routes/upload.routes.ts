@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
 import {
@@ -26,6 +26,7 @@ import type {
   CompleteUploadRequest,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { storage, s3Multipart } from "../storage/index.js";

@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 import { eq, and } from "drizzle-orm";
 
@@ -25,6 +25,7 @@ import type {
   SubscriptionStatus,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import {
   subscriptionPlans,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { eq, and, asc, gt, or, isNull, gte, ne } from "drizzle-orm";
 
 import {
@@ -21,6 +21,7 @@ import type {
   ProjectEventsQuery,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { projects } from "../db/schema/project.schema.js";
 import { calendarEvents } from "../db/schema/calendar.schema.js";

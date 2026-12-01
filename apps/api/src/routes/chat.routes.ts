@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { WSContext } from "hono/ws";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
 import {
@@ -14,6 +14,7 @@ import {
 } from "@snc/shared";
 import type { ClientEvent, ServerEvent } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { optionalAuth } from "../middleware/optional-auth.js";
 import type { OptionalAuthEnv } from "../middleware/optional-auth.js";
 import {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 import { eq, and, desc, lt, or, asc, gt } from "drizzle-orm";
 
@@ -28,6 +28,7 @@ import type {
   PendingBookingsQuery,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import {
   services,

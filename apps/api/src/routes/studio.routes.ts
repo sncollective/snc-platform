@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 
 import {
   StudioInquirySchema,
@@ -7,6 +7,7 @@ import {
   AppError,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { sendEmail, isEmailConfigured } from "../email/send.js";
 import { formatInquiryEmail } from "../email/templates.js";
 import { config } from "../config.js";

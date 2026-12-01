@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 
 import {
   MerchListQuerySchema,
@@ -22,6 +22,7 @@ import {
   getProductByHandle,
   createCheckoutUrl,
 } from "../services/shopify.js";
+import { validator } from "../lib/validator.js";
 import { getFrontendBaseUrl } from "../lib/route-utils.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { optionalAuth } from "../middleware/optional-auth.js";

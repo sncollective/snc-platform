@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, validator } from "hono-openapi";
+import { describeRoute } from "hono-openapi";
 
 import {
   NOTIFICATION_EVENT_TYPES,
@@ -7,6 +7,7 @@ import {
   UpdateNotificationPreferenceSchema,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { eq, and } from "drizzle-orm";

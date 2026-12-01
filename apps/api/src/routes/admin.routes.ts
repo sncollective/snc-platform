@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { eq, desc, and, type SQL } from "drizzle-orm";
 
 import {
@@ -14,6 +14,7 @@ import {
 } from "@snc/shared";
 import type { AdminUsersQuery, AdminUser, Role } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { users, userRoles } from "../db/schema/user.schema.js";
 import { batchGetUserRoles, getUserRoles } from "../auth/user-roles.js";

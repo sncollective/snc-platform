@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -11,6 +11,7 @@ import {
   type EmissionEntry,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { emissions } from "../db/schema/emission.schema.js";
 import { requireAuth } from "../middleware/require-auth.js";

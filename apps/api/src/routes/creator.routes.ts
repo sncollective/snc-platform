@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { eq, and, desc, type SQL } from "drizzle-orm";
 
 import {
@@ -15,6 +15,7 @@ import type {
   UpdateCreatorProfile,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";
 import { requireAuth } from "../middleware/require-auth.js";

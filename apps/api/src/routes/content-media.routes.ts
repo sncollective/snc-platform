@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 import { eq, and, isNull } from "drizzle-orm";
 
@@ -17,6 +17,7 @@ import {
 } from "@snc/shared";
 import type { ContentType } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { content } from "../db/schema/content.schema.js";
 import { checkContentAccess } from "../services/content-access.js";

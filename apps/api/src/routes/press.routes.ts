@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
 import {
@@ -17,6 +17,7 @@ import {
   isOwnedPressKey,
 } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { optionalAuth } from "../middleware/optional-auth.js";
 import { rateLimiter } from "../middleware/rate-limit.js";

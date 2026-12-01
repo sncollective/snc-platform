@@ -2,11 +2,12 @@ import { timingSafeEqual } from "node:crypto";
 
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
-import { describeRoute, validator } from "hono-openapi";
+import { describeRoute } from "hono-openapi";
 import { z } from "zod";
 
 import { ForbiddenError } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { config } from "../config.js";
 import {
   resetMayaCreatorProgramming,

@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { describeRoute, validator } from "hono-openapi";
+import { describeRoute } from "hono-openapi";
 import { resolver } from "hono-openapi";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
@@ -8,6 +8,7 @@ import { eq } from "drizzle-orm";
 import { SSE_TOPICS, TOPIC_ACCESS, ValidationError, AppError } from "@snc/shared";
 import type { SseTopic } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import type { OptionalAuthEnv } from "../middleware/optional-auth.js";
 import { optionalAuth } from "../middleware/optional-auth.js";
 import { rateLimiter } from "../middleware/rate-limit.js";

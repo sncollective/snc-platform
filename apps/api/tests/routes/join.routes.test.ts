@@ -97,12 +97,9 @@ describe("POST /api/join/:creatorId/complete", () => {
     const body = await res.json();
 
     expect(res.status).toBe(400);
-    expect(body).toMatchObject({ success: false });
-    expect(body.error).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ path: ["policyVersion"] }),
-      ]),
-    );
+    expect(body).toStrictEqual({
+      error: { code: "VALIDATION_ERROR", message: "Request validation failed" },
+    });
     expect(mockCompleteJoin).not.toHaveBeenCalled();
   });
 
@@ -114,12 +111,9 @@ describe("POST /api/join/:creatorId/complete", () => {
     const body = await res.json();
 
     expect(res.status).toBe(400);
-    expect(body).toMatchObject({ success: false });
-    expect(body.error).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ path: ["policyVersion"] }),
-      ]),
-    );
+    expect(body).toStrictEqual({
+      error: { code: "VALIDATION_ERROR", message: "Request validation failed" },
+    });
     expect(mockCompleteJoin).not.toHaveBeenCalled();
   });
 

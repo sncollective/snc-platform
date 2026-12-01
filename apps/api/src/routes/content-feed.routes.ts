@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { describeRoute, resolver, validator } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { eq, and, isNull, isNotNull, desc, or } from "drizzle-orm";
 
 import {
@@ -9,6 +9,7 @@ import {
 } from "@snc/shared";
 import type { FeedQuery, DraftQuery } from "@snc/shared";
 
+import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { content } from "../db/schema/content.schema.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";

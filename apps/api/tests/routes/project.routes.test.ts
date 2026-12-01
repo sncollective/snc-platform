@@ -264,14 +264,19 @@ describe("project routes", () => {
       expect(body.project.name).toBe("New Album");
     });
 
-    it("returns 400 for missing name", async () => {
+    it("returns the documented error envelope without echoing invalid input", async () => {
       const res = await ctx.app.request("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ name: 42, privateNote: "submitted-secret" }),
       });
+      const body = await res.json();
 
       expect(res.status).toBe(400);
+      expect(body).toStrictEqual({
+        error: { code: "VALIDATION_ERROR", message: "Request validation failed" },
+      });
+      expect(JSON.stringify(body)).not.toContain("submitted-secret");
     });
 
     it("returns 401 when unauthenticated", async () => {
