@@ -2,9 +2,9 @@
 id: "4wk85hq4-integration-suite-channel-lifecycle-test-control-gating-baseline-failures"
 title: "Integration suite: channel-lifecycle + test-control-gating baseline failures"
 created: "2026-12-01T01:08:00Z"
-updated: "2026-12-01T01:08:00Z"
+updated: "2026-12-01T07:37:37Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 kind: "story"
 domain: ["streaming"]
 ---

@@ -2,9 +2,9 @@
 id: "d8fw2we4-fix-subagent-git-bwrap-failure-in-the-platform-submodule-git-hooks-enotdir"
 title: "Fix subagent git/bwrap failure in the platform submodule (.git/hooks ENOTDIR)"
 created: "2026-12-01T01:07:53Z"
-updated: "2026-12-01T01:07:53Z"
+updated: "2026-12-01T07:37:48Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["ops"]
 ---
 Subagents spawned from the platform (submodule) working directory cannot run `git`

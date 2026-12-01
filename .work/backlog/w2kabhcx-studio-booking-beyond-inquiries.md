@@ -30,6 +30,8 @@ designing that part.
 - **Studio Subscriptions and Retainers (Phase 4)** (`p29med6s`; built so far: no). Recurring billing for podcast retainers and practice space memberships. - Podcast retainer subscriptions (recurring billing via Stripe) - Practice space memberships - Integration with existing subscription infrastructure
 - **Studio Session History and Reporting (Phase 5)** (`wppcmdxq`; built so far: no). Past session log and usage reporting for clients and co-op members. - Past session log for clients and co-op members - Ties into studio carbon emissions tracking (scripts/track-studio-carbon.py) - Usage reports for cooperative …
 
+- **Store booking inquiries and list them for stakeholders** (residue of the shipped phase 1, item `agvymvqg`). The inquiry form emails the studio and keeps no record; a stored inquiry and a stakeholder list were the part of phase 1 that did not ship.
+
 ## Before promoting
 
 Decide which slice comes first and scope that slice as its own feature or story with

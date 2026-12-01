@@ -2,9 +2,9 @@
 id: "ts06gk2h-docs-playout-ts-comment-still-references-the-deleted-legacy-now-playing-endpoint"
 title: "[docs] playout.ts comment still references the deleted legacy /now-playing endpoint"
 created: "2026-12-01T01:08:23Z"
-updated: "2026-12-01T01:08:23Z"
+updated: "2026-12-01T07:37:43Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["streaming"]
 ---
 `apps/api/src/services/playout.ts` (the `getPlayoutNowPlaying` JSDoc, ~line 167) still says:

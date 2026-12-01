@@ -2,9 +2,9 @@
 id: "agvymvqg-studio-public-landing-page-and-inquiry-form-phase-1-mvp"
 title: "Studio Public Landing Page and Inquiry Form (Phase 1 MVP)"
 created: "2026-12-01T01:08:45Z"
-updated: "2026-12-01T01:08:45Z"
+updated: "2026-12-01T07:37:47Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["studio"]
 ---
 Public `/studio` route and inquiry form. No auth required.

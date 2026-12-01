@@ -2,9 +2,9 @@
 id: "7gsvtmth-determine-srs-max-streams-vhosts-for-dynamic-channels"
 title: "Determine SRS max streams / vhosts for dynamic channels"
 created: "2026-12-01T01:08:12Z"
-updated: "2026-12-01T01:08:12Z"
+updated: "2026-12-01T07:37:40Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["streaming"]
 research_origin: "liquidsoap-version-capability-audit"
 ---

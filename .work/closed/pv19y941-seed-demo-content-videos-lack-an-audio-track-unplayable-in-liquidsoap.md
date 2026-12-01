@@ -2,10 +2,10 @@
 id: "pv19y941-seed-demo-content-videos-lack-an-audio-track-unplayable-in-liquidsoap"
 title: "Seed-demo content videos lack an audio track → unplayable in Liquidsoap"
 created: "2026-12-01T01:07:58Z"
-updated: "2026-12-01T01:07:58Z"
+updated: "2026-12-01T07:37:42Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "withdrawn"
 domain: ["streaming"]
 ---
 ## Context

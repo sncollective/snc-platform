@@ -2,10 +2,10 @@
 id: "wvh2nxjq-public-emissions-page-500s-for-logged-out-visitors"
 title: "Public emissions page 500s for logged-out visitors"
 created: "2026-12-01T01:07:40Z"
-updated: "2026-12-01T01:07:40Z"
+updated: "2026-12-01T07:37:50Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "withdrawn"
 kind: "story"
 domain: ["emissions","identity"]
 ---

@@ -2,10 +2,10 @@
 id: "9b5be712-channel-lifecycle-integration-tests-fail-on-missing-creator-profiles-seed-fk-violation"
 title: "channel-lifecycle integration tests fail on missing creator_profiles seed (FK violation)"
 created: "2026-12-01T01:06:57Z"
-updated: "2026-12-01T01:06:57Z"
+updated: "2026-12-01T07:37:41Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "withdrawn"
 domain: ["streaming"]
 ---
 Surfaced 2026-06-15 once the API integration suite could finally run from the agent sandbox
