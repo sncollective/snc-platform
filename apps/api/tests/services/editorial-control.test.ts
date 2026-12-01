@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { ok, err, AppError } from "@snc/shared";
 
 // ── DB Mock (module-level, rewired in each test) ──
@@ -338,6 +339,33 @@ describe("editorial-control service", () => {
   // ── resolvePoolNextUri (pool/next LRP) ──
 
   describe("resolvePoolNextUri", () => {
+    it("orders platform pool rows nulls first and filters for playable source readiness", async () => {
+      let whereCondition: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
+      let orderCondition: Parameters<PgDialect["sqlToQuery"]>[0] | undefined;
+      const limitMock = vi.fn().mockResolvedValue([]);
+      const orderByMock = vi.fn((condition: typeof orderCondition) => {
+        orderCondition = condition;
+        return { limit: limitMock };
+      });
+      const whereMock = vi.fn((condition: typeof whereCondition) => {
+        whereCondition = condition;
+        return { orderBy: orderByMock };
+      });
+      const fromMock = vi.fn().mockReturnValue({ where: whereMock });
+      mockSelect.mockReturnValue({ from: fromMock });
+
+      const { resolvePoolNextUri } = await setupModule();
+      await resolvePoolNextUri("ch-1", { allCreators: true });
+
+      const dialect = new PgDialect();
+      const whereSql = whereCondition ? dialect.sqlToQuery(whereCondition).sql : "";
+      const orderSql = orderCondition ? dialect.sqlToQuery(orderCondition).sql : "";
+      expect(orderSql.toUpperCase()).toContain("ASC NULLS FIRST");
+      expect(whereSql).toContain("pi.processing_status = 'ready'");
+      expect(whereSql).toContain("c.type = 'video'");
+      expect(whereSql).toContain("c.processing_status = 'ready'");
+    });
+
     it("returns the URI of the least-recently-played item and updates lastPlayedAt+playCount", async () => {
       // sequence: select(channel_content), select(playoutItems), update
       let selectCallCount = 0;

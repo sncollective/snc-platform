@@ -1,4 +1,4 @@
-import { eq, asc, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { AppError, NotFoundError, ValidationError, ok, err } from "@snc/shared";
 import type { Result, EditorialMode } from "@snc/shared";
 
@@ -245,7 +245,8 @@ export const resolvePoolNextUri = async (
 
   // For a creator channel the pool is content-only and own-creator-only: suppress playout
   // rows entirely and require the joined content row to belong to this creator and be live.
-  // For a platform/admin channel the pool is channelId-bounded and unconstrained (unchanged).
+  // For a platform/admin channel both source kinds are allowed, with the same readiness and
+  // content-type eligibility as auto-fill and pool search.
   const rows = creatorScoped
     ? ((await db.execute(sql`
         SELECT cc.id, cc.playout_item_id AS "playoutItemId", cc.content_id AS "contentId", cc.last_played_at AS "lastPlayedAt"
@@ -271,8 +272,32 @@ export const resolvePoolNextUri = async (
           lastPlayedAt: channelContent.lastPlayedAt,
         })
         .from(channelContent)
-        .where(eq(channelContent.channelId, channelId))
-        .orderBy(asc(channelContent.lastPlayedAt))
+        .where(
+          and(
+            eq(channelContent.channelId, channelId),
+            sql`(
+              (
+                ${channelContent.playoutItemId} IS NOT NULL
+                AND EXISTS (
+                  SELECT 1 FROM playout_items pi
+                  WHERE pi.id = ${channelContent.playoutItemId}
+                    AND pi.processing_status = 'ready'
+                )
+              )
+              OR
+              (
+                ${channelContent.contentId} IS NOT NULL
+                AND EXISTS (
+                  SELECT 1 FROM content c
+                  WHERE c.id = ${channelContent.contentId}
+                    AND c.type = 'video'
+                    AND (c.processing_status = 'ready' OR c.processing_status IS NULL)
+                )
+              )
+            )`,
+          ),
+        )
+        .orderBy(sql`${channelContent.lastPlayedAt} ASC NULLS FIRST`)
         .limit(20);
 
   if (rows.length === 0) return null;
