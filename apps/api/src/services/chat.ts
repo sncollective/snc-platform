@@ -222,6 +222,23 @@ export const ensureChannelRoom = async (
 };
 
 /**
+ * Return the ids of every open chat room belonging to a channel.
+ *
+ * Open rooms have no `closedAt` timestamp. This lookup is read-only and returns
+ * an empty array when the channel has no open rooms.
+ *
+ * @throws {AppError} On database failure.
+ */
+export const getOpenChannelRoomIds = async (channelId: string): Promise<string[]> => {
+  const rooms = await db
+    .select({ id: chatRooms.id })
+    .from(chatRooms)
+    .where(and(eq(chatRooms.channelId, channelId), isNull(chatRooms.closedAt)));
+
+  return rooms.map((room) => room.id);
+};
+
+/**
  * Get all active (non-closed) rooms. Returns platform room + any open stream rooms.
  */
 export const getActiveRooms = async (): Promise<ChatRoom[]> => {

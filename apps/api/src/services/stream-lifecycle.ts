@@ -1,12 +1,11 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 
 import { db } from "../db/connection.js";
-import { chatRooms } from "../db/schema/chat.schema.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";
 import { streamSessions } from "../db/schema/streaming.schema.js";
 import { rootLogger } from "../logging/logger.js";
 import { activateLiveChannel, deactivateLiveChannel } from "./channels.js";
-import { ensureChannelRoom } from "./chat.js";
+import { ensureChannelRoom, getOpenChannelRoomIds } from "./chat.js";
 import { broadcastToRoom } from "./chat-rooms.js";
 
 // ── Private Helpers ──
@@ -102,19 +101,16 @@ export async function teardownLiveChannel(srsClientId: string): Promise<void> {
     if (!channelResult.ok || !channelResult.value) return;
 
     const { channelId } = channelResult.value;
-    const [room] = await db
-      .select({ id: chatRooms.id })
-      .from(chatRooms)
-      .where(and(eq(chatRooms.channelId, channelId), isNull(chatRooms.closedAt)));
+    const roomIds = await getOpenChannelRoomIds(channelId);
 
-    if (!room) return;
-
-    // Notify current viewers the stream ended, but do NOT close the room —
-    // the persistent channel room survives across sessions.
-    broadcastToRoom(room.id, {
-      type: "room_closed",
-      roomId: room.id,
-    });
+    // Notify current viewers the stream ended, but do NOT close the rooms —
+    // the persistent channel rooms survive across sessions.
+    for (const roomId of roomIds) {
+      broadcastToRoom(roomId, {
+        type: "room_closed",
+        roomId,
+      });
+    }
   } catch (channelErr) {
     rootLogger.error(toErrorDetail(channelErr), "Failed to deactivate live channel");
   }

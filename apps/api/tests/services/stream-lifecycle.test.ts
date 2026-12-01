@@ -5,71 +5,109 @@ import type { ChatClient } from "../../src/services/chat-rooms.js";
 
 const mockDbSelect = vi.fn();
 const mockDeactivateLiveChannel = vi.fn();
+const mockGetOpenChannelRoomIds = vi.fn();
 
 afterEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
 });
 
+const setupTeardown = async (openRoomIds: readonly string[]) => {
+  vi.resetModules();
+  vi.doMock("../../src/db/connection.js", () => ({
+    db: { select: mockDbSelect },
+    sql: vi.fn(),
+  }));
+  vi.doMock("../../src/services/channels.js", () => ({
+    activateLiveChannel: vi.fn(),
+    deactivateLiveChannel: mockDeactivateLiveChannel,
+  }));
+  vi.doMock("../../src/services/chat.js", () => ({
+    ensureChannelRoom: vi.fn(),
+    getOpenChannelRoomIds: mockGetOpenChannelRoomIds,
+  }));
+  vi.doMock("../../src/logging/logger.js", () => ({
+    rootLogger: { error: vi.fn() },
+  }));
+
+  mockDbSelect.mockReturnValueOnce({
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockReturnValue({
+        orderBy: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue([{ id: "session-1" }]),
+        }),
+      }),
+    }),
+  });
+  mockDeactivateLiveChannel.mockResolvedValue({
+    ok: true,
+    value: { channelId: "channel-1" },
+  });
+  mockGetOpenChannelRoomIds.mockResolvedValue(openRoomIds);
+
+  const { joinRoom, leaveAllRooms } = await import("../../src/services/chat-rooms.js");
+  const { teardownLiveChannel } = await import("../../src/services/stream-lifecycle.js");
+  return { joinRoom, leaveAllRooms, teardownLiveChannel };
+};
+
+const makeViewer = (userId: string, send: ReturnType<typeof vi.fn>): ChatClient => ({
+  ws: { readyState: 1, send } as unknown as ChatClient["ws"],
+  userId,
+  userName: "Viewer",
+  avatarUrl: null,
+});
+
 describe("teardownLiveChannel", () => {
   it("sends the stream-ended notice to viewers in the channel's room", async () => {
-    vi.resetModules();
-    vi.doMock("../../src/db/connection.js", () => ({
-      db: { select: mockDbSelect },
-      sql: vi.fn(),
-    }));
-    vi.doMock("../../src/services/channels.js", () => ({
-      activateLiveChannel: vi.fn(),
-      deactivateLiveChannel: mockDeactivateLiveChannel,
-    }));
-    vi.doMock("../../src/services/chat.js", () => ({
-      ensureChannelRoom: vi.fn(),
-    }));
-    vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: { error: vi.fn() },
-    }));
-
-    mockDbSelect
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({
-            orderBy: vi.fn().mockReturnValue({
-              limit: vi.fn().mockResolvedValue([{ id: "session-1" }]),
-            }),
-          }),
-        }),
-      })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({
-          where: vi.fn().mockResolvedValue([{ id: "room-1" }]),
-        }),
-      });
-    mockDeactivateLiveChannel.mockResolvedValue({
-      ok: true,
-      value: { channelId: "channel-1" },
-    });
-
-    const { joinRoom, leaveAllRooms } = await import("../../src/services/chat-rooms.js");
-    const { teardownLiveChannel } = await import("../../src/services/stream-lifecycle.js");
+    const { joinRoom, leaveAllRooms, teardownLiveChannel } = await setupTeardown(["room-1"]);
     const send = vi.fn();
-    const viewer: ChatClient = {
-      ws: { readyState: 1, send } as unknown as ChatClient["ws"],
-      userId: "user-1",
-      userName: "Viewer",
-      avatarUrl: null,
-    };
+    const viewer = makeViewer("user-1", send);
     joinRoom("room-1", viewer);
     send.mockClear();
 
     try {
       await teardownLiveChannel("srs-client-1");
 
+      expect(mockGetOpenChannelRoomIds).toHaveBeenCalledWith("channel-1");
       expect(send).toHaveBeenCalledWith(JSON.stringify({
         type: "room_closed",
         roomId: "room-1",
       }));
     } finally {
       leaveAllRooms(viewer);
+    }
+  });
+
+  it("sends the notice to every open room with each room's own id", async () => {
+    const { joinRoom, leaveAllRooms, teardownLiveChannel } = await setupTeardown([
+      "room-1",
+      "room-2",
+    ]);
+    const firstSend = vi.fn();
+    const secondSend = vi.fn();
+    const firstViewer = makeViewer("user-1", firstSend);
+    const secondViewer = makeViewer("user-2", secondSend);
+    joinRoom("room-1", firstViewer);
+    joinRoom("room-2", secondViewer);
+    firstSend.mockClear();
+    secondSend.mockClear();
+
+    try {
+      await teardownLiveChannel("srs-client-1");
+
+      expect(firstSend).toHaveBeenCalledTimes(1);
+      expect(firstSend).toHaveBeenCalledWith(JSON.stringify({
+        type: "room_closed",
+        roomId: "room-1",
+      }));
+      expect(secondSend).toHaveBeenCalledTimes(1);
+      expect(secondSend).toHaveBeenCalledWith(JSON.stringify({
+        type: "room_closed",
+        roomId: "room-2",
+      }));
+    } finally {
+      leaveAllRooms(firstViewer);
+      leaveAllRooms(secondViewer);
     }
   });
 });
