@@ -1,23 +1,37 @@
+import { ApiServerError } from "./errors.js";
+
+type ApiErrorDetails = {
+  readonly message: string;
+  readonly code: string | undefined;
+};
+
+async function readApiError(response: Response): Promise<ApiErrorDetails> {
+  const body = await response.json().catch(() => null);
+  const error = (body as {
+    error?: { message?: string; code?: string };
+  } | null)?.error;
+  return {
+    message: error?.message ?? response.statusText,
+    code: error?.code,
+  };
+}
+
 /**
  * Extracts the error message from a non-OK response.
  * Tries to parse JSON body for `error.message`, falls back to `statusText`.
  */
 export async function extractErrorMessage(response: Response): Promise<string> {
-  const body = await response.json().catch(() => null);
-  return (
-    (body as { error?: { message?: string } } | null)?.error?.message ??
-    response.statusText
-  );
+  return (await readApiError(response)).message;
 }
 
 /**
- * Throws an Error if the response is not OK.
- * Extracts the error message from the response body if possible.
+ * Throws an ApiServerError if the response is not OK.
+ * Preserves the error message, code and HTTP status from the response body.
  */
 export async function throwIfNotOk(response: Response): Promise<void> {
   if (!response.ok) {
-    const message = await extractErrorMessage(response);
-    throw new Error(message);
+    const { message, code } = await readApiError(response);
+    throw new ApiServerError(message, response.status, code);
   }
 }
 

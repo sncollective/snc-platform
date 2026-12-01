@@ -30,6 +30,7 @@ import {
 } from "../lib/uploads.js";
 import { uploadContentLibraryImage } from "../lib/content-library.js";
 import { uploadContentFile } from "../lib/content.js";
+import { ApiServerError } from "../lib/errors.js";
 
 // ── Public Types ──
 
@@ -161,8 +162,7 @@ async function probeS3Availability(
     await presignUpload(params);
     s3AvailableRef.current = true;
   } catch (err) {
-    const message = err instanceof Error ? err.message : "";
-    if (message.includes("S3_NOT_CONFIGURED") || message.includes("Direct uploads require S3")) {
+    if (err instanceof ApiServerError && err.code === "S3_NOT_CONFIGURED") {
       s3AvailableRef.current = false;
     } else {
       throw err; // Real S3 error — don't silently fall back
@@ -193,6 +193,10 @@ async function uploadLegacy(
     case "creator-banner":
       await uploadContentLibraryImage(resourceId, file, "banner");
       break;
+    default: {
+      const unhandledPurpose: never = purpose;
+      throw new Error(`Unsupported legacy upload purpose: ${unhandledPurpose}`);
+    }
   }
 }
 

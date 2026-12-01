@@ -45,7 +45,7 @@ vi.mock("@uppy/aws-s3", () => ({ default: vi.fn() }));
 vi.mock("@uppy/tus", () => ({ default: vi.fn() }));
 
 vi.mock("../../../src/lib/uploads.js", () => ({
-  presignUpload: vi.fn().mockRejectedValue(new Error("S3_NOT_CONFIGURED")),
+  presignUpload: vi.fn(),
   createMultipartUpload: vi.fn(),
   signPart: vi.fn(),
   completeMultipartUpload: vi.fn(),
@@ -72,6 +72,8 @@ import {
   useUpload,
 } from "../../../src/contexts/upload-context.js";
 import type { UploadState } from "../../../src/contexts/upload-context.js";
+import { presignUpload } from "../../../src/lib/uploads.js";
+import { ApiServerError } from "../../../src/lib/errors.js";
 
 // ── Wrapper ──
 
@@ -286,6 +288,14 @@ describe("useUpload", () => {
     mockUppyOff.mockReset();
     mockUppyAddFile.mockReturnValue("uppy-file-id");
     mockUppyGetFile.mockReturnValue(undefined);
+    vi.mocked(presignUpload).mockReset();
+    vi.mocked(presignUpload).mockRejectedValue(
+      new ApiServerError(
+        "Direct uploads require S3 storage backend",
+        503,
+        "S3_NOT_CONFIGURED",
+      ),
+    );
   });
 
   it("throws when used outside UploadProvider", () => {
@@ -347,6 +357,28 @@ describe("useUpload", () => {
       new Error("Playout media uploads require S3 storage"),
     );
     expect(onComplete).not.toHaveBeenCalled();
+  });
+
+  it("startUpload surfaces presign errors that only mention S3 configuration", async () => {
+    const probeError = new Error("Direct uploads require S3 storage backend");
+    vi.mocked(presignUpload).mockRejectedValueOnce(probeError);
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    const onError = vi.fn();
+    const file = new File(["data"], "audio.mp3", { type: "audio/mpeg" });
+
+    await act(async () => {
+      result.current.actions.startUpload({
+        file,
+        purpose: "content-media",
+        resourceId: "content-1",
+        onError,
+      });
+    });
+
+    await waitFor(() => {
+      expect(onError).toHaveBeenCalledWith(probeError);
+    });
+    expect(result.current.state.activeUploads).toHaveLength(0);
   });
 
   it("startUpload includes resourceId and purpose on the created upload entry", async () => {

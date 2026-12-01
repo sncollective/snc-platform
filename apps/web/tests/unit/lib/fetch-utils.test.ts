@@ -40,6 +40,25 @@ describe("throwIfNotOk", () => {
     await expect(throwIfNotOk(response)).rejects.toThrow("Validation failed");
   });
 
+  it("preserves the API error code and HTTP status", async () => {
+    const response = new Response(
+      JSON.stringify({
+        error: {
+          code: "S3_NOT_CONFIGURED",
+          message: "Direct uploads require S3 storage backend",
+        },
+      }),
+      { status: 503 },
+    );
+
+    await expect(throwIfNotOk(response)).rejects.toMatchObject({
+      name: "ApiServerError",
+      message: "Direct uploads require S3 storage backend",
+      code: "S3_NOT_CONFIGURED",
+      statusCode: 503,
+    });
+  });
+
   it("falls back to statusText when body has no error.message", async () => {
     const response = new Response(JSON.stringify({ other: "data" }), {
       status: 403,

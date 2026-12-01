@@ -1,8 +1,9 @@
-/** Error from an unsuccessful server-side API response, preserving its HTTP status. */
+/** Error from an unsuccessful server-side API response, preserving its HTTP status and API code. */
 export class ApiServerError extends Error {
   constructor(
     message: string,
     readonly statusCode: number,
+    readonly code?: string,
   ) {
     super(message);
     this.name = "ApiServerError";
