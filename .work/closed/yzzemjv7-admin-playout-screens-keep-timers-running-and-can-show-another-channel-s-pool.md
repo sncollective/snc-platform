@@ -2,10 +2,10 @@
 id: "yzzemjv7-admin-playout-screens-keep-timers-running-and-can-show-another-channel-s-pool"
 title: "Admin playout screens keep timers running and can show another channel's pool"
 created: "2026-12-01T15:17:05Z"
-updated: "2026-12-01T16:25:29Z"
+updated: "2026-12-01T16:48:16Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["playout","design-system"]
 surfaces: ["ui"]
