@@ -2,9 +2,9 @@
 id: "n7d9caav-refactor-scan-findings-batch-2026-04-24-0-3-0-gate"
 title: "Refactor-scan findings batch — 2026-04-24 (0.3.0 gate)"
 created: "2026-12-01T01:08:10Z"
-updated: "2026-12-01T01:08:10Z"
+updated: "2026-12-01T07:41:49Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["ops"]
 ---
 Batch-tracker for the high-value refactor findings surfaced during the 0.3.0 refactor-gate scan (full-codebase, 7 libraries, 438 source files) that were **not bound to 0.3.0** as release blockers. Five findings were bound and fixed inline; everything below is deferred.

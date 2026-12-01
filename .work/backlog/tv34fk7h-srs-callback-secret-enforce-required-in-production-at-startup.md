@@ -2,11 +2,12 @@
 id: "tv34fk7h-srs-callback-secret-enforce-required-in-production-at-startup"
 title: "SRS Callback Secret: Enforce Required in Production at Startup"
 created: "2026-12-01T01:08:20Z"
-updated: "2026-12-01T01:08:20Z"
+updated: "2026-12-01T07:41:40Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 domain: ["streaming"]
+parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 ---
 Followup to the 2026-03-31 SRS callback authentication implementation. The middleware in the API currently logs a warning when `SRS_CALLBACK_SECRET` is unset and continues to accept callbacks — a dev-friendly default that allows local development without configuring the secret.
 

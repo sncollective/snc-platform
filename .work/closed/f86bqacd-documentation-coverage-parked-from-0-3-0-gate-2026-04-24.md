@@ -2,9 +2,9 @@
 id: "f86bqacd-documentation-coverage-parked-from-0-3-0-gate-2026-04-24"
 title: "Documentation coverage parked from 0.3.0 gate — 2026-04-24"
 created: "2026-12-01T01:07:33Z"
-updated: "2026-12-01T01:07:33Z"
+updated: "2026-12-01T07:41:51Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["ops"]
 ---
 Batch-tracker noting domains where the 0.3.0 release shipped user-facing surface but the docs gate chose to park coverage rather than block the event-day release. The [content.md tus update](../../docs/content.md) was the single gate finding and was applied inline during the gate.

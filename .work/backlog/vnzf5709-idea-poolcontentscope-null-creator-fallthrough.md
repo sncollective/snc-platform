@@ -2,11 +2,12 @@
 id: "vnzf5709-idea-poolcontentscope-null-creator-fallthrough"
 title: "Idea poolcontentscope null creator fallthrough"
 created: "2026-12-01T01:07:55Z"
-updated: "2026-12-01T01:07:55Z"
+updated: "2026-12-01T07:41:43Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 domain: ["streaming"]
+parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 ---
 `poolContentScope` (`apps/api/src/services/editorial-config.ts:58-66`) resolves a channel with
 `ownership === "creator"` but `creatorId === null` to `{ allCreators: true }` — i.e. that channel's

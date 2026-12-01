@@ -2,10 +2,10 @@
 id: "y32wdna7-security-scan-findings-batch-2026-04-24-0-3-0-gate"
 title: "Security-scan findings batch — 2026-04-24 (0.3.0 gate)"
 created: "2026-12-01T01:08:20Z"
-updated: "2026-12-01T01:08:20Z"
+updated: "2026-12-01T07:41:46Z"
 workflow: "dev"
 tags: ["security"]
-stage: "backlog"
+stage: "withdrawn"
 ---
 Batch-tracker for the S1/S2/S3 security findings surfaced during the 0.3.0 security-gate scan (full-codebase, 10 rules, 5 scan groups, ~250 files) that were **not bound to 0.3.0** as release blockers. Five high-severity findings were bound and fixed fix-in-flight; everything below is deferred.
 

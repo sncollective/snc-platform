@@ -1,0 +1,32 @@
+---
+id: "d45m8yq3-accessibility-fixes-from-the-refactor-scan"
+title: "Accessibility fixes from the refactor scan"
+created: "2026-12-01T07:41:37Z"
+updated: "2026-12-01T07:41:37Z"
+workflow: "dev"
+tags: ["bug"]
+stage: "backlog"
+kind: "story"
+domain: ["design-system"]
+---
+## Intent
+
+Accessibility defects found by the scan that are still present. Six others from the same scan were fixed.
+
+Source: the April 2026 refactor-scan findings batch (`n7d9caav`) and the 0.4.0 known-debt list (`1jdshgnf`). Each finding below was re-checked against the code on 2026-11-30 by reading it (not by running the app); file and line references are from that check. The batch item is withdrawn with this item named as a successor and keeps its full text under `.work/closed/`.
+
+## Findings
+
+- `apps/web/src/components/chat/chat-panel.tsx:106-117`: chat room tabs lack `role="tab"`.
+- `apps/web/src/components/creator/follow-button.tsx:69`: `FollowButton` uses `disabled`, which removes it from the tab order.
+- `featured-creators.tsx:32`, `whats-on.tsx:36`: landing scroll containers are focusable with no focus style.
+- `apps/web/src/routes/admin/playout.tsx:248`: the playout tablist has no arrow-key navigation.
+- `apps/web/src/routes/admin/creators.tsx:86,97,105,116,345,348,389`: buttons without `type`.
+- `apps/web/src/routes/creators/$creatorId/manage/calendar.tsx:31`: heading levels start at `h2`.
+
+## Acceptance
+
+- A1. Each finding listed is either repaired, with a test that fails on the unrepaired code, or explicitly declined in this item with the reason.
+- A2. Nothing listed is closed on the strength of the original scan alone; re-check each location first, since the code has moved since the references were taken.
+
+Caller: operator, 2026-12-01 (approved unpacking the findings batches into real items).

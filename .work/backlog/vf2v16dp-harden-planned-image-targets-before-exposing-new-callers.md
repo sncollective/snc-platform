@@ -2,11 +2,12 @@
 id: "vf2v16dp-harden-planned-image-targets-before-exposing-new-callers"
 title: "Harden planned image targets before exposing new callers"
 created: "2026-12-01T01:07:56Z"
-updated: "2026-12-01T01:07:56Z"
+updated: "2026-12-01T07:41:43Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 domain: ["press"]
+parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 ---
 Astra's standard review of press-kit-template-registry (implementation
 ae9ac44) found no material current-cycle blocker, but two follow-ups for

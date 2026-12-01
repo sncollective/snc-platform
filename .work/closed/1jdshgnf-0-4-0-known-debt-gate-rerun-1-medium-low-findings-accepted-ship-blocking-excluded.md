@@ -2,9 +2,9 @@
 id: "1jdshgnf-0-4-0-known-debt-gate-rerun-1-medium-low-findings-accepted-ship-blocking-excluded"
 title: "0.4.0 known debt — gate rerun 1 medium/low findings (accepted, ship-blocking-excluded)"
 created: "2026-12-01T01:06:52Z"
-updated: "2026-12-01T01:06:52Z"
+updated: "2026-12-01T07:41:47Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 kind: "story"
 ---
 Per the release bar agreed for 0.4.0: criticals/highs loop-to-clean (drained separately);

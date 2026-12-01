@@ -2,13 +2,14 @@
 id: "baktszrd-finish-the-creator-permission-migration-reconcile-managestreaming"
 title: "Finish the creator-permission migration + reconcile manageStreaming"
 created: "2026-12-01T01:06:38Z"
-updated: "2026-12-01T01:06:38Z"
+updated: "2026-12-01T07:41:45Z"
 workflow: "dev"
 tags: ["security"]
 surfaces: ["api","ui"]
 stage: "backlog"
 kind: "feature"
 domain: ["identity","creators","streaming"]
+parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 ---
 Closes the verified gaps in the authorization model. The two-system design (org roles +
 per-creator permissions) is sound and kept — see `.research/analysis/positions/authorization-model.md`

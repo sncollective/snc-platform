@@ -2,9 +2,9 @@
 id: "65zp01bq-e2e-coverage-findings-batch-2026-04-24-0-3-0-gate"
 title: "E2E coverage findings batch — 2026-04-24 (0.3.0 gate)"
 created: "2026-12-01T01:08:47Z"
-updated: "2026-12-01T01:08:47Z"
+updated: "2026-12-01T07:41:50Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["ops"]
 ---
 Batch-tracker for the e2e coverage gaps surfaced during the 0.3.0 testing-gate triage that were not bound to 0.3.0 as release blockers. Two gaps were bound and shipped with the release; everything below is deferred.

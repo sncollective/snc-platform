@@ -2,13 +2,14 @@
 id: "f10mrq1f-consent-log-capture-the-exact-consent-text-shown-provability-gap"
 title: "Consent log: capture the exact consent text shown (provability gap)"
 created: "2026-12-01T01:08:13Z"
-updated: "2026-12-01T01:08:13Z"
+updated: "2026-12-01T07:41:44Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 kind: "story"
 domain: ["community"]
 research_origin: "privacy-consent-compliance"
+parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 ---
 The at-show consent log (`user_id, consent_type, policy_version, source, captured_at`) proves
 *that* consent occurred and which *policy version* was in force, but it cannot prove **what
