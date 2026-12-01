@@ -2,10 +2,10 @@
 id: "2x7q6nht-job-retries-transcode-failures-never-retry-and-notification-emails-can-send-twice"
 title: "Job retries: transcode failures never retry and notification emails can send twice"
 created: "2026-12-01T15:17:03Z"
-updated: "2026-12-01T15:37:02Z"
+updated: "2026-12-01T16:13:16Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["content","community"]
 surfaces: ["api"]
