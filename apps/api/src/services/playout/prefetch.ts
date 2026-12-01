@@ -14,8 +14,13 @@ export type PlayoutOrchestratorLogger = {
 
 const PREFETCH_DEPTH = 3;
 
-/** Resolve the best playable S3 URI for a channel_content or queue entry source. */
-const resolveContentUri = async (
+/**
+ * Resolve the S3 URI a queue entry is pushed to Liquidsoap under: the best rendition of a
+ * playout item, or a creator content's transcoded media (its source media as fallback).
+ * A track-started event echoes this URI back, so it is what identifies the entry that
+ * started. Returns null when the source row is missing or has no playable media.
+ */
+export const resolveContentUri = async (
   entry: { playoutItemId: string | null; contentId: string | null },
 ): Promise<string | null> => {
   if (entry.playoutItemId) {

@@ -12,14 +12,15 @@ import { playoutItems } from "../../db/schema/playout.schema.js";
 import type { LiquidsoapClient } from "../liquidsoap-client.js";
 import {
   enqueue,
+  findNextQueued,
   markPlayed,
   promoteNext,
   removeQueued,
 } from "../playout-queue-transitions.js";
-import type { QueueSource } from "../playout-queue-transitions.js";
+import type { QueueRow, QueueSource } from "../playout-queue-transitions.js";
 import { autoFill, queueDepthBelowAutoFillThreshold } from "./auto-fill.js";
 import { resolvePoolScope } from "./pool-scope.js";
-import { pushPrefetchBuffer } from "./prefetch.js";
+import { pushPrefetchBuffer, resolveContentUri } from "./prefetch.js";
 import { toQueueEntry } from "./queue-projections.js";
 
 export type QueueControlLogger = {
@@ -28,7 +29,38 @@ export type QueueControlLogger = {
   debug: (bindings: Record<string, unknown>, message: string) => void;
 };
 
-/** Handle a track-started event from Liquidsoap and advance the channel queue. */
+// ── Private helpers ──
+
+/**
+ * Whether the transition a track-started event announces has been applied already: the
+ * event names the entry the queue records as `playing`, because an earlier delivery of the
+ * same event or a skip already advanced the queue to it.
+ *
+ * A second copy of the same track queued directly behind the playing entry resolves to the
+ * same URI, so its start event cannot be told from a repeat; it is not treated as one.
+ * Advancing on a true repeat falls back into step on the next event, whereas swallowing a
+ * real start would leave the queue one track behind for good.
+ */
+const eventAlreadyApplied = async (
+  channelId: string,
+  uri: string,
+  playing: QueueRow,
+): Promise<boolean> => {
+  if ((await resolveContentUri(playing)) !== uri) return false;
+
+  const next = await findNextQueued(channelId);
+  return next === null || (await resolveContentUri(next)) !== uri;
+};
+
+/**
+ * Handle a track-started event from Liquidsoap and advance the channel queue.
+ *
+ * Retires the entry recorded as `playing` (bumping its play stats), promotes the
+ * lowest-position `queued` entry, auto-fills when the queue is below the depth threshold,
+ * and pushes the prefetch buffer. An event naming the entry already recorded as `playing`
+ * announces a transition the queue has applied — unless the next queued entry is another
+ * copy of that track — and changes nothing. Never returns `err`; a failed query throws.
+ */
 export const onTrackStarted = async (
   channelId: string,
   uri: string,
@@ -46,6 +78,14 @@ export const onTrackStarted = async (
         eq(playoutQueue.status, "playing"),
       ),
     );
+
+  if (playing && (await eventAlreadyApplied(channelId, uri, playing))) {
+    logger.info(
+      { channelId, uri, entryId: playing.id },
+      "Track started event already applied; queue left unchanged",
+    );
+    return ok(undefined);
+  }
 
   if (playing) {
     await markPlayed(playing.id, playing.channelId);

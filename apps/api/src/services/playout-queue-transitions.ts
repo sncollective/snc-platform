@@ -85,13 +85,10 @@ export const markPlayed = async (entryId: string, channelId: string): Promise<vo
 };
 
 /**
- * Promote the next queued entry (lowest position) to playing.
- * Returns the promoted row, or null when the queue is empty.
- * Callers do not use the return value today — the event-spine publishers
- * feature (`bold-event-spine-publishers`) will consume it; returning it now
- * avoids a signature change later.
+ * The queued entry with the lowest position for a channel, or null when none is queued.
+ * Read-only; this is the entry `promoteNext` promotes.
  */
-export const promoteNext = async (channelId: string): Promise<QueueRow | null> => {
+export const findNextQueued = async (channelId: string): Promise<QueueRow | null> => {
   const [next] = await db
     .select()
     .from(playoutQueue)
@@ -104,6 +101,18 @@ export const promoteNext = async (channelId: string): Promise<QueueRow | null> =
     .orderBy(asc(playoutQueue.position))
     .limit(1);
 
+  return next ?? null;
+};
+
+/**
+ * Promote the next queued entry (lowest position) to playing.
+ * Returns the promoted row, or null when the queue is empty.
+ * Callers do not use the return value today — the event-spine publishers
+ * feature (`bold-event-spine-publishers`) will consume it; returning it now
+ * avoids a signature change later.
+ */
+export const promoteNext = async (channelId: string): Promise<QueueRow | null> => {
+  const next = await findNextQueued(channelId);
   if (!next) return null;
 
   await db

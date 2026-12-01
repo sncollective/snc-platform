@@ -937,13 +937,19 @@ describe("playout orchestrator", () => {
 
       // Select calls in order:
       // 1. Find playing entry → [playingEntry]
-      // 2. Find next queued → []
-      // 3. Queue depth check → above threshold
-      // 4. pushPrefetchBuffer unpushed → []
+      // 2. Resolve the playing entry's track (item-1) → [item row]
+      // 3. Find next queued → []
+      // 4. Queue depth check → above threshold
+      // 5. pushPrefetchBuffer unpushed → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([playingEntry]),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([makeItemRow()]),
           }),
         })
         .mockReturnValueOnce({
@@ -975,9 +981,10 @@ describe("playout orchestrator", () => {
       });
       mockDbUpdate.mockReturnValue({ set: setFn });
 
+      // item-2 is the track starting; the playing entry (item-1) is the one retiring.
       const result = await orchestrator.onTrackStarted(
         "channel-1",
-        "s3://snc-storage/playout/item-1/1080p.mp4",
+        "s3://snc-storage/playout/item-2/1080p.mp4",
       );
 
       expect(result.ok).toBe(true);
@@ -997,6 +1004,12 @@ describe("playout orchestrator", () => {
           }),
         })
         .mockReturnValueOnce({
+          // Playing entry's source row: item-1, a different track from the event's.
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([makeItemRow()]),
+          }),
+        })
+        .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
               orderBy: vi.fn().mockReturnValue({
@@ -1025,9 +1038,10 @@ describe("playout orchestrator", () => {
       });
       mockDbUpdate.mockReturnValue({ set: setFn });
 
+      // item-2 is the track starting; the playing entry (item-1) is the one retiring.
       await orchestrator.onTrackStarted(
         "channel-1",
-        "s3://snc-storage/playout/item-1/1080p.mp4",
+        "s3://snc-storage/playout/item-2/1080p.mp4",
       );
 
       // Two updates: mark as played + update channel_content stats
