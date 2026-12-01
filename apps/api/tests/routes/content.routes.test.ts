@@ -3,7 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser, makeMockSession } from "../helpers/auth-fixtures.js";
 import { makeMockDbContent } from "../helpers/content-fixtures.js";
-import { ok, textToStream } from "@snc/shared";
+import { ok } from "@snc/shared";
+import { textToStream } from "@snc/shared/testing";
 import { chainablePromise } from "../helpers/db-mock-utils.js";
 
 // ── Mock State ──

@@ -46,6 +46,14 @@ tracked as operator tasks in `.work/`, not here.
   shrink-only baseline), `scripts/check-api-integration.sh` and `scripts/check-e2e.sh`
   (reachability gates that report `unavailable` instead of a false failure).
 
+### Fixed
+
+- `@snc/shared` no longer re-exports `textToStream` / `streamToText` from its production entry.
+  Those helpers belong to the `@snc/shared/testing` entry, whose module imports `vitest`; the API
+  loads the package un-bundled, so the production entry put the test runner on the startup path.
+  Tests import them from `@snc/shared/testing`, and a unit test walks the production entry's
+  import graph and fails on any test-only package it reaches.
+
 ## 0.4.0 — Post-0.3.0 Platform Sweep (2026-08-06)
 
 The surface since 0.3.0 (2026-04-24): four epics (unified channel model, machine-verifiable

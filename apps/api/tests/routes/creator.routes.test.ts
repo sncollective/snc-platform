@@ -3,7 +3,8 @@ import { describe, it, expect, vi } from "vitest";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser } from "../helpers/auth-fixtures.js";
 import { makeMockDbCreatorProfile } from "../helpers/creator-fixtures.js";
-import { ok, textToStream } from "@snc/shared";
+import { ok } from "@snc/shared";
+import { textToStream } from "@snc/shared/testing";
 import { chainablePromise } from "../helpers/db-mock-utils.js";
 
 // ── Creator Team Mock ──

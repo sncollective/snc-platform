@@ -1,10 +1,10 @@
 # Pattern: Storage Contract Test
 
-`runStorageContractTests(createProvider, cleanup)` generates a standard `describe` block verifying any `StorageProvider` implementation; `textToStream`/`streamToText` helpers convert between strings and `ReadableStream<Uint8Array>` for assertions.
+`runStorageContractTests(createProvider, cleanup)` generates a standard `describe` block verifying any `StorageProvider` implementation; `textToStream`/`streamToText` helpers convert between strings and `ReadableStream<Uint8Array>` for assertions. All three are imported from the package's testing entry, `@snc/shared/testing` — never from the production entry `@snc/shared`.
 
 ## Rationale
 
-Every StorageProvider implementation must satisfy the same behavioral contract (upload → download roundtrip, idempotent delete, NotFoundError on missing key, etc.). Encoding these expectations in a shared factory — rather than duplicating them in each implementation's test file — ensures all backends are held to the same bar. The `textToStream`/`streamToText` utilities are exported for reuse in route tests that mock streaming responses.
+Every StorageProvider implementation must satisfy the same behavioral contract (upload → download roundtrip, idempotent delete, NotFoundError on missing key, etc.). Encoding these expectations in a shared factory — rather than duplicating them in each implementation's test file — ensures all backends are held to the same bar. The `textToStream`/`streamToText` utilities are exported for reuse in route tests that mock streaming responses. The suite and both helpers import `vitest`, a devDependency, so they are reachable only through `@snc/shared/testing`: the API loads the package un-bundled at startup, so anything the production entry re-exports is evaluated in production, where a test-runner import either loads the test runner or fails to resolve because devDependencies are not installed.
 
 ## Examples
 
@@ -54,7 +54,7 @@ export const runStorageContractTests = (
 ### Example 2: Using the contract test for LocalStorage
 **File**: `apps/api/tests/storage/local-storage.test.ts:1`
 ```typescript
-import { runStorageContractTests } from "@snc/shared";
+import { runStorageContractTests } from "@snc/shared/testing";
 
 const TEST_BASE_DIR = node_path.join("/tmp", `snc-storage-test-${randomUUID()}`);
 const createProvider = () => createLocalStorage({ baseDir: TEST_BASE_DIR });
@@ -93,7 +93,8 @@ export const streamToText = async (
 
 **File**: `apps/api/tests/routes/content.routes.test.ts:607`
 ```typescript
-import { ok, textToStream } from "@snc/shared";
+import { ok } from "@snc/shared";
+import { textToStream } from "@snc/shared/testing";
 
 // Mock streaming download
 mockStorageDownload.mockResolvedValue(ok(textToStream("file data")));
@@ -111,9 +112,11 @@ expect(text).toBe("file data");
 ## When NOT to Use
 
 - Do not copy-paste individual contract test cases into implementation-specific test files — call `runStorageContractTests` instead
+- Do not import `runStorageContractTests`, `textToStream` or `streamToText` from `@snc/shared`: they are test-only and live on `@snc/shared/testing`. The production entry must stay free of the test runner, and `packages/shared/tests/index.test.ts` walks that entry's import graph and fails on any test-only package it reaches
 - Do not use `textToStream` for non-test code; it is a test utility only (no production encoding optimizations)
 
 ## Common Violations
 
 - Writing a new StorageProvider implementation without calling `runStorageContractTests` — the contract tests are the minimum acceptance bar
 - Forgetting the `cleanup` callback — temp files/directories accumulate across test runs
+- Re-exporting a test helper from `packages/shared/src/index.ts` — the API loads the package un-bundled, so the test runner lands on the production startup path
