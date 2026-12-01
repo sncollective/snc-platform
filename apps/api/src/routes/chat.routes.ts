@@ -56,6 +56,7 @@ import {
 } from "../services/chat-reactions.js";
 import { upgradeWebSocket } from "../ws.js";
 import { ERROR_400 } from "../lib/openapi-errors.js";
+import { rootLogger } from "../logging/logger.js";
 
 // ── Param Schemas ──
 
@@ -69,6 +70,13 @@ const sendEvent = (ws: WSContext, event: ServerEvent): void => {
 
 const sendError = (ws: WSContext, code: string, message: string): void => {
   sendEvent(ws, { type: "error", code, message });
+};
+
+const runChatTask = (ws: WSContext, task: Promise<unknown>): void => {
+  void task.catch((error: unknown) => {
+    rootLogger.error({ err: error }, "Chat WebSocket task failed");
+    sendError(ws, "INTERNAL_ERROR", "An error occurred");
+  });
 };
 
 // ── Public API ──
@@ -184,13 +192,13 @@ chatRoutes.get(
             // Send moderator-status (sender-only) so the UI can reveal
             // moderation controls on join. Anonymous joiners get false.
             if (client.userId) {
-              void canModerateRoom(client.userId, parsed.roomId).then((result) => {
+              runChatTask(ws, canModerateRoom(client.userId, parsed.roomId).then((result) => {
                 sendEvent(ws, {
                   type: "moderator_status",
                   roomId: parsed.roomId,
                   isModerator: result.ok,
                 });
-              });
+              }));
             } else {
               sendEvent(ws, {
                 type: "moderator_status",
@@ -202,7 +210,7 @@ chatRoutes.get(
             // Send room-state (sender-only) for session rehydration: slow mode,
             // ban, and timeout status. Lets the client restore UI on reconnect
             // or room switch without waiting for a server broadcast.
-            void getRoomState(client.userId, parsed.roomId).then((roomState) => {
+            runChatTask(ws, getRoomState(client.userId, parsed.roomId).then((roomState) => {
               if (!roomState) return; // room not found — skip
               sendEvent(ws, {
                 type: "room_state",
@@ -214,10 +222,10 @@ chatRoutes.get(
                 timedOutUntil: roomState.timedOutUntil,
                 timeoutModeratorUserName: roomState.timeoutModeratorUserName,
               });
-            });
+            }));
 
             // Send recent history on join, followed by reactions batch
-            void getMessageHistory({ roomId: parsed.roomId, limit: 50 }).then(
+            runChatTask(ws, getMessageHistory({ roomId: parsed.roomId, limit: 50 }).then(
               async (result) => {
                 if (result.ok) {
                   sendEvent(ws, {
@@ -239,7 +247,7 @@ chatRoutes.get(
                   }
                 }
               },
-            );
+            ));
             break;
           }
 
@@ -254,7 +262,7 @@ chatRoutes.get(
               return;
             }
 
-            void createMessage({
+            runChatTask(ws, createMessage({
               roomId: parsed.roomId,
               userId: client.userId,
               userName: client.userName,
@@ -277,7 +285,7 @@ chatRoutes.get(
                 type: "message",
                 message: result.value,
               });
-            });
+            }));
             break;
           }
 
@@ -286,7 +294,7 @@ chatRoutes.get(
               sendError(ws, "UNAUTHORIZED", "Authentication required");
               return;
             }
-            void timeoutUser({
+            runChatTask(ws, timeoutUser({
               roomId: parsed.roomId,
               targetUserId: parsed.targetUserId,
               moderatorUserId: client.userId,
@@ -310,7 +318,7 @@ chatRoutes.get(
                 durationSeconds: parsed.durationSeconds,
                 expiresAt: result.value.expiresAt!,
               });
-            });
+            }));
             break;
           }
 
@@ -319,7 +327,7 @@ chatRoutes.get(
               sendError(ws, "UNAUTHORIZED", "Authentication required");
               return;
             }
-            void banUser({
+            runChatTask(ws, banUser({
               roomId: parsed.roomId,
               targetUserId: parsed.targetUserId,
               moderatorUserId: client.userId,
@@ -340,7 +348,7 @@ chatRoutes.get(
                 targetUserName: result.value.targetUserName,
                 moderatorUserName: client.userName!,
               });
-            });
+            }));
             break;
           }
 
@@ -349,7 +357,7 @@ chatRoutes.get(
               sendError(ws, "UNAUTHORIZED", "Authentication required");
               return;
             }
-            void unbanUser({
+            runChatTask(ws, unbanUser({
               roomId: parsed.roomId,
               targetUserId: parsed.targetUserId,
               moderatorUserId: client.userId,
@@ -369,7 +377,7 @@ chatRoutes.get(
                 targetUserName: result.value.targetUserName,
                 moderatorUserName: client.userName!,
               });
-            });
+            }));
             break;
           }
 
@@ -378,7 +386,7 @@ chatRoutes.get(
               sendError(ws, "UNAUTHORIZED", "Authentication required");
               return;
             }
-            void setSlowMode({
+            runChatTask(ws, setSlowMode({
               roomId: parsed.roomId,
               moderatorUserId: client.userId,
               seconds: parsed.seconds,
@@ -396,7 +404,7 @@ chatRoutes.get(
                 seconds: parsed.seconds,
                 moderatorUserName: client.userName!,
               });
-            });
+            }));
             break;
           }
 
@@ -405,7 +413,7 @@ chatRoutes.get(
               sendError(ws, "UNAUTHORIZED", "Authentication required to react");
               return;
             }
-            void addReaction({
+            runChatTask(ws, addReaction({
               messageId: parsed.messageId,
               roomId: parsed.roomId,
               userId: client.userId,
@@ -427,7 +435,7 @@ chatRoutes.get(
                 reactedByUserId: client.userId!,
                 userIds: result.value.userIds,
               });
-            });
+            }));
             break;
           }
 
@@ -436,7 +444,7 @@ chatRoutes.get(
               sendError(ws, "UNAUTHORIZED", "Authentication required to react");
               return;
             }
-            void removeReaction({
+            runChatTask(ws, removeReaction({
               messageId: parsed.messageId,
               roomId: parsed.roomId,
               userId: client.userId,
@@ -458,7 +466,7 @@ chatRoutes.get(
                 reactedByUserId: null,
                 userIds: result.value.userIds,
               });
-            });
+            }));
             break;
           }
         }

@@ -64,4 +64,7 @@ const main = async (): Promise<void> => {
   process.exit(0);
 };
 
-main();
+void main().catch((error: unknown) => {
+  rootLogger.error({ err: error }, "Channel seeding failed");
+  process.exitCode = 1;
+});

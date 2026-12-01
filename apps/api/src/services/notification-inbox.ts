@@ -7,6 +7,7 @@ import type { Result, AppError, InboxNotification, InboxNotificationType } from 
 
 import { db } from "../db/connection.js";
 import { inboxNotifications } from "../db/schema/notification-inbox.schema.js";
+import { rootLogger } from "../logging/logger.js";
 import { sendToUser } from "./chat-rooms.js";
 
 // ── Private Helpers ──
@@ -41,6 +42,15 @@ const pushUnreadCount = async (userId: string): Promise<void> => {
   });
 };
 
+const pushUnreadCountInBackground = (userId: string): void => {
+  void pushUnreadCount(userId).catch((error: unknown) => {
+    rootLogger.error(
+      { err: error, userId },
+      "Failed to push unread notification count",
+    );
+  });
+};
+
 // ── Public API ──
 
 /**
@@ -69,7 +79,7 @@ export const createNotification = async (opts: {
     .returning();
 
   // Fire-and-forget WebSocket nudge
-  void pushUnreadCount(opts.userId);
+  pushUnreadCountInBackground(opts.userId);
 
   return ok(toNotificationResponse(row!));
 };
@@ -141,7 +151,7 @@ export const markRead = async (
     return ok(undefined); // Idempotent — already read or doesn't exist for this user
   }
 
-  void pushUnreadCount(userId);
+  pushUnreadCountInBackground(userId);
   return ok(undefined);
 };
 
@@ -159,6 +169,6 @@ export const markAllRead = async (
       ),
     );
 
-  void pushUnreadCount(userId);
+  pushUnreadCountInBackground(userId);
   return ok(undefined);
 };

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { ReactNode } from "react";
 
@@ -413,6 +413,11 @@ describe("chatReducer room_state dispatch sequence", () => {
 // ── Tests: WS error handler fires toaster ──
 
 describe("ChatProvider WS error handler", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   // Capture the WebSocket instance created during connect() so we can fire messages
   let capturedOnMessage: ((event: { data: string }) => void) | null = null;
 
@@ -528,5 +533,20 @@ describe("ChatProvider WS error handler", () => {
     });
 
     expect(mockToasterError).not.toHaveBeenCalled();
+  });
+
+  it("clears the filtered-message reset timer on unmount", () => {
+    const wrapper = ({ children }: { readonly children: ReactNode }) => (
+      <ChatProvider>{children}</ChatProvider>
+    );
+    const { unmount } = renderHook(() => useChat(), { wrapper });
+    vi.useFakeTimers();
+
+    act(() => {
+      fireMessage({ type: "message_filtered" });
+    });
+    unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
