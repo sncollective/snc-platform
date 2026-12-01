@@ -22,3 +22,9 @@ Until implemented, these observations remain explicitly not observed. A caller
 requiring unavailable verification must fail closed rather than receiving a
 misleading verified result. This is deferred instrumentation, not permission
 to remove checks already provided by the renderer.
+
+## Folded in (2026-12-01)
+
+These were separate backlog items covering the same ground. Each is withdrawn with this item named as the reason and keeps its full text under `.work/closed/`.
+
+- **Actual image observations for the Typst adapter** (`1me9cfrh`). The first contained Typst adapter can use approved local image assets and report real resource failures, but it does not claim a per-image placement/natural-pixel collector. Its images observation remains not observed; callers requiring that observation fail closed. CSS's existing DOM/image capture is not automatically portable to Typst. Useful later work: collect actual image readiness and placement from a verified … *Triage:* Same deferred press-render observability theme as 1v7edzwx; keep one roadmap entry.

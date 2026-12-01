@@ -2,9 +2,9 @@
 id: "ketx5c15-bandsintown-integration-separate-epic-reusable"
 title: "Bandsintown integration (separate epic — reusable)"
 created: "2026-12-01T01:06:54Z"
-updated: "2026-12-01T01:06:54Z"
+updated: "2026-12-01T07:39:05Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["creators","content","calendar"]
 ---
 Server-fetch the Bandsintown public artist-events API (read-only, `app_id` auth,

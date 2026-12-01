@@ -2,9 +2,9 @@
 id: "7bx7ffht-creator-lifecycle-docs-coverage-check"
 title: "Creator Lifecycle — Docs Coverage Check"
 created: "2026-12-01T01:07:33Z"
-updated: "2026-12-01T01:07:33Z"
+updated: "2026-12-01T07:38:50Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["creators"]
 ---
 Check docs coverage for the creator status model (active/inactive/archived), admin-only creation, archive side effects on content pools, and public query filtering behavior.

@@ -89,3 +89,9 @@ Infra/deploy-domain findings go to root `.memory/backlog/` per tag-taxonomy (see
 - A deployment splits API and web onto different hostnames — triggers several of these (actionUrl, OIDC redirect, invite URL already fixed; others too).
 - A future security-scan surfaces any of these moving from S2 to S1 exploitability (e.g., plaintext simulcast keys becoming S1 if DB encryption-at-rest isn't also added).
 - Full-codebase re-scan produces &gt; 50% overlap with this list — the batch-tracker is no longer pulling its weight; promote directly to individual items on next pass.
+
+## Folded in (2026-12-01)
+
+These were separate backlog items covering the same ground. Each is withdrawn with this item named as the reason and keeps its full text under `.work/closed/`.
+
+- **Webhook: Third-Party RTMP Keys Returned in on_forward Callback Response** (`2v44mw7y`). `streaming.routes.ts:354-380` — Simulcast URLs containing third-party stream keys (e.g. Twitch, YouTube ingest URLs with embedded secrets) are included in the body returned to SRS's `on_forward` callback. These keys are returned in plaintext in the response payload. Current mitigations reduce practical exploitability: - `verifySrsCallback` enforces HMAC timing-safe callback authentication (as of 2026-03-31), so … *Triage:* Audit answered: response is not logged. Remaining real concern is plaintext keys at rest, already tracked in the security batch.

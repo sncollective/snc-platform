@@ -2,9 +2,9 @@
 id: "envy7ae9-testing-creator-follow-unfollow-e2e-coverage"
 title: "Testing: creator follow/unfollow e2e coverage"
 created: "2026-12-01T01:08:48Z"
-updated: "2026-12-01T01:08:48Z"
+updated: "2026-12-01T07:38:45Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["community"]
 ---
 Verify golden-path e2e coverage for the follow button toggle on creator header: follow state renders correctly on page load, toggling follow persists the new state, and unfollow reverts the state.

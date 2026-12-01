@@ -2,9 +2,9 @@
 id: "vrjhe9mm-testing-invite-flow-e2e-coverage"
 title: "Testing: invite flow e2e coverage"
 created: "2026-12-01T01:08:50Z"
-updated: "2026-12-01T01:08:50Z"
+updated: "2026-12-01T07:38:48Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["identity"]
 ---
 Verify golden-path e2e coverage for two invite journeys:

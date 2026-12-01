@@ -19,3 +19,9 @@ Miscellaneous design and content decisions for the `/studio` landing page that a
 - Practice space section with hourly rates and membership tiers
 - Studio-specific testimonials/portfolio section
 - Link session history (Phase 5) to carbon tracking script
+
+## Folded in (2026-12-01)
+
+These were separate backlog items covering the same ground. Each is withdrawn with this item named as the reason and keeps its full text under `.work/closed/`.
+
+- **Studio Mobile-Optimized Gallery/Carousel** (`m795jy0f`). Mobile-optimized gallery or carousel component for studio photos on the `/studio` landing page. *Triage:* Studio family; one-sentence stub.

@@ -36,3 +36,10 @@ real cleanup, not a hunch.
 **Source**: `.research/analysis/briefs/stack-library-gap-audit-landscape.md` (slug: `stack-library-gap-audit`); attestation `.research/attestation/hono-src-4-12-8.md`.
 
 Adversarially verified against Hono v4.12.12 + our routes (casts stripped, tsc passed): the `as never` casts are redundant. Cleanup opportunity + a correction to the route-handler-ceremony position's premise.
+
+## Folded in (2026-12-01)
+
+These were separate backlog items covering the same ground. Each is withdrawn with this item named as the reason and keeps its full text under `.work/closed/`.
+
+- **Creator Routes — Candidates Handler Inline Type** (`7abd0vbd`). `apps/api/src/routes/creator.routes.ts` — candidates handler uses an inline `{ q?: string; limit: number }` type instead of referencing the inferred type from `CandidatesQuerySchema`. Pattern drift from the surrounding routes which consistently reference the schema-inferred type. Align for readability and single-source-of-truth. P3 — low priority. Land during next creator-routes touch. *Triage:* Exactly the cast pattern xtemv465 removes repo-wide. No separate item needed.
+- **Creator Routes — Consider `createFactory()` for Typed Middleware Composition** (`gp5zm69t`). Optional migration from `new Hono<AuthEnv>()` with mixed `optionalAuth`/`requireAuth` middleware to `createFactory()` for typed middleware composition. Current approach works; `createFactory()` would give tighter type inference on middleware-added vars. Low effort, fully optional. Land only if other creator-routes work touches the route construction pattern. P3 — low priority, fully optional. *Triage:* Self-described 'fully optional'. Only worth doing inside the route-typing cleanup; otherwise drop.

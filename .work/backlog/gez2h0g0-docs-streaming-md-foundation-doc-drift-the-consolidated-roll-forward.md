@@ -51,3 +51,9 @@ Confirm `docs/streaming.md` covers the OAuth connect flow: the separate-from-soc
 (`channel:read:stream_key`, `youtube.force-ssl`), auto-created inactive simulcast destinations, and
 the required `YOUTUBE_CLIENT_ID` env var. Files: `services/streaming-connect.ts`,
 `routes/streaming-connect.routes.ts`. (Forwarded from release-0.2.2, 2026-04-11.)
+
+## Folded in (2026-12-01)
+
+These were separate backlog items covering the same ground. Each is withdrawn with this item named as the reason and keeps its full text under `.work/closed/`.
+
+- **[docs] streaming.md states 128k audio; render emits 256k** (`h62zbxr3`). `docs/streaming.md` (~line 104) says the encode is "2500k video, 128k audio", but the Liquidsoap render emits `%audio(codec="aac", b="256k")` (`liquidsoap-render.ts`, the `enc` definition). Pre-existing drift, surfaced by the `snctv-composition` feature deep review (nit-tier — filed so it isn't lost since the doc section was just edited). One-character-ish fix: 128k → 256k. Origin: `snctv-composition` feature deep … *Triage:* One-word doc fix; do it in the same pass as the streaming.md roll-forward.

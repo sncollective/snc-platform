@@ -2,9 +2,9 @@
 id: "mybp38ak-pin-discipline-lint-block-unpinned-imprecise-image-dependency-versions"
 title: "Pin-discipline lint — block unpinned / imprecise image + dependency versions"
 created: "2026-12-01T01:08:02Z"
-updated: "2026-12-01T01:08:02Z"
+updated: "2026-12-01T07:39:07Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["ops"]
 ---
 Parked idea (prevention, not yet shaped). We shipped `tusproject/tusd:latest` (unpinned) and

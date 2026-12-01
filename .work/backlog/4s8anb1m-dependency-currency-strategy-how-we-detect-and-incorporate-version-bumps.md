@@ -46,3 +46,9 @@ discipline needs both.
 A real architecture choice, not a mechanical add — it interacts with the no-CI-today fact and the
 auto-PR-noise tolerance, and overlaps the vendored-source research line. Decide deliberately.
 Pairs with `pin-discipline-lint` (prevention).
+
+## Folded in (2026-12-01)
+
+These were separate backlog items covering the same ground. Each is withdrawn with this item named as the reason and keeps its full text under `.work/closed/`.
+
+- **Pin-discipline lint — block unpinned / imprecise image + dependency versions** (`mybp38ak`). Parked idea (prevention, not yet shaped). We shipped `tusproject/tusd:latest` (unpinned) and major-only tags (`srs:6`, `imgproxy:v3`) — a lint should have stopped the unpinned one at commit time. Pre-commit already exists (gitleaks, check-doc-links, baseline) with no pin check; this slots alongside as a local hook. - A `scripts/check-image-pins.py` (mirroring `check-doc-links.py`) that scans staged … *Triage:* Prevention half of the same dependency-hygiene decision; its allowlist policy is undecided.

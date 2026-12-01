@@ -2,10 +2,10 @@
 id: "2v44mw7y-webhook-third-party-rtmp-keys-returned-in-on-forward-callback-response"
 title: "Webhook: Third-Party RTMP Keys Returned in on_forward Callback Response"
 created: "2026-12-01T01:08:21Z"
-updated: "2026-12-01T01:08:21Z"
+updated: "2026-12-01T07:39:00Z"
 workflow: "dev"
 tags: ["security"]
-stage: "backlog"
+stage: "withdrawn"
 domain: ["streaming"]
 ---
 `streaming.routes.ts:354-380` — Simulcast URLs containing third-party stream keys (e.g. Twitch, YouTube ingest URLs with embedded secrets) are included in the body returned to SRS's `on_forward` callback. These keys are returned in plaintext in the response payload.

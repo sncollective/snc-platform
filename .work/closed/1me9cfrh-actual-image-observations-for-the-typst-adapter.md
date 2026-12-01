@@ -2,9 +2,9 @@
 id: "1me9cfrh-actual-image-observations-for-the-typst-adapter"
 title: "Actual image observations for the Typst adapter"
 created: "2026-12-01T01:07:59Z"
-updated: "2026-12-01T01:07:59Z"
+updated: "2026-12-01T07:39:04Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["press"]
 ---
 The first contained Typst adapter can use approved local image assets and report
