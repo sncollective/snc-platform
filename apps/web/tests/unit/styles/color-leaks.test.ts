@@ -33,7 +33,8 @@ const COLOR_NAMES = new Set(
 const SANCTIONED_KEYWORDS = new Set(["transparent", "currentcolor"]);
 const COLOR_FUNCTION_PATTERN =
   /\b(?:color-mix|light-dark|device-cmyk|oklab|oklch|rgba?|hsla?|hwb|lab|lch|color)\s*\(/gi;
-const HEX_PATTERN = /(?<![\w-])#[\da-f]{3,8}\b/gi;
+// `url(#name)` is an SVG fragment reference, not a color, even when the name spells hex digits.
+const HEX_PATTERN = /(?<![\w-]|url\()#[\da-f]{3,8}\b/gi;
 const NAMED_COLOR_PATTERN = new RegExp(
   `(?<![-\\w])(?:${[...COLOR_NAMES, ...SANCTIONED_KEYWORDS]
     .sort((left, right) => right.length - left.length)
@@ -58,12 +59,14 @@ const SIMPLE_ICONS_FILE = "components/social-links/platform-icon.tsx";
 const CREATOR_BRAND_FILE = "routes/creators/$creatorId/manage/-press-editor.tsx";
 
 /*
- * QR modules and their quiet zone are fixed payload colors rather than themeable UI.
- * No other API export pigment receives an exemption.
+ * Fixed payload values rather than themeable UI: QR modules and their quiet zone, and the
+ * "fully opaque" value of the triptych seam luminance masks, which is mask data and never reaches
+ * the page as a pigment. No other API export color receives an exemption.
  */
 const FIXED_EXPORT_COLOR_ALLOWLIST = new Map([
   ["QR_DARK", "#1A1A2E"],
   ["QR_LIGHT", "#FFFFFF"],
+  ["SEAM_MASK_OPAQUE", "#fff"],
 ]);
 
 /*
@@ -360,7 +363,20 @@ describe("authored color boundary", () => {
     expect(violations).toEqual([]);
   });
 
-  it("governs retained-head export CSS with only the exact fixed QR pigment pair", () => {
+  it("does not mistake an SVG fragment reference for a hex color", () => {
+    const svg = `<rect fill="url(#fade1)"/><rect fill="#fade"/><use filter="url(#abc)"/>`;
+
+    expect(scanApiExportStyleSource(svg).violations.map(({ value }) => value)).toEqual(["#fade"]);
+    const css = `
+      .sample {
+        mask: url(#bed);
+        color: #bed;
+      }
+    `;
+    expect(findCssColorMatches(css).violations.map(({ value }) => value)).toEqual(["#bed"]);
+  });
+
+  it("governs retained-head export CSS with only the exact fixed payload constants", () => {
     const source = readFileSync(API_EXPORT_STYLE_FILE, "utf-8");
     const fixedDeclarations = fixedExportColorDeclarations(source);
     const violations = scanApiExportStyleSource(source).violations
@@ -374,6 +390,7 @@ describe("authored color boundary", () => {
     );
     expect(source).toContain("background:${QR_LIGHT}");
     expect(source).toContain("color: { dark: QR_DARK, light: QR_LIGHT }");
+    expect(source).toContain('stop-color="${SEAM_MASK_OPAQUE}"');
     expect(violations).toEqual([]);
   });
 

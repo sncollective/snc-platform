@@ -103,6 +103,11 @@ const MAX_QR_SIZE_PX = 128;
 const QR_DARK = "#1A1A2E";
 const QR_LIGHT = "#FFFFFF";
 
+// The triptych seam masks are luminance masks: this value means "fully opaque" and never
+// reaches the page as a pigment. It is fixed payload data like the QR pair, and is mirrored by
+// the same exact named allowlist in the export-CSS boundary test.
+const SEAM_MASK_OPAQUE = "#fff";
+
 /** Resolve a caller-supplied producing unit and eligible creator decoration for export. */
 export const resolvePdfExportIdentity = (
   identity: PdfExportIdentity,
@@ -937,10 +942,10 @@ const composeTriptychHero = async (
   }).join("");
   const masks = [1, 2].map((index) => {
     const x = index * cell - seam;
-    return `<mask id="seam${index}"><rect x="${x}" y="0" width="${seam}" height="${spec.height}" fill="url(#fade${index})"/><rect x="${index * cell}" y="0" width="${spec.width - index * cell}" height="${spec.height}" fill="#fff"/></mask>`;
+    return `<mask id="seam${index}"><rect x="${x}" y="0" width="${seam}" height="${spec.height}" fill="url(#fade${index})"/><rect x="${index * cell}" y="0" width="${spec.width - index * cell}" height="${spec.height}" fill="${SEAM_MASK_OPAQUE}"/></mask>`;
   }).join("");
   const fades = [1, 2].map((index) =>
-    `<linearGradient id="fade${index}" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="1"/></linearGradient>`,
+    `<linearGradient id="fade${index}" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="${SEAM_MASK_OPAQUE}" stop-opacity="0"/><stop offset="1" stop-color="${SEAM_MASK_OPAQUE}" stop-opacity="1"/></linearGradient>`,
   ).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${spec.width}" height="${spec.height}" viewBox="0 0 ${spec.width} ${spec.height}"><defs>${fades}${masks}</defs>${panelDefs}</svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
