@@ -2,10 +2,10 @@
 id: "bxadxfgd-add-the-productivity-tool-direction-to-docs-direction-md"
 title: "Add the productivity-tool direction to docs/direction.md"
 created: "2026-12-01T07:36:08Z"
-updated: "2026-12-01T07:36:08Z"
+updated: "2026-12-01T07:36:13Z"
 workflow: "dev"
 surfaces: ["docs"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 ---
 ## Intent
