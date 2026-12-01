@@ -27,6 +27,21 @@ tracked as operator tasks in `.work/`, not here.
   and creator docs describe both refusals as 400.
 - When a creator's stream ends, viewers in every open chat room for the channel are told. The
   notice was addressed with a channel id and reached nobody.
+- `@snc/shared` no longer re-exports `textToStream` / `streamToText` from its production entry.
+  Those helpers belong to the `@snc/shared/testing` entry, whose module imports `vitest`; the API
+  loads the package un-bundled, so the production entry put the test runner on the startup path.
+- Uploading playout media when object storage is not configured fails visibly instead of doing
+  nothing and reporting success. The web client recognises "S3 not configured" from the API's
+  error code, and API errors raised by the shared fetch helper carry their status and code.
+- A failed transcode is retried by the job queue instead of being marked failed for good, and the
+  content reads as processing while a retry runs. A notification email that was sent is no longer
+  sent again when only the status update after it failed.
+- On a platform channel the content pool plays never-played items first, and never chooses a
+  playout item or content that is not ready or not video.
+- The Manage button on a creator's public page appears for that creator's team members and for
+  admins. It no longer appears for stakeholders who are not on the team.
+- A repeated track-started event from Liquidsoap no longer advances the playout queue twice, and
+  the start event that follows a skip is recognised as already applied.
 
 ### Security
 
@@ -45,14 +60,6 @@ tracked as operator tasks in `.work/`, not here.
 - New deterministic checks: `scripts/check-platform-invariants.ts` (mechanical conventions with a
   shrink-only baseline), `scripts/check-api-integration.sh` and `scripts/check-e2e.sh`
   (reachability gates that report `unavailable` instead of a false failure).
-
-### Fixed
-
-- `@snc/shared` no longer re-exports `textToStream` / `streamToText` from its production entry.
-  Those helpers belong to the `@snc/shared/testing` entry, whose module imports `vitest`; the API
-  loads the package un-bundled, so the production entry put the test runner on the startup path.
-  Tests import them from `@snc/shared/testing`, and a unit test walks the production entry's
-  import graph and fails on any test-only package it reaches.
 
 ## 0.4.0 — Post-0.3.0 Platform Sweep (2026-08-06)
 

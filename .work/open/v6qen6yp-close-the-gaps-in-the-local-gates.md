@@ -2,9 +2,9 @@
 id: "v6qen6yp-close-the-gaps-in-the-local-gates"
 title: "Close the gaps in the local gates"
 created: "2026-12-01T15:17:07Z"
-updated: "2026-12-01T15:37:10Z"
+updated: "2026-12-01T16:25:27Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["ops"]
 surfaces: ["code"]
