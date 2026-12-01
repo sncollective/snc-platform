@@ -42,6 +42,16 @@ tracked as operator tasks in `.work/`, not here.
   admins. It no longer appears for stakeholders who are not on the team.
 - A repeated track-started event from Liquidsoap no longer advances the playout queue twice, and
   the start event that follows a skip is recognised as already applied.
+- The admin playout screens clear their timers on unmount and on channel switch, never show
+  another channel's pool, and keep checking an upload's ingest until it finishes (for at most ten
+  minutes) instead of giving up after six seconds.
+- Background work that was started and never awaited (chat socket tasks, notification pushes,
+  go-live dispatch, transcode progress) now logs its failures instead of leaving an unhandled
+  rejection. Route modules that fail to load stop start-up rather than leaving the server running
+  without them.
+- `bun run test:unit` runs every unit suite even when one fails and names the failed suites; it
+  also runs the repository script tests. The dev bootstrap installs the pre-commit hooks, and the
+  `platform-lint` JSDoc rule covers exported arrow functions.
 
 ### Security
 
