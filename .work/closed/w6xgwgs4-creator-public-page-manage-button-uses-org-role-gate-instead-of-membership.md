@@ -2,10 +2,10 @@
 id: "w6xgwgs4-creator-public-page-manage-button-uses-org-role-gate-instead-of-membership"
 title: "Creator public-page \"Manage\" button uses org-role gate instead of membership"
 created: "2026-12-01T01:07:28Z"
-updated: "2026-12-01T16:03:59Z"
+updated: "2026-12-01T16:21:49Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 domain: ["creators","identity"]
 kind: "story"
 surfaces: ["ui"]
