@@ -2,10 +2,10 @@
 id: "w95n48n6-the-only-owner-of-a-creator-can-be-demoted"
 title: "The only owner of a creator can be demoted"
 created: "2026-12-01T15:17:01Z"
-updated: "2026-12-01T15:36:57Z"
+updated: "2026-12-01T15:59:58Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["creators","identity"]
 surfaces: ["api"]
