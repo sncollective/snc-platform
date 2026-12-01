@@ -47,7 +47,6 @@ import { streamingRoutes } from "./routes/streaming.routes.js";
 import { streamingConnectRoutes } from "./routes/streaming-connect.routes.js";
 import { sseRoutes } from "./routes/sse.routes.js";
 import { mastodonAuthRoutes } from "./routes/mastodon-auth.routes.js";
-import { chatRoutes } from "./routes/chat.routes.js";
 import { notificationInboxRoutes } from "./routes/notification-inbox.routes.js";
 import { playoutRoutes } from "./routes/playout.routes.js";
 import { playoutChannelRoutes } from "./routes/playout-channels.routes.js";
@@ -212,6 +211,9 @@ app.use("/api/streaming/callbacks/*", srsCallbackLimiter);
 app.route("/api/streaming", streamingRoutes);
 app.route("/api/streaming/connect", streamingConnectRoutes);
 app.route("/api/sse", sseRoutes);
+// Chat registers its WebSocket route at module scope, so load it only after
+// initWebSocket(app). Awaiting the import makes a load failure reject startup.
+const { chatRoutes } = await import("./routes/chat.routes.js");
 app.route("/api/chat", chatRoutes);
 app.route("/api/notifications", notificationInboxRoutes);
 app.route("/api/playout", playoutRoutes);
