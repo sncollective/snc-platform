@@ -18,12 +18,16 @@ is a band, Animal Future.
 The platform is S/NC's public website. Visitors use it without an account. It carries a
 lot of direction at once because S/NC as an entity covers a lot of ground.
 
+For the people who work in S/NC it is also meant to be a productivity tool. That is why
+Seafile, S/NC's file storage, is wired to it: the platform is the identity provider, so an
+S/NC account signs a member into their shared files as well (see [Auth](auth.md)).
+
 ## Who uses it
 
 - **Visitors** find the site, or arrive from a live show. They can register themselves
   and log in to follow an artist.
 - **Stakeholders** log in to manage their content, stream, grant editorial access and
-  curate playlists.
+  curate playlists, and to reach the working tools that sit behind the same account.
 
 Very few people log in today. An artist who intends to use the simulcast functionality is
 expected, with no date set.
@@ -81,3 +85,4 @@ questions.
 - **Order within S/NC TV parity.** Which part of parity comes first.
 - **Interoperability scope and timing.** Which protocols, and when.
 - **Native apps.** Whether and when the platform gets them.
+- **Productivity tooling.** What belongs in the platform beyond shared files, and when.
