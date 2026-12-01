@@ -4,6 +4,66 @@
   "entries": [
     {
       "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/press-pdf.ts",
+      "key": "fn:defaultDestinationUrl",
+      "detail": "Exported function \"defaultDestinationUrl\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-admission.ts",
+      "key": "fn:admitTemplateDirectory",
+      "detail": "Exported function \"admitTemplateDirectory\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-admission.ts",
+      "key": "fn:checkTemplateRequirements",
+      "detail": "Exported function \"checkTemplateRequirements\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-artifact-error.ts",
+      "key": "fn:templateArtifactStatus",
+      "detail": "Exported function \"templateArtifactStatus\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-asset-snapshot.ts",
+      "key": "fn:createTemplateAssetSnapshot",
+      "detail": "Exported function \"createTemplateAssetSnapshot\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-content-binding.ts",
+      "key": "fn:prepareTemplateContent",
+      "detail": "Exported function \"prepareTemplateContent\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-runtime.ts",
+      "key": "fn:createTemplateRuntime",
+      "detail": "Exported function \"createTemplateRuntime\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-runtime.ts",
+      "key": "fn:proveTemplateRuntime",
+      "detail": "Exported function \"proveTemplateRuntime\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/template-runtime.ts",
+      "key": "fn:templateRuntimeProfile",
+      "detail": "Exported function \"templateRuntimeProfile\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "apps/api/src/services/typst-template-render.ts",
+      "key": "fn:renderTypstTemplate",
+      "detail": "Exported function \"renderTypstTemplate\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
       "file": "packages/shared/src/press-primitives.ts",
       "key": "fn:parsePressPrimitiveSet",
       "detail": "Exported function \"parsePressPrimitiveSet\" needs a leading /** ... */ block stating its contract."

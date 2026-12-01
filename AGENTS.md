@@ -22,12 +22,12 @@ over this file.
 
 ## Build & Test
 
-- `bun run --filter @snc/api test:unit` / `bun run --filter @snc/web test` / `bun run --filter @snc/shared test` — unit tests
+- `bun run --filter @snc/api test:unit` / `bun run --filter @snc/web test` / `bun run --filter @snc/shared test` — unit tests; `bun run test:unit` runs all three plus the repository script tests (`bun run test:scripts`) and fails if any of them failed
 - `bun run --filter @snc/api test:integration` — integration tests (real dev env, pre-review gate)
 - `bun run --filter @snc/e2e test` — Playwright golden-path e2e (staging env, localhost:3082). The PM2 dev API is started with explicit e2e-only profiles (`AUTH_RATE_LIMIT_PROFILE=e2e`, `TEST_CONTROL_PROFILE=e2e`) so the local command has the same deterministic setup surface as CI while production remains strict/fail-closed. First run on a fresh container: `bash scripts/dev/install-e2e-browsers.sh` (browsers install on demand, not in the devcontainer lifecycle)
 - `bun run --filter @snc/api dev` / `bun run --filter @snc/web dev` — dev servers
 - `docker compose -f docker-compose.yml -f docker-compose.claude.yml up -d` — start PostgreSQL
-- `bash scripts/dev/start-dev.sh` — full service bootstrap (Caddy, docker stack with `--wait`, Garage init, PM2 dev servers); idempotent, the devcontainer runs it on every start. Environment definition lives in `.devcontainer/devcontainer.json`; `.env` scaffolding via `scripts/dev/ensure-env.sh`. The `docker-compose.claude.yml` overlay is applied automatically when the external `claude-net` network exists, skipped otherwise.
+- `bash scripts/dev/start-dev.sh` — full service bootstrap (pre-commit hooks, Caddy, docker stack with `--wait`, Garage init, PM2 dev servers); idempotent, the devcontainer runs it on every start. Environment definition lives in `.devcontainer/devcontainer.json`; `.env` scaffolding via `scripts/dev/ensure-env.sh`. The `docker-compose.claude.yml` overlay is applied automatically when the external `claude-net` network exists, skipped otherwise.
 
 ### Running tests from the agent sandbox
 
@@ -103,7 +103,7 @@ Research-grounded; full rationale + rejected alternatives in `.research/analysis
 
 **Imports:** Named exports only. `node:` protocol for builtins. Group: builtins → external → `@snc/shared` → relative, blank lines between. `zod/mini` in web, `zod` in shared.
 
-**Testing:** Vitest `describe`/`it`. Test files mirror `src/` under `tests/`. Mock externals via `vi.mock()`. Every route needs happy-path + auth-failure tests.
+**Testing:** Vitest `describe`/`it`. Test files mirror `src/` under `tests/` (the repository scripts' own tests live in `scripts/tests` and run with `bun test`). Mock externals via `vi.mock()`. Every route needs happy-path + auth-failure tests.
 
 **File organization:** One module per file. `index.ts` for re-exports only. Routes under `src/routes/`, schemas under `src/db/schema/`.
 
@@ -147,7 +147,8 @@ Structured commands for pipeline skills. Run from the project root.
 - test-api-integration: `bun run --filter @snc/api test:integration`
 - build-web: `bun run --filter @snc/web build`
 - test-web: `bun run --filter @snc/web test`
-- test-all: `bun run --filter @snc/shared test && bun run --filter @snc/api test:unit && bun run --filter @snc/web test`
+- test-scripts: `bun run test:scripts`
+- test-all: `bun run test:unit`
 - db-generate: `bun run --filter @snc/api db:generate`
 - db-migrate: `bun run --filter @snc/api db:migrate`
 - test-e2e: `bun run --filter @snc/e2e test`

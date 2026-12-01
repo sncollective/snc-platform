@@ -89,13 +89,13 @@ CI workflows live in the parent repository at `../.forgejo/workflows/`. `test-an
 - **Docker** (PostgreSQL + the dev service stack: Garage S3, SRS, Liquidsoap, imgproxy, Mailpit)
 - **Caddy** (optional — reverse proxy for unified `:3080` entry point; without it, access API on `:3000` and web on `:3001` directly)
 
-Dev services run under **PM2** (`pm2 status` / `pm2 logs api|web`); `bash scripts/dev/start-dev.sh` boots everything idempotently (Caddy + docker stack + Garage init + PM2 servers). Dev email is captured by Mailpit at `http://localhost:8025` — nothing real is delivered.
+Dev services run under **PM2** (`pm2 status` / `pm2 logs api|web`); `bash scripts/dev/start-dev.sh` boots everything idempotently (pre-commit hooks + Caddy + docker stack + Garage init + PM2 servers). Dev email is captured by Mailpit at `http://localhost:8025` — nothing real is delivered.
 
 ## Getting Started
 
 **Fastest path: open in the Dev Container** (VS Code → "Reopen in Container"). The
 [devcontainer](.devcontainer/devcontainer.json) installs every prerequisite, scaffolds `.env`
-with a fresh auth secret, and boots the full service stack via
+with a fresh auth secret, and boots the full service stack — git hooks included — via
 [scripts/dev/start-dev.sh](scripts/dev/start-dev.sh) — when it finishes, `pm2 status` shows
 the API and web servers running. (Playwright browsers for the e2e suite install on demand:
 `bash scripts/dev/install-e2e-browsers.sh`.) Use a standalone clone for full function —
@@ -109,6 +109,18 @@ outside the container.
 ```bash
 bun install
 ```
+
+### 1b. Install the git hooks
+
+```bash
+bash scripts/dev/install-git-hooks.sh
+```
+
+Commits run the checks in [.pre-commit-config.yaml](.pre-commit-config.yaml): gitleaks for
+secrets, the doc-link check for Markdown, and whitespace and file hygiene. The script installs
+`pre-commit` for your user when it is missing and is safe to re-run; `bash scripts/dev/start-dev.sh`
+runs it for you. If your Python refuses `pip --user` installs, install pre-commit yourself first
+(`pipx install pre-commit`, `brew install pre-commit` or your package manager).
 
 ### 2. Start PostgreSQL
 
@@ -210,8 +222,11 @@ The API runs with `--watch` for automatic restarts. The web server uses Vite HMR
 ## Running Tests
 
 ```bash
-# All unit tests
+# All unit tests: every workspace, then the repository's own script tests
 bun run test:unit
+
+# Only the repository script tests (scripts/tests)
+bun run test:scripts
 
 # By workspace (the API has no bare `test` script)
 bun run --filter @snc/api test:unit
@@ -224,6 +239,9 @@ bun run --filter @snc/api test:integration
 # Watch mode
 bun run --filter @snc/api test:unit -- --watch
 ```
+
+`bun run test:unit` runs the suites one after another and fails if any of them failed; a failing
+suite does not stop the ones after it, so one red workspace cannot hide another.
 
 Unit tests mock all external services (Stripe, Shopify, database). No running services are needed.
 
@@ -239,7 +257,8 @@ bun run --filter @snc/e2e test
 | Command | Description |
 |---------|-------------|
 | `bun run dev` | Start API + web dev servers |
-| `bun run test:unit` | Run all unit tests |
+| `bun run test:unit` | Run every unit suite (all workspaces + script tests); fails if any failed |
+| `bun run test:scripts` | Run the repository script tests under `scripts/tests` |
 | `bun run build` | Build all workspaces |
 | `bun run typecheck` | TypeScript type checking |
 | `bun run lint` | Lint all workspaces (via `tsc --noEmit`) |

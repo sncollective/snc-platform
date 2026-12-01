@@ -10,9 +10,10 @@ See the [README](README.md) for setup instructions — install dependencies, sta
 
 1. Fork the repository
 2. Create a feature branch from `main`
-3. Make your changes
-4. Run the full test suite: `bun run test:unit`
-5. Submit a pull request
+3. Install the git hooks: `bash scripts/dev/install-git-hooks.sh` (gitleaks, doc-link check, file hygiene)
+4. Make your changes
+5. Run the full test suite: `bun run test:unit`
+6. Submit a pull request
 
 ## Code Conventions
 

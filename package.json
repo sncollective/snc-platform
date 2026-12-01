@@ -18,7 +18,8 @@
     "build": "bun run --filter '*' build",
     "dev": "bun run --filter @snc/api dev & bun run --filter @snc/web dev",
     "start": "docker compose up -d --wait && bun install --frozen-lockfile && bun run --filter @snc/api db:migrate && bun run dev",
-    "test:unit": "bun run --filter @snc/shared test && bun run --filter @snc/web test && bun run --filter @snc/api test:unit",
+    "test:unit": "bash scripts/run-unit-suites.sh",
+    "test:scripts": "bun test scripts/tests",
     "lint": "bun run --filter '*' lint",
     "typecheck": "bun run --filter '*' typecheck"
   },

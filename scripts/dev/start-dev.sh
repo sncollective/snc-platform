@@ -11,6 +11,16 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #    The root package.json resolutions.undici pin is the durable fix.
 node "$SCRIPT_DIR/check-undici-alignment.mjs"
 
+# 0b. Install the pre-commit hooks (gitleaks, the doc-link check, file hygiene)
+#     into this checkout. A fresh checkout carries none, and without this step
+#     those checks only run where someone set pre-commit up by hand. The step
+#     needs neither Docker nor the dev servers, so it runs before the Docker
+#     wait below, which can exit early. Hooks gate commits, not the dev stack:
+#     when they cannot be installed the installer says why on stderr and the
+#     stack still comes up.
+bash "$SCRIPT_DIR/install-git-hooks.sh" \
+  || echo "pre-commit hooks are NOT installed: commits from this checkout skip gitleaks and the doc-link check" >&2
+
 # 1. Caddy reverse proxy — runs in Docker (official caddy image; see the
 #    `caddy` service in docker-compose.yml). Brought up by `docker compose up`
 #    in step 3. (Was a host apt-caddy 2.6.2 binary; it dropped the vite dev

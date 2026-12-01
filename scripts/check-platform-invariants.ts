@@ -146,7 +146,11 @@ function countLines(text: string): number {
 }
 
 function parseFile(file: string): ParsedFile {
-  const text = readFileSync(join(REPO_ROOT, file), "utf8");
+  return parseSource(file, readFileSync(join(REPO_ROOT, file), "utf8"));
+}
+
+/** Parses in-memory source exactly as `file` would be parsed when read from disk. */
+export function parseSource(file: string, text: string): ParsedFile {
   const sourceFile = ts.createSourceFile(
     file,
     text,
@@ -187,6 +191,10 @@ function hasLeadingJsdoc(text: string, node: ts.Node): boolean {
     const comment = text.slice(range.pos, range.end);
     return comment.startsWith("/**") && comment !== "/**/";
   }) ?? false;
+}
+
+function isExported(node: ts.FunctionDeclaration | ts.VariableStatement): boolean {
+  return node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
 }
 
 // ── Rules ──
@@ -344,22 +352,39 @@ const jsxImgAlt: Rule = {
   },
 };
 
-const alwaysTierJsdoc: Rule = {
+/**
+ * A function is an exported `function` declaration, or an exported `const`
+ * initialised with an arrow function or a function expression (how most of the
+ * services are written). A statement's JSDoc covers only its first declarator,
+ * matching how the editor attaches it.
+ */
+export const alwaysTierJsdoc: Rule = {
   name: "always-tier-jsdoc",
   title: "Exported functions in @snc/shared and API services carry a JSDoc block",
   scopes: [SHARED_SRC, API_SERVICES],
   run: ({ file, text, sourceFile }) => {
     if (basename(file) === "index.ts") return [];
     const violations: Violation[] = [];
-    walkAst(sourceFile, (node) => {
-      if (!ts.isFunctionDeclaration(node) || node.body === undefined) return;
-      const exported = node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) ?? false;
-      if (!exported || hasLeadingJsdoc(text, node)) return;
-      const name = node.name?.text ?? "anonymous";
+    const record = (node: ts.Node, name: string): void => {
       violations.push({
         rule: "always-tier-jsdoc", file, key: `fn:${name}`, line: lineOf(sourceFile, node),
         message: `Exported function "${name}" needs a leading /** ... */ block stating its contract.`,
       });
+    };
+    walkAst(sourceFile, (node) => {
+      if (ts.isFunctionDeclaration(node)) {
+        if (node.body !== undefined && isExported(node) && !hasLeadingJsdoc(text, node)) {
+          record(node, node.name?.text ?? "anonymous");
+        }
+        return;
+      }
+      if (!ts.isVariableStatement(node) || !isExported(node)) return;
+      for (const [index, declaration] of node.declarationList.declarations.entries()) {
+        const { initializer } = declaration;
+        if (initializer === undefined || !(ts.isArrowFunction(initializer) || ts.isFunctionExpression(initializer))) continue;
+        const documented = hasLeadingJsdoc(text, declaration) || (index === 0 && hasLeadingJsdoc(text, node));
+        if (!documented) record(node, declaration.name.getText(sourceFile));
+      }
     });
     return violations;
   },
@@ -504,4 +529,8 @@ function relativeBaselinePath(): string {
   return BASELINE_PATH.slice(REPO_ROOT.length + 1);
 }
 
-process.exit(main(process.argv.slice(2)));
+// The CLI runs only when this file is the entry point, so the tests under
+// scripts/tests can import the rule objects without ending their own process.
+if (import.meta.main) {
+  process.exit(main(process.argv.slice(2)));
+}
