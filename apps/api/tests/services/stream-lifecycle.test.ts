@@ -1,11 +1,78 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 
 import { extractStreamKey } from "../../src/services/stream-lifecycle.js";
+import type { ChatClient } from "../../src/services/chat-rooms.js";
 
-// The two side-effect functions (ensureLiveChannelWithChat, teardownLiveChannel)
-// are fire-and-forget orchestration covered end-to-end by the SRS on_publish /
-// on_unpublish paths in tests/routes/streaming.routes.test.ts. extractStreamKey
-// is a pure parser, unit-tested directly here now that it lives in a service.
+const mockDbSelect = vi.fn();
+const mockDeactivateLiveChannel = vi.fn();
+
+afterEach(() => {
+  vi.resetModules();
+  vi.resetAllMocks();
+});
+
+describe("teardownLiveChannel", () => {
+  it("sends the stream-ended notice to viewers in the channel's room", async () => {
+    vi.resetModules();
+    vi.doMock("../../src/db/connection.js", () => ({
+      db: { select: mockDbSelect },
+      sql: vi.fn(),
+    }));
+    vi.doMock("../../src/services/channels.js", () => ({
+      activateLiveChannel: vi.fn(),
+      deactivateLiveChannel: mockDeactivateLiveChannel,
+    }));
+    vi.doMock("../../src/services/chat.js", () => ({
+      ensureChannelRoom: vi.fn(),
+    }));
+    vi.doMock("../../src/logging/logger.js", () => ({
+      rootLogger: { error: vi.fn() },
+    }));
+
+    mockDbSelect
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockReturnValue({
+            orderBy: vi.fn().mockReturnValue({
+              limit: vi.fn().mockResolvedValue([{ id: "session-1" }]),
+            }),
+          }),
+        }),
+      })
+      .mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([{ id: "room-1" }]),
+        }),
+      });
+    mockDeactivateLiveChannel.mockResolvedValue({
+      ok: true,
+      value: { channelId: "channel-1" },
+    });
+
+    const { joinRoom, leaveAllRooms } = await import("../../src/services/chat-rooms.js");
+    const { teardownLiveChannel } = await import("../../src/services/stream-lifecycle.js");
+    const send = vi.fn();
+    const viewer: ChatClient = {
+      ws: { readyState: 1, send } as unknown as ChatClient["ws"],
+      userId: "user-1",
+      userName: "Viewer",
+      avatarUrl: null,
+    };
+    joinRoom("room-1", viewer);
+    send.mockClear();
+
+    try {
+      await teardownLiveChannel("srs-client-1");
+
+      expect(send).toHaveBeenCalledWith(JSON.stringify({
+        type: "room_closed",
+        roomId: "room-1",
+      }));
+    } finally {
+      leaveAllRooms(viewer);
+    }
+  });
+});
 
 describe("extractStreamKey", () => {
   it("extracts the key from a leading ?key= param", () => {

@@ -1,6 +1,7 @@
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { db } from "../db/connection.js";
+import { chatRooms } from "../db/schema/chat.schema.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";
 import { streamSessions } from "../db/schema/streaming.schema.js";
 import { rootLogger } from "../logging/logger.js";
@@ -101,11 +102,18 @@ export async function teardownLiveChannel(srsClientId: string): Promise<void> {
     if (!channelResult.ok || !channelResult.value) return;
 
     const { channelId } = channelResult.value;
+    const [room] = await db
+      .select({ id: chatRooms.id })
+      .from(chatRooms)
+      .where(and(eq(chatRooms.channelId, channelId), isNull(chatRooms.closedAt)));
+
+    if (!room) return;
+
     // Notify current viewers the stream ended, but do NOT close the room —
     // the persistent channel room survives across sessions.
-    broadcastToRoom(channelId, {
+    broadcastToRoom(room.id, {
       type: "room_closed",
-      roomId: channelId,
+      roomId: room.id,
     });
   } catch (channelErr) {
     rootLogger.error(toErrorDetail(channelErr), "Failed to deactivate live channel");
