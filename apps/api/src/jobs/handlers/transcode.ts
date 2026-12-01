@@ -61,9 +61,7 @@ export const handleTranscode = async (
 
     const transcodeResult = await transcodeToH264(inputPath, outputPath, {
       onProgress: (percent) => {
-        void updateJob(jobRecord.id, { progress: percent }).catch((error: unknown) => {
-          logger.error({ err: error }, "Failed to record transcode progress");
-        });
+        void updateJob(jobRecord.id, { progress: percent });
       },
       ...(job.data.isHdr !== undefined ? { isHdr: job.data.isHdr } : {}),
       ...(job.data.sourceHeight != null ? { maxHeight: job.data.sourceHeight } : {}),

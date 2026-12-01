@@ -178,11 +178,6 @@ export const handleSrsOnPublish = async (
         creatorId: lookup.creatorId,
         liveUrl: `${config.BETTER_AUTH_URL}/live`,
       },
-    }).catch((error: unknown) => {
-      rootLogger.error(
-        { err: error, creatorId: lookup.creatorId },
-        "Failed to dispatch go-live notification",
-      );
     });
   }
 

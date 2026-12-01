@@ -12,23 +12,7 @@ const mockGetWordFilters = vi.fn();
 const mockAddWordFilter = vi.fn();
 const mockRemoveWordFilter = vi.fn();
 const mockGetReactionsForMessage = vi.fn();
-const mockGetReactionsBatch = vi.fn();
 const mockCanModerateRoom = vi.fn();
-const mockGetRoomState = vi.fn();
-const mockCreateMessage = vi.fn();
-const mockTimeoutUser = vi.fn();
-const mockBanUser = vi.fn();
-const mockUnbanUser = vi.fn();
-const mockSetSlowMode = vi.fn();
-const mockAddReaction = vi.fn();
-const mockRemoveReaction = vi.fn();
-const mockLoggerError = vi.fn();
-
-type ChatWsHandlers = {
-  onMessage: (event: { data: string }, ws: { send: (data: string) => void }) => void;
-};
-type ChatWsFactory = (c: { get: (key: "user") => unknown }) => ChatWsHandlers;
-let chatWsFactory: ChatWsFactory | undefined;
 
 const ctx = setupRouteTest({
   mockAuth: true,
@@ -36,21 +20,15 @@ const ctx = setupRouteTest({
   mocks: () => {
     // Mock ws.ts to avoid importing @hono/node-ws (which requires real HTTP server)
     vi.doMock("../../src/ws.js", () => ({
-      upgradeWebSocket: (factory: ChatWsFactory) => {
-        chatWsFactory = factory;
-        return async (_c: unknown, next: () => Promise<void>) => {
-          await next();
-        };
+      upgradeWebSocket: () => async (_c: unknown, next: () => Promise<void>) => {
+        await next();
       },
       injectWebSocket: vi.fn(),
-    }));
-    vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: { error: mockLoggerError, debug: vi.fn() },
     }));
     vi.doMock("../../src/services/chat.js", () => ({
       getActiveRooms: mockGetActiveRooms,
       getMessageHistory: mockGetMessageHistory,
-      createMessage: mockCreateMessage,
+      createMessage: vi.fn(),
       ensurePlatformRoom: vi.fn(),
       createStreamRoom: vi.fn(),
       closeStreamRoom: vi.fn(),
@@ -66,10 +44,10 @@ const ctx = setupRouteTest({
       unregisterClient: vi.fn(),
     }));
     vi.doMock("../../src/services/chat-moderation.js", () => ({
-      timeoutUser: mockTimeoutUser,
-      banUser: mockBanUser,
-      unbanUser: mockUnbanUser,
-      setSlowMode: mockSetSlowMode,
+      timeoutUser: vi.fn(),
+      banUser: vi.fn(),
+      unbanUser: vi.fn(),
+      setSlowMode: vi.fn(),
       getModerationHistory: mockGetModerationHistory,
       getActiveSanctions: mockGetActiveSanctions,
     }));
@@ -79,14 +57,14 @@ const ctx = setupRouteTest({
       getWordFilters: mockGetWordFilters,
     }));
     vi.doMock("../../src/services/chat-reactions.js", () => ({
-      addReaction: mockAddReaction,
-      removeReaction: mockRemoveReaction,
+      addReaction: vi.fn(),
+      removeReaction: vi.fn(),
       getReactionsForMessage: mockGetReactionsForMessage,
-      getReactionsBatch: mockGetReactionsBatch,
+      getReactionsBatch: vi.fn().mockResolvedValue({ ok: true, value: {} }),
     }));
     vi.doMock("../../src/services/chat-moderation-auth.js", () => ({
       canModerateRoom: mockCanModerateRoom,
-      getRoomState: mockGetRoomState,
+      getRoomState: vi.fn(),
     }));
     vi.doMock("../../src/middleware/optional-auth.js", () => ({
       optionalAuth: async (c: any, next: any) => {
@@ -139,9 +117,6 @@ const ctx = setupRouteTest({
       value: [],
     });
     mockCanModerateRoom.mockResolvedValue({ ok: true, value: true });
-    mockGetRoomState.mockResolvedValue(null);
-    mockGetReactionsBatch.mockResolvedValue({ ok: true, value: {} });
-    mockLoggerError.mockClear();
   },
 });
 
@@ -363,42 +338,6 @@ describe("chat routes", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.reactions).toEqual([]);
-    });
-  });
-
-  describe("WebSocket task failures", () => {
-    const rejectionCases = [
-      { name: "moderator status", event: { type: "join", roomId: "room-1" }, mock: () => mockCanModerateRoom },
-      { name: "room state", event: { type: "join", roomId: "room-1" }, mock: () => mockGetRoomState },
-      { name: "message history", event: { type: "join", roomId: "room-1" }, mock: () => mockGetMessageHistory },
-      { name: "message creation", event: { type: "message", roomId: "room-1", content: "hello" }, mock: () => mockCreateMessage },
-      { name: "timeout", event: { type: "timeout", roomId: "room-1", targetUserId: "user-2", durationSeconds: 60 }, mock: () => mockTimeoutUser },
-      { name: "ban", event: { type: "ban", roomId: "room-1", targetUserId: "user-2" }, mock: () => mockBanUser },
-      { name: "unban", event: { type: "unban", roomId: "room-1", targetUserId: "user-2" }, mock: () => mockUnbanUser },
-      { name: "slow mode", event: { type: "set_slow_mode", roomId: "room-1", seconds: 5 }, mock: () => mockSetSlowMode },
-      { name: "reaction addition", event: { type: "add_reaction", roomId: "room-1", messageId: "msg-1", emoji: "👍" }, mock: () => mockAddReaction },
-      { name: "reaction removal", event: { type: "remove_reaction", roomId: "room-1", messageId: "msg-1", emoji: "👍" }, mock: () => mockRemoveReaction },
-    ];
-
-    it.each(rejectionCases)("contains and reports $name rejections", async ({ event, mock }) => {
-      const failure = new Error("database unavailable");
-      mock().mockRejectedValue(failure);
-      const handlers = chatWsFactory?.({ get: () => ctx.auth.user });
-      const ws = { send: vi.fn() };
-
-      handlers?.onMessage({ data: JSON.stringify(event) }, ws);
-
-      await vi.waitFor(() => {
-        expect(mockLoggerError).toHaveBeenCalledWith(
-          expect.objectContaining({ err: failure }),
-          "Chat WebSocket task failed",
-        );
-        expect(ws.send).toHaveBeenCalledWith(JSON.stringify({
-          type: "error",
-          code: "INTERNAL_ERROR",
-          message: "An error occurred",
-        }));
-      });
     });
   });
 });

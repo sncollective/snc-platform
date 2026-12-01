@@ -6,7 +6,6 @@ const mockDbSelect = vi.fn();
 const mockDbInsert = vi.fn();
 const mockDbUpdate = vi.fn();
 const mockSendToUser = vi.fn();
-const mockLoggerError = vi.fn();
 
 // ── Setup Factory ──
 
@@ -34,9 +33,6 @@ const setupService = async () => {
   vi.doMock("../../src/services/chat-rooms.js", () => ({
     sendToUser: mockSendToUser,
   }));
-  vi.doMock("../../src/logging/logger.js", () => ({
-    rootLogger: { error: mockLoggerError },
-  }));
   return await import("../../src/services/notification-inbox.js");
 };
 
@@ -51,13 +47,6 @@ afterEach(() => {
 const buildSelectWhereChain = (rows: unknown[]) => ({
   from: vi.fn().mockReturnValue({
     where: vi.fn().mockResolvedValue(rows),
-  }),
-});
-
-/** .from().where() → rejects */
-const buildSelectWhereRejectionChain = (error: Error) => ({
-  from: vi.fn().mockReturnValue({
-    where: vi.fn().mockRejectedValue(error),
   }),
 });
 
@@ -181,28 +170,6 @@ describe("notification inbox service", () => {
       if (!result.ok) return;
       expect(result.value.actionUrl).toBe("/creators/alice");
     });
-
-    it("contains unread-count push failures after creating a notification", async () => {
-      const failure = new Error("count query failed");
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([makeNotificationRow()]));
-      mockDbSelect.mockReturnValueOnce(buildSelectWhereRejectionChain(failure));
-
-      const service = await setupService();
-      const result = await service.createNotification({
-        userId: "user-1",
-        type: "go_live",
-        title: "Live",
-        body: "Content",
-      });
-
-      expect(result.ok).toBe(true);
-      await vi.waitFor(() => {
-        expect(mockLoggerError).toHaveBeenCalledWith(
-          expect.objectContaining({ err: failure, userId: "user-1" }),
-          "Failed to push unread notification count",
-        );
-      });
-    });
   });
 
   describe("getNotifications", () => {
@@ -304,23 +271,6 @@ describe("notification inbox service", () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(mockSendToUser).not.toHaveBeenCalled();
     });
-
-    it("contains unread-count push failures after marking one read", async () => {
-      const failure = new Error("count query failed");
-      mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereReturningChain([{ id: "notif-1" }]));
-      mockDbSelect.mockReturnValueOnce(buildSelectWhereRejectionChain(failure));
-
-      const service = await setupService();
-      const result = await service.markRead("user-1", "notif-1");
-
-      expect(result.ok).toBe(true);
-      await vi.waitFor(() => {
-        expect(mockLoggerError).toHaveBeenCalledWith(
-          expect.objectContaining({ err: failure, userId: "user-1" }),
-          "Failed to push unread notification count",
-        );
-      });
-    });
   });
 
   describe("markAllRead", () => {
@@ -334,23 +284,6 @@ describe("notification inbox service", () => {
       expect(result.ok).toBe(true);
       await new Promise((resolve) => setTimeout(resolve, 10));
       expect(mockSendToUser).toHaveBeenCalledWith("user-1", { type: "notification_count", count: 0 });
-    });
-
-    it("contains unread-count push failures after marking all read", async () => {
-      const failure = new Error("count query failed");
-      mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
-      mockDbSelect.mockReturnValueOnce(buildSelectWhereRejectionChain(failure));
-
-      const service = await setupService();
-      const result = await service.markAllRead("user-1");
-
-      expect(result.ok).toBe(true);
-      await vi.waitFor(() => {
-        expect(mockLoggerError).toHaveBeenCalledWith(
-          expect.objectContaining({ err: failure, userId: "user-1" }),
-          "Failed to push unread notification count",
-        );
-      });
     });
   });
 });

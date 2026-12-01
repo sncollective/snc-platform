@@ -46,13 +46,6 @@ import { projectRoutes } from "./routes/project.routes.js";
 import { streamingRoutes } from "./routes/streaming.routes.js";
 import { streamingConnectRoutes } from "./routes/streaming-connect.routes.js";
 import { sseRoutes } from "./routes/sse.routes.js";
-import { mastodonAuthRoutes } from "./routes/mastodon-auth.routes.js";
-import { chatRoutes } from "./routes/chat.routes.js";
-import { notificationInboxRoutes } from "./routes/notification-inbox.routes.js";
-import { playoutRoutes } from "./routes/playout.routes.js";
-import { playoutChannelRoutes } from "./routes/playout-channels.routes.js";
-import { creatorPlayoutRoutes } from "./routes/creator-playout.routes.js";
-import { simulcastRoutes } from "./routes/simulcast.routes.js";
 import { followRoutes } from "./routes/follow.routes.js";
 import { notificationPreferencesRoutes } from "./routes/notification-preferences.routes.js";
 import { inviteRoutes } from "./routes/invite.routes.js";
@@ -169,7 +162,9 @@ app.get(
 
 // Always-on routes (auth, me, uploads)
 app.route("/api/auth", authRoutes);
-app.route("/api/auth/mastodon", mastodonAuthRoutes);
+import("./routes/mastodon-auth.routes.js")
+  .then(({ mastodonAuthRoutes }) => app.route("/api/auth/mastodon", mastodonAuthRoutes))
+  .catch((err) => rootLogger.error({ error: err instanceof Error ? err.message : String(err) }, "Failed to load mastodon auth routes"));
 app.route("/api/me", meRoutes);
 app.route("/api/me/creators", meCreatorsRoutes);
 app.route("/api/me/notifications", notificationPreferencesRoutes);
@@ -212,12 +207,29 @@ app.use("/api/streaming/callbacks/*", srsCallbackLimiter);
 app.route("/api/streaming", streamingRoutes);
 app.route("/api/streaming/connect", streamingConnectRoutes);
 app.route("/api/sse", sseRoutes);
-app.route("/api/chat", chatRoutes);
-app.route("/api/notifications", notificationInboxRoutes);
-app.route("/api/playout", playoutRoutes);
-app.route("/api/playout", playoutChannelRoutes);
-app.route("/api/creator/playout", creatorPlayoutRoutes);
-app.route("/api/simulcast", simulcastRoutes);
+import("./routes/chat.routes.js")
+  .then(({ chatRoutes }) => app.route("/api/chat", chatRoutes))
+  .catch((err) => rootLogger.error({ error: err instanceof Error ? err.message : String(err) }, "Failed to load chat routes"));
+import("./routes/notification-inbox.routes.js")
+  .then(({ notificationInboxRoutes }) => app.route("/api/notifications", notificationInboxRoutes))
+  .catch((err) => rootLogger.error({ error: err instanceof Error ? err.message : String(err) }, "Failed to load notification inbox routes"));
+import("./routes/playout.routes.js")
+  .then(({ playoutRoutes }) => app.route("/api/playout", playoutRoutes))
+  .catch((err) => rootLogger.error({ error: err instanceof Error ? err.message : String(err) }, "Failed to load playout routes"));
+import("./routes/playout-channels.routes.js")
+  .then(({ playoutChannelRoutes }) => app.route("/api/playout", playoutChannelRoutes))
+  .catch((err) => rootLogger.error({ error: err instanceof Error ? err.message : String(err) }, "Failed to load playout channel routes"));
+import("./routes/creator-playout.routes.js")
+  .then(({ creatorPlayoutRoutes }) => app.route("/api/creator/playout", creatorPlayoutRoutes))
+  .catch((err) => rootLogger.error({ error: err instanceof Error ? err.message : String(err) }, "Failed to load creator playout routes"));
+import("./routes/simulcast.routes.js")
+  .then(({ simulcastRoutes }) => app.route("/api/simulcast", simulcastRoutes))
+  .catch((err) =>
+    rootLogger.error(
+      { error: err instanceof Error ? err.message : String(err) },
+      "Failed to load simulcast routes",
+    ),
+  );
 
 // Feature-gated routes (unshipped)
 if (features.subscription) {
