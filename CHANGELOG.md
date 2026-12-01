@@ -22,6 +22,11 @@ tracked as operator tasks in `.work/`, not here.
 
 - Slug generation reserves space for numeric suffixes at the length limit and throws a typed
   conflict after 100 candidates instead of looping forever when the base slug is taken.
+- A creator team's last owner can no longer be demoted. `PATCH /api/creators/:creatorId/members/:memberId`
+  refuses it with a 400 `VALIDATION_ERROR`, the refusal removal already used, and the API reference
+  and creator docs describe both refusals as 400.
+- When a creator's stream ends, viewers in every open chat room for the channel are told. The
+  notice was addressed with a channel id and reached nobody.
 
 ### Security
 
@@ -40,12 +45,6 @@ tracked as operator tasks in `.work/`, not here.
 - New deterministic checks: `scripts/check-platform-invariants.ts` (mechanical conventions with a
   shrink-only baseline), `scripts/check-api-integration.sh` and `scripts/check-e2e.sh`
   (reachability gates that report `unavailable` instead of a false failure).
-
-### Fixed
-
-- A creator team's last owner can no longer be demoted. `PATCH /api/creators/:creatorId/members/:memberId`
-  refuses it with a 400 `VALIDATION_ERROR`, the refusal removal already used, and the API reference
-  and creator docs describe both refusals as 400.
 
 ## 0.4.0 — Post-0.3.0 Platform Sweep (2026-08-06)
 
