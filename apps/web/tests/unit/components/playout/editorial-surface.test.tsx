@@ -504,6 +504,68 @@ describe("EditorialSurface — pool request lifecycle", () => {
 
     expect(screen.getAllByText("02:00").length).toBeGreaterThan(0);
   });
+
+  it("stops a stuck ingest poll after ten minutes and retains the last fetched pool", async () => {
+    const { onComplete } = await prepareUpload();
+    mockFetchChannelContent.mockResolvedValue({
+      items: [
+        makeMockChannelContent({
+          id: "cc_new",
+          playoutItemId: "item_new",
+          title: "Nosferatu",
+          processingStatus: "processing",
+          duration: null,
+        }),
+      ],
+    });
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-16T00:00:00Z"));
+    await act(async () => {
+      onComplete("media/item_new");
+      await Promise.resolve();
+    });
+    mockFetchChannelContent.mockClear();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600_000);
+    });
+    expect(mockFetchChannelContent).toHaveBeenCalledTimes(300);
+    expect(screen.getAllByText("Nosferatu").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+    });
+    expect(mockFetchChannelContent).toHaveBeenCalledTimes(300);
+    expect(screen.getAllByText("Nosferatu").length).toBeGreaterThan(0);
+  }, 15_000);
+
+  it("stops upload polling after three consecutive failed requests without an error", async () => {
+    const { onComplete } = await prepareUpload();
+    mockFetchChannelContent.mockRejectedValue(new Error("Pool unavailable"));
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-16T00:00:00Z"));
+    await act(async () => {
+      onComplete("media/item_new");
+      await Promise.resolve();
+    });
+    mockFetchChannelContent.mockClear();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(mockFetchChannelContent).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByText("Metropolis").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(mockFetchChannelContent).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByText("Metropolis").length).toBeGreaterThan(0);
+  });
 });
 
 describe("EditorialSurface — spine-driven refetch", () => {

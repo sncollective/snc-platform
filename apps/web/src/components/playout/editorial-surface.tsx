@@ -27,6 +27,8 @@ import styles from "../../routes/admin/playout.module.css";
 
 const QUEUE_POLL_INTERVAL_MS = 3_000;
 const POOL_INGEST_POLL_INTERVAL_MS = 2_000;
+const POOL_INGEST_POLL_MAX_DURATION_MS = 10 * 60 * 1_000;
+const POOL_INGEST_MAX_CONSECUTIVE_FAILURES = 3;
 
 /** Default staleness threshold: ~2× the spine's 25s heartbeat — a missed window. */
 const STALE_THRESHOLD_MS = 50_000;
@@ -207,18 +209,25 @@ export function EditorialSurface({
     };
   }, [channelId, fetchChannelContent]);
 
-  // After an upload, keep checking until every ingest reaches a terminal state.
-  // The effect owns teardown so switching channels or unmounting cancels the next poll
-  // and prevents an in-flight response from updating the old surface.
+  // After an upload, check until every ingest reaches a terminal state, ten minutes
+  // elapse, or three consecutive requests fail. The effect owns teardown so switching
+  // channels or unmounting cancels the next poll and ignores an in-flight response.
   useEffect(() => {
     if (poolPollRevision === 0) return;
 
     let active = true;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let consecutiveFailures = 0;
+    const startedAt = Date.now();
+    const scheduleNextPoll = (): void => {
+      if (!active || Date.now() - startedAt >= POOL_INGEST_POLL_MAX_DURATION_MS) return;
+      timeoutId = setTimeout(() => void poll(), POOL_INGEST_POLL_INTERVAL_MS);
+    };
     const poll = async (): Promise<void> => {
       try {
         const data = await fetchChannelContent(channelId);
         if (!active) return;
+        consecutiveFailures = 0;
         setPoolItems(data.items);
         const ingestInProgress = data.items.some(
           (item) =>
@@ -226,18 +235,18 @@ export function EditorialSurface({
             item.processingStatus === "uploading" ||
             item.processingStatus === "processing",
         );
-        if (ingestInProgress) {
-          timeoutId = setTimeout(() => void poll(), POOL_INGEST_POLL_INTERVAL_MS);
-        }
+        if (ingestInProgress) scheduleNextPoll();
       } catch {
-        // Ignore transient failures and retry while this channel's surface is mounted.
-        if (active) {
-          timeoutId = setTimeout(() => void poll(), POOL_INGEST_POLL_INTERVAL_MS);
+        // Keep the last fetched pool visible; repeated failures stop this poll silently.
+        if (!active) return;
+        consecutiveFailures += 1;
+        if (consecutiveFailures < POOL_INGEST_MAX_CONSECUTIVE_FAILURES) {
+          scheduleNextPoll();
         }
       }
     };
 
-    timeoutId = setTimeout(() => void poll(), POOL_INGEST_POLL_INTERVAL_MS);
+    scheduleNextPoll();
     return () => {
       active = false;
       if (timeoutId !== null) clearTimeout(timeoutId);
