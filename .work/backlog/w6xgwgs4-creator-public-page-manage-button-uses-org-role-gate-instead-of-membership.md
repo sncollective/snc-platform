@@ -2,12 +2,14 @@
 id: "w6xgwgs4-creator-public-page-manage-button-uses-org-role-gate-instead-of-membership"
 title: "Creator public-page \"Manage\" button uses org-role gate instead of membership"
 created: "2026-12-01T01:07:28Z"
-updated: "2026-12-01T07:43:23Z"
+updated: "2026-12-01T15:37:06Z"
 workflow: "dev"
 tags: ["bug"]
 stage: "backlog"
 domain: ["creators","identity"]
 kind: "story"
+surfaces: ["ui"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 Found 2026-06-20 during the fix-verify of `calendar-task-checkbox-bug`. A creator-team member
 (role `editor`) with **no** org-level role (not `stakeholder`/`admin`) does not see the "Manage"

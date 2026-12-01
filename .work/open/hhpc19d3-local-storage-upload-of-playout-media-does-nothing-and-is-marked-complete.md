@@ -2,12 +2,14 @@
 id: "hhpc19d3-local-storage-upload-of-playout-media-does-nothing-and-is-marked-complete"
 title: "Local-storage upload of playout media does nothing and is marked complete"
 created: "2026-12-01T15:17:15Z"
-updated: "2026-12-01T15:17:15Z"
+updated: "2026-12-01T15:37:00Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["content","playout"]
+surfaces: ["ui"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 ## Intent
 

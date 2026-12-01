@@ -1,5 +1,9 @@
 # Operator hold: Liquidsoap stopped for quiet-box measurements
 
+**Hold lifted 2026-12-01 by the operator.** Liquidsoap has not been restarted yet. It is to
+be started when the playout and streaming reliability work begins, because the open
+`pool/next` hot loop resumes as soon as it runs. The record below is the hold as it stood.
+
 Recorded 2026-11-03. Operator Kevoun's direction was relayed by the NextUp Claude
 planning resident (`nxuC`): stop only `snc-liquidsoap` in Compose project
 `platform`, leave other services running, and keep Liquidsoap stopped until the

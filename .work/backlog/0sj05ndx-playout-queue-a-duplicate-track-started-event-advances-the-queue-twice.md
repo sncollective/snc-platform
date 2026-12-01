@@ -2,12 +2,14 @@
 id: "0sj05ndx-playout-queue-a-duplicate-track-started-event-advances-the-queue-twice"
 title: "Playout queue: a duplicate track-started event advances the queue twice"
 created: "2026-12-01T15:17:03Z"
-updated: "2026-12-01T15:17:03Z"
+updated: "2026-12-01T15:37:05Z"
 workflow: "dev"
 tags: ["bug"]
 stage: "backlog"
 kind: "story"
 domain: ["playout"]
+surfaces: ["api"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 ## Intent
 

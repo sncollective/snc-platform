@@ -2,12 +2,14 @@
 id: "nsxq9b56-timeline-view-task-checkbox-doesn-t-update-live-needs-refresh"
 title: "Timeline view task checkbox doesn't update live (needs refresh)"
 created: "2026-12-01T01:08:52Z"
-updated: "2026-12-01T07:43:10Z"
+updated: "2026-12-01T15:37:07Z"
 workflow: "dev"
 tags: ["bug"]
 stage: "backlog"
 domain: ["calendar","design-system"]
 kind: "story"
+surfaces: ["ui"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 Found 2026-06-20 during the fix-verify of `calendar-task-checkbox-bug`. Clicking a task event's
 completion checkbox in a **timeline** view persists correctly (DB write succeeds; after a page

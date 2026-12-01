@@ -6,7 +6,8 @@ Checkpoint: 2026-10-18, approximately 11:40 MDT, at fleet/operator request.
 **Recovery override recorded November 3:** Liquidsoap is now intentionally stopped
 for operator-authorized quiet-box measurements. Do not start it during general
 recovery/bootstrap without explicit operator restart direction. See
-[the Liquidsoap hold](2026-11-03-liquidsoap-operator-pause.md).
+[the Liquidsoap hold](2026-11-03-liquidsoap-operator-pause.md). The operator lifted that
+hold on 2026-12-01.
 
 No model/config changes were made. Repo was clean on detached HEAD `f86a1242`
 before this handoff commit; no pushes were performed.

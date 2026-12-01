@@ -2,12 +2,14 @@
 id: "hsns6p75-the-stream-ended-chat-notice-is-sent-to-a-channel-id-instead-of-a-room-id"
 title: "The stream-ended chat notice is sent to a channel id instead of a room id"
 created: "2026-12-01T15:17:00Z"
-updated: "2026-12-01T15:17:00Z"
+updated: "2026-12-01T15:36:58Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["streaming","community"]
+surfaces: ["api"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 ## Intent
 

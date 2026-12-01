@@ -2,12 +2,14 @@
 id: "vee4h1vc-platform-channel-pool-rotation-plays-never-played-items-last-and-skips-the-readiness-filter"
 title: "Platform-channel pool rotation plays never-played items last and skips the readiness filter"
 created: "2026-12-01T15:16:59Z"
-updated: "2026-12-01T15:16:59Z"
+updated: "2026-12-01T15:37:03Z"
 workflow: "dev"
 tags: ["bug"]
 stage: "backlog"
 kind: "story"
 domain: ["playout"]
+surfaces: ["api"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 ## Intent
 

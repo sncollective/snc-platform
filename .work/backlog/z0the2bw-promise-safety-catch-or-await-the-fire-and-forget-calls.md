@@ -2,12 +2,14 @@
 id: "z0the2bw-promise-safety-catch-or-await-the-fire-and-forget-calls"
 title: "Promise safety: catch or await the fire-and-forget calls"
 created: "2026-12-01T07:41:34Z"
-updated: "2026-12-01T07:41:34Z"
+updated: "2026-12-01T15:37:04Z"
 workflow: "dev"
 tags: ["bug"]
 stage: "backlog"
 kind: "story"
 domain: ["streaming","community"]
+surfaces: ["api","ui"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 ## Intent
 

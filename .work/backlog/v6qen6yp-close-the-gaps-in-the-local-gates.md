@@ -2,11 +2,13 @@
 id: "v6qen6yp-close-the-gaps-in-the-local-gates"
 title: "Close the gaps in the local gates"
 created: "2026-12-01T15:17:07Z"
-updated: "2026-12-01T15:17:07Z"
+updated: "2026-12-01T15:37:10Z"
 workflow: "dev"
 stage: "backlog"
 kind: "story"
 domain: ["ops"]
+surfaces: ["code"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 ## Intent
 

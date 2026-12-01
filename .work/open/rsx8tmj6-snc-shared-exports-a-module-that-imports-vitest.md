@@ -2,12 +2,14 @@
 id: "rsx8tmj6-snc-shared-exports-a-module-that-imports-vitest"
 title: "`@snc/shared` exports a module that imports vitest"
 created: "2026-12-01T15:17:09Z"
-updated: "2026-12-01T15:17:09Z"
+updated: "2026-12-01T15:36:59Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["ops"]
+surfaces: ["code"]
+parent: "82mnd1xr-quick-proven-defects-bundle-1"
 ---
 ## Intent
 
