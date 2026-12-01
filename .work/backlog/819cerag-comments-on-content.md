@@ -2,10 +2,11 @@
 id: "819cerag-comments-on-content"
 title: "Comments on Content"
 created: "2026-12-01T01:07:26Z"
-updated: "2026-12-01T01:07:26Z"
+updated: "2026-12-01T07:42:49Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["content","community"]
+kind: "feature"
 ---
 Threaded comments on content items: REST API with async delivery, `parent_id` for reply threading. Shares a moderation layer with live chat — moderation tooling needs to handle both surfaces. Scope includes the data model, API endpoints, and the comment UI on content detail pages.
 

@@ -2,11 +2,12 @@
 id: "xtemv465-refactor-remove-vestigial-as-never-casts-in-api-route-handlers"
 title: "[refactor] Remove vestigial `as never` casts in API route handlers"
 created: "2026-12-01T01:08:15Z"
-updated: "2026-12-01T01:08:15Z"
+updated: "2026-12-01T07:43:25Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["ops"]
 research_origin: "stack-library-gap-audit"
+kind: "story"
 ---
 Our route files carry ~122 `c.req.valid("param" as never) as T` (and `"query"`/`"json"`) casts.
 The gap audit's adversarial-verification pass established these are **vestigial, not required**:

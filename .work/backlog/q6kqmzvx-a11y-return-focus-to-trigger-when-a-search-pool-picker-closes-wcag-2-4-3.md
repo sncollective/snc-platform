@@ -2,10 +2,12 @@
 id: "q6kqmzvx-a11y-return-focus-to-trigger-when-a-search-pool-picker-closes-wcag-2-4-3"
 title: "A11y: return focus to trigger when a search/pool picker closes (WCAG 2.4.3)"
 created: "2026-12-01T01:06:52Z"
-updated: "2026-12-01T01:06:52Z"
+updated: "2026-12-01T07:43:14Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+tags: ["bug"]
+kind: "story"
 ---
 Surfaced during the review pass on the `a11y-admin-playout-console` feature (2026-06-20). Not a
 4.1.2 finding (that sweep covered the listbox/combobox ARIA), so it was deferred to its own item

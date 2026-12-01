@@ -2,10 +2,11 @@
 id: "2v3fhapg-dev-stream-push-helper"
 title: "Dev stream push helper"
 created: "2026-12-01T01:07:32Z"
-updated: "2026-12-01T01:07:32Z"
+updated: "2026-12-01T07:42:38Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming"]
+kind: "story"
 ---
 One-line command to start a test RTMP stream against a demo creator without OBS. Useful for:
 

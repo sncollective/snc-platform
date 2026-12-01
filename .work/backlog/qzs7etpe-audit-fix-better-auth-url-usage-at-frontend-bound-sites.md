@@ -2,10 +2,12 @@
 id: "qzs7etpe-audit-fix-better-auth-url-usage-at-frontend-bound-sites"
 title: "Audit + fix `BETTER_AUTH_URL` usage at frontend-bound sites"
 created: "2026-12-01T01:08:06Z"
-updated: "2026-12-01T01:08:06Z"
+updated: "2026-12-01T07:43:16Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["identity","streaming"]
+tags: ["bug"]
+kind: "story"
 ---
 During the 0.3.0 refactor-gate, [fix-invite-email-frontend-url](../../.memory/archive/TODO-when-released) addressed one case where `config.BETTER_AUTH_URL` was used to build a user-facing frontend URL (the invite accept link) instead of the frontend hostname. The same anti-pattern exists at 5 other sites that were out of scope for the single-story fix:
 

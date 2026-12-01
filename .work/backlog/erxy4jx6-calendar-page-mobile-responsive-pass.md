@@ -2,10 +2,12 @@
 id: "erxy4jx6-calendar-page-mobile-responsive-pass"
 title: "Calendar page mobile responsive pass"
 created: "2026-12-01T01:06:56Z"
-updated: "2026-12-01T01:06:56Z"
+updated: "2026-12-01T07:43:00Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+tags: ["bug"]
+kind: "story"
 ---
 The `/calendar` + `/governance/calendar` page (shared `routes/calendar.module.css`) isn't mobile-responsive. At 320-420px viewport:
 

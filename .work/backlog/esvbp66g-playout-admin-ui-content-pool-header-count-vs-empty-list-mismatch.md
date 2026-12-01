@@ -2,10 +2,12 @@
 id: "esvbp66g-playout-admin-ui-content-pool-header-count-vs-empty-list-mismatch"
 title: "Playout admin UI — Content Pool header count vs empty list mismatch"
 created: "2026-12-01T01:08:02Z"
-updated: "2026-12-01T01:08:02Z"
+updated: "2026-12-01T07:43:00Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming"]
+tags: ["bug"]
+kind: "story"
 ---
 Observed on http://localhost:3082 admin playout (S/NC Music tab). The Content Pool header reads **"Content Pool (3 items)"** but the list below shows **"No content in pool."** — contradictory state in the same view.
 

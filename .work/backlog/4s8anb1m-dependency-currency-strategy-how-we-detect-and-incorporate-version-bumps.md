@@ -2,10 +2,11 @@
 id: "4s8anb1m-dependency-currency-strategy-how-we-detect-and-incorporate-version-bumps"
 title: "Dependency-currency strategy — how we detect and incorporate version bumps"
 created: "2026-12-01T01:07:30Z"
-updated: "2026-12-01T01:07:30Z"
+updated: "2026-12-01T07:42:42Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["ops"]
+kind: "feature"
 ---
 Parked for a decision pass (not yet built). We have **no dependency-currency machinery** — no
 Dependabot, no Renovate, no CI workflows at all (`.github/workflows/` is empty). The Liquidsoap

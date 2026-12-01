@@ -2,11 +2,12 @@
 id: "hrzcd1tf-creator-content-management-list-is-not-responsive-at-mobile-title-link-collapses-to-width-0"
 title: "Creator content-management list is not responsive at mobile — title link collapses to width:0"
 created: "2026-12-01T01:07:27Z"
-updated: "2026-12-01T01:07:27Z"
+updated: "2026-12-01T07:43:06Z"
 workflow: "dev"
 tags: ["bug"]
 stage: "backlog"
 domain: ["design-system"]
+kind: "story"
 ---
 Found during `e2e-suite-drift-triage` (2026-06-15) running the suite against the live
 stack. On `/creators/<handle>/manage/content` at mobile viewport (412px / Pixel 7),

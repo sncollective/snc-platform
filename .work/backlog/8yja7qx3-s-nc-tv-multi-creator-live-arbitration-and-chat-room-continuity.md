@@ -2,10 +2,11 @@
 id: "8yja7qx3-s-nc-tv-multi-creator-live-arbitration-and-chat-room-continuity"
 title: "S/NC TV multi-creator live arbitration and chat-room continuity"
 created: "2026-12-01T01:08:23Z"
-updated: "2026-12-01T01:08:23Z"
+updated: "2026-12-01T07:42:52Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","playout"]
+kind: "feature"
 ---
 S/NC TV is the unified broadcast channel (`type: "broadcast"`). When a creator (e.g., Maya) goes live on their own channel, S/NC TV should carry that stream on its own HLS output so anyone watching S/NC TV sees whoever's currently live. Today S/NC TV appears to have its own independent output (probably a liquidsoap schedule) and doesn't route live creator streams through it.
 

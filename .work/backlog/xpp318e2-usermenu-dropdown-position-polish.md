@@ -2,10 +2,11 @@
 id: "xpp318e2-usermenu-dropdown-position-polish"
 title: "UserMenu dropdown position polish"
 created: "2026-12-01T01:08:53Z"
-updated: "2026-12-01T01:08:53Z"
+updated: "2026-12-01T07:43:25Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "story"
 ---
 On mobile, the user-menu dropdown (opens from the `MC` avatar in the top-right nav) appears visually detached from its trigger — floating at an offset-left position rather than tightly anchored to the avatar. Observed 2026-04-20 during `context-shell-mobile-sub-nav` review.
 

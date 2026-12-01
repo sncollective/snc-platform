@@ -2,10 +2,11 @@
 id: "1v7edzwx-deeper-font-and-resource-observations-for-press-renders"
 title: "Deeper font and resource observations for press renders"
 created: "2026-12-01T01:07:56Z"
-updated: "2026-12-01T01:07:56Z"
+updated: "2026-12-01T07:42:36Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["press"]
+kind: "feature"
 ---
 Deferred by the operator's 1A + 2C choice for the template-integration arc:
 ship actual PDF page count/dimensions alongside DOM fit/geometry and existing

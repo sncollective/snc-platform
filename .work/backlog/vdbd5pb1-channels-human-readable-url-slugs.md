@@ -2,10 +2,11 @@
 id: "vdbd5pb1-channels-human-readable-url-slugs"
 title: "Channels human readable url slugs"
 created: "2026-12-01T01:07:23Z"
-updated: "2026-12-01T01:07:23Z"
+updated: "2026-12-01T07:43:20Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","design-system"]
+kind: "feature"
 ---
 Channels are currently identified in URLs by their GUID `id`. The platform `human-readable-url-slug` pattern — used for creators (prefer `handle ?? id`; backend dual-mode resolver accepts both) — has not been adopted for channels. The `channels` table has no `slug` or `handle` column.
 

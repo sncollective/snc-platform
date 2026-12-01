@@ -2,10 +2,11 @@
 id: "qjvxrxp8-imgproxy-url-builder-unit-tests"
 title: "imgproxy URL builder unit tests"
 created: "2026-12-01T01:08:00Z"
-updated: "2026-12-01T01:08:00Z"
+updated: "2026-12-01T07:43:15Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "story"
 ---
 The `responsive-images` feature shipped [apps/api/src/lib/imgproxy.ts](../../apps/api/src/lib/imgproxy.ts) without the accompanying unit test file. Spec AC called for `apps/api/tests/lib/imgproxy.test.ts` covering:
 

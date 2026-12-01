@@ -2,10 +2,12 @@
 id: "t6c57dfd-creators-list-view-mode-hydration-flash"
 title: "Creators list view-mode hydration flash"
 created: "2026-12-01T01:07:29Z"
-updated: "2026-12-01T01:07:29Z"
+updated: "2026-12-01T07:43:18Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+tags: ["bug"]
+kind: "feature"
 ---
 On `/creators` with `localStorage[snc-creators-view-mode] = "list"`, a hard refresh shows the grid view briefly before the list view takes over. The grid frame renders, then the DOM reflows into list rows once client hydration reads localStorage.
 

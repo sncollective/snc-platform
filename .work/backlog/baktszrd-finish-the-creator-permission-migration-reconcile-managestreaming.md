@@ -2,9 +2,9 @@
 id: "baktszrd-finish-the-creator-permission-migration-reconcile-managestreaming"
 title: "Finish the creator-permission migration + reconcile manageStreaming"
 created: "2026-12-01T01:06:38Z"
-updated: "2026-12-01T07:41:45Z"
+updated: "2026-12-01T07:42:53Z"
 workflow: "dev"
-tags: ["security"]
+tags: ["security","bug"]
 surfaces: ["api","ui"]
 stage: "backlog"
 kind: "feature"

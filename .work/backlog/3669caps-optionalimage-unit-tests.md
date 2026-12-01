@@ -2,10 +2,11 @@
 id: "3669caps-optionalimage-unit-tests"
 title: "OptionalImage unit tests"
 created: "2026-12-01T01:08:01Z"
-updated: "2026-12-01T01:08:01Z"
+updated: "2026-12-01T07:42:38Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "story"
 ---
 The `responsive-images` feature upgraded [apps/web/src/components/ui/optional-image.tsx](../../apps/web/src/components/ui/optional-image.tsx) with `srcSet`/`sizes` props without the accompanying unit test file. Spec AC called for `apps/web/tests/components/ui/optional-image.test.tsx` covering:
 

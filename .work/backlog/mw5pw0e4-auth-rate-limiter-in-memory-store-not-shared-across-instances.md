@@ -2,12 +2,13 @@
 id: "mw5pw0e4-auth-rate-limiter-in-memory-store-not-shared-across-instances"
 title: "Auth Rate Limiter: In-Memory Store Not Shared Across Instances"
 created: "2026-12-01T01:08:19Z"
-updated: "2026-12-01T07:41:41Z"
+updated: "2026-12-01T07:43:08Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 domain: ["identity"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
+kind: "story"
 ---
 `app.ts:58-72` — The authentication rate limiter is implemented with an in-memory store. In a single-process dev deployment this works correctly, but under horizontal scaling each process maintains its own counter: the effective rate limit per user becomes `configured_limit × number_of_instances`.
 

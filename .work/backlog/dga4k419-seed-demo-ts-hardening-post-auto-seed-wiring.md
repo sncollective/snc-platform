@@ -2,12 +2,13 @@
 id: "dga4k419-seed-demo-ts-hardening-post-auto-seed-wiring"
 title: "seed-demo.ts hardening (post auto-seed wiring)"
 created: "2026-12-01T01:08:21Z"
-updated: "2026-12-01T07:41:42Z"
+updated: "2026-12-01T07:42:57Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 domain: ["ops"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
+kind: "story"
 ---
 Two platform-side refinements deferred from the demo auto-seed work. The CI
 wiring + scoping landed in the **parent SNC repo** (SNC agent, commits

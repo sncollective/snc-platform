@@ -2,10 +2,11 @@
 id: "q3fn0c06-brand-voice-user-selectable-voice-toggle-deferred"
 title: "Brand voice — user-selectable voice toggle (DEFERRED)"
 created: "2026-12-01T01:06:55Z"
-updated: "2026-12-01T01:06:55Z"
+updated: "2026-12-01T07:43:13Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "feature"
 ---
 **Deferred 2026-08-13 per org/principal** — off the table for MVP. Voices are identity-
 bearing (they tell you which unit you're in); user-swappable breaks the semantic. Revisit

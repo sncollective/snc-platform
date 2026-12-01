@@ -2,10 +2,11 @@
 id: "j1x3w4hm-refactor-readonly-zod-schemas-decision"
 title: "Refactor readonly zod schemas decision"
 created: "2026-12-01T01:08:09Z"
-updated: "2026-12-01T01:08:09Z"
+updated: "2026-12-01T07:43:06Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["ops"]
+kind: "feature"
 ---
 Zod-inferred types produce mutable properties by default. Several contained fixes have already shipped at specific sites across the codebase, but there is no settled policy for the general case. The codebase-wide decision on how to enforce immutability on Zod-inferred types is unresolved and high-impact — it affects every consumer of the shared package's Zod exports and any inferred types imported into api or web. The design step needs to make the policy call so that a subsequent sweep can run consistently across all affected sites rather than accruing ad-hoc fixes.
 

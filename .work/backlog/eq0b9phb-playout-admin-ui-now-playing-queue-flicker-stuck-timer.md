@@ -2,10 +2,12 @@
 id: "eq0b9phb-playout-admin-ui-now-playing-queue-flicker-stuck-timer"
 title: "Playout admin UI — Now Playing / Queue flicker + stuck timer"
 created: "2026-12-01T01:08:03Z"
-updated: "2026-12-01T01:08:03Z"
+updated: "2026-12-01T07:42:58Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","design-system"]
+tags: ["bug"]
+kind: "story"
 ---
 Observed on http://localhost:3082 admin playout (channel tab, S/NC Music) after the `streaming-callback-rate-limit` fix landed and content was actually streaming. Backend orchestration is sound — only 7 track-events fired in ~2000 log lines, auto-fill batches of 10 reconcile with queue positions advancing to 80+. The issues are frontend-only:
 

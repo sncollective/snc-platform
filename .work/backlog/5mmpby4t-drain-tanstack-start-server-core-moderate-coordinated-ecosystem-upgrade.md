@@ -2,11 +2,12 @@
 id: "5mmpby4t-drain-tanstack-start-server-core-moderate-coordinated-ecosystem-upgrade"
 title: "Drain @tanstack/start-server-core moderate (coordinated ecosystem upgrade)"
 created: "2026-12-01T01:06:54Z"
-updated: "2026-12-01T01:06:54Z"
+updated: "2026-12-01T07:42:44Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 domain: ["ops"]
+kind: "story"
 ---
 `@tanstack/start-server-core <1.167.30` (GHSA-9m65-766c-r333, moderate — inbound
 server-function request deserialization) ships transitively via

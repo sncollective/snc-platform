@@ -2,10 +2,11 @@
 id: "vh200951-creator-press-page-scan-fast-follows"
 title: "Creator press page — scan fast-follows"
 created: "2026-12-01T01:07:28Z"
-updated: "2026-12-01T01:07:28Z"
+updated: "2026-12-01T07:43:21Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["creators","content","design-system"]
+kind: "story"
 ---
 Parked findings from the 0.4.0 targeted gate scan (a11y/seo/structural/quality) on
 `creator-press-page`. The public-page a11y blocker (nested `<main>` landmarks) and

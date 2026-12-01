@@ -2,10 +2,11 @@
 id: "bdt0t77h-ark-ui-menu-z-index-override-replace-important-with-a-cleaner-fix"
 title: "Ark-UI Menu z-index override — replace `!important` with a cleaner fix"
 created: "2026-12-01T01:06:53Z"
-updated: "2026-12-01T01:06:53Z"
+updated: "2026-12-01T07:42:54Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "feature"
 ---
 During the `context-shell-mobile-sub-nav` review (2026-04-20), a z-order collision between the new sticky chip bar and the user-menu dropdown surfaced a deeper issue with how Ark-UI's Menu positioner handles z-index.
 

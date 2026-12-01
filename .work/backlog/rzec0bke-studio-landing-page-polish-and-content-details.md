@@ -2,10 +2,11 @@
 id: "rzec0bke-studio-landing-page-polish-and-content-details"
 title: "Studio Landing Page Polish and Content Details"
 created: "2026-12-01T01:08:44Z"
-updated: "2026-12-01T01:08:44Z"
+updated: "2026-12-01T07:43:16Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["studio"]
+kind: "story"
 ---
 Miscellaneous design and content decisions for the `/studio` landing page that are parked pending co-op input or later iteration.
 

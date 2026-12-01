@@ -2,9 +2,10 @@
 id: "7zxcxqm0-calendar-bulk-import-ics-csv"
 title: "Calendar bulk-import (.ics / CSV)"
 created: "2026-12-01T01:06:55Z"
-updated: "2026-12-01T01:06:55Z"
+updated: "2026-12-01T07:42:49Z"
 workflow: "dev"
 stage: "backlog"
+kind: "feature"
 ---
 The platform calendar has no bulk-import path — events must be entered one at a
 time by hand. For any schedule with more than a handful of dated events that's

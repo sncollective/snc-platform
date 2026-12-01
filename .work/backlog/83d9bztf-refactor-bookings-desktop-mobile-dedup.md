@@ -2,10 +2,11 @@
 id: "83d9bztf-refactor-bookings-desktop-mobile-dedup"
 title: "Refactor bookings desktop mobile dedup"
 created: "2026-12-01T01:08:06Z"
-updated: "2026-12-01T01:08:06Z"
+updated: "2026-12-01T07:42:50Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["studio"]
+kind: "story"
 ---
 Eliminate the near-identical desktop and mobile renderers in the dashboard bookings table by extracting shared cell components and collapsing to a single responsive tree.
 

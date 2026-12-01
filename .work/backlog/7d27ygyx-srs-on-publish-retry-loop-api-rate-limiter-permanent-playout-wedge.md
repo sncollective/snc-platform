@@ -2,10 +2,12 @@
 id: "7d27ygyx-srs-on-publish-retry-loop-api-rate-limiter-permanent-playout-wedge"
 title: "SRS on_publish retry loop × API rate limiter = permanent playout wedge"
 created: "2026-12-01T01:08:24Z"
-updated: "2026-12-01T01:08:24Z"
+updated: "2026-12-01T07:42:47Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","playout"]
+tags: ["bug"]
+kind: "feature"
 ---
 Observed live in dev (2026-06-12) while bootstrapping the UX-review audit env: when the
 on_publish callback fails for any sustained reason (here: empty/unmigrated DB), SRS

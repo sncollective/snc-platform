@@ -2,9 +2,10 @@
 id: "ffq0gmp2-campaign-asset-locker-release-t-anchor-reminders"
 title: "Campaign asset locker + release T-anchor reminders"
 created: "2026-12-01T01:06:57Z"
-updated: "2026-12-01T01:06:57Z"
+updated: "2026-12-01T07:43:02Z"
 workflow: "dev"
 stage: "backlog"
+kind: "feature"
 ---
 S3-backed (Garage) per-cycle asset storage for label campaigns, plus
 release-deadline reminders on the platform calendar.

@@ -2,10 +2,11 @@
 id: "08qy0827-bearer-token-auth-for-native-apps"
 title: "Bearer Token Auth for Native Apps"
 created: "2026-12-01T01:06:54Z"
-updated: "2026-12-01T01:06:54Z"
+updated: "2026-12-01T07:42:36Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["identity"]
+kind: "feature"
 ---
 Enable Better Auth token-based auth alongside session cookies. Prerequisite for all mobile and TV app development. Session cookies are the current auth mechanism; native apps (iOS, Android, TV clients) need a stateless bearer token alternative since they cannot share a browser cookie jar.
 

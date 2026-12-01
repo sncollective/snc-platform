@@ -2,10 +2,12 @@
 id: "56khdj2x-activatelivechannel-can-silently-fail-on-the-channels-srs-stream-name-unique-index"
 title: "activateLiveChannel can silently fail on the channels_srs_stream_name unique index"
 created: "2026-12-01T01:08:24Z"
-updated: "2026-12-01T01:08:24Z"
+updated: "2026-12-01T07:42:42Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","playout"]
+tags: ["bug"]
+kind: "feature"
 ---
 Surfaced by the deep review of `unified-channel-model-identity-lifecycle` (2026-06-14).
 

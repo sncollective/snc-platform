@@ -2,10 +2,11 @@
 id: "7awafcgk-refactor-error-extraction-helper"
 title: "Refactor error extraction helper"
 created: "2026-12-01T01:08:08Z"
-updated: "2026-12-01T01:08:08Z"
+updated: "2026-12-01T07:42:46Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["ops"]
+kind: "story"
 ---
 The pattern `e instanceof Error ? e.message : "Failed to <action>"` appears 20+ times across route handler catch blocks. Each site reinvents the same defensive check with a locally-varied fallback string. This makes the fallback messages inconsistent in phrasing, forces reviewers to verify correctness at every call site, and couples error-handling boilerplate to business logic. A single `extractErrorMessage(e, fallback)` utility centralizes the pattern and makes the intent explicit at each call site.
 

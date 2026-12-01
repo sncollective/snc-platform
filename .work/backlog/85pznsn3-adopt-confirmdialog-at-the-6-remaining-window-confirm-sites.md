@@ -2,10 +2,11 @@
 id: "85pznsn3-adopt-confirmdialog-at-the-6-remaining-window-confirm-sites"
 title: "Adopt ConfirmDialog at the 6 remaining window.confirm sites"
 created: "2026-12-01T01:07:26Z"
-updated: "2026-12-01T01:07:26Z"
+updated: "2026-12-01T07:42:51Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "feature"
 ---
 Deep review of `shared-confirm-dialog-component` (2026-06-13) found 6 pre-existing
 `window.confirm` sites outside that feature's scope: `kebab-menu.tsx:37`,

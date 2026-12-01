@@ -2,10 +2,12 @@
 id: "wc0814z8-release-epk-story-processing-flattens-paragraph-structure"
 title: "Release EPK story processing flattens paragraph structure"
 created: "2026-12-01T01:07:57Z"
-updated: "2026-12-01T01:07:57Z"
+updated: "2026-12-01T07:43:23Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["press","content"]
+tags: ["bug"]
+kind: "story"
 ---
 Operator reported the story closer running on as “You try Third single…” even
 though the release input retained a `\n\n` separator. Confirmed in

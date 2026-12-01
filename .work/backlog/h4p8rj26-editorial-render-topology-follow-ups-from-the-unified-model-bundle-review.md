@@ -2,10 +2,11 @@
 id: "h4p8rj26-editorial-render-topology-follow-ups-from-the-unified-model-bundle-review"
 title: "Editorial render/topology follow-ups (from the unified-model bundle review)"
 created: "2026-12-01T01:07:37Z"
-updated: "2026-12-01T01:07:37Z"
+updated: "2026-12-01T07:43:04Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","playout"]
+kind: "story"
 ---
 Non-blocking findings from the review of `unified-channel-model-editorial-engine-topology` +
 `-render` (unified-model revision, Approve, 2026-06-17). The render was validated against real

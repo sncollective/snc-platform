@@ -2,10 +2,12 @@
 id: "h9k48e53-dev-bootstrap-can-t-get-s-nc-tv-airing-no-playout-content-seed-api-s3-client-errors"
 title: "Dev bootstrap can't get S/NC TV airing: no playout-content seed + API S3 client errors"
 created: "2026-12-01T01:07:32Z"
-updated: "2026-12-01T01:07:32Z"
+updated: "2026-12-01T07:43:05Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","playout"]
+tags: ["bug"]
+kind: "story"
 ---
 Surfaced 2026-06-14 while bootstrapping a fresh dev env for streaming fix-verify. A new
 dev DB cannot reach a playing S/NC TV without manual yak-shaving; several gaps compound.

@@ -2,10 +2,11 @@
 id: "4b7732zw-env-example-enable-imgproxy-by-default-in-dev"
 title: ".env.example: enable imgproxy by default in dev"
 created: "2026-12-01T01:07:43Z"
-updated: "2026-12-01T01:07:43Z"
+updated: "2026-12-01T07:42:40Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "story"
 ---
 In [platform/.env.example](../../.env.example), the `IMGPROXY_URL` line is commented out inside a block that groups it with `IMGPROXY_KEY` + `IMGPROXY_SALT` (production signing secrets). A fresh clone + `cp .env.example .env` (the devcontainer's postCreate default) leaves the dev API returning `thumbnail: null` / `avatar: null` / `banner: null` and the web app silently falling back to the legacy proxy routes. New devs don't see responsive images until they know to uncomment one specific line.
 

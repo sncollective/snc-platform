@@ -2,10 +2,11 @@
 id: "7hmkjhnz-retire-is-the-box-in-the-right-place-does-it-look-good-eyeballing-design-upfront-visual-regression"
 title: "Retire \"is the box in the right place / does it look good\" eyeballing (design-upfront + visual regression)"
 created: "2026-12-01T01:08:55Z"
-updated: "2026-12-01T01:08:55Z"
+updated: "2026-12-01T07:42:48Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "feature"
 ---
 The companion to the `machine-verifiable-testing` epic. That epic retires **"does it function"**
 human verification (does the video play, did the queue update) via the playback/machine-signal

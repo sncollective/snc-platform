@@ -2,10 +2,11 @@
 id: "bvvx8k93-idea-boardgame-scribus-lane-reuse"
 title: "Idea boardgame scribus lane reuse"
 created: "2026-12-01T01:07:52Z"
-updated: "2026-12-01T01:07:52Z"
+updated: "2026-12-01T07:42:55Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["press"]
+kind: "feature"
 ---
 Board-game production flow (operator, runs outside platform today): a
 spreadsheet of cards is mail-merged into a Scribus template via

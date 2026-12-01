@@ -2,10 +2,11 @@
 id: "gez2h0g0-docs-streaming-md-foundation-doc-drift-the-consolidated-roll-forward"
 title: "docs/streaming.md foundation-doc drift (the consolidated roll-forward)"
 created: "2026-12-01T01:07:36Z"
-updated: "2026-12-01T01:07:36Z"
+updated: "2026-12-01T07:43:03Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","playout"]
+kind: "story"
 ---
 > **Consolidated 2026-06-18 (groom):** this is the single "roll `docs/streaming.md` forward" item.
 > Two narrower streaming-docs items merged in (their §-specific content is captured under

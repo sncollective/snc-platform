@@ -2,10 +2,12 @@
 id: "t8ee041g-browser-pdf-reporting-callback-fails-under-tsx-serialization"
 title: "Browser PDF reporting callback fails under tsx serialization"
 created: "2026-12-01T01:07:57Z"
-updated: "2026-12-01T01:07:57Z"
+updated: "2026-12-01T07:43:19Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["press"]
+tags: ["bug"]
+kind: "story"
 ---
 During real-PDF verification for per-release EPK photo placement,
 `renderBrowserPdfWithReport` failed reproducibly when invoked by a Node 24

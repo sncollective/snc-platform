@@ -2,10 +2,12 @@
 id: "nm7wcgxs-playout-channel-chat-room-provisioning-gap"
 title: "Playout channel chat room provisioning gap"
 created: "2026-12-01T01:08:03Z"
-updated: "2026-12-01T01:08:03Z"
+updated: "2026-12-01T07:43:08Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","community"]
+tags: ["bug"]
+kind: "story"
 ---
 `S/NC Music` (playout channel) has no row in `chat_rooms`, while `S/NC Classics` (sibling playout channel) and `S/NC TV` (broadcast) both do. Community users on the `/live?channel=snc-music` view would have no chat experience, and admins would have nothing to moderate.
 

@@ -2,10 +2,11 @@
 id: "28e66pk0-expand-components-ui-coverage-to-centralize-token-consumption"
 title: "Expand components/ui coverage to centralize token consumption"
 created: "2026-12-01T01:07:31Z"
-updated: "2026-12-01T01:07:31Z"
+updated: "2026-12-01T07:42:37Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["design-system"]
+kind: "feature"
 ---
 The cleaner end-state for the design system: theming flows through the `components/ui`
 layer (one component API consuming tokens), not through N feature CSS modules. This is the

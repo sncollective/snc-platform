@@ -2,12 +2,13 @@
 id: "3paw7s27-s3-multipart-upload-missing-ownership-re-check-on-complete-abort"
 title: "S3 Multipart Upload: Missing Ownership Re-check on Complete/Abort"
 created: "2026-12-01T01:08:19Z"
-updated: "2026-12-01T07:41:40Z"
+updated: "2026-12-01T07:42:40Z"
 workflow: "dev"
 tags: ["security"]
 stage: "backlog"
 domain: ["content"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
+kind: "feature"
 ---
 `upload.routes.ts:429` — The complete and abort endpoints for multipart uploads do not re-verify that the caller owns the multipart upload being finalized or cancelled.
 

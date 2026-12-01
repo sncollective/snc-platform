@@ -2,10 +2,12 @@
 id: "p21v1e44-channel-livestate-shows-offline-while-the-channel-is-actually-streaming"
 title: "Channel liveState shows \"Offline\" while the channel is actually streaming"
 created: "2026-12-01T01:07:54Z"
-updated: "2026-12-01T01:07:54Z"
+updated: "2026-12-01T07:43:11Z"
 workflow: "dev"
 stage: "backlog"
 domain: ["streaming","playout"]
+tags: ["bug"]
+kind: "story"
 ---
 Surfaced during the editorial-engine staging walk (2026-06-17). In the live UI,
 S/NC Classics + test/test2/test34 display **"Offline"** even though SRS is
