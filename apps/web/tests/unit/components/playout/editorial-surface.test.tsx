@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
   ChannelContent,
@@ -94,6 +94,8 @@ const {
   mockAssignChannelContent,
   mockRemoveChannelContent,
   mockSearchAvailableContent,
+  mockStartUpload,
+  mockCreatePlayoutItem,
 } = vi.hoisted(() => ({
   mockFetchChannelQueue: vi.fn(),
   mockFetchChannelContent: vi.fn(),
@@ -103,6 +105,8 @@ const {
   mockAssignChannelContent: vi.fn(),
   mockRemoveChannelContent: vi.fn(),
   mockSearchAvailableContent: vi.fn(),
+  mockStartUpload: vi.fn(),
+  mockCreatePlayoutItem: vi.fn(),
 }));
 
 vi.mock("../../../../src/lib/playout-channels.js", () => ({
@@ -117,13 +121,14 @@ vi.mock("../../../../src/lib/playout-channels.js", () => ({
 }));
 
 vi.mock("../../../../src/lib/playout.js", () => ({
+  createPlayoutItem: mockCreatePlayoutItem,
   retryPlayoutIngest: vi.fn(),
 }));
 
 vi.mock("../../../../src/contexts/upload-context.js", () => ({
   useUpload: () => ({
     state: { activeUploads: [], isUploading: false, isExpanded: false },
-    actions: { startUpload: vi.fn() },
+    actions: { startUpload: mockStartUpload },
   }),
 }));
 
@@ -146,10 +151,10 @@ const ALL_CAPS = {
 // `useEditorialApi` now fail-closes when no provider wraps the surface, so the
 // isolated render must supply one. The admin bundle is the `playout-channels.ts`
 // module mocked above, so the injected fetchers resolve to exactly those mocks.
-function renderSurface(
+function makeSurface(
   props?: Partial<React.ComponentProps<typeof EditorialSurface>>,
-): void {
-  render(
+) {
+  return (
     <SpineProvider
       topics={["playout"]}
       eventSourceCtor={FakeEventSource as unknown as typeof EventSource}
@@ -162,8 +167,35 @@ function renderSurface(
           {...props}
         />
       </EditorialApiProvider>
-    </SpineProvider>,
+    </SpineProvider>
   );
+}
+
+function renderSurface(
+  props?: Partial<React.ComponentProps<typeof EditorialSurface>>,
+) {
+  return render(makeSurface(props));
+}
+
+/** Create an item with a file and expose the background upload's completion callback. */
+async function prepareUpload() {
+  const user = userEvent.setup();
+  const view = renderSurface();
+  await waitFor(() => expect(mockFetchChannelContent).toHaveBeenCalledWith("ch_playout_1"));
+
+  await user.click(screen.getByRole("button", { name: "+ Create New" }));
+  await user.upload(
+    screen.getByLabelText("Source File"),
+    new File(["video"], "nosferatu.mp4", { type: "video/mp4" }),
+  );
+  await user.click(screen.getByRole("button", { name: "Add Content" }));
+  await waitFor(() => expect(mockStartUpload).toHaveBeenCalled());
+
+  const onComplete = mockStartUpload.mock.calls[0]?.[0]?.onComplete as
+    | ((key: string) => void)
+    | undefined;
+  if (!onComplete) throw new Error("upload completion callback was not registered");
+  return { view, onComplete };
 }
 
 // ── Lifecycle ──
@@ -179,6 +211,26 @@ beforeEach(() => {
   mockAssignChannelContent.mockResolvedValue(undefined);
   mockRemoveChannelContent.mockResolvedValue(undefined);
   mockSearchAvailableContent.mockResolvedValue({ items: [makeMockPoolCandidate()] });
+  mockCreatePlayoutItem.mockResolvedValue({
+    id: "item_new",
+    title: "Nosferatu",
+    year: null,
+    director: null,
+    duration: null,
+    sourceWidth: null,
+    sourceHeight: null,
+    processingStatus: "processing",
+    position: 0,
+    enabled: true,
+    renditions: {},
+    hasSubtitles: false,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+  });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 // ── Tests ──
@@ -361,6 +413,96 @@ describe("EditorialSurface — Content Pool add/remove", () => {
     await waitFor(() =>
       expect(mockRemoveChannelContent).toHaveBeenCalledWith("ch_playout_1", ["item_001"]),
     );
+  });
+});
+
+describe("EditorialSurface — pool request lifecycle", () => {
+  it("ignores a previous channel's pool response after the channel changes", async () => {
+    let resolveFirst!: (value: { items: ChannelContent[] }) => void;
+    const firstResponse = new Promise<{ items: ChannelContent[] }>((resolve) => {
+      resolveFirst = resolve;
+    });
+    mockFetchChannelContent.mockImplementation((channelId: string) =>
+      channelId === "ch_playout_1"
+        ? firstResponse
+        : Promise.resolve({
+            items: [
+              makeMockChannelContent({
+                id: "cc_002",
+                channelId: "ch_playout_2",
+                title: "Second channel feature",
+              }),
+            ],
+          }),
+    );
+
+    const view = renderSurface();
+    view.rerender(makeSurface({ channelId: "ch_playout_2" }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Second channel feature").length).toBeGreaterThan(0),
+    );
+
+    await act(async () => {
+      resolveFirst({ items: [makeMockChannelContent()] });
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.queryAllByRole("button", { name: "Remove Metropolis from pool" }),
+    ).toHaveLength(0);
+    expect(screen.getAllByText("Second channel feature").length).toBeGreaterThan(0);
+  });
+
+  it("stops upload polling after the surface unmounts", async () => {
+    const { view, onComplete } = await prepareUpload();
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-16T00:00:00Z"));
+    act(() => onComplete("media/item_new"));
+    view.unmount();
+    mockFetchChannelContent.mockClear();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+
+    expect(mockFetchChannelContent).not.toHaveBeenCalled();
+  });
+
+  it("continues upload polling until an ingest finishes after six seconds", async () => {
+    const { onComplete } = await prepareUpload();
+    const processingItem = makeMockChannelContent({
+      id: "cc_new",
+      playoutItemId: "item_new",
+      title: "Nosferatu",
+      processingStatus: "processing",
+      duration: null,
+    });
+    mockFetchChannelContent
+      .mockResolvedValueOnce({ items: [processingItem] })
+      .mockResolvedValueOnce({ items: [processingItem] })
+      .mockResolvedValueOnce({ items: [processingItem] })
+      .mockResolvedValueOnce({ items: [processingItem] })
+      .mockResolvedValue({
+        items: [{ ...processingItem, processingStatus: "ready", duration: 120 }],
+      });
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-16T00:00:00Z"));
+    await act(async () => {
+      onComplete("media/item_new");
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(6_000);
+    });
+    expect(screen.queryByText("02:00")).not.toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+
+    expect(screen.getAllByText("02:00").length).toBeGreaterThan(0);
   });
 });
 

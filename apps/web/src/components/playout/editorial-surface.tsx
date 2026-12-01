@@ -26,6 +26,7 @@ import styles from "../../routes/admin/playout.module.css";
 // ── Constants ──
 
 const QUEUE_POLL_INTERVAL_MS = 3_000;
+const POOL_INGEST_POLL_INTERVAL_MS = 2_000;
 
 /** Default staleness threshold: ~2× the spine's 25s heartbeat — a missed window. */
 const STALE_THRESHOLD_MS = 50_000;
@@ -185,18 +186,63 @@ export function EditorialSurface({
     (spineStatus !== "open" || Date.now() - lastUpdatedAt > STALE_THRESHOLD_MS);
 
   const [poolItems, setPoolItems] = useState<ChannelContent[]>([]);
+  const [poolPollRevision, setPoolPollRevision] = useState(0);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showSearchPicker, setShowSearchPicker] = useState<"queue" | "pool" | null>(null);
 
   const [skipError, setSkipError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Fetch content pool when the channel changes
+  // Fetch content pool when the channel changes. A slower response from the previous
+  // channel must not replace the newly selected channel's pool.
   useEffect(() => {
+    let active = true;
     fetchChannelContent(channelId)
-      .then((data) => setPoolItems(data.items))
+      .then((data) => {
+        if (active) setPoolItems(data.items);
+      })
       .catch(() => {});
-  }, [channelId]);
+    return () => {
+      active = false;
+    };
+  }, [channelId, fetchChannelContent]);
+
+  // After an upload, keep checking until every ingest reaches a terminal state.
+  // The effect owns teardown so switching channels or unmounting cancels the next poll
+  // and prevents an in-flight response from updating the old surface.
+  useEffect(() => {
+    if (poolPollRevision === 0) return;
+
+    let active = true;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    const poll = async (): Promise<void> => {
+      try {
+        const data = await fetchChannelContent(channelId);
+        if (!active) return;
+        setPoolItems(data.items);
+        const ingestInProgress = data.items.some(
+          (item) =>
+            item.processingStatus === "pending" ||
+            item.processingStatus === "uploading" ||
+            item.processingStatus === "processing",
+        );
+        if (ingestInProgress) {
+          timeoutId = setTimeout(() => void poll(), POOL_INGEST_POLL_INTERVAL_MS);
+        }
+      } catch {
+        // Ignore transient failures and retry while this channel's surface is mounted.
+        if (active) {
+          timeoutId = setTimeout(() => void poll(), POOL_INGEST_POLL_INTERVAL_MS);
+        }
+      }
+    };
+
+    timeoutId = setTimeout(() => void poll(), POOL_INGEST_POLL_INTERVAL_MS);
+    return () => {
+      active = false;
+      if (timeoutId !== null) clearTimeout(timeoutId);
+    };
+  }, [channelId, fetchChannelContent, poolPollRevision]);
 
   const handleSkip = async (): Promise<void> => {
     setSkipError(null);
@@ -281,20 +327,8 @@ export function EditorialSurface({
     }
   };
 
-  // Poll pool data 3 times at 2-second intervals after upload completes,
-  // catching ingest completion (duration extraction) (Unit 1)
   const handleUploadComplete = (): void => {
-    let attempts = 0;
-    const pollInterval = setInterval(() => {
-      attempts++;
-      if (attempts > 3) {
-        clearInterval(pollInterval);
-        return;
-      }
-      fetchChannelContent(channelId)
-        .then((data) => setPoolItems(data.items))
-        .catch(() => {/* ignore transient failures */});
-    }, 2000);
+    setPoolPollRevision((revision) => revision + 1);
   };
 
   // Compute cumulative estimated start times for each upcoming queue entry

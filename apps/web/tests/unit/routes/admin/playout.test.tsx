@@ -5,7 +5,7 @@ import {
   vi,
   beforeEach,
 } from "vitest";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { FakeEventSource } from "../../../helpers/fake-event-source.js";
 import userEvent from "@testing-library/user-event";
@@ -345,6 +345,50 @@ describe("create channel — confirm dialog gate", () => {
     // The typed name should still be in the input
     expect(screen.getByPlaceholderText("Channel name")).toHaveValue("My Channel");
     expect(mockCreateChannel).not.toHaveBeenCalled();
+  });
+});
+
+describe("engine health polling", () => {
+  it("uses a remaining channel after deletion and stops polling after unmount", async () => {
+    const channels = [
+      makeMockPlayoutChannel(),
+      makeMockPlayoutChannel({ id: "ch_playout_2", name: "Music Videos" }),
+    ];
+    mockUseLoaderData.mockReturnValue({ allChannels: channels, playoutChannels: channels });
+    const user = userEvent.setup();
+    const view = render(<PlayoutPage />);
+
+    await user.click(screen.getByRole("button", { name: "Delete channel" }));
+    const deleteDialog = await screen.findByRole("alertdialog");
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-06-16T00:00:00Z"));
+    try {
+      fireEvent.click(within(deleteDialog).getByRole("button", { name: "Delete channel" }));
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(mockDeleteChannel).toHaveBeenCalledWith("ch_playout_1");
+
+      mockFetchChannelQueue.mockClear();
+      mockFetchChannelQueue.mockReturnValue(new Promise(() => {}));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(mockFetchChannelQueue).toHaveBeenCalledWith("ch_playout_2");
+      expect(mockFetchChannelQueue).not.toHaveBeenCalledWith("ch_playout_1");
+
+      view.unmount();
+      mockFetchChannelQueue.mockClear();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4_000);
+      });
+
+      expect(mockFetchChannelQueue).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

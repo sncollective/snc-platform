@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { ChannelListResponse } from "@snc/shared";
 
@@ -116,6 +116,21 @@ function PlayoutPageInner(): React.ReactElement {
   );
 
   const [engineStatus, setEngineStatus] = useState<"ready" | "restarting" | null>(null);
+  const engineHealthPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopEngineHealthPoll = (): void => {
+    if (engineHealthPollRef.current !== null) {
+      clearInterval(engineHealthPollRef.current);
+      engineHealthPollRef.current = null;
+    }
+  };
+
+  useEffect(() => () => {
+    if (engineHealthPollRef.current !== null) {
+      clearInterval(engineHealthPollRef.current);
+      engineHealthPollRef.current = null;
+    }
+  }, []);
 
   // Set when a channel create/delete restarts the engine: the page reload is
   // deferred until the engine is actually ready (no fixed 500ms race that reloads
@@ -127,6 +142,7 @@ function PlayoutPageInner(): React.ReactElement {
   // the topic (the spine store fans the event out to every subscribed handler).
   useSpineTopic("playout", (event) => {
     if (event.type === "playout.engine-restarted") {
+      stopEngineHealthPoll();
       setEngineStatus("ready");
     }
   });
@@ -150,12 +166,13 @@ function PlayoutPageInner(): React.ReactElement {
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Poll Liquidsoap health until ready or timeout
-  const pollEngineHealth = (): void => {
+  const pollEngineHealth = (channelId: string | null): void => {
+    stopEngineHealthPoll();
     let attempts = 0;
     const interval = setInterval(() => {
       attempts++;
       if (attempts > 15) {
-        clearInterval(interval);
+        stopEngineHealthPoll();
         setEngineStatus(null);
         toaster.warning({
           title: "Playout engine slow to restart",
@@ -163,10 +180,12 @@ function PlayoutPageInner(): React.ReactElement {
         });
         return;
       }
-      if (selectedChannelId) {
-        fetchChannelQueue(selectedChannelId)
+      if (channelId) {
+        fetchChannelQueue(channelId)
           .then(() => {
-            clearInterval(interval);
+            // Ignore a response from a poll that was replaced or torn down.
+            if (engineHealthPollRef.current !== interval) return;
+            stopEngineHealthPoll();
             setEngineStatus("ready");
             toaster.success({ title: "Playout engine ready" });
           })
@@ -175,6 +194,7 @@ function PlayoutPageInner(): React.ReactElement {
           });
       }
     }, 2000);
+    engineHealthPollRef.current = interval;
   };
 
   // Create a new playout channel (called after confirm dialog)
@@ -198,7 +218,7 @@ function PlayoutPageInner(): React.ReactElement {
           setEngineStatus("ready");
           toaster.success({ title: "Playout engine ready" });
         } else {
-          pollEngineHealth(); // no-spine fallback; the spine engine-restarted event also resolves it
+          pollEngineHealth(result.channelId); // no-spine fallback; the spine engine-restarted event also resolves it
         }
         // Reload once the engine is actually ready (spine event or poll), not on a timer.
         setReloadWhenReady(true);
@@ -225,7 +245,11 @@ function PlayoutPageInner(): React.ReactElement {
         title: "Channel deleted",
         description: "Playout engine restarting with updated configuration...",
       });
-      pollEngineHealth(); // no-spine fallback; the spine engine-restarted event also resolves it
+      // The deleted channel can no longer answer the health probe. Use a remaining
+      // channel; with none left, only the spine event can report readiness.
+      const healthCheckChannelId =
+        playoutChannels.find((channel) => channel.id !== selectedChannelId)?.id ?? null;
+      pollEngineHealth(healthCheckChannelId); // no-spine fallback; the spine engine-restarted event also resolves it
       // Reload once the engine is ready (spine event or poll), not on a timer.
       setReloadWhenReady(true);
     } catch (e) {
