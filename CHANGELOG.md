@@ -52,6 +52,10 @@ tracked as operator tasks in `.work/`, not here.
 - `bun run test:unit` runs every unit suite even when one fails and names the failed suites; it
   also runs the repository script tests. The dev bootstrap installs the pre-commit hooks, and the
   `platform-lint` JSDoc rule covers exported arrow functions.
+- A request that fails schema validation returns the documented error envelope, with each failing
+  field's path and a message under `details`, instead of the validator library's default body that
+  echoed the submitted input. Route files validate through `apps/api/src/lib/validator.ts`, and
+  `platform-lint` refuses a route that imports the library's validator directly.
 
 ### Security
 

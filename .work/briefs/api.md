@@ -6,8 +6,8 @@ backend. Read with the base brief.
 ## Shape
 
 - **Thin handlers, fat services.** A `*.routes.ts` handler parses, validates, delegates and
-  responds in roughly 30 lines: `describeRoute` with OpenAPI metadata, `validator` (from
-  `hono-openapi`) on every input, one service call through `c.req.valid(...)`, `if (!result.ok)
+  responds in roughly 30 lines: `describeRoute` with OpenAPI metadata, `validator` (the shared wrapper in `apps/api/src/lib/validator.ts`, never
+  `hono-openapi`'s directly: the wrapper is what returns the documented error envelope) on every input, one service call through `c.req.valid(...)`, `if (!result.ok)
   throw result.error`, then `c.json(...)`. Business logic, DB queries and permission checks live
   in a flat `apps/api/src/services/` module that imports nothing from Hono and returns
   `Result<T, AppError>` or a typed union. Route files target 400 lines and never exceed 600
