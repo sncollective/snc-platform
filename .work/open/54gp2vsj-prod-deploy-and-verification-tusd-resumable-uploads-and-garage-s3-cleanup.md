@@ -14,13 +14,13 @@ Deploy tusd to production, repair its edge routing and hook boundary, then prove
 ### Required deploy and security work
 
 1. **Run tusd on the production host.** Use the `tusproject/tusd:v2.9.2` image and the same flags as `docker-compose.yml:129-163`, pointed at production Garage, with:
-   - `-hooks-http=<prod-API>/api/tusd/hooks`; the development `host.docker.internal:3000` value is not valid for production. On a systemd host, use the API's reachable address, such as loopback when co-located.
+   - `-hooks-http=<prod-API>/api/tusd/hooks?secret=<TUSD_HOOK_SECRET>` (see step 4); the development `host.docker.internal:3000` value is not valid for production. On a systemd host, use the API's reachable address, such as loopback when co-located.
    - `-cors-allow-origin` for `https://s-nc.org` and `https://s-nc.tv`, replacing the development-only localhost expression.
    - Production Garage S3 credentials and endpoint.
    A drafted unit is available at `deploy/snc-tusd.service.example`; a managed container on the host is an alternative.
 2. **Repoint Caddy.** Route `/uploads/*` to tusd, for example `:8070`, instead of `APP_IP:3000` in both the `s-nc.org` and `s-nc.tv` blocks. The API mounts `/api/uploads` and `/api/tusd/hooks`, not `/uploads/*`.
 3. **Check CORS and body limits.** Confirm the production Caddy `request_body { max_size 10MB }` does not clip tus chunk PATCHes. Verify the client chunk size (`MULTIPART_CHUNK_SIZE` in `apps/web/src/contexts/upload-context.tsx`) stays below the cap or exempt `/uploads/*`; tusd's own maximum is 20GB.
-4. **Close the deferred S1 hook exposure.** Before exposing tusd, restrict `/api/tusd/hooks` to tusd's source using a loopback-only bind, firewall rule, or shared secret on `-hooks-http-forward-headers`. Do not ship with an open hook endpoint.
+4. **Set the hook secret on both sides.** The API refuses every `/api/tusd/hooks` call that lacks the `TUSD_HOOK_SECRET` shared secret, and in production refuses all of them while it is unset, so resumable uploads do not complete until both sides carry it. Generate a hex value (`openssl rand -hex 32`; the systemd unit substitutes it into the URL without encoding, so avoid `+`, `&` and `=`), set `TUSD_HOOK_SECRET` in the API's environment, and append it to tusd's `-hooks-http` URL as `?secret=…`. `-hooks-http-forward-headers` cannot carry it: it forwards the client's headers. Keeping `/api/tusd/*` off the public proxy as well is an optional second layer.
 5. Confirm actual host state before applying changes; production runs systemd units and does not automatically bring up the development Docker stack.
 
 ### Resumable-upload production round trip
