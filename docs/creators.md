@@ -65,8 +65,8 @@ Creator profile, member, follow, and join-config routes are mounted under `/api/
 |---|---|---|---|---|
 | `GET` | `/:creatorId/members` | required | Must be a team member or platform admin | List all team members with display names and roles. |
 | `POST` | `/:creatorId/members` | required | `manageMembers` | Add a user as a team member. Target must exist and not already be a member. |
-| `PATCH` | `/:creatorId/members/:memberId` | required | `manageMembers` | Change a member's team role. |
-| `DELETE` | `/:creatorId/members/:memberId` | required | `manageMembers` | Remove a member. Cannot remove the last owner (returns 422). |
+| `PATCH` | `/:creatorId/members/:memberId` | required | `manageMembers` | Change a member's team role. Cannot demote the last owner (returns 400). |
+| `DELETE` | `/:creatorId/members/:memberId` | required | `manageMembers` | Remove a member. Cannot remove the last owner (returns 400). |
 | `GET` | `/:creatorId/members/candidates` | required | `manageMembers` | Search eligible users to add. Filters to stakeholders/admins not already members. Supports `?q=` search by name/email and `?limit=` (default 20, max 50). |
 
 ### Creator Programming Routes
@@ -249,7 +249,7 @@ Default page size: 24. Maximum: 50 (from `CreatorListQuerySchema`).
 
 3. **Only stakeholders/admins can create creators or join teams.** This keeps creator entity creation tied to cooperative membership rather than open registration.
 
-4. **Last-owner protection.** The API prevents removing or demoting the last owner of a creator entity (returns 422), ensuring every creator always has at least one owner.
+4. **Last-owner protection.** The API prevents removing or demoting the last owner of a creator entity (returns 400), ensuring every creator always has at least one owner.
 
 5. **Handle auto-regeneration on rename.** When a creator's `displayName` changes and no explicit handle is provided, the handle is automatically regenerated from the new name. This keeps URLs aligned with display names by default while allowing manual handle overrides.
 

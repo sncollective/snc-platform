@@ -41,6 +41,12 @@ tracked as operator tasks in `.work/`, not here.
   shrink-only baseline), `scripts/check-api-integration.sh` and `scripts/check-e2e.sh`
   (reachability gates that report `unavailable` instead of a false failure).
 
+### Fixed
+
+- A creator team's last owner can no longer be demoted. `PATCH /api/creators/:creatorId/members/:memberId`
+  refuses it with a 400 `VALIDATION_ERROR`, the refusal removal already used, and the API reference
+  and creator docs describe both refusals as 400.
+
 ## 0.4.0 — Post-0.3.0 Platform Sweep (2026-08-06)
 
 The surface since 0.3.0 (2026-04-24): four epics (unified channel model, machine-verifiable

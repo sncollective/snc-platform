@@ -265,6 +265,100 @@ describe("creator member routes", () => {
 
       expect(res.status).toBe(403);
     });
+
+    it("refuses to demote the last owner and writes nothing", async () => {
+      const profile = makeMockDbCreatorProfile();
+
+      // Every select resolves from the same chain, so the request reaches the
+      // role update whenever no guard stops it.
+      mockSelectFrom.mockReturnValue({
+        where: mockSelectWhere,
+        innerJoin: mockInnerJoin,
+      });
+      mockInnerJoinWhere.mockResolvedValueOnce([]);
+      // findCreatorProfile
+      mockSelectWhere.mockResolvedValueOnce([profile]);
+      // member exists and is an owner
+      mockSelectWhere.mockResolvedValueOnce([{ role: "owner" }]);
+      // owner rows of this creator: the member is the only one
+      mockSelectWhere.mockResolvedValueOnce([{ userId: "user_test123" }]);
+
+      const res = await ctx.app.request(
+        "/api/creators/user_test123/members/user_test123",
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "editor" }),
+        },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body).toEqual({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Cannot demote the last owner of a creator",
+        },
+      });
+      expect(mockUpdateWhere).not.toHaveBeenCalled();
+    });
+
+    it("demotes an owner when another owner remains", async () => {
+      const profile = makeMockDbCreatorProfile();
+
+      mockSelectFrom.mockReturnValue({
+        where: mockSelectWhere,
+        innerJoin: mockInnerJoin,
+      });
+      mockInnerJoinWhere.mockResolvedValueOnce([]);
+      // findCreatorProfile
+      mockSelectWhere.mockResolvedValueOnce([profile]);
+      // member exists and is an owner
+      mockSelectWhere.mockResolvedValueOnce([{ role: "owner" }]);
+      // owner rows of this creator: two
+      mockSelectWhere.mockResolvedValueOnce([
+        { userId: "user_test123" },
+        { userId: "user_other" },
+      ]);
+
+      const res = await ctx.app.request(
+        "/api/creators/user_test123/members/user_test123",
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "editor" }),
+        },
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateSet).toHaveBeenCalledWith({ role: "editor" });
+    });
+
+    it("lets the only owner keep the owner role", async () => {
+      const profile = makeMockDbCreatorProfile();
+
+      mockSelectFrom.mockReturnValue({
+        where: mockSelectWhere,
+        innerJoin: mockInnerJoin,
+      });
+      mockInnerJoinWhere.mockResolvedValueOnce([]);
+      // findCreatorProfile
+      mockSelectWhere.mockResolvedValueOnce([profile]);
+      // member exists and is an owner
+      mockSelectWhere.mockResolvedValueOnce([{ role: "owner" }]);
+
+      const res = await ctx.app.request(
+        "/api/creators/user_test123/members/user_test123",
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ role: "owner" }),
+        },
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateSet).toHaveBeenCalledWith({ role: "owner" });
+    });
   });
 
   // ── GET /api/creators/:id/members/candidates ──
@@ -388,7 +482,7 @@ describe("creator member routes", () => {
       expect(res.status).toBe(200);
     });
 
-    it("returns 422 when removing last owner", async () => {
+    it("returns 400 when removing last owner", async () => {
       const profile = makeMockDbCreatorProfile();
 
       mockSelectWhere.mockResolvedValueOnce([profile]);

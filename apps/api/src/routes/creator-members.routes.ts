@@ -57,6 +57,26 @@ const getMembersResponse = async (
   return { members };
 };
 
+/**
+ * Whether a creator has an owner to spare. Callers have already established
+ * that the member they are changing is an owner.
+ *
+ * The count is a separate read, so it does not serialise concurrent changes:
+ * two owners demoting each other at the same moment can both succeed.
+ */
+const hasMoreThanOneOwner = async (creatorId: string): Promise<boolean> => {
+  const ownerRows = await db
+    .select({ userId: creatorMembers.userId })
+    .from(creatorMembers)
+    .where(
+      and(
+        eq(creatorMembers.creatorId, creatorId),
+        eq(creatorMembers.role, "owner"),
+      ),
+    );
+  return ownerRows.length > 1;
+};
+
 const getRoles = (c: Context<AuthEnv>): string[] =>
   (c.get("roles") as string[] | undefined) ?? [];
 
@@ -189,7 +209,7 @@ creatorMemberRoutes.patch(
   "/:creatorId/members/:memberId",
   requireAuth,
   describeRoute({
-    description: "Update a member's role (owner only)",
+    description: "Update a member's role (owner only; cannot demote last owner)",
     tags: ["creators"],
     responses: {
       200: {
@@ -230,6 +250,15 @@ creatorMemberRoutes.patch(
       );
     if (existing.length === 0) throw new NotFoundError("Member not found");
 
+    // Block demoting the last owner
+    if (
+      existing[0]!.role === "owner" &&
+      body.role !== "owner" &&
+      !(await hasMoreThanOneOwner(profile.id))
+    ) {
+      throw new ValidationError("Cannot demote the last owner of a creator");
+    }
+
     await db
       .update(creatorMembers)
       .set({ role: body.role })
@@ -260,10 +289,10 @@ creatorMemberRoutes.delete(
           },
         },
       },
+      400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
       404: ERROR_404,
-      422: { description: "Cannot remove last owner" },
     },
   }),
   validator("param", CreatorMemberParams),
@@ -289,19 +318,11 @@ creatorMemberRoutes.delete(
     if (existing.length === 0) throw new NotFoundError("Member not found");
 
     // Block removal of last owner
-    if (existing[0]!.role === "owner") {
-      const ownerRows = await db
-        .select({ userId: creatorMembers.userId })
-        .from(creatorMembers)
-        .where(
-          and(
-            eq(creatorMembers.creatorId, profile.id),
-            eq(creatorMembers.role, "owner"),
-          ),
-        );
-      if (ownerRows.length <= 1) {
-        throw new ValidationError("Cannot remove the last owner of a creator");
-      }
+    if (
+      existing[0]!.role === "owner" &&
+      !(await hasMoreThanOneOwner(profile.id))
+    ) {
+      throw new ValidationError("Cannot remove the last owner of a creator");
     }
 
     await db
