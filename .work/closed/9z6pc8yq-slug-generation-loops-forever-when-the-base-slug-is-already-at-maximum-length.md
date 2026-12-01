@@ -2,10 +2,10 @@
 id: "9z6pc8yq-slug-generation-loops-forever-when-the-base-slug-is-already-at-maximum-length"
 title: "Slug generation loops forever when the base slug is already at maximum length"
 created: "2026-12-01T15:16:59Z"
-updated: "2026-12-01T15:36:56Z"
+updated: "2026-12-01T15:49:44Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["content","identity"]
 surfaces: ["api"]
