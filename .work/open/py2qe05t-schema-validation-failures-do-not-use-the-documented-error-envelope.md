@@ -2,10 +2,10 @@
 id: "py2qe05t-schema-validation-failures-do-not-use-the-documented-error-envelope"
 title: "Schema-validation failures do not use the documented error envelope"
 created: "2026-12-01T15:17:07Z"
-updated: "2026-12-01T15:37:11Z"
+updated: "2026-12-01T16:55:58Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["ops"]
 surfaces: ["api","ui"]
