@@ -182,6 +182,8 @@ async function uploadLegacy(
     case "content-media":
       await uploadContentFile(resourceId, "media", file);
       break;
+    case "playout-media":
+      throw new Error("Playout media uploads require S3 storage");
     case "content-thumbnail":
       await uploadContentFile(resourceId, "thumbnail", file);
       break;

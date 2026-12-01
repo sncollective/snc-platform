@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
+import { renderHook, act, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 
 // ── Hoisted Mocks ──
@@ -316,6 +316,37 @@ describe("useUpload", () => {
     });
 
     expect(result.current.state.activeUploads.length).toBeGreaterThan(0);
+  });
+
+  it("startUpload reports an error for playout media when S3 is not configured", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    const onComplete = vi.fn();
+    const onError = vi.fn();
+    const file = new File(["data"], "movie.mp4", { type: "video/mp4" });
+
+    await act(async () => {
+      result.current.actions.startUpload({
+        file,
+        purpose: "playout-media",
+        resourceId: "playout-1",
+        onComplete,
+        onError,
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.state.activeUploads).toHaveLength(1);
+      expect(result.current.state.activeUploads[0]?.status).not.toBe("uploading");
+    });
+
+    expect(result.current.state.activeUploads[0]).toMatchObject({
+      status: "error",
+      error: "Playout media uploads require S3 storage",
+    });
+    expect(onError).toHaveBeenCalledWith(
+      new Error("Playout media uploads require S3 storage"),
+    );
+    expect(onComplete).not.toHaveBeenCalled();
   });
 
   it("startUpload includes resourceId and purpose on the created upload entry", async () => {
