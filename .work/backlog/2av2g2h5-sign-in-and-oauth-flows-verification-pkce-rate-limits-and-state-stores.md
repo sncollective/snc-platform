@@ -22,6 +22,7 @@ Source: the April 2026 security-scan findings batch (`y32wdna7`) and the 0.4.0 k
 - `apps/api/src/auth/auth.ts:156`: `requirePKCE: false`.
 - Twitch and YouTube OAuth start endpoints have no rate limit; Mastodon start falls only under the general 60/min auth limiter (`apps/api/src/app.ts:101-119`).
 - `apps/api/src/services/streaming-connect.ts:33`, `apps/api/src/services/mastodon-auth.ts:49`: both OAuth state stores are unbounded in size.
+- `apps/api/src/lib/request-helpers.ts:4-7`, `apps/api/src/middleware/rate-limit.ts:74`: the limiter keys on the first `X-Forwarded-For` value, then `X-Real-IP`, then the literal `"unknown"`. A client that reaches the API port directly chooses its own bucket, and requests with neither header share one. There is no global limiter: uploads, chat REST and invites are unlimited.
 - Related, filed separately and now a sibling: the in-memory auth rate limiter is per process.
 
 ## Acceptance

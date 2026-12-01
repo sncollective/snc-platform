@@ -25,7 +25,14 @@ Source: the April 2026 refactor-scan findings batch (`n7d9caav`) and the 0.4.0 k
 
 ## Notes
 
-The 2026-11-30 repository evaluation found the same pattern more widely (ten unguarded chains in `chat.routes.ts`, no `unhandledRejection` handler, no linter rule for floating promises). Those wider findings are not yet items.
+The 2026-11-30 repository evaluation found the same pattern more widely; these are part of this item:
+
+- `apps/api/src/routes/chat.routes.ts:187,205,220,257-281,289,322,352,381,408`: `void promise.then(...)` with no rejection handler.
+- `apps/api/src/services/channels.ts:336,352` and `apps/api/src/jobs/handlers/transcode.ts:65`: the same shape.
+- No `unhandledRejection` or `uncaughtException` handler anywhere in `apps/api/src`, so one failed chat insert or notification query can end the API process.
+- `apps/api/src/app.ts:165-232`: chat, playout, simulcast, notification-inbox and Mastodon routes are mounted from detached dynamic imports; if one rejects, the server starts without those routes with one error log line.
+
+A linter rule that would catch new cases is tracked as its own item.
 
 ## Acceptance
 
