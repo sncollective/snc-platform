@@ -10,6 +10,8 @@ const mockDbUpdate = vi.fn();
 const mockDbDelete = vi.fn();
 const mockRegenerateAndRestart = vi.fn();
 const mockWaitForHealth = vi.fn();
+const mockDispatchChannelGoLive = vi.fn();
+const mockLogger = { error: vi.fn(), warn: vi.fn(), info: vi.fn() };
 
 // ── Setup Factory ──
 
@@ -58,6 +60,13 @@ const setupService = async () => {
     regenerateAndRestart: mockRegenerateAndRestart,
     waitForHealth: mockWaitForHealth,
   }));
+  vi.doMock("../../src/services/notify-dispatch.js", () => ({
+    dispatchChannelGoLive: mockDispatchChannelGoLive,
+  }));
+  vi.doMock("../../src/logging/logger.js", () => ({
+    rootLogger: mockLogger,
+  }));
+  mockDispatchChannelGoLive.mockResolvedValue(undefined);
 
   return await import("../../src/services/channels.js");
 };
@@ -447,6 +456,31 @@ describe("channel service", () => {
 
       expect(result.ok).toBe(true);
       expect(mockDbInsert).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["existing", "fallback"])("contains go-live dispatch failures for the %s channel path", async (path) => {
+      const failure = new Error("notification queue unavailable");
+      const existingChannel = { id: "channel-persistent" };
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain(path === "existing" ? [existingChannel] : []));
+      if (path === "existing") mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
+      if (path === "fallback") mockDbInsert.mockReturnValueOnce(buildInsertValuesChain());
+
+      const { activateLiveChannel } = await setupService();
+      mockDispatchChannelGoLive.mockRejectedValue(failure);
+      const result = await activateLiveChannel({
+        creatorId: "creator-1",
+        creatorName: "Maya",
+        streamSessionId: "session-1",
+        srsStreamName: "livestream",
+      });
+
+      expect(result.ok).toBe(true);
+      await vi.waitFor(() => {
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ err: failure }),
+          "Failed to dispatch channel go-live notification",
+        );
+      });
     });
   });
 

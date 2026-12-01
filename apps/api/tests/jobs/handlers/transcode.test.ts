@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+const mockJobLogger = { info: vi.fn(), error: vi.fn(), warn: vi.fn() };
+
 // ── Setup Factory ──
 
 const makeContentRow = (overrides: Record<string, unknown> = {}) => ({
@@ -73,11 +75,7 @@ const setupModule = async () => {
       info: vi.fn(),
       error: vi.fn(),
       warn: vi.fn(),
-      child: vi.fn().mockReturnValue({
-        info: vi.fn(),
-        error: vi.fn(),
-        warn: vi.fn(),
-      }),
+      child: vi.fn().mockReturnValue(mockJobLogger),
     },
   }));
 
@@ -93,6 +91,7 @@ const setupModule = async () => {
     mockUploadFromTemp,
     mockCleanupTemp,
     mockTranscodeToH264,
+    mockJobLogger,
   };
 };
 
@@ -147,6 +146,29 @@ describe("handleTranscode", () => {
     expect(capturedCallback).toBeDefined();
     // updateJob is called with progress; it's fire-and-forget (void) so just verify it was called
     expect(mockUpdateJob).toHaveBeenCalledWith("job-record-1", expect.objectContaining({ progress: 50 }));
+  });
+
+  it("contains progress-update rejections without failing the transcode", async () => {
+    const { handleTranscode, mockTranscodeToH264, mockUpdateJob } = await setupModule();
+    const failure = new Error("job record unavailable");
+    mockUpdateJob.mockImplementation(async (_id: string, update: { progress?: number }) => {
+      if (update.progress === 50) throw failure;
+    });
+    mockTranscodeToH264.mockImplementation(
+      async (_input: string, _output: string, opts: { onProgress: (pct: number) => void }) => {
+        opts.onProgress(50);
+        return { ok: true, value: undefined };
+      },
+    );
+
+    await expect(handleTranscode([makeJob() as never])).resolves.toBeUndefined();
+
+    await vi.waitFor(() => {
+      expect(mockJobLogger.error).toHaveBeenCalledWith(
+        { err: failure },
+        "Failed to record transcode progress",
+      );
+    });
   });
 
   it("rethrows download failures for retry after marking job and content failed", async () => {

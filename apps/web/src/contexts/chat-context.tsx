@@ -258,6 +258,7 @@ export function ChatProvider({
   const wsRef = useRef<WebSocket | null>(null);
   const activeRoomRef = useRef<string | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const filteredTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reconnectAttemptsRef = useRef(0);
 
   // Keep ref in sync with state for use in WebSocket callbacks
@@ -360,7 +361,8 @@ export function ChatProvider({
             break;
           case "message_filtered":
             dispatch({ type: "MESSAGE_FILTERED" });
-            setTimeout(() => dispatch({ type: "CLEAR_FILTERED" }), 3000);
+            clearTimeout(filteredTimeoutRef.current);
+            filteredTimeoutRef.current = setTimeout(() => dispatch({ type: "CLEAR_FILTERED" }), 3000);
             break;
           case "moderator_status":
             dispatch({ type: "SET_MODERATOR", isModerator: data.isModerator });
@@ -419,6 +421,7 @@ export function ChatProvider({
     connect();
     return () => {
       clearTimeout(reconnectTimeoutRef.current);
+      clearTimeout(filteredTimeoutRef.current);
       const ws = wsRef.current;
       if (ws) {
         abortedSockets.add(ws);

@@ -80,6 +80,15 @@ const buildHlsUrl = (srsStreamName: string): string | null => {
   return `${base}/${srsStreamName}.m3u8`;
 };
 
+const dispatchGoLiveInBackground = (channelId: string): void => {
+  void dispatchChannelGoLive(channelId).catch((error: unknown) => {
+    rootLogger.error(
+      { err: error, channelId },
+      "Failed to dispatch channel go-live notification",
+    );
+  });
+};
+
 // ── Public API ──
 
 /** Get active channels, enriched with creator profiles, ordered by role priority. */
@@ -333,7 +342,7 @@ export const activateLiveChannel = async (opts: {
         "Creator channel missing at publish time — provisioned on-the-fly",
       );
       eventBus.publish({ type: "channel.live-state-changed", channelId, live: true });
-      void dispatchChannelGoLive(channelId);
+      dispatchGoLiveInBackground(channelId);
       return ok({ channelId });
     }
 
@@ -349,7 +358,7 @@ export const activateLiveChannel = async (opts: {
       .where(eq(channels.id, channel.id));
 
     eventBus.publish({ type: "channel.live-state-changed", channelId: channel.id, live: true });
-    void dispatchChannelGoLive(channel.id);
+    dispatchGoLiveInBackground(channel.id);
     return ok({ channelId: channel.id });
   } catch (e) {
     rootLogger.error({ err: e }, "Failed to activate live channel");
