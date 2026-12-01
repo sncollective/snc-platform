@@ -109,7 +109,7 @@ export function CreatorHeader({
           </div>
         )}
 
-        {/* Manage Link (stakeholders and admins) */}
+        {/* Manage Link (creator team members and admins) */}
         {canManage && (
           <Link
             to="/creators/$creatorId/manage"

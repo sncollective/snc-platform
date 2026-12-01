@@ -21,6 +21,7 @@ const {
   mockFetchMySubscriptions,
   mockFetchProducts,
   mockFetchAuthState,
+  mockApiGet,
   mockIsFeatureEnabled,
 } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
@@ -30,6 +31,7 @@ const {
   mockFetchMySubscriptions: vi.fn(),
   mockFetchProducts: vi.fn(),
   mockFetchAuthState: vi.fn(),
+  mockApiGet: vi.fn(),
   mockIsFeatureEnabled: vi.fn(),
 }));
 
@@ -68,7 +70,7 @@ vi.mock("../../../src/lib/config.js", () => ({
 }));
 
 vi.mock("../../../src/lib/fetch-utils.js", () => ({
-  apiGet: vi.fn().mockResolvedValue({ isFollowing: false, followerCount: 0 }),
+  apiGet: mockApiGet,
   apiMutate: vi.fn().mockResolvedValue(undefined),
   extractErrorMessage: vi.fn().mockResolvedValue("Error"),
   throwIfNotOk: vi.fn(),
@@ -89,6 +91,13 @@ beforeEach(() => {
   mockFetchMySubscriptions.mockResolvedValue([]);
   mockFetchProducts.mockResolvedValue({ items: [], nextCursor: null });
   mockFetchAuthState.mockResolvedValue({ user: { id: "user-1" }, roles: [], isPatron: false });
+  mockApiGet.mockImplementation((endpoint: string) =>
+    Promise.resolve(
+      endpoint === "/api/me/creators"
+        ? { creators: [] }
+        : { isFollowing: false, followerCount: 0 },
+    ),
+  );
   mockUseLoaderData.mockReturnValue(
     makeMockCreatorListItem({
       id: "creator-1",
@@ -513,6 +522,67 @@ describe("CreatorDetailPage", () => {
       expect(screen.getByText("Content")).toBeInTheDocument();
     });
     expect(screen.queryByRole("button", { name: /subscribe/i })).toBeNull();
+  });
+
+  it("shows Manage to a creator member with no organisation role", async () => {
+    mockApiGet.mockImplementation((endpoint: string) =>
+      Promise.resolve(
+        endpoint === "/api/me/creators"
+          ? { creators: [{ id: "creator-1" }] }
+          : { isFollowing: false, followerCount: 0 },
+      ),
+    );
+
+    render(<CreatorDetailPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Manage" })).toBeInTheDocument();
+    });
+    expect(mockApiGet).toHaveBeenCalledWith("/api/me/creators");
+  });
+
+  it("shows Manage to an organisation admin who is not a creator member", async () => {
+    mockFetchAuthState.mockResolvedValue({
+      user: { id: "user-1" },
+      roles: ["admin"],
+      isPatron: false,
+    });
+
+    render(<CreatorDetailPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("link", { name: "Manage" })).toBeInTheDocument();
+    });
+  });
+
+  it("hides Manage from a non-member with a non-admin organisation role", async () => {
+    mockFetchAuthState.mockResolvedValue({
+      user: { id: "user-1" },
+      roles: ["stakeholder"],
+      isPatron: false,
+    });
+    mockFetchPlans.mockResolvedValue([
+      makeMockPlan({ type: "creator", creatorId: "creator-1" }),
+    ]);
+
+    render(<CreatorDetailPage />);
+
+    await screen.findByRole("button", { name: /subscribe/i });
+    expect(screen.queryByRole("link", { name: "Manage" })).toBeNull();
+    expect(mockApiGet).toHaveBeenCalledWith("/api/me/creators");
+  });
+
+  it("hides Manage from a logged-out visitor without fetching memberships", async () => {
+    mockUseSession.mockReturnValue({ data: null });
+    mockFetchPlans.mockResolvedValue([
+      makeMockPlan({ type: "creator", creatorId: "creator-1" }),
+    ]);
+
+    render(<CreatorDetailPage />);
+
+    await screen.findByRole("link", { name: /subscribe/i });
+    expect(mockApiGet).not.toHaveBeenCalledWith("/api/me/creators");
+    expect(screen.queryByRole("link", { name: "Manage" })).toBeNull();
   });
 
 });

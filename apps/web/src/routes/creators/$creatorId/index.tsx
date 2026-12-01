@@ -19,6 +19,7 @@ import { CreatorHeader } from "../../../components/creator/creator-header.js";
 import { ProductCard } from "../../../components/merch/product-card.js";
 import { useCursorPagination } from "../../../hooks/use-cursor-pagination.js";
 import { useSession, fetchAuthState, GUEST_AUTH_STATE } from "../../../lib/auth.js";
+import { apiGet } from "../../../lib/fetch-utils.js";
 import { buildContentListUrl } from "../../../lib/content-url.js";
 import { fetchProducts } from "../../../lib/merch.js";
 import { fetchPlans, fetchMySubscriptions } from "../../../lib/subscription.js";
@@ -52,7 +53,7 @@ function CreatorDetailPage(): React.ReactElement | null {
     let cancelled = false;
 
     const loadSupplementary = async () => {
-      const [plansResult, subscriptionsResult, merchResult, authResult] =
+      const [plansResult, subscriptionsResult, merchResult, authResult, membershipsResult] =
         await Promise.allSettled([
           fetchPlans({ creatorId }),
           session.data
@@ -64,6 +65,9 @@ function CreatorDetailPage(): React.ReactElement | null {
           session.data
             ? fetchAuthState()
             : Promise.resolve(GUEST_AUTH_STATE),
+          session.data
+            ? apiGet<{ creators: ReadonlyArray<{ readonly id: string }> }>("/api/me/creators")
+            : Promise.resolve({ creators: [] }),
         ]);
 
       if (cancelled) return;
@@ -90,7 +94,10 @@ function CreatorDetailPage(): React.ReactElement | null {
 
       if (authResult.status === "fulfilled") {
         const { roles } = authResult.value;
-        setCanManage(roles.includes("stakeholder") || roles.includes("admin"));
+        const isMember =
+          membershipsResult.status === "fulfilled" &&
+          membershipsResult.value.creators.some((membership) => membership.id === creatorId);
+        setCanManage(roles.includes("admin") || isMember);
       }
     };
 
