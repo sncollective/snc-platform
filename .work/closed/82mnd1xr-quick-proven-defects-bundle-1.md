@@ -2,10 +2,10 @@
 id: "82mnd1xr-quick-proven-defects-bundle-1"
 title: "Quick, proven defects (bundle 1)"
 created: "2026-12-01T15:36:55Z"
-updated: "2026-12-01T15:36:55Z"
+updated: "2026-12-01T17:28:00Z"
 workflow: "dev"
 surfaces: ["api","ui","code"]
-stage: "coordinating"
+stage: "done"
 kind: "epic"
 ---
 ## Intent
