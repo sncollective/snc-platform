@@ -217,6 +217,25 @@ describe("handleTranscode", () => {
     );
   });
 
+  it("marks content processing again when a retry starts after a failed attempt", async () => {
+    const { handleTranscode, mockTranscodeToH264, mockUpdateContentProcessing } = await setupModule();
+    mockTranscodeToH264.mockResolvedValueOnce({
+      ok: false,
+      error: new Error("Transient FFmpeg error"),
+    });
+
+    await expect(handleTranscode([makeJob() as never])).rejects.toThrow("Transient FFmpeg error");
+    await expect(handleTranscode([makeJob() as never])).resolves.toBeUndefined();
+
+    expect(mockUpdateContentProcessing).toHaveBeenNthCalledWith(3, "content-1", {
+      processingStatus: "processing",
+    });
+    expect(mockUpdateContentProcessing).toHaveBeenLastCalledWith(
+      "content-1",
+      expect.objectContaining({ processingStatus: "ready" }),
+    );
+  });
+
   it("cleans up both input and output temp files on success", async () => {
     const { handleTranscode, mockCleanupTemp } = await setupModule();
 

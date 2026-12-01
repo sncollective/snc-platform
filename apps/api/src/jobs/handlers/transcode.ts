@@ -44,6 +44,7 @@ export const handleTranscode = async (
 
   const jobRecord = await createJob(contentId, "transcode");
   await updateJob(jobRecord.id, { status: "processing" });
+  await updateContentProcessing(contentId, { processingStatus: "processing" });
 
   let inputPath: string | null = null;
   let outputPath: string | null = null;
