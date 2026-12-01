@@ -2,10 +2,10 @@
 id: "w6xgwgs4-creator-public-page-manage-button-uses-org-role-gate-instead-of-membership"
 title: "Creator public-page \"Manage\" button uses org-role gate instead of membership"
 created: "2026-12-01T01:07:28Z"
-updated: "2026-12-01T15:37:06Z"
+updated: "2026-12-01T16:03:59Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "implementing"
 domain: ["creators","identity"]
 kind: "story"
 surfaces: ["ui"]
@@ -69,3 +69,15 @@ the resolved creator id, not the handle param).
 
 In the running app, log in as a creator editor with no org role and confirm the Manage button
 shows on that creator's public page.
+
+## Acceptance
+
+- A1. On a creator's public page, a signed-in member of that creator's team with no
+  organisation role sees the Manage button. An admin sees it. A signed-in user who is not
+  a member, and a logged-out visitor, do not. Each case is proven by a test.
+- A2. The page decides this with the same membership comparison the manage route uses,
+  not a second rule of its own.
+
+Caller: operator, 2026-12-01 (bundle 1). Acceptance written at promotion from the fix
+direction above.
+
