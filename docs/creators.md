@@ -177,8 +177,9 @@ Rules: 3-30 characters, lowercase letters, digits, underscore, or hyphen.
 2. Truncates to 30 characters (`maxLength`).
 3. If the result is shorter than 3 characters, generates a random fallback: `creator-{8-char-uuid-prefix}`.
 4. Queries the DB for existing handles starting with the base slug.
-5. If the base is taken, appends `-2`, `-3`, etc. until a unique handle is found.
-6. When updating, excludes the current profile's own ID from the uniqueness check.
+5. If the base is taken, tries `-2` through `-100`, shortening the base as needed to keep the handle within 30 characters.
+6. Throws `ConflictError` if the base and all 99 numbered candidates are taken.
+7. When updating, excludes the current profile's own ID from the uniqueness check.
 
 **Dual-mode resolution:** All `:creatorId` route parameters accept either a UUID or a handle. The `findCreatorProfile()` helper queries `WHERE id = $1 OR handle = $1`. Frontend components use `creator.handle ?? creator.id` for URL params, preferring human-readable handles when available.
 

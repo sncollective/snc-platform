@@ -18,6 +18,11 @@ tracked as operator tasks in `.work/`, not here.
   the API refuses every tusd hook while the secret is unset, so resumable uploads stop completing
   until both sides carry it.
 
+### Fixed
+
+- Slug generation reserves space for numeric suffixes at the length limit and throws a typed
+  conflict after 100 candidates instead of looping forever when the base slug is taken.
+
 ### Security
 
 - The tusd hook endpoint authenticates tusd with a shared secret, and `post-finish` authorizes

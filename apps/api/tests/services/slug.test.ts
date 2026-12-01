@@ -1,6 +1,57 @@
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toSlug } from "../../src/services/slug.js";
+import { ConflictError } from "@snc/shared";
+
+const { mockSelect, mockFrom, mockWhere } = vi.hoisted(() => ({
+  mockSelect: vi.fn(),
+  mockFrom: vi.fn(),
+  mockWhere: vi.fn(),
+}));
+
+vi.mock("../../src/db/connection.js", () => ({
+  db: { select: mockSelect },
+}));
+
+import { content } from "../../src/db/schema/content.schema.js";
+import { generateUniqueSlug, toSlug } from "../../src/services/slug.js";
+
+beforeEach(() => {
+  mockSelect.mockReturnValue({ from: mockFrom });
+  mockFrom.mockReturnValue({ where: mockWhere });
+  mockWhere.mockResolvedValue([]);
+});
+
+describe("generateUniqueSlug", () => {
+  it.each([80, 30])("reserves suffix space when the base is already %i characters long", async (maxLength) => {
+    const base = "a".repeat(maxLength);
+    mockWhere.mockResolvedValue([{ slug: base }]);
+
+    const result = await generateUniqueSlug(base, {
+      table: content,
+      slugColumn: content.slug,
+      scopeColumn: content.creatorId,
+      scopeValue: "creator-1",
+      maxLength,
+    });
+
+    expect(result).toBe(`${"a".repeat(maxLength - 2)}-2`);
+  });
+
+  it("throws a typed conflict when all numbered candidates are taken", async () => {
+    const base = "taken";
+    const slugs = [
+      base,
+      ...Array.from({ length: 99 }, (_, index) => `${base}-${index + 2}`),
+    ];
+    mockWhere.mockResolvedValue(slugs.map((slug) => ({ slug })));
+
+    await expect(generateUniqueSlug(base, {
+      table: content,
+      slugColumn: content.slug,
+      maxLength: 80,
+    })).rejects.toThrow(ConflictError);
+  });
+});
 
 // ── toSlug tests ──
 
