@@ -149,12 +149,12 @@ describe("handleTranscode", () => {
     expect(mockUpdateJob).toHaveBeenCalledWith("job-record-1", expect.objectContaining({ progress: 50 }));
   });
 
-  it("marks job and content as failed when download fails", async () => {
+  it("rethrows download failures for retry after marking job and content failed", async () => {
     const { handleTranscode, mockDownloadToTemp, mockUpdateJob, mockUpdateContentProcessing } =
       await setupModule();
-    mockDownloadToTemp.mockResolvedValue({ ok: false, error: { message: "Download failed" } });
+    mockDownloadToTemp.mockResolvedValue({ ok: false, error: new Error("Download failed") });
 
-    await handleTranscode([makeJob() as never]);
+    await expect(handleTranscode([makeJob() as never])).rejects.toThrow("Download failed");
 
     expect(mockUpdateJob).toHaveBeenCalledWith(
       "job-record-1",
@@ -166,12 +166,12 @@ describe("handleTranscode", () => {
     );
   });
 
-  it("marks job and content as failed when transcode fails", async () => {
+  it("rethrows transcode failures for retry after marking job and content failed", async () => {
     const { handleTranscode, mockTranscodeToH264, mockUpdateJob, mockUpdateContentProcessing } =
       await setupModule();
-    mockTranscodeToH264.mockResolvedValue({ ok: false, error: { message: "FFmpeg error" } });
+    mockTranscodeToH264.mockResolvedValue({ ok: false, error: new Error("FFmpeg error") });
 
-    await handleTranscode([makeJob() as never]);
+    await expect(handleTranscode([makeJob() as never])).rejects.toThrow("FFmpeg error");
 
     expect(mockUpdateJob).toHaveBeenCalledWith(
       "job-record-1",
@@ -183,16 +183,33 @@ describe("handleTranscode", () => {
     );
   });
 
-  it("marks job and content as failed when upload fails", async () => {
+  it("rethrows upload failures for retry after marking job and content failed", async () => {
     const { handleTranscode, mockUploadFromTemp, mockUpdateJob, mockUpdateContentProcessing } =
       await setupModule();
-    mockUploadFromTemp.mockResolvedValue({ ok: false, error: { message: "Upload failed" } });
+    mockUploadFromTemp.mockResolvedValue({ ok: false, error: new Error("Upload failed") });
 
-    await handleTranscode([makeJob() as never]);
+    await expect(handleTranscode([makeJob() as never])).rejects.toThrow("Upload failed");
 
     expect(mockUpdateJob).toHaveBeenCalledWith(
       "job-record-1",
       expect.objectContaining({ status: "failed", error: "Upload failed" }),
+    );
+    expect(mockUpdateContentProcessing).toHaveBeenCalledWith(
+      "content-1",
+      expect.objectContaining({ processingStatus: "failed" }),
+    );
+  });
+
+  it("rethrows unexpected processing failures for retry", async () => {
+    const { handleTranscode, mockTranscodeToH264, mockUpdateJob, mockUpdateContentProcessing } =
+      await setupModule();
+    mockTranscodeToH264.mockRejectedValue(new Error("FFmpeg crashed"));
+
+    await expect(handleTranscode([makeJob() as never])).rejects.toThrow("FFmpeg crashed");
+
+    expect(mockUpdateJob).toHaveBeenCalledWith(
+      "job-record-1",
+      expect.objectContaining({ status: "failed", error: "FFmpeg crashed" }),
     );
     expect(mockUpdateContentProcessing).toHaveBeenCalledWith(
       "content-1",
@@ -216,9 +233,9 @@ describe("handleTranscode", () => {
 
   it("cleans up temp files when transcode fails", async () => {
     const { handleTranscode, mockTranscodeToH264, mockCleanupTemp } = await setupModule();
-    mockTranscodeToH264.mockResolvedValue({ ok: false, error: { message: "FFmpeg error" } });
+    mockTranscodeToH264.mockResolvedValue({ ok: false, error: new Error("FFmpeg error") });
 
-    await handleTranscode([makeJob() as never]);
+    await expect(handleTranscode([makeJob() as never])).rejects.toThrow("FFmpeg error");
 
     // At least input file should be cleaned up; output path was set before failure
     expect(mockCleanupTemp).toHaveBeenCalledTimes(2);

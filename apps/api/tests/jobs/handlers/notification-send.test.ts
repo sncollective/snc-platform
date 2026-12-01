@@ -36,7 +36,7 @@ const setupModule = async () => {
   vi.doMock("../../../src/config.js", () => ({ config: {} }));
   vi.doMock("../../../src/db/connection.js", () => ({ db: mockDb }));
   vi.doMock("../../../src/db/schema/notification.schema.js", () => ({
-    notificationJobs: { id: {} },
+    notificationJobs: { id: {}, attempts: {} },
   }));
   vi.doMock("../../../src/email/send.js", () => ({
     sendEmail: mockSendEmail,
@@ -94,6 +94,22 @@ describe("handleNotificationSend", () => {
     );
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: "sent" }),
+    );
+  });
+
+  it("does not retry a delivered email when recording its sent status fails", async () => {
+    const { handleNotificationSend, mockSendEmail, mockUpdateSet, mockUpdateWhere, mockLogger } =
+      await setupModule();
+    mockUpdateWhere.mockRejectedValueOnce(new Error("Database unavailable"));
+
+    await expect(handleNotificationSend([makeJob() as any])).resolves.toBeUndefined();
+
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(mockUpdateSet).toHaveBeenCalledTimes(1);
+    expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ status: "sent" }));
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "Database unavailable" }),
+      "Notification sent but status update failed",
     );
   });
 

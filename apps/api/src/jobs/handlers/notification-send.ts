@@ -1,6 +1,6 @@
 import type { Job } from "pg-boss";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { NotificationEventType } from "@snc/shared";
 
 import { db } from "../../db/connection.js";
@@ -50,7 +50,10 @@ const formatEmail = (
 
 // ── Public API ──
 
-/** pg-boss handler for notification/send queue. */
+/**
+ * Send one notification email and record its delivery. Send failures are rethrown for retry;
+ * post-send status failures are only logged so a retry cannot deliver the same email again.
+ */
 export const handleNotificationSend = async (
   jobs: [Job<NotificationSendJobData>],
 ): Promise<void> => {
@@ -75,21 +78,37 @@ export const handleNotificationSend = async (
       html: emailContent.html,
       text: emailContent.text,
     });
-
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     await db
       .update(notificationJobs)
-      .set({ status: "sent", sentAt: new Date(), attempts: 1 })
+      .set({
+        status: "failed",
+        lastError: message,
+        attempts: sql`${notificationJobs.attempts} + 1`,
+      })
+      .where(eq(notificationJobs.id, jobId));
+
+    rootLogger.error({ jobId, email, eventType, error: message }, "Notification send failed");
+    throw err;
+  }
+
+  try {
+    await db
+      .update(notificationJobs)
+      .set({
+        status: "sent",
+        sentAt: new Date(),
+        attempts: sql`${notificationJobs.attempts} + 1`,
+      })
       .where(eq(notificationJobs.id, jobId));
 
     rootLogger.info({ jobId, email, eventType }, "Notification sent");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    await db
-      .update(notificationJobs)
-      .set({ status: "failed", lastError: message })
-      .where(eq(notificationJobs.id, jobId));
-
-    rootLogger.error({ jobId, email, eventType, error: message }, "Notification send failed");
-    throw err; // Let pg-boss retry
+    rootLogger.error(
+      { jobId, email, eventType, error: message },
+      "Notification sent but status update failed",
+    );
   }
 };

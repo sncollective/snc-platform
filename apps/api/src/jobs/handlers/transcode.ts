@@ -52,9 +52,7 @@ export const handleTranscode = async (
     const ext = getFileExtension(contentRow.mediaKey);
     const downloadResult = await downloadToTemp(contentRow.mediaKey, `transcode-in.${ext}`);
     if (!downloadResult.ok) {
-      await updateJob(jobRecord.id, { status: "failed", error: downloadResult.error.message });
-      await updateContentProcessing(contentId, { processingStatus: "failed" });
-      return;
+      throw downloadResult.error;
     }
     inputPath = downloadResult.value;
 
@@ -69,17 +67,13 @@ export const handleTranscode = async (
     });
 
     if (!transcodeResult.ok) {
-      await updateJob(jobRecord.id, { status: "failed", error: transcodeResult.error.message });
-      await updateContentProcessing(contentId, { processingStatus: "failed" });
-      return;
+      throw transcodeResult.error;
     }
 
     const transcodedKey = contentRow.mediaKey.replace(/\.[^.]+$/, "-transcoded.mp4");
     const uploadResult = await uploadFromTemp(outputPath, transcodedKey, "video/mp4");
     if (!uploadResult.ok) {
-      await updateJob(jobRecord.id, { status: "failed", error: uploadResult.error.message });
-      await updateContentProcessing(contentId, { processingStatus: "failed" });
-      return;
+      throw uploadResult.error;
     }
 
     await updateContentProcessing(contentId, {
@@ -91,6 +85,7 @@ export const handleTranscode = async (
     logger.info({ transcodedKey }, "Transcode complete");
   } catch (e) {
     await failContentJob(jobRecord.id, contentId, e, logger, "Transcode job");
+    throw e;
   } finally {
     if (inputPath) await cleanupTemp(inputPath);
     if (outputPath) await cleanupTemp(outputPath);
