@@ -11,6 +11,19 @@ tracked as operator tasks in `.work/`, not here.
 
 ## Unreleased
 
+### Deploy notes
+
+- Set `TUSD_HOOK_SECRET` (min 32 chars) in the API environment and append it to tusd's hook URL
+  (`-hooks-http=…/api/tusd/hooks?secret=…`, see `deploy/snc-tusd.service.example`). In production
+  the API refuses every tusd hook while the secret is unset, so resumable uploads stop completing
+  until both sides carry it.
+
+### Security
+
+- The tusd hook endpoint authenticates tusd with a shared secret, and `post-finish` authorizes
+  the uploading user against the target resource and validates the storage key before it copies
+  or deletes anything in storage.
+
 ### Substrate
 
 - Work tracking moved from the agile-workflow plugin to **NextUp** (`.work/`: `backlog/`, `open/`,

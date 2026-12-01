@@ -1,13 +1,26 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 
 import { makeMockUser, makeMockSession } from "../helpers/auth-fixtures.js";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
+import { makeTestConfig } from "../helpers/test-constants.js";
 
 // ── Mock State ──
+
+const HOOK_SECRET = "test-tusd-hook-secret-that-is-at-least-32-chars";
+
+/** Mutable config the hook verifier reads per request; reset before each test. */
+const hookConfig = makeTestConfig();
+
+/** Error classes sharing the module instance the route under test imports. */
+let errors: {
+  ForbiddenError: new (message?: string) => Error;
+  UnauthorizedError: new (message?: string) => Error;
+};
 
 const mockGetSession = vi.fn();
 const mockHydrateAuthContext = vi.fn();
 const mockCompleteUploadFlow = vi.fn();
+const mockVerifyOwnership = vi.fn();
 const mockLoggerError = vi.fn();
 const mockLoggerInfo = vi.fn();
 const mockLoggerWarn = vi.fn();
@@ -37,7 +50,18 @@ const ctx = setupRouteTest({
   mockAuth: false,
   mockRole: false,
   defaultAuth: { user: null, session: null, roles: [] },
-  mocks: () => {
+  mocks: (deps) => {
+    errors = deps;
+
+    vi.doMock("../../src/config.js", () => ({
+      config: hookConfig,
+      parseOrigins: (raw: string) =>
+        raw
+          .split(",")
+          .map((o: string) => o.trim())
+          .filter(Boolean),
+    }));
+
     vi.doMock("../../src/auth/auth.js", () => ({
       auth: {
         api: { getSession: mockGetSession },
@@ -50,6 +74,7 @@ const ctx = setupRouteTest({
 
     vi.doMock("../../src/services/upload-completion.js", () => ({
       completeUploadFlow: mockCompleteUploadFlow,
+      verifyOwnership: mockVerifyOwnership,
       PURPOSE_KEY_PREFIX: {
         "content-media": "content",
         "content-thumbnail": "content",
@@ -79,6 +104,7 @@ const ctx = setupRouteTest({
 
     vi.doMock("../../src/logging/logger.js", () => ({
       rootLogger: {
+        debug: vi.fn(),
         error: mockLoggerError,
         info: mockLoggerInfo,
         warn: mockLoggerWarn,
@@ -90,9 +116,12 @@ const ctx = setupRouteTest({
     app.route("/api/tusd", tusdHookRoutes);
   },
   beforeEach: () => {
+    delete hookConfig.TUSD_HOOK_SECRET;
     mockGetSession.mockReset();
     mockHydrateAuthContext.mockReset();
     mockCompleteUploadFlow.mockReset();
+    mockVerifyOwnership.mockReset();
+    mockVerifyOwnership.mockResolvedValue({});
     mockLoggerError.mockReset();
     mockLoggerInfo.mockReset();
     mockLoggerWarn.mockReset();
@@ -159,6 +188,7 @@ function makePreCreateBody(overrides?: {
 function makePostFinishBody(overrides?: Partial<{
   storageType: string;
   s3Key: string;
+  bucket: string;
   purpose: string;
   resourceId: string;
   cookieHeader: string;
@@ -189,7 +219,7 @@ function makePostFinishBody(overrides?: Partial<{
         PartialUploads: null,
         Storage: {
           Type: overrides?.storageType ?? "s3store",
-          Bucket: "snc-uploads",
+          Bucket: overrides?.bucket ?? "snc-uploads",
           Key: overrides?.s3Key ?? "tus/upload-abc123",
         },
       },
@@ -228,9 +258,202 @@ function makePostTerminateBody(): object {
   };
 }
 
+/** POST a hook body, optionally carrying the shared secret tusd appends to the hook URL. */
+const postHook = (body: object | string, secret?: string): Response | Promise<Response> =>
+  ctx.app.request(
+    secret === undefined ? "/api/tusd/hooks" : `/api/tusd/hooks?secret=${encodeURIComponent(secret)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    },
+  );
+
+/** Assert a refused hook call reached neither the session, storage nor the completion flow. */
+const expectNoSideEffects = (): void => {
+  expect(mockS3Send).not.toHaveBeenCalled();
+  expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+};
+
 // ── Tests ──
 
 describe("tusd hook routes", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // ── POST /api/tusd/hooks — endpoint authentication ──
+
+  describe("endpoint authentication", () => {
+    it("refuses a call without the shared secret before reading the session or storage", async () => {
+      hookConfig.TUSD_HOOK_SECRET = HOOK_SECRET;
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(403);
+      expect(mockGetSession).not.toHaveBeenCalled();
+      expectNoSideEffects();
+    });
+
+    it.each([
+      ["a wrong secret of the same length", HOOK_SECRET.replace(/.$/, "X")],
+      ["a wrong secret of a different length", "short"],
+      ["an empty secret", ""],
+    ])("refuses %s", async (_label, provided) => {
+      hookConfig.TUSD_HOOK_SECRET = HOOK_SECRET;
+
+      const res = await postHook(makePostFinishBody(), provided);
+
+      expect(res.status).toBe(403);
+      expect(mockGetSession).not.toHaveBeenCalled();
+      expectNoSideEffects();
+    });
+
+    it("refuses before parsing the body", async () => {
+      hookConfig.TUSD_HOOK_SECRET = HOOK_SECRET;
+
+      const res = await postHook("{not json");
+
+      expect(res.status).toBe(403);
+    });
+
+    it("accepts a call carrying the correct secret", async () => {
+      hookConfig.TUSD_HOOK_SECRET = HOOK_SECRET;
+
+      const res = await postHook(makePostFinishBody(), HOOK_SECRET);
+
+      expect(res.status).toBe(200);
+      expect(mockCompleteUploadFlow).toHaveBeenCalledOnce();
+    });
+
+    it("refuses every call in production when no secret is configured", async () => {
+      vi.stubEnv("NODE_ENV", "production");
+
+      const res = await postHook(makePostFinishBody(), HOOK_SECRET);
+
+      expect(res.status).toBe(403);
+      expect(mockGetSession).not.toHaveBeenCalled();
+      expectNoSideEffects();
+    });
+
+    it("accepts calls outside production when no secret is configured", async () => {
+      const res = await postHook(makePreCreateBody());
+
+      expect(res.status).toBe(200);
+    });
+
+    it("warns at startup when no secret is configured", async () => {
+      vi.resetModules();
+      mockLoggerWarn.mockReset();
+
+      await import("../../src/middleware/verify-tusd-hook.js");
+
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "tusd_hook_secret_missing" }),
+        expect.any(String),
+      );
+    });
+
+    it("stays quiet at startup when a secret is configured", async () => {
+      hookConfig.TUSD_HOOK_SECRET = HOOK_SECRET;
+      vi.resetModules();
+      mockLoggerWarn.mockReset();
+
+      await import("../../src/middleware/verify-tusd-hook.js");
+
+      expect(mockLoggerWarn).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── POST /api/tusd/hooks — post-finish authorization ──
+
+  describe("post-finish authorization", () => {
+    it("checks ownership of the target resource before touching storage", async () => {
+      const user = makeMockUser();
+      mockHydrateAuthContext.mockResolvedValueOnce({
+        user,
+        session: makeMockSession(),
+        roles: ["stakeholder"],
+      });
+
+      const res = await postHook(makePostFinishBody({
+        purpose: "content-media",
+        resourceId: "content-test-1",
+      }));
+
+      expect(res.status).toBe(200);
+      expect(mockVerifyOwnership).toHaveBeenCalledExactlyOnceWith(
+        "content-media",
+        "content-test-1",
+        user.id,
+        ["stakeholder"],
+      );
+      expect(mockS3Send).toHaveBeenCalled();
+      expect(mockVerifyOwnership.mock.invocationCallOrder[0]).toBeLessThan(
+        mockS3Send.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it("leaves storage untouched when the caller may not write to the resource", async () => {
+      mockVerifyOwnership.mockRejectedValueOnce(
+        new errors.ForbiddenError("Insufficient permissions"),
+      );
+
+      const res = await postHook(makePostFinishBody({ resourceId: "someone-elses-content" }));
+
+      expect(res.status).toBe(200);
+      expectNoSideEffects();
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tusId: "tus-upload-finish-1",
+          resourceId: "someone-elses-content",
+        }),
+        "tusd post-finish: caller may not write to the upload target",
+      );
+    });
+
+    it("surfaces an unexpected ownership-check failure so tusd retries the hook", async () => {
+      mockVerifyOwnership.mockRejectedValueOnce(new Error("connection terminated"));
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(500);
+      expectNoSideEffects();
+    });
+
+    it.each([
+      ["a canonical object outside the tus prefix", "content/victim-content/media/video.mp4"],
+      ["a traversal out of the tus prefix", "tus/../content/victim-content/media/video.mp4"],
+      ["a nested path under the tus prefix", "tus/nested/upload-abc123"],
+      ["the bare tus prefix", "tus/"],
+      ["a dot segment", "tus/.."],
+    ])("refuses %s as the storage key", async (_label, s3Key) => {
+      const res = await postHook(makePostFinishBody({ s3Key }));
+
+      expect(res.status).toBe(200);
+      expect(mockVerifyOwnership).not.toHaveBeenCalled();
+      expectNoSideEffects();
+      expect(mockLoggerError).toHaveBeenCalledWith(
+        expect.objectContaining({ tusId: "tus-upload-finish-1" }),
+        "tusd post-finish: storage key is not a tusd upload object",
+      );
+    });
+
+    it("refuses an object in a bucket other than the configured one", async () => {
+      const res = await postHook(makePostFinishBody({ bucket: "some-other-bucket" }));
+
+      expect(res.status).toBe(200);
+      expectNoSideEffects();
+    });
+
+    it("refuses a purpose that tus does not serve", async () => {
+      const res = await postHook(makePostFinishBody({ purpose: "creator-avatar" }));
+
+      expect(res.status).toBe(200);
+      expect(mockVerifyOwnership).not.toHaveBeenCalled();
+      expectNoSideEffects();
+    });
+  });
   // ── POST /api/tusd/hooks — pre-create ──
 
   describe("pre-create hook", () => {

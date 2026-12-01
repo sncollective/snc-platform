@@ -20,14 +20,15 @@
 #   S3_*      — prod Garage credentials + bucket (keep out of this file; pass via
 #               EnvironmentFile or systemd credentials, NOT inline)
 #
-# ── Security (closes the deferred 0.3.0 S1 "tusd hooks network auth") ──
-# The /api/tusd/hooks endpoint has no app-level network auth. Before exposing
-# tusd in prod, ensure the hook path is only reachable from this host:
-#   - bind the API hook route to loopback, OR
-#   - firewall /api/tusd/hooks to this host's address, OR
-#   - add a shared secret to -hooks-http-forward-headers and verify it in the
-#     hook handler.
-# Do NOT ship tusd to prod with the hook open to the internet.
+# ── Security ──
+# The API refuses every /api/tusd/hooks call that does not carry the shared
+# secret TUSD_HOOK_SECRET (min 32 chars), and in production refuses all hook
+# calls while that variable is unset. Set it in APP_DIR/.env: the API reads it
+# from there, and this unit appends it to the hook URL below.
+# -hooks-http-forward-headers cannot carry the secret: it forwards the
+# *client's* headers, which a caller controls.
+# The secret is part of this unit's command line, so keep `docker inspect` and
+# the unit's journal readable only by APP_USER and root.
 #
 # ── CORS ──
 # -cors-allow-origin below is set to the prod origins. The dev compose value
@@ -59,7 +60,7 @@ ExecStart=/usr/bin/docker run --rm --name snc-tusd \
   -s3-object-prefix=tus/ \
   -base-path=/uploads/ \
   -behind-proxy \
-  -hooks-http=http://host.docker.internal:3000/api/tusd/hooks \
+  -hooks-http=http://host.docker.internal:3000/api/tusd/hooks?secret=${TUSD_HOOK_SECRET} \
   -hooks-http-forward-headers=Authorization,Cookie \
   -hooks-http-retry=3 \
   -hooks-http-backoff=2s \

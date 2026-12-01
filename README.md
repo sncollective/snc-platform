@@ -280,6 +280,7 @@ bun run --filter @snc/e2e test
 | `LIQUIDSOAP_API_URL` | — | Liquidsoap control API URL |
 | `LIQUIDSOAP_RTMP_URL` | `rtmp://snc-liquidsoap:1936/live/stream` | Liquidsoap RTMP ingest URL |
 | `SRS_CALLBACK_SECRET` | — | Shared secret for SRS HTTP callback authentication |
+| `TUSD_HOOK_SECRET` | — | Shared secret tusd appends to its hook URL; required in production for resumable uploads |
 | `MEDIA_TEMP_DIR` | `/tmp/snc-media` | Temp directory for media processing jobs |
 | `MEDIA_FFMPEG_CONCURRENCY` | `2` | Max parallel FFmpeg processes for job queue |
 | `FEDERATION_DOMAIN` | `s-nc.org` | ActivityPub federation domain |

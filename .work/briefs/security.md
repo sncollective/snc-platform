@@ -35,8 +35,12 @@ raise anything only an operator can decide rather than choosing silently.
   Liquidsoap harbor mutating endpoints and the control client, `SRS_CALLBACK_SECRET` gates SRS
   HTTP callbacks (dev-only fail-open logs a startup warning), Stripe webhooks verify the
   signature over the raw body before an idempotent insert.
-- tusd hooks authenticate the forwarded session (cookie or Authorization header forwarded by
-  tusd) on every hook, and the hook routes are reachable only from the tusd container's network.
+- tusd hooks check two identities and neither substitutes for the other: `TUSD_HOOK_SECRET` on
+  the hook URL proves the caller is tusd (fail-closed when unset in production; dev-only
+  fail-open logs a startup warning), and the cookie or Authorization header tusd forwards in the
+  body identifies the uploading user. `post-finish` authorizes that user against the target
+  resource and confirms the storage key is a `tus/` upload object **before** any copy or delete,
+  because the canonical key is derived from caller-supplied metadata.
 - The test-control surface is e2e-only: it refuses without `TEST_CONTROL_PROFILE=e2e` and
   `x-test-control-secret`, and `TEST_CONTROL_PROFILE` must never be set in production.
 - A new callback without a verified secret is a review blocker, not a follow-up.
