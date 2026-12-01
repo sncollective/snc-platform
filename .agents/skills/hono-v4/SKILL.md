@@ -24,7 +24,9 @@ import { logger } from 'hono/logger'
 import { cors } from 'hono/cors'
 
 // OpenAPI validation & documentation (hono-openapi — preferred over raw zValidator)
-import { describeRoute, openAPIRouteHandler, resolver, validator } from 'hono-openapi'
+import { describeRoute, openAPIRouteHandler, resolver } from 'hono-openapi'
+// In this repository's API route files (resolves to apps/api/src/lib/validator.ts)
+import { validator } from '../lib/validator.js'
 
 // SSE
 import { streamSSE } from 'hono/streaming'
@@ -109,9 +111,12 @@ c.var                      // Typed access (with Variables generic)
 ### Validation & OpenAPI (hono-openapi)
 
 Use `hono-openapi` for combined validation + OpenAPI documentation. This replaces raw `zValidator`.
+API route files import `validator` from `../lib/validator.js`; the shared wrapper preserves
+`hono-openapi` validation and documentation while returning the documented error envelope.
 
 ```typescript
-import { describeRoute, openAPIRouteHandler, resolver, validator } from 'hono-openapi'
+import { describeRoute, openAPIRouteHandler, resolver } from 'hono-openapi'
+import { validator } from '../lib/validator.js'
 import { z } from 'zod'
 
 // Shared error response schemas (define once, reuse across routes)

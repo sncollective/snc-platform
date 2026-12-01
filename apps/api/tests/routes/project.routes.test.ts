@@ -274,7 +274,11 @@ describe("project routes", () => {
 
       expect(res.status).toBe(400);
       expect(body).toStrictEqual({
-        error: { code: "VALIDATION_ERROR", message: "Request validation failed" },
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Request validation failed",
+          details: [{ path: ["name"], message: "Invalid type" }],
+        },
       });
       expect(JSON.stringify(body)).not.toContain("submitted-secret");
     });

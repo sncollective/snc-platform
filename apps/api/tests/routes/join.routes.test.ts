@@ -98,7 +98,11 @@ describe("POST /api/join/:creatorId/complete", () => {
 
     expect(res.status).toBe(400);
     expect(body).toStrictEqual({
-      error: { code: "VALIDATION_ERROR", message: "Request validation failed" },
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Request validation failed",
+        details: [{ path: ["policyVersion"], message: "Invalid value" }],
+      },
     });
     expect(mockCompleteJoin).not.toHaveBeenCalled();
   });
@@ -106,14 +110,19 @@ describe("POST /api/join/:creatorId/complete", () => {
   it("400 with a stale policyVersion — never follows", async () => {
     const res = await json("POST", "/api/join/c1/complete", {
       consent: true,
-      policyVersion: "privacy-policy-1900-01-01",
+      policyVersion: "submitted-secret",
     });
     const body = await res.json();
 
     expect(res.status).toBe(400);
     expect(body).toStrictEqual({
-      error: { code: "VALIDATION_ERROR", message: "Request validation failed" },
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Request validation failed",
+        details: [{ path: ["policyVersion"], message: "Invalid value" }],
+      },
     });
+    expect(JSON.stringify(body)).not.toContain("submitted-secret");
     expect(mockCompleteJoin).not.toHaveBeenCalled();
   });
 

@@ -37,7 +37,10 @@ export class ForbiddenError extends AppError {
 
 /** 400 error for invalid input or failed schema validation. */
 export class ValidationError extends AppError {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    readonly details?: unknown,
+  ) {
     super("VALIDATION_ERROR", message, 400);
   }
 }

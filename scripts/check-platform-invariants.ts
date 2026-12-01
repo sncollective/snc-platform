@@ -32,7 +32,8 @@ type RuleName =
   | "web-zod-mini"
   | "structural-conventions"
   | "jsx-img-alt"
-  | "always-tier-jsdoc";
+  | "always-tier-jsdoc"
+  | "route-validator-import";
 
 interface Violation {
   readonly rule: RuleName;
@@ -352,6 +353,33 @@ const jsxImgAlt: Rule = {
   },
 };
 
+export const routeValidatorImport: Rule = {
+  name: "route-validator-import",
+  title: "API routes import validator from the shared error-envelope wrapper",
+  scopes: [API_ROUTES],
+  run: ({ file, sourceFile }) => {
+    const violations: Violation[] = [];
+    for (const statement of sourceFile.statements) {
+      if (!ts.isImportDeclaration(statement) || statement.importClause === undefined) continue;
+      if (!ts.isStringLiteral(statement.moduleSpecifier) || statement.moduleSpecifier.text !== "hono-openapi") continue;
+      const bindings = statement.importClause.namedBindings;
+      if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+      for (const element of bindings.elements) {
+        const importedName = element.propertyName?.text ?? element.name.text;
+        if (importedName !== "validator") continue;
+        violations.push({
+          rule: "route-validator-import",
+          file,
+          key: "import:hono-openapi:validator",
+          line: lineOf(sourceFile, element),
+          message: "Import validator from ../lib/validator.js so schema failures use the documented error envelope.",
+        });
+      }
+    }
+    return violations;
+  },
+};
+
 /**
  * A function is an exported `function` declaration, or an exported `const`
  * initialised with an arrow function or a function expression (how most of the
@@ -396,6 +424,7 @@ const RULES: readonly Rule[] = [
   webZodMini,
   structuralConventions,
   jsxImgAlt,
+  routeValidatorImport,
   alwaysTierJsdoc,
 ];
 

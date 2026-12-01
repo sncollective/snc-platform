@@ -1,12 +1,18 @@
 import { describe, expect, it } from "bun:test";
-import { alwaysTierJsdoc, parseSource } from "../check-platform-invariants.ts";
+import { alwaysTierJsdoc, parseSource, routeValidatorImport } from "../check-platform-invariants.ts";
 
 const SERVICE = "apps/api/src/services/example.ts";
 const SHARED = "packages/shared/src/example.ts";
+const ROUTE = "apps/api/src/routes/example.routes.ts";
 
 /** Violation keys at their line for `source` parsed as an API service module. */
 function jsdocFindings(source: string, file: string = SERVICE): string[] {
   return alwaysTierJsdoc.run(parseSource(file, source)).map(({ key, line }) => `${key}@${line}`);
+}
+
+/** Violation keys at their line for `source` parsed as an API route module. */
+function validatorImportFindings(source: string): string[] {
+  return routeValidatorImport.run(parseSource(ROUTE, source)).map(({ key, line }) => `${key}@${line}`);
 }
 
 describe("always-tier-jsdoc", () => {
@@ -123,5 +129,29 @@ describe("always-tier-jsdoc", () => {
     it("ignores index.ts barrels", () => {
       expect(jsdocFindings("export const toCents = (): number => 0;\n", "apps/api/src/services/playout/index.ts")).toEqual([]);
     });
+  });
+});
+
+describe("route-validator-import", () => {
+  it("reports a direct validator import from hono-openapi", () => {
+    const source = 'import { describeRoute, validator } from "hono-openapi";\n';
+
+    expect(validatorImportFindings(source)).toEqual(["import:hono-openapi:validator@1"]);
+  });
+
+  it("reports an aliased validator import from hono-openapi", () => {
+    const source = 'import { validator as openApiValidator } from "hono-openapi";\n';
+
+    expect(validatorImportFindings(source)).toEqual(["import:hono-openapi:validator@1"]);
+  });
+
+  it("accepts the shared validator wrapper alongside hono-openapi documentation helpers", () => {
+    const source = [
+      'import { describeRoute, resolver } from "hono-openapi";',
+      'import { validator } from "../lib/validator.js";',
+      "",
+    ].join("\n");
+
+    expect(validatorImportFindings(source)).toEqual([]);
   });
 });

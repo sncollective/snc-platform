@@ -107,7 +107,7 @@ Research-grounded; full rationale + rejected alternatives in `.research/analysis
 
 **File organization:** One module per file. `index.ts` for re-exports only. Routes under `src/routes/`, schemas under `src/db/schema/`.
 
-**Code style:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`). `const` assertions over enums. `async/await` only, no `.then()` chains. `validator` (from `hono-openapi`) on all route inputs with `describeRoute` for OpenAPI docs.
+**Code style:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`). `const` assertions over enums. `async/await` only, no `.then()` chains. `validator` (from `apps/api/src/lib/validator.ts`) on all route inputs with `describeRoute` for OpenAPI docs.
 
 **Docs:** Exported service and `@snc/shared` functions carry a JSDoc block stating their behavioural contract (checked at `platform-lint`); see `.work/briefs/api.md`.
 

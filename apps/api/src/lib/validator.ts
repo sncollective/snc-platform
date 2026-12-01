@@ -19,9 +19,34 @@ type InferOutput<Schema extends OpenApiSchema> = NonNullable<
 >["output"];
 type HasUndefined<T> = undefined extends T ? true : false;
 
+const SAFE_ISSUE_MESSAGES: Readonly<Record<string, string>> = {
+  invalid_type: "Invalid type",
+  invalid_value: "Invalid value",
+  too_big: "Value is too large",
+  too_small: "Value is too small",
+  invalid_format: "Invalid format",
+  not_multiple_of: "Invalid multiple",
+  unrecognized_keys: "Unrecognized field",
+  invalid_key: "Invalid key",
+  invalid_element: "Invalid value",
+  invalid_union: "Invalid value",
+  custom: "Invalid value",
+};
+
+// Standard Schema messages are arbitrary and custom validations can quote input.
+const safeIssueMessage = (issue: unknown): string => {
+  if (typeof issue !== "object" || issue === null || !("code" in issue)) {
+    return "Invalid value";
+  }
+  return typeof issue.code === "string"
+    ? (SAFE_ISSUE_MESSAGES[issue.code] ?? "Invalid value")
+    : "Invalid value";
+};
+
 /**
  * Validates a request target and preserves hono-openapi's middleware contract.
- * Schema failures throw before the default response can echo the submitted input.
+ * Schema failures throw with field paths and input-safe messages before the
+ * default response can echo the submitted input.
  *
  * @throws {ValidationError} When request validation fails.
  */
@@ -56,7 +81,16 @@ export function validator<
     schema,
     (result, c) => {
       if (!result.success) {
-        throw new ValidationError("Request validation failed");
+        const details = result.error.map((issue) => ({
+          path: (issue.path ?? []).map((segment) => {
+            const key = typeof segment === "object" && segment !== null
+              ? segment.key
+              : segment;
+            return typeof key === "number" ? key : String(key);
+          }),
+          message: safeIssueMessage(issue),
+        }));
+        throw new ValidationError("Request validation failed", details);
       }
       return hook?.(result, c);
     },
