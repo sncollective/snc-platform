@@ -1,0 +1,38 @@
+# Implementing
+
+Read the delivered item and all delivered briefs before changing anything.
+Execute the accepted intent; do not redesign unresolved intent inside the
+implementation. Keep changes proportional and coherent, and respect the
+artifact homes and ownership boundaries in the item. Do only work that is not
+carved into children, and report entanglement rather than silently taking a
+child's ownership.
+
+Assess the acceptance statements with the relevant evidence available in the
+project. Preserve useful evidence and name its limits. Keep durable discoveries,
+decisions, incomplete work and remaining context in the item so another session
+can resume. Return a report that distinguishes what was delivered and verified
+from what remains; do not claim completion the evidence does not support.
+List every change to shared test support or existing tests for review.
+
+Every test serves a goal and describes the behaviour it protects; pin each
+behaviour once and never point a test back to a work item. Verify a one-time
+change at its move; add a permanent guard only where it could silently
+regress. Tests are hermetic and deterministic; concurrency tests synchronise
+by rendezvous, not sleeps. Fix a flaky test or quarantine it with an owner and
+reason, never remove it to cure a flake. Retire a test when its behaviour is
+removed, when equivalent coverage is shown elsewhere, or when it pinned a
+one-time change.
+
+Commit the work as the project's commit practice asks. This project's
+practice: all development lands on the single `main` branch unless the item
+explicitly calls for a feature branch or worktree; validate before committing.
+Give every commit message a concise human subject line (`<= 72` characters,
+without the item id or slug on line 1) plus an `Item: <prefix>` Git trailer at
+the end of the commit body. The trailer keeps commits findable with
+`git log --grep="^Item: <prefix>$"`.
+Commit before reporting when following that practice. The tests check runs in
+place in the current checkout and includes uncommitted product changes.
+
+Update standing docs whose assertions, links or references the change makes
+untrue. Keep them in current-state wording and include them in the delivery
+rather than excluding affected docs in Boundaries.

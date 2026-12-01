@@ -1,0 +1,362 @@
+format = 2
+default_workflow = "dev"
+
+[briefs]
+base = "briefs/base.md"
+
+[briefs.files]
+backlog = "briefs/backlog.md"
+architecting = "briefs/architecting.md"
+designing = "briefs/designing.md"
+coordinating = "briefs/coordinating.md"
+implementing = "briefs/implementing.md"
+reviewing = "briefs/reviewing.md"
+done = "briefs/done.md"
+withdrawn = "briefs/withdrawn.md"
+bug = "briefs/bug.md"
+docs = "briefs/docs.md"
+dev = "briefs/dev.md"
+api = "briefs/api.md"
+ui = "briefs/ui.md"
+schema = "briefs/schema.md"
+e2e = "briefs/e2e.md"
+press = "briefs/press.md"
+security = "briefs/security.md"
+
+[workflows.dev]
+base_brief = "dev"
+
+[workflows.dev.stages]
+backlog = ["backlog"]
+open = ["architecting", "designing", "coordinating", "implementing"]
+closed = ["done", "withdrawn"]
+
+[workflows.dev.stage_briefs]
+backlog = "backlog"
+architecting = "architecting"
+designing = "designing"
+coordinating = "coordinating"
+implementing = "implementing"
+done = "done"
+withdrawn = "withdrawn"
+
+[workflows.dev.requires]
+descendants = [{ name = "closed", entering = "done", enforcement = "refuse" }]
+
+[workflows.dev.reviews.closing]
+stage = "implementing"
+reviewer = "agent"
+briefs = ["reviewing"]
+context = ["descendants", "work-report", "previous-review"]
+round_limit = 3
+
+[workflows.dev.reviews.epic-closing]
+stage = "coordinating"
+reviewer = "agent"
+briefs = ["reviewing"]
+context = ["descendants", "previous-review"]
+round_limit = 3
+
+[workflows.dev.reviews.architecture]
+stage = "architecting"
+reviewer = "agent"
+briefs = ["reviewing"]
+subject = { sections = ["Architecture", "Acceptance"] }
+context = ["parent", "previous-review"]
+round_limit = 3
+
+[workflows.dev.reviews.design]
+stage = "designing"
+reviewer = "agent"
+briefs = ["reviewing"]
+subject = { sections = ["Design", "Acceptance"] }
+context = ["parent", "previous-review"]
+round_limit = 3
+
+[workflows.dev.checks.tests]
+stage = "implementing"
+command = "node scripts/dev/check-undici-alignment.mjs && bun run typecheck && bun run test:unit"
+subject = { paths = ["apps/api/src", "apps/api/tests", "apps/web/src", "apps/web/tests", "apps/web/public", "packages/shared/src", "packages/shared/tests", "workers/template-render/src", "scripts", "package.json", "apps/api/package.json", "apps/web/package.json", "packages/shared/package.json", "tsconfig.json"], exclude = ["**/node_modules/**", "**/dist/**", "**/build/**", "apps/web/src/routeTree.gen.ts", "scripts/**/__pycache__/**", "workers/**/__pycache__/**", "scripts/experiments/**/results/**"] }
+time_limit = 1800
+round_limit = 3
+
+[workflows.dev.checks.platform-lint]
+stage = "implementing"
+command = "bun scripts/check-platform-invariants.ts"
+subject = { paths = ["apps/api/src", "apps/api/tests", "apps/web/src", "apps/web/tests", "packages/shared/src", "packages/shared/tests", "workers/template-render/src", "scripts/check-platform-invariants.ts", "scripts/platform-invariants-baseline.json"], exclude = ["**/node_modules/**", "**/dist/**", "**/build/**", "apps/web/src/routeTree.gen.ts"] }
+time_limit = 120
+round_limit = 3
+
+[workflows.dev.checks.migrations]
+stage = "implementing"
+command = "bash apps/api/scripts/validate-migrations.sh"
+subject = { paths = ["apps/api/src/db/schema", "apps/api/drizzle", "apps/api/scripts/validate-migrations.sh"] }
+time_limit = 120
+round_limit = 3
+
+[workflows.dev.checks.doc-links]
+stage = "implementing"
+command = "python3 scripts/check-doc-links.py"
+subject = { paths = ["AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "README.md", "docs", "apps/e2e/README.md", ".agents", ".research/CONVENTIONS.md", ".research/analysis", ".research/attestation", "scripts/check-doc-links.py"], exclude = ["**/node_modules/**"] }
+time_limit = 120
+round_limit = 3
+
+[workflows.dev.checks.integration]
+stage = "implementing"
+command = "bash scripts/check-api-integration.sh"
+subject = { paths = ["apps/api/src", "apps/api/tests", "apps/api/drizzle", "packages/shared/src", "scripts/check-api-integration.sh"], exclude = ["**/node_modules/**"] }
+time_limit = 1800
+round_limit = 3
+
+[workflows.dev.checks.e2e]
+stage = "implementing"
+command = "bash scripts/check-e2e.sh"
+subject = { paths = ["apps/e2e", "apps/api/src", "apps/web/src", "packages/shared/src", "scripts/check-e2e.sh"], exclude = ["**/node_modules/**", "apps/e2e/playwright-report/**", "apps/e2e/test-results/**", "apps/e2e/auth/**", "apps/web/src/routeTree.gen.ts"] }
+time_limit = 2400
+round_limit = 3
+
+[workflows.dev.fields.kind]
+cardinality = "one"
+order = "hierarchical"
+required_from = "open"
+required_enforcement = "refuse"
+
+[[workflows.dev.fields.kind.values]]
+name = "epic"
+description = "Multi-item work coordinated through child features or stories under one parent Acceptance ledger. Defaults to lightweight coordinating; add tags = [\"architecture\"] when children share cross-cutting architecture or an earlier child's result reshapes later sibling seams."
+stages = ["coordinating"]
+sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }]
+
+[[workflows.dev.fields.kind.values]]
+name = "feature"
+description = "Work with competing mechanisms to choose between, a defect whose cause is not isolated or has known unknowns, multi-surface or broad scope, or slices that may become children. Design records the chosen approach, any children and the labelled Acceptance lines each delivers."
+stages = ["designing", "implementing"]
+sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }, { name = "Design", from = "implementing", enforcement = "refuse" }]
+reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.fields.kind.values]]
+name = "story"
+description = "A single-slice change or a known-cause defect repair with one settled mechanism; its tests prove its own Acceptance or the parent lines it delivers."
+stages = ["implementing"]
+sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }]
+
+[workflows.dev.fields.surfaces]
+cardinality = "many"
+order = "unordered"
+required_from = "open"
+required_enforcement = "refuse"
+
+[[workflows.dev.fields.surfaces.values]]
+name = "code"
+description = "Shared packages, scripts, build/tooling, or TypeScript runtime code outside a narrower app layer."
+
+[[workflows.dev.fields.surfaces.values]]
+name = "api"
+description = "Hono routes, services, jobs, auth, storage, or streaming/playout backend under apps/api/."
+
+[[workflows.dev.fields.surfaces.values]]
+name = "ui"
+description = "TanStack Start routes, React components, CSS modules, brand tokens, or mockups under apps/web/."
+
+[[workflows.dev.fields.surfaces.values]]
+name = "schema"
+description = "Drizzle PostgreSQL schema definitions (apps/api/src/db/schema/) or migrations (apps/api/drizzle/)."
+
+[[workflows.dev.fields.surfaces.values]]
+name = "e2e"
+description = "Playwright golden-path specs, fixtures, or harness under apps/e2e/."
+
+[[workflows.dev.fields.surfaces.values]]
+name = "press"
+description = "Press/EPK typesetting, PDF/Typst/IDML rendering, or workers/template-render/."
+
+[[workflows.dev.fields.surfaces.values]]
+name = "docs"
+description = "Standing documentation under docs/, README.md, CHANGELOG.md, AGENTS.md, or .agents/."
+
+[workflows.dev.fields.tags]
+cardinality = "many"
+order = "unordered"
+
+[[workflows.dev.fields.tags.values]]
+name = "architecture"
+description = "Epics only: add the architecting stage, required Architecture section, and architecture and epic-closing reviews when children share cross-cutting architecture or an earlier child's result reshapes later sibling seams."
+with = { kind = ["epic"] }
+stages = ["architecting"]
+sections = [{ name = "Architecture", from = "coordinating", enforcement = "refuse" }]
+reviews = [{ name = "architecture", entering = "coordinating", enforcement = "refuse" }, { name = "architecture", entering = "done", enforcement = "refuse" }, { name = "epic-closing", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.fields.tags.values]]
+name = "review"
+description = "Stories only: add the closing review when no parent review covers the story, it changes a shared interface or contract, it carries data or security risk, it is hard to reverse, its acceptance cannot be checked by a test, or an operator asks."
+with = { kind = ["story"] }
+reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.fields.tags.values]]
+name = "design-review"
+description = "Features only: add the pre-implementation design review when decomposing into child items, changing a shared interface, persisted format or API contract, carrying data, concurrency or security risk, making a hard-to-reverse change, or when an operator asks."
+with = { kind = ["feature"] }
+reviews = [{ name = "design", entering = "implementing", enforcement = "refuse" }, { name = "design", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.fields.tags.values]]
+name = "bug"
+description = "Stories and features on code surfaces: story for a defect whose cause and minimal fix are known, feature when the cause must be isolated or fix mechanisms weighed first. Adds diagnosis guidance at designing and reproduce-first guidance at implementing."
+
+[[workflows.dev.fields.tags.values]]
+name = "security"
+description = "Authz, tenant isolation, SSRF, callback authentication, S3 ownership, or PII/secret handling. Adds the security brief to design, implementation, and reviews, and requires closing review on stories."
+
+[[workflows.dev.fields.tags.values]]
+name = "integration"
+description = "Requires the live-service @snc/api integration test suite (PostgreSQL/Garage) before closing."
+
+[workflows.dev.fields.domain]
+cardinality = "many"
+order = "unordered"
+
+[[workflows.dev.fields.domain.values]]
+name = "streaming"
+description = "SRS ingest, HLS/WebRTC playback, simulcast, live state, chat, and stream sessions."
+
+[[workflows.dev.fields.domain.values]]
+name = "playout"
+description = "Liquidsoap engine, editorial control plane, channel topology, queues, and content pools."
+
+[[workflows.dev.fields.domain.values]]
+name = "content"
+description = "Content publishing, media library, tusd/Garage uploads, transcoding, and imgproxy."
+
+[[workflows.dev.fields.domain.values]]
+name = "creators"
+description = "Creator profiles, manage console, team permissions, invites, and creator channels."
+
+[[workflows.dev.fields.domain.values]]
+name = "press"
+description = "Creator EPKs, release one-sheets, template registry, Typst/IDML/PDF generation."
+
+[[workflows.dev.fields.domain.values]]
+name = "community"
+description = "Followers, show email capture, notifications, subscriptions, moderation, and commerce."
+
+[[workflows.dev.fields.domain.values]]
+name = "identity"
+description = "Better Auth, OAuth providers, sessions, roles, and access control."
+
+[[workflows.dev.fields.domain.values]]
+name = "design-system"
+description = "CSS semantic tokens, brand voices, Ark UI primitives, accessibility, and shared UI."
+
+[[workflows.dev.fields.domain.values]]
+name = "emissions"
+description = "Carbon accounting, transparency reporting, and Scope 1-3 calculations."
+
+[[workflows.dev.fields.domain.values]]
+name = "federation"
+description = "ActivityPub/ATProto/WebFinger/ListenBrainz interoperability and data portability."
+
+[[workflows.dev.fields.domain.values]]
+name = "studio"
+description = "Recording studio landing, booking inquiries, shared availability, and session history."
+
+[[workflows.dev.fields.domain.values]]
+name = "calendar"
+description = "Events, live show listings, Bandsintown sync, and schedules."
+
+[[workflows.dev.fields.domain.values]]
+name = "ops"
+description = "Devcontainer, CI/CD, Docker Compose, observability, dependencies, and developer tooling."
+
+[workflows.dev.fields.release]
+cardinality = "one"
+order = "ordered"
+
+[[workflows.dev.fields.release.values]]
+name = "0.5.0"
+description = "Next major pre-1.0 platform milestone."
+
+[[workflows.dev.fields.release.values]]
+name = "0.4.1"
+description = "Incremental point release following 0.4.0."
+
+[[workflows.dev.fields.release.values]]
+name = "0.4.0"
+description = "Post-0.3.0 platform sweep milestone."
+
+[[workflows.dev.rules]]
+when = { kind = ["feature", "story"], surfaces = ["code", "api", "ui", "schema", "press"] }
+checks = [{ name = "tests", entering = "done", enforcement = "refuse" }, { name = "platform-lint", entering = "done", enforcement = "refuse" }, { name = "doc-links", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["feature", "story"], surfaces = ["docs"] }
+checks = [{ name = "doc-links", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["feature", "story"], surfaces = ["schema"] }
+checks = [{ name = "migrations", entering = "done", enforcement = "refuse" }, { name = "integration", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["feature", "story"], tags = ["integration"] }
+checks = [{ name = "integration", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["feature", "story"], surfaces = ["e2e"] }
+checks = [{ name = "e2e", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.rules]]
+when = { surfaces = ["api"] }
+briefs = [{ at = "designing", name = "api" }, { at = "implementing", name = "api" }, { review = "design", name = "api" }, { review = "closing", name = "api" }]
+
+[[workflows.dev.rules]]
+when = { surfaces = ["ui"] }
+briefs = [{ at = "designing", name = "ui" }, { at = "implementing", name = "ui" }, { review = "design", name = "ui" }, { review = "closing", name = "ui" }]
+
+[[workflows.dev.rules]]
+when = { surfaces = ["schema"] }
+briefs = [{ at = "designing", name = "schema" }, { at = "implementing", name = "schema" }, { review = "design", name = "schema" }, { review = "closing", name = "schema" }]
+
+[[workflows.dev.rules]]
+when = { surfaces = ["e2e"] }
+briefs = [{ at = "implementing", name = "e2e" }, { review = "closing", name = "e2e" }]
+
+[[workflows.dev.rules]]
+when = { surfaces = ["press"] }
+briefs = [{ at = "designing", name = "press" }, { at = "implementing", name = "press" }, { review = "design", name = "press" }, { review = "closing", name = "press" }]
+
+[[workflows.dev.rules]]
+when = { surfaces = ["docs"] }
+briefs = [{ at = "implementing", name = "docs" }, { review = "closing", name = "docs" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["story", "feature"], tags = ["bug"] }
+briefs = [{ at = "designing", name = "bug" }, { at = "implementing", name = "bug" }]
+
+[[workflows.dev.rules]]
+when = { tags = ["security"] }
+briefs = [{ at = "designing", name = "security" }, { at = "implementing", name = "security" }, { review = "design", name = "security" }, { review = "closing", name = "security" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["story"], tags = ["security"] }
+reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
+
+[workflows.operator.stages]
+backlog = ["backlog"]
+open = ["framing", "waiting"]
+closed = ["done", "withdrawn"]
+
+[workflows.operator.fields.kind]
+cardinality = "one"
+order = "unordered"
+required_from = "open"
+required_enforcement = "refuse"
+
+[[workflows.operator.fields.kind.values]]
+name = "decision"
+description = "An authority or judgment call framed for an operator, with a recorded Answer before done."
+stages = ["framing", "waiting"]
+sections = [{ name = "Question", from = "waiting", enforcement = "refuse" }, { name = "Context", from = "waiting", enforcement = "refuse" }, { name = "Options", from = "waiting", enforcement = "refuse" }, { name = "Recommendation", from = "waiting", enforcement = "refuse" }, { name = "Answer", entering = "done", enforcement = "refuse" }]
+
+[[workflows.operator.fields.kind.values]]
+name = "task"
+description = "A privileged or external action only an operator can perform (including post-deploy Prod verification), with a recorded Resolution before done."
+stages = ["framing", "waiting"]
+sections = [{ name = "What", from = "waiting", enforcement = "refuse" }, { name = "Done when", from = "waiting", enforcement = "refuse" }, { name = "Resolution", entering = "done", enforcement = "refuse" }]

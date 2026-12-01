@@ -76,10 +76,11 @@ snc/
 ├── tsconfig.json             # Root TypeScript config
 ├── Caddyfile.dev             # Dev reverse proxy (localhost ports)
 ├── .env.example              # Environment template
-└── CLAUDE.md                 # Coding conventions
+├── AGENTS.md                 # Agent door: stack, commands, coding conventions, NextUp substrate
+└── CHANGELOG.md              # What shipped in each release
 ```
 
-CI workflows live in `.forgejo/workflows/`. `test-and-build.yml` is project-generic; deploy workflows (`deploy-prod.yml`, `deploy-demo.yml`) are environment-specific and require Forgejo secrets to be configured.
+CI workflows live in the parent repository at `../.forgejo/workflows/`. `test-and-build.yml` is project-generic; deploy workflows (`deploy-prod.yml`, `deploy-demo.yml`) are environment-specific and require Forgejo secrets to be configured.
 
 ## Prerequisites
 
@@ -212,13 +213,16 @@ The API runs with `--watch` for automatic restarts. The web server uses Vite HMR
 # All unit tests
 bun run test:unit
 
-# By workspace
-bun run --filter @snc/api test
+# By workspace (the API has no bare `test` script)
+bun run --filter @snc/api test:unit
 bun run --filter @snc/web test
 bun run --filter @snc/shared test
 
+# API integration tests (real PostgreSQL + Garage; dev stack must be running)
+bun run --filter @snc/api test:integration
+
 # Watch mode
-bun run --filter @snc/api test -- --watch
+bun run --filter @snc/api test:unit -- --watch
 ```
 
 Unit tests mock all external services (Stripe, Shopify, database). No running services are needed.
@@ -385,7 +389,7 @@ Without Shopify credentials, the merch endpoints return 503 "MERCH_NOT_CONFIGURE
 - **Validation** — Zod schemas on every route handler via `zValidator`; `zod/mini` on the frontend
 - **Testing** — Vitest with fixture factories (`makeMock*` pattern), mocked external services
 
-See [CLAUDE.md](./CLAUDE.md) for the full coding conventions reference.
+See [AGENTS.md](./AGENTS.md) for the full coding conventions reference.
 
 ## Architecture Notes
 
@@ -413,9 +417,10 @@ Domain-specific documentation lives in `docs/`:
 | [Streaming](docs/streaming.md) | SRS + Liquidsoap streaming/playout architecture |
 | [Mark Usage](docs/mark-usage.md) | S/NC logo mark: provisional usage rules (clear-space, variants, min-size) |
 | [UX Decisions](docs/ux-decisions.md) | How UX tradeoffs get surfaced and decided |
+| [Changelog](CHANGELOG.md) | What shipped in each release |
 
 ## License
 
 Code and scripts are licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-or-later).
 
-Documentation (README, CLAUDE.md, and other written materials) is licensed under [Creative Commons Attribution-ShareAlike 4.0 International](LICENSE-DOCS) (CC BY-SA 4.0).
+Documentation (README, AGENTS.md, and other written materials) is licensed under [Creative Commons Attribution-ShareAlike 4.0 International](LICENSE-DOCS) (CC BY-SA 4.0).

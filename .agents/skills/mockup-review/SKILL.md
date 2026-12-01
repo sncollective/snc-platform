@@ -16,9 +16,10 @@ description: >
 
 **Permanent constraint:** the orchestrator model is **not multimodal** — it
 cannot see rendered HTML/PNG. Any visual assessment of mockups (`.mockups/**`)
-MUST go through a **vision-capable subagent** (`openai-codex/gpt-5.6-sol`, which
-is multimodal). Never report a mockup "verified" or "done" without a vision
-subagent having screenshot it + looked. Pair every visual check with a
+MUST go through a **vision-capable reviewer** that reads the screenshots. Use a
+currently fleet-eligible vision route: a `gemini-4-carbon` or `gemini-4-neon`
+subagent, or headless `claude -p --model sonnet`. Never report a mockup
+"verified" or "done" without a vision reviewer having screenshot it + looked. Pair every visual check with a
 code-level `grep` on exact strings (emails, domains, URLs) — the visual pass
 reads rendered text but misses subtle character differences (e.g. `snc.org` vs
 `s-nc.org`, which shipped wrong because only the code-check caught it).
@@ -61,8 +62,9 @@ Give the operator: `http://<LAN-IP>:<PORT>/screens/<feature>/index.html`.
 
 ## 2. Mockup validator — render correctness (run after EVERY generation/iteration)
 
-A vision-capable subagent that **screenshots each mockup, reads the PNGs, and
-verifies a checklist.** Dispatch on `openai-codex/gpt-5.6-sol`.
+A vision-capable reviewer that **screenshots each mockup, reads the PNGs, and
+verifies a checklist.** Dispatch on a `gemini-4-carbon` / `gemini-4-neon`
+subagent or `claude -p --model sonnet` (both read images).
 
 Screenshot recipe — **Playwright** (the repo's e2e install; one screenshot mechanism
 repo-wide — see the research record at the bottom of this skill):
@@ -99,10 +101,11 @@ without actually checking — this skill exists to prevent that.)
 
 ## 3. Mockup adversarial reviewer — design critique (run on locked/candidate mockups)
 
-A vision-capable subagent that **red-teams the DESIGN** — distinct from the
+A vision-capable reviewer that **red-teams the DESIGN** — distinct from the
 validator. The validator asks "does it render correctly?"; the reviewer asks
-"**is this good design, and what would a designer flag?**" Dispatch on
-`openai-codex/gpt-5.6-sol`, **xhigh** thinking for design critique.
+"**is this good design, and what would a designer flag?**" Dispatch on a
+`gemini-4-neon` or `gemini-4-carbon` subagent at high reasoning, or
+`claude -p --model opus` for design critique.
 
 **Lens:**
 - **Hierarchy** — is the hero actually hero? is the most important thing prominent?

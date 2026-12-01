@@ -3,18 +3,19 @@ name: screen-audit
 description: >
   Capture and adversarially review the REAL app's public screens (not mockups — use
   mockup-review for .mockups/**). Captures public routes in both modes at desktop + mobile
-  widths via scripts/capture-screens.mjs, then dispatches vision-capable reviewers with the
+  widths via apps/e2e/scripts/capture-screens.mjs, then dispatches vision-capable reviewers with the
   adversarial lens catalog. Use when the user asks to audit/review/inspect live screens,
   verify visual identity on the real app, before/after a visual change, or when a work item
   touches public-facing surfaces and needs visual evidence. The orchestrator model is NOT
-  multimodal — every visual claim MUST come from a vision-capable subagent that read the PNG.
+  multimodal — every visual claim MUST come from a vision-capable reviewer that read the PNG.
 ---
 
 # Screen audit — capture + adversarial review of live public screens
 
 **Permanent constraint (same as mockup-review):** the orchestrator cannot see images.
-Vision-capable subagents (`openai-codex/gpt-5.6-sol`) read every PNG; the orchestrator
-adjudicates their findings.
+Vision-capable reviewers read every PNG; the orchestrator adjudicates their findings. Use a
+currently fleet-eligible vision route: a `gemini-4-carbon` or `gemini-4-neon` subagent, or
+headless `claude -p --model sonnet`.
 
 ## 1. Capture
 
@@ -24,9 +25,11 @@ node scripts/capture-screens.mjs --out /tmp/screens [--routes ...] [--modes ...]
 ```
 
 - Dev web must be up (`pm2 restart web` if stale; the harness does not start servers).
-- Default route list = the public-surface inventory in
-  `.work/active/features/visual-identity-exploration.md`. Keep them in sync when routes
-  change. Pass `--routes` for a focused pass (before/after a change).
+- The default route list is the `ROUTES` default inside `apps/e2e/scripts/capture-screens.mjs`
+  (the single source of truth — update it there when the public surface changes). It currently
+  covers `/`, `/feed`, `/live`, `/studio`, `/creators`, `/creators/maya-chen`,
+  `/creators/animalfuture/press`, `/merch`, `/pricing`, `/governance/calendar`, `/login` and
+  `/register`. Pass `--routes` for a focused pass (before/after a change).
 - `manifest.json` records captured/failed — check it before reviewing; a 500/timeout page
   is a finding (or a known parked bug), never silently skipped.
 - Authed surfaces (manage/admin) need a storage state — out of scope for this harness.
@@ -71,8 +74,9 @@ screenshot filename, what + why + direction. No padding; "no findings" is explic
 - **Mind the vision read budget**: very tall captures (>~1MB / >2500px) can fail the
   subagent's image read as "file does not exist". Downscale first:
   `ffmpeg -y -i <tall>.png -vf scale=560:-1 <tall>-small.png` (verified 2026-08-15).
-- Adjudicate every finding against code reality before filing/fixing; park or file per
-  materiality (workflow rules apply).
+- Adjudicate every finding against code reality before filing or fixing; park or file per
+  materiality (a product bug becomes a NextUp `bug` item; a direction question goes to the
+  operator).
 - Pair visual findings with code-level checks where possible (a mis-sized logo is a CSS
   read; a "feels bland" is a direction question for the brainstorm, not a bug).
 - Before/after verification of any visual change = re-capture the focused routes + one

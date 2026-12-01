@@ -1,14 +1,28 @@
 #!/usr/bin/env python3
 """Check cross-references between markdown docs for broken links.
 
-Full-repo mode scans .md files under docs/, the output/substrate bands
-(.memory/, .work/, .research/), and canon files (CLAUDE.md, AGENTS.md,
-.claude/**), verifying that referenced targets exist.
+Full-repo mode walks the standing docs (AGENTS.md, CLAUDE.md, CHANGELOG.md, README.md,
+apps/e2e/README.md, docs/), the skills tree (.agents/), the substrate bands (.memory/,
+.research/ — skipping their raw and snapshot tiers) and the NextUp static docs inside
+.work/ (coordinator.md, operator.md, briefs/**). NextUp item and record files
+(.work/backlog, open, closed, records) and .work.legacy-staging are never walked: items
+are transient by design and carry their own references.
 
-This is a self-contained project: its docs must stand alone in a standalone
-clone. The boundary walk below identifies any nested `.memory/`-bearing
-sub-project and flags markdown links that escape its root; in a self-contained
-project there are no nested sub-projects, so the walk simply finds nothing.
+Two checks run:
+
+1. Reference resolution. Markdown links resolve file-relative first; backtick paths are
+   repo-rooted. In standing docs and skills every rooted backtick path must exist (after
+   stripping a ``:line`` / ``:a-b`` suffix or ``#fragment``); in the research, memory and
+   changelog tiers only ``.md`` backtick paths are validated, because those documents may
+   legitimately describe layouts that are proposals or history.
+2. durable-refs. A standing document under docs/, README.md, AGENTS.md, CLAUDE.md,
+   CHANGELOG.md or .agents/ must not link to or cite a NextUp item path under
+   .work/backlog, .work/open or .work/closed: such references rot the moment the item
+   moves. Name the behaviour or the durable output instead.
+
+This is a self-contained project: its docs must stand alone in a standalone clone. The
+boundary walk identifies any nested `.memory/`-bearing sub-project and flags markdown
+links that escape its root; in a self-contained project the walk simply finds nothing.
 
 Usage:
     python3 scripts/check-doc-links.py                   # full scan + boundary check
@@ -17,25 +31,46 @@ Usage:
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DOCS_DIR = REPO_ROOT / "docs"
 
-# Project-rooted prefixes we treat as absolute references in backtick paths.
-# `.memory/`, `.work/`, `.research/`, and `.claude/` cover memory-tier,
-# item-tier, research-band, and agent-config files that canon docs reference.
-ROOTED_GROUP = r"(?:docs|apps|packages|reference|\.memory|\.work|\.research|\.claude)"
+# Repo-rooted prefixes recognized in backtick paths. `.claude/` is gone (its rules and
+# skills were retired or moved to .agents/skills/), so it is no longer a valid target.
+ROOTED_GROUP = (
+    r"(?:docs|apps|packages|scripts|workers|reference|\.memory|\.work|\.research|\.agents)"
+)
+ROOTED_FILES = ("CHANGELOG.md", "AGENTS.md", "CLAUDE.md", "README.md")
+BACKTICK_PATTERN = rf"`({ROOTED_GROUP}/[^\s`]+|{('|'.join(ROOTED_FILES))})`"
+BACKTICK_RE = re.compile(BACKTICK_PATTERN)
+BACKTICK_MD_RE = re.compile(rf"`({ROOTED_GROUP}/[^\s`]+\.md|{('|'.join(ROOTED_FILES))})`")
 
-# Patterns that capture doc references
-# 1. Backtick paths: `.memory/decisions/foo.md`, `.work/active/baz.md`
-BACKTICK_RE = re.compile(rf"`({ROOTED_GROUP}/[^\s`]+\.md)`")
-# 2. Markdown links: [text](foo.md) or [text](../.work/active/bar.md)
+# Markdown links: [text](foo.md) or [text](../.work/coordinator.md)
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+\.md)\)")
-# Inline code span — strip before extracting MD_LINK_RE so example
-# markdown inside backticks (`[text](path.md)`) isn't flagged.
+# Inline code span — stripped before extracting MD_LINK_RE so example markdown inside
+# backticks (`[text](path.md)`) isn't flagged.
 INLINE_CODE_RE = re.compile(r"`[^`\n]*`")
+
+# ``path.ts:12``, ``path.ts:12-40``, ``path.ts:12,40-44`` and ``path.md#section``
+LOCATION_SUFFIX_RE = re.compile(r"(?::\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)?(?:#[^\s/]*)?$")
+
+# NextUp item directories: transient by design, never a durable reference target.
+WORK_ITEM_DIR_RE = re.compile(r"(?:^|/)\.work/(?:backlog|open|closed)(?:/|$)")
+
+# Snapshot / raw tiers whose internal references are historical by design.
+MEMORY_SKIP_DIRS = frozenset({"sessions", "scratchpad"})
+RESEARCH_SKIP_DIRS = frozenset({"reference"})
+WORK_ITEM_DIRS = ("backlog", "open", "closed", "records")
+WORK_STATIC_DOCS = ("coordinator.md", "operator.md", "briefs")
+
+# Documents whose rooted backtick paths are all validated (not only .md).
+STRICT_ROOTED_PREFIXES = (
+    "docs/", ".agents/", ".work/coordinator.md", ".work/operator.md", ".work/briefs/",
+    "apps/e2e/README.md",
+)
 
 
 def is_historical_or_glob(raw: str) -> bool:
@@ -48,50 +83,99 @@ def is_template_placeholder(raw: str) -> bool:
     return ("[" in raw and "]" in raw) or ("<" in raw and ">" in raw) or ("{" in raw and "}" in raw)
 
 
-# Tiers that are point-in-time snapshots rather than current-state — internal
-# references are historical by design; the reader knows the file describes a
-# past moment. `sessions/` lives under `.memory/`; `archive/` + `releases/`
-# live under `.work/`. Active / canon / decisions / research are current-state
-# and remain under the coherence check.
-MEMORY_SNAPSHOT_TIERS = frozenset({"sessions"})
-WORK_SNAPSHOT_TIERS = frozenset({"archive", "releases"})
+def strip_location(raw: str) -> str:
+    """Drop a trailing ``:line`` / ``:a-b,c`` suffix or ``#fragment`` from a backtick path."""
+    return LOCATION_SUFFIX_RE.sub("", raw)
 
 
-def is_snapshot_tier(filepath: Path) -> bool:
-    """Return True if filepath lives under a snapshot tier under any `.memory/` or `.work/` root."""
-    parts = filepath.parts
-    for i, part in enumerate(parts):
-        if i + 1 >= len(parts):
+def is_gitignored(path: Path) -> bool:
+    """True when git ignores the path (generated or runtime artifacts may legitimately be absent)."""
+    try:
+        result = subprocess.run(
+            ["git", "check-ignore", "-q", "--", str(path)],
+            cwd=REPO_ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        return result.returncode == 0
+    except OSError:
+        return False
+
+
+def strict_rooted(filepath: Path) -> bool:
+    """Standing docs and skills validate every rooted backtick path, not only .md ones."""
+    try:
+        rel = filepath.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return False
+    if rel in ("AGENTS.md", "CLAUDE.md", "README.md"):
+        return True
+    return any(rel.startswith(prefix) or rel == prefix.rstrip("/") for prefix in STRICT_ROOTED_PREFIXES)
+
+
+def durable_scope(filepath: Path) -> bool:
+    """Standing documents that must never link into a NextUp item path."""
+    try:
+        rel = filepath.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return False
+    return (
+        rel in ("README.md", "AGENTS.md", "CLAUDE.md", "CHANGELOG.md")
+        or rel.startswith("docs/")
+        or rel.startswith(".agents/")
+    )
+
+
+# ── File discovery ──
+
+def walk_md(root: Path, skip_dirs: frozenset[str], out: list[Path]) -> None:
+    if not root.is_dir():
+        return
+    for path in sorted(root.rglob("*.md")):
+        if any(part in skip_dirs or part == "node_modules" for part in path.relative_to(root).parts[:-1]):
             continue
-        nxt = parts[i + 1]
-        if part == ".memory" and nxt in MEMORY_SNAPSHOT_TIERS:
-            return True
-        if part == ".work" and nxt in WORK_SNAPSHOT_TIERS:
-            return True
-    return False
+        out.append(path)
 
 
-def find_references(
-    filepath: Path, sub_projects: list[Path] | None = None
-) -> list[tuple[int, str, str]]:
-    """Return list of (line_number, raw_ref, resolved_path_or_None) from a file.
+def collect_full_walk() -> list[Path]:
+    """Every markdown file the full scan reads."""
+    files: list[Path] = []
+    for name in ("AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "README.md"):
+        path = REPO_ROOT / name
+        if path.exists():
+            files.append(path)
+    e2e_readme = REPO_ROOT / "apps/e2e/README.md"
+    if e2e_readme.exists():
+        files.append(e2e_readme)
+    walk_md(DOCS_DIR, frozenset(), files)
+    walk_md(REPO_ROOT / ".agents", frozenset(), files)
+    walk_md(REPO_ROOT / ".memory", MEMORY_SKIP_DIRS, files)
+    walk_md(REPO_ROOT / ".research", RESEARCH_SKIP_DIRS, files)
+    # NextUp static docs only; item and record directories are transient and never walked.
+    work = REPO_ROOT / ".work"
+    for name in WORK_STATIC_DOCS:
+        path = work / name
+        if path.is_file():
+            files.append(path)
+        elif path.is_dir():
+            walk_md(path, frozenset(), files)
+    return sorted(set(files))
 
-    Snapshot-tier files (`.memory/sessions/`, `.work/archive/`, `.work/releases/`)
-    are skipped — their internal references are historical by design and not a
-    coherence concern for current-state readers.
 
-    Backtick paths in a nested sub-project file resolve relative to that
-    sub-project's root. The self-containment convention forbids cross-boundary
-    refs from a sub-project; this aligns the check.
-    """
-    if is_snapshot_tier(filepath):
-        return []
+# ── Reference extraction ──
+
+def find_references(filepath: Path, sub_projects: list[Path] | None = None) -> list[tuple[int, str, str]]:
+    """Return list of (line_number, raw_ref, resolved_path_or_None) from a file."""
     refs = []
     text = filepath.read_text(encoding="utf-8")
     file_dir = filepath.parent
     project_root = (
         find_sub_project_for(filepath, sub_projects) if sub_projects else None
     ) or REPO_ROOT
+    try:
+        rel_file = filepath.resolve().relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        rel_file = ""
+    is_research_file = rel_file.startswith(".research/")
+    backtick_re = BACKTICK_RE if strict_rooted(filepath) else BACKTICK_MD_RE
 
     in_fenced = False
     for i, line in enumerate(text.splitlines(), start=1):
@@ -102,46 +186,33 @@ def find_references(
         if in_fenced:
             continue
 
-        # Backtick paths are prose mentions. Accept either repo-rooted or
-        # project-rooted resolution — whichever exists. Codebase convention
-        # for backticks oscillates depending on the authoring cwd (agents
-        # work from both root and sub-project roots); enforcing one is
-        # brittle without real cross-boundary signal. The boundary check
-        # still enforces the rule for markdown links (clickable refs).
-        for match in BACKTICK_RE.finditer(line):
+        # Backtick paths are prose mentions, resolved against the repo root (or the
+        # owning sub-project root for a nested project). Preserved ARD `.research/`
+        # artifacts retain their historical `.work/` mentions untouched.
+        for match in backtick_re.finditer(line):
             raw = match.group(1)
-            if is_template_placeholder(raw):
+            if is_template_placeholder(raw) or is_historical_or_glob(raw):
                 continue
-            if is_historical_or_glob(raw):
+            if is_research_file and raw.startswith(".work/"):
                 continue
-            candidates = [REPO_ROOT / raw, project_root / raw]
-            resolved = next(
-                (str(c) for c in candidates if c.exists()),
-                str(candidates[0]),
-            )
-            refs.append((i, raw, resolved))
+            target = strip_location(raw)
+            candidates = [REPO_ROOT / target, project_root / target]
+            resolved = next((c for c in candidates if c.exists()), candidates[0])
+            refs.append((i, raw, str(resolved)))
 
         # Strip inline code spans before extracting markdown links — example
         # bad-link snippets in rule files live inside `...`, shouldn't flag.
         link_line = INLINE_CODE_RE.sub(" ", line)
-
-        # Markdown relative links
         for match in MD_LINK_RE.finditer(link_line):
             raw = match.group(1)
-            # Skip external URLs (http/https)
             if raw.startswith(("http://", "https://")):
                 continue
-            if is_template_placeholder(raw):
+            if is_template_placeholder(raw) or is_historical_or_glob(raw):
                 continue
-            # Skip glob patterns
-            if "*" in raw or "?" in raw:
-                continue
-            # Try file-relative resolution first; fall back to repo-rooted if that
-            # doesn't exist and the path looks repo-rooted.
-            relative = (file_dir / raw).resolve()
-            if relative.exists() or not raw.startswith(
-                ("docs/", "apps/", "packages/", "reference/")
-            ):
+            # File-relative resolution first; fall back to repo-rooted when the path
+            # looks rooted and the relative target does not exist.
+            relative = (file_dir / raw.split("#", 1)[0]).resolve()
+            if relative.exists() or not raw.startswith(tuple(f"{p}/" for p in ("docs", "apps", "packages", "reference"))):
                 resolved = relative
             else:
                 resolved = REPO_ROOT / raw
@@ -158,13 +229,40 @@ def find_references(
     return unique
 
 
-def find_sub_projects() -> list[Path]:
-    """Find any nested sub-project roots (dirs containing .memory/, excluding repo root).
+def find_durable_violations(filepath: Path) -> list[tuple[int, str, str]]:
+    """Links or backtick citations from a standing document into a NextUp item path."""
+    violations = []
+    text = filepath.read_text(encoding="utf-8")
+    in_fenced = False
+    for i, line in enumerate(text.splitlines(), start=1):
+        if line.lstrip().startswith("```"):
+            in_fenced = not in_fenced
+            continue
+        if in_fenced:
+            continue
+        for match in BACKTICK_RE.finditer(line):
+            raw = match.group(1)
+            if is_template_placeholder(raw) or is_historical_or_glob(raw):
+                continue
+            if WORK_ITEM_DIR_RE.search(strip_location(raw)):
+                violations.append((i, "backtick path", raw))
+        link_line = INLINE_CODE_RE.sub(" ", line)
+        for match in MD_LINK_RE.finditer(link_line):
+            raw = match.group(1)
+            if raw.startswith(("http://", "https://", "#", "mailto:")):
+                continue
+            if is_template_placeholder(raw) or is_historical_or_glob(raw):
+                continue
+            resolved = str((filepath.parent / raw.split("#", 1)[0]).resolve())
+            if WORK_ITEM_DIR_RE.search(resolved.replace(str(REPO_ROOT) + "/", "")) or WORK_ITEM_DIR_RE.search(raw):
+                violations.append((i, "markdown link", raw))
+    return violations
 
-    A self-contained project has no nested sub-projects, so this returns []. The
-    walk is kept so the boundary check stays correct if a nested project is ever
-    introduced.
-    """
+
+# ── Sub-project boundary check ──
+
+def find_sub_projects() -> list[Path]:
+    """Find any nested sub-project roots (dirs containing .memory/, excluding repo root)."""
     sub_projects = []
     for depth_glob in ("*/.memory", "*/*/.memory", "*/*/*/.memory"):
         for memory_dir in REPO_ROOT.glob(depth_glob):
@@ -189,14 +287,10 @@ def find_sub_project_for(file_path: Path, sub_projects: list[Path]) -> Path | No
 
 
 def check_cross_boundary(filepath: Path, project_root: Path) -> list[tuple[int, str, str]]:
-    """For files inside a sub-project, find any markdown link that escapes the project root.
-
-    Returns list of (line_number, raw_link, resolved_path) for violations.
-    """
+    """For files inside a sub-project, find any markdown link that escapes the project root."""
     violations = []
     text = filepath.read_text(encoding="utf-8")
     file_dir = filepath.parent
-
     in_fenced = False
     for i, line in enumerate(text.splitlines(), start=1):
         if line.lstrip().startswith("```"):
@@ -206,13 +300,10 @@ def check_cross_boundary(filepath: Path, project_root: Path) -> list[tuple[int, 
             continue
         for match in MD_LINK_RE.finditer(line):
             raw = match.group(1)
-            # Skip external URLs and anchors
             if raw.startswith(("http://", "https://", "#", "mailto:")):
                 continue
-            # Skip template placeholders like [filename] / [slug]
             if "[" in raw and "]" in raw:
                 continue
-            # Strip URL fragment for resolution
             target = raw.split("#", 1)[0]
             if not target:
                 continue
@@ -224,16 +315,16 @@ def check_cross_boundary(filepath: Path, project_root: Path) -> list[tuple[int, 
     return violations
 
 
+# ── Main ──
+
 def main():
     parser = argparse.ArgumentParser(description="Check doc cross-references")
     parser.add_argument("--files", nargs="+", metavar="PATH",
                         help="Check only the listed files (pre-commit mode). "
-                             "Boundary checks still run for files inside nested sub-projects.")
+                             "Boundary and durable-refs checks still run for them.")
     args = parser.parse_args()
 
     sub_projects = find_sub_projects()
-    skip_dirs = {"node_modules", "dist", "build", ".output", ".next", ".vinxi",
-                 "coverage", ".bun-cache", ".tanstack", "scratchpad", "agents"}
 
     if args.files:
         staged = []
@@ -245,32 +336,13 @@ def main():
         if not md_files:
             return 0
     else:
-        memory_dir = REPO_ROOT / ".memory"
-        work_dir = REPO_ROOT / ".work"
-        research_dir = REPO_ROOT / ".research"
-        # Canon files live at the project root (+ any nested sub-project root):
-        # CLAUDE.md, AGENTS.md, README.md, and every .md under .claude/.
-        canon_files = set()
-        for project_root in [REPO_ROOT, *sub_projects]:
-            for canon_name in ("CLAUDE.md", "AGENTS.md", "README.md"):
-                p = project_root / canon_name
-                if p.exists():
-                    canon_files.add(p)
-            claude_dir = project_root / ".claude"
-            if claude_dir.is_dir():
-                canon_files |= set(claude_dir.rglob("*.md"))
-        md_files = sorted(
-            (set(DOCS_DIR.rglob("*.md")) if DOCS_DIR.exists() else set())
-            | (set(memory_dir.rglob("*.md")) if memory_dir.exists() else set())
-            | (set(work_dir.rglob("*.md")) if work_dir.exists() else set())
-            | (set(research_dir.rglob("*.md")) if research_dir.exists() else set())
-            | canon_files
-        )
+        md_files = collect_full_walk()
         if not md_files:
-            print("No markdown files found in docs/, .memory/, .work/, .research/, or canon files")
+            print("No markdown files found to check")
             return 0
 
     broken = []
+    durable = []
     total_refs = 0
 
     for filepath in md_files:
@@ -278,8 +350,11 @@ def main():
         total_refs += len(refs)
         rel_path = filepath.relative_to(REPO_ROOT)
         for line_no, raw, resolved in refs:
-            if not Path(resolved).exists():
+            if not Path(resolved).exists() and not is_gitignored(Path(resolved)):
                 broken.append((str(rel_path), line_no, raw))
+        if durable_scope(filepath):
+            for line_no, kind, raw in find_durable_violations(filepath):
+                durable.append((str(rel_path), line_no, kind, raw))
 
     # Report
     if broken:
@@ -290,30 +365,32 @@ def main():
     else:
         print(f"All {total_refs} references OK across {len(md_files)} files.")
 
+    if durable:
+        print(f"Found {len(durable)} durable→.work/ item reference(s) "
+              "(standing docs must not link into backlog/, open/ or closed/):\n")
+        for filepath, line_no, kind, raw in durable:
+            print(f"  {filepath}:{line_no}  {kind} →  {raw}")
+        print("\n  Name the behaviour or the durable output instead; the item and Git")
+        print("  history carry the provenance.\n")
+
     # Cross-boundary check
     boundary_violations = []
     if args.files:
-        # Check only staged files that live inside a sub-project
         for filepath in md_files:
-            if any(part in skip_dirs for part in filepath.parts):
-                continue
             owning_project = find_sub_project_for(filepath, sub_projects)
             if owning_project is None:
                 continue
-            violations = check_cross_boundary(filepath, owning_project)
-            for line_no, raw, _resolved in violations:
-                rel = str(filepath.relative_to(REPO_ROOT))
-                boundary_violations.append((rel, line_no, raw, owning_project.name))
+            for line_no, raw, _resolved in check_cross_boundary(filepath, owning_project):
+                boundary_violations.append((str(filepath.relative_to(REPO_ROOT)), line_no, raw, owning_project.name))
     else:
-        # Full walk per sub-project (existing behavior)
         for project_root in sub_projects:
             for md_file in project_root.rglob("*.md"):
-                if any(part in skip_dirs for part in md_file.parts):
+                if any(part in ("node_modules", "dist", "build", ".output", ".next", ".vinxi",
+                                "coverage", ".bun-cache", ".tanstack", "scratchpad", "agents")
+                       for part in md_file.parts):
                     continue
-                violations = check_cross_boundary(md_file, project_root)
-                for line_no, raw, _resolved in violations:
-                    rel = str(md_file.relative_to(REPO_ROOT))
-                    boundary_violations.append((rel, line_no, raw, project_root.name))
+                for line_no, raw, _resolved in check_cross_boundary(md_file, project_root):
+                    boundary_violations.append((str(md_file.relative_to(REPO_ROOT)), line_no, raw, project_root.name))
 
     if boundary_violations:
         print(f"\nFound {len(boundary_violations)} boundary violation(s) "
@@ -323,13 +400,12 @@ def main():
         print("\n  A project with its own .memory/ must be self-contained: no markdown")
         print("  link from inside its substrate (.memory/, .work/, .research/) may escape")
         print("  its root, so it survives a standalone clone. Convert the link to inline")
-        print("  content or drop it if it isn't needed standalone.")
-        print()
+        print("  content or drop it if it isn't needed standalone.\n")
     elif sub_projects and not args.files:
         project_names = ", ".join(sorted(p.name for p in sub_projects))
         print(f"All sub-project boundaries OK ({project_names}).")
 
-    if broken or boundary_violations:
+    if broken or boundary_violations or durable:
         return 1
     return 0
 

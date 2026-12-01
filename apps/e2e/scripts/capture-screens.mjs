@@ -2,12 +2,12 @@
 // ── Public screen capture harness ──────────────────────────────────────────────
 // Captures the public routes of the dev web app for vision-capable review.
 // Usage (from apps/e2e, where playwright is installed):
-//   node ../../scripts/capture-screens.mjs [--out /tmp/screens] [--base http://localhost:3001]
+//   node scripts/capture-screens.mjs [--out /tmp/screens] [--base http://localhost:3001]
 //   [--routes /,/feed,...] [--modes dark,light] [--widths 1280,390]
 // Output: <out>/<route-slug>-<mode>-<width>.png + <out>/manifest.json
 //
-// The route list mirrors the public-surface inventory in
-// .work/active/features/visual-identity-exploration.md — keep them in sync.
+// The ROUTES default below is the public-surface inventory for screen audits
+// (.agents/skills/screen-audit/SKILL.md). Update it here when routes change.
 
 import { chromium } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";

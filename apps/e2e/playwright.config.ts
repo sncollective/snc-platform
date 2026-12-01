@@ -51,9 +51,8 @@ export default defineConfig({
 
   use: {
     // CI uses ports 3100/3101 to avoid colliding with the host's 3000/3001
-    // (the Forgejo runner shares host-network mode — see
-    // boards/workflow/BOARD.md park item on 2026-04-14). Local mode hits
-    // staging via Caddy on 3082.
+    // (the Forgejo runner shares the host network with the dev stack).
+    // Local mode hits staging via Caddy on 3082.
     baseURL: IS_CI ? "http://localhost:3101" : "http://localhost:3082",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

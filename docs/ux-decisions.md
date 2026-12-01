@@ -58,7 +58,7 @@ Evidence to surface during design conversations — not rules to apply.
 
 1. **Research** — gather evidence (this doc, web searches, comparable products)
 2. **Interactive design session** — agent presents options with mockups/previews, user evaluates and decides
-3. **Design doc** — captures decisions on the board (`boards/.../design/`)
+3. **Design record** — the settled choice and its rejected alternatives are captured in the NextUp item's Design section (or an `operator` `decision` item when the call is the user's to make) under `.work/`
 4. **Implementation** — agent builds faithfully from the design doc
 5. **Review** — user tests the experience; focus on "does this feel right?", not "does it match a spec"
 6. **Pattern codification** — once stable, concrete decisions become platform patterns agents follow

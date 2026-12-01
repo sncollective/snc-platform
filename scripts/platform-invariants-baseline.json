@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "description": "Shrink-only baseline for scripts/check-platform-invariants.ts. Each entry is a pre-existing violation keyed by rule + file + identifier. New violations fail the check; entries here do not block unrelated work. Ratify a shrink or a deliberate legacy exception with --update-baseline.",
+  "entries": [
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "packages/shared/src/press-primitives.ts",
+      "key": "fn:parsePressPrimitiveSet",
+      "detail": "Exported function \"parsePressPrimitiveSet\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "packages/shared/src/press-primitives.ts",
+      "key": "fn:pointsToCssPixels",
+      "detail": "Exported function \"pointsToCssPixels\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "packages/shared/src/press-primitives.ts",
+      "key": "fn:projectPressPrimitivesToCss",
+      "detail": "Exported function \"projectPressPrimitivesToCss\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "packages/shared/src/press-primitives.ts",
+      "key": "fn:projectPressPrimitivesToIdml",
+      "detail": "Exported function \"projectPressPrimitivesToIdml\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "always-tier-jsdoc",
+      "file": "packages/shared/src/press-primitives.ts",
+      "key": "fn:projectPressPrimitivesToTypst",
+      "detail": "Exported function \"projectPressPrimitivesToTypst\" needs a leading /** ... */ block stating its contract."
+    },
+    {
+      "rule": "structural-conventions",
+      "file": "apps/api/src/routes/chat.routes.ts",
+      "key": "route-line-ceiling",
+      "detail": "Route file has 671 lines; the ceiling is 600 (target 400). Move business logic into services."
+    },
+    {
+      "rule": "structural-conventions",
+      "file": "apps/api/src/routes/playout-channels.init.ts",
+      "key": "route-suffix",
+      "detail": "Route file \"playout-channels.init.ts\" must use the \".routes.ts\" suffix."
+    },
+    {
+      "rule": "structural-conventions",
+      "file": "apps/api/src/routes/press.routes.ts",
+      "key": "route-line-ceiling",
+      "detail": "Route file has 647 lines; the ceiling is 600 (target 400). Move business logic into services."
+    },
+    {
+      "rule": "structural-conventions",
+      "file": "apps/api/src/routes/route-params.ts",
+      "key": "route-suffix",
+      "detail": "Route file \"route-params.ts\" must use the \".routes.ts\" suffix."
+    }
+  ]
+}

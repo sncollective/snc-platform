@@ -8,7 +8,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 #    resolves, or every SSR route 500s with "fetch failed" (undici 7↔8 changed
 #    the Dispatcher onRequestStart contract). A container rebuild that bumps
 #    Node re-triggers this; fail loud here instead of silently serving 500s.
-#    See .work/active/stories/dev-ssr-fetch-failed.md.
+#    The root package.json resolutions.undici pin is the durable fix.
 node "$SCRIPT_DIR/check-undici-alignment.mjs"
 
 # 1. Caddy reverse proxy — runs in Docker (official caddy image; see the

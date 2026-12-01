@@ -12,8 +12,8 @@
 // (and thus the bundled undici) fails LOUD here instead of silently serving
 // 500s. The Node↔undici compatibility line is major-based, so we compare majors.
 //
-// Background + the full root-cause write-up:
-//   .work/active/stories/dev-ssr-fetch-failed.md
+// Background: the root `resolutions.undici` pin in package.json is what keeps the
+// two in step; this check is the loud signal to re-pin it after a Node bump.
 
 import { createRequire } from "node:module";
 
@@ -59,7 +59,7 @@ if (bundledMajor !== installedMajor) {
       `(the major Node bundles).\n` +
       `  2. bun install --force\n` +
       `  3. Restart dev servers.\n\n` +
-      `See .work/active/stories/dev-ssr-fetch-failed.md.`,
+      `The root package.json resolutions.undici pin is the durable fix.`,
   );
 }
 

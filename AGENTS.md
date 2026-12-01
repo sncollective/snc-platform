@@ -1,26 +1,22 @@
 ---
-updated: 2026-06-18
+updated: 2026-11-30
 ---
 
 # Platform AGENTS.md
 
 Hono API + TanStack Start + Drizzle ORM + PostgreSQL + Garage S3. Monorepo with Bun workspaces: `@snc/api`, `@snc/web`, `@snc/shared`, `@snc/e2e`.
 
-## Codex working notes
+## Agent working notes
 
-Codex loads this `AGENTS.md` as the primary project instruction file. `CLAUDE.md` remains a
-useful index, but its slash-command and auto-load language is Claude-specific:
+Any agent (Claude Code, Codex, Cursor, Pi, local models) starts here; `CLAUDE.md` is a thin shim
+over this file.
 
-- Read `.agents/rules/*.md` before designing, implementing, or reviewing work items.
-- For path-specific behavior, read the relevant `.claude/rules/*.md` manually. In particular:
-  `document-evolution.md` for persistent artifacts, `path-conventions.md` for links/paths,
-  `platform-patterns.md` for platform code shape, `testing-strategy.md` for test work,
-  `drizzle-migrations.md` for schema changes, and `e2e-testing.md` for Playwright work.
-- Treat `.claude/skills/<name>/SKILL.md` as local reference docs. For platform code, read the
-  relevant tech reference or scan library before reaching for upstream docs.
-- Claude plugin commands such as `/agile-workflow:review` are not Codex commands. Use
-  `.work/bin/work-view` to inspect queue state and update item files directly when a workflow
-  step has no Codex-native command.
+- Work runs on **NextUp** in `.work/`. Read `.work/coordinator.md` before scoping, supplying,
+  reviewing or moving work; `.work/operator.md` for the operator inbox; `.work/conventions/config.toml`
+  for workflows, checks and field values; and the delivered `.work/briefs/*.md` with every item.
+  Run `nextup validate` before committing, and never edit `.work/records/` by hand.
+- Read `.agents/skills/<name>/SKILL.md` for a library, a code pattern or a process before reaching
+  for upstream docs (see Tech References).
 - Keep secrets opaque. Do not open `.env*`; let dev scripts and test runners load them as
   subprocess inputs.
 
@@ -46,13 +42,11 @@ Net: under the current pi-sandbox config, the agent runs integration and e2e tes
 
 ## Tech References
 
-Library-specific quick references live under `.claude/skills/<lib>/SKILL.md` — read the body of the relevant one when working with that library. Each carries imports, API quick reference, gotchas, and anti-patterns. Available libraries: `hono-v4`, `drizzle-v0`, `tanstack-router-v1`, `tanstack-table-v8`, `zod-v4`, `ark-ui-v5`, `garage-v2`, `pg-boss-v12`, `imgproxy-v3`, `vidstack-v1`, `uppy-tus-v5`, `tusd-v2`, `liquidsoap-v2`, `srs-v6`, `pino-logging`. The YAML frontmatter is a Claude Code loading hint; non-Claude agents should read the markdown body directly. Treat as the in-repo source of truth for that library before reaching for upstream docs or `reference/`.
-
-Scan rule libraries (`scan-structural`, `scan-quality`, `scan-accessibility`, `scan-performance`, `scan-seo`, `scan-documentation`, `scan-stylistic`) live alongside the tech references and follow the same convention.
+Library-specific quick references live under `.agents/skills/<lib>/SKILL.md` — read the body of the relevant one when working with that library. Each carries imports, API quick reference, gotchas, and anti-patterns. Treat them as the in-repo source of truth for that library before reaching for upstream docs. Available: `hono-v4`, `drizzle-v0`, `tanstack-router-v1`, `tanstack-table-v8`, `zod-v4`, `ark-ui-v5`, `garage-v2`, `pg-boss-v12`, `imgproxy-v3`, `vidstack-v1`, `uppy-tus-v5`, `tusd-v2`, `liquidsoap-v2`, `srs-v6`, `pino-logging`, `typst-ts-v0-7`. Alongside them: `platform-patterns` (44 canonical code recipes indexed in its `SKILL.md`), `print-design` (the print/PDF enforcement layer), and `mockup-review` / `screen-audit` (vision-capable verification of `.mockups/**` and live public routes).
 
 ## Substrate, work, and research bands
 
-Platform's persistent state splits across three top-level bands by output-class: `.memory/` (internal substrate), `.work/` (work items — output-class), and `.research/` (research output, operationalizing ARD). The conventions for each are in `.claude/rules/` (auto-loaded on the relevant paths) and summarized here.
+Platform's persistent state splits across three top-level bands by output-class: `.memory/` (internal substrate), `.work/` (work items — output-class), and `.research/` (research output, operationalizing ARD). The authoring rules for each are carried by the NextUp briefs in `.work/briefs/` and summarized here.
 
 ### `.memory/` — substrate (internal working state)
 
@@ -64,16 +58,16 @@ Research-grounded stances live in `.research/analysis/positions/`; rules state t
 
 Design/scoping briefs are **not** a separate tier — item matter lives inline in the work-item file (the feature/story file *is* the design surface).
 
-### `.work/` — work items (output-class)
+### `.work/` — work items (NextUp)
 
-Items are the unit of persistent work, carrying structured state in frontmatter (`kind` / `stage` / `tags` / `release_binding`). Tiers:
+Work is tracked by **NextUp**. Items are Markdown files carrying `kind` (`epic` / `feature` / `story`), `surfaces`, `tags`, `domain`, an optional `release` and a `parent`, positioned in one of three directories:
 
-- **`active/`** — scoped, in-flight, grouped by kind: `epics/`, `features/`, `stories/`.
-- **`backlog/`** — unscoped, parked ideas (flat files).
-- **`releases/`** — shipped version bundles (`<version>.md` + archived per-release item trees). Platform ships versioned releases, so items bind to a release at review-pass.
-- **`archive/`** — done items without a release binding (kind-grouped).
+- **`backlog/`** — parked intent, not a commitment to execute.
+- **`open/`** — in flight: the `dev` workflow stages `architecting`, `designing`, `coordinating`, `implementing`; the `operator` workflow stages `framing`, `waiting`.
+- **`closed/`** — `done` or `withdrawn`, with the retained reason.
+- **`records/`** — NextUp's append-only history (reports, verdicts, observations); never edited by hand.
 
-Convention: `.work/CONVENTIONS.md` (tag rubric, gate config, slug conventions, platform-local conventions) + `.agents/rules/agile-workflow.md` (plugin-managed rules block).
+Static docs inside the root: `coordinator.md` (how the coordinator scopes, supplies, reviews and moves work), `operator.md` (the human `framing -> waiting` inbox), `conventions/config.toml` (workflows, stages, reviews, checks, fields and rules) and `briefs/` (the base brief plus per-stage and per-surface briefs delivered with an item). Standing docs and code never cite `.work/` item paths.
 
 ### `.research/` — research band (ARD)
 
@@ -115,7 +109,7 @@ Research-grounded; full rationale + rejected alternatives in `.research/analysis
 
 **Code style:** TypeScript strict mode (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`). `const` assertions over enums. `async/await` only, no `.then()` chains. `validator` (from `hono-openapi`) on all route inputs with `describeRoute` for OpenAPI docs.
 
-**Docs:** See `.claude/rules/inline-documentation.md`.
+**Docs:** Exported service and `@snc/shared` functions carry a JSDoc block stating their behavioural contract (checked at `platform-lint`); see `.work/briefs/api.md`.
 
 **CSS:** `global.css` imports the sole token entry, `tokens/index.css`; feature code imports only its
 own `.module.css`. Every token has one declaration owner under `apps/web/src/styles/tokens/**`, and
@@ -147,7 +141,6 @@ Code that runs **inside** the docker network (container-to-container calls) uses
 
 Structured commands for pipeline skills. Run from the project root.
 
-- build-shared: `bun run --filter @snc/shared build`
 - test-shared: `bun run --filter @snc/shared test`
 - build-api: `bun run --filter @snc/api build`
 - test-api: `bun run --filter @snc/api test:unit`
@@ -163,7 +156,7 @@ Structured commands for pipeline skills. Run from the project root.
 
 ## Database Migrations
 
-Never hand-write migration SQL — generate via `drizzle-kit`. See `.claude/rules/drizzle-migrations.md` for the workflow.
+Never hand-write migration SQL — generate via `drizzle-kit`. See `.work/briefs/schema.md` for the workflow.
 
 ## UX Decisions
 
@@ -177,56 +170,51 @@ Pre-1.0 — all current releases. 1.0 reserved for cooperative launch.
 - **Point releases** (`0.{minor}.{patch}`) — incremental work within a major. Increment patch for each point release (e.g., 0.2.1, 0.2.2).
 - **Theme titles:** each release has a short theme title (e.g., "Admin Polish + Playout Redesign").
 
-**Releases are scoping units, not deployment units.** Multiple releases can be active at different stages simultaneously. All development happens on main. Deployment ships everything that's been reviewed — which may span multiple releases. Quality gates run once against the combined deployment surface.
+**Releases are scoping units, not deployment units.** Multiple releases can be active at different stages simultaneously. All development happens on `main`. Deployment ships everything that's been reviewed — which may span multiple releases. Release membership is the optional `release` field on a `.work/` item; there are no release item trees. `CHANGELOG.md` is the human record of what shipped in each release.
 
-## Agile-Workflow Substrate
+## NextUp Substrate
 
-<!-- agile-workflow:start -->
-Work tracked in `.work/` as markdown items with YAML frontmatter
-(`id, kind, stage, tags, release_binding, depends_on, gate_origin, created, updated, parent`).
-A `[research]` item additionally carries its engagement registration in a `research_dials:`
-nested frontmatter block (`scope_authority, verification_rigor, intent, output_kind`) read
-by the orchestrator at dispatch. Layout: `.work/active/{epics,features,stories}/`,
-`.work/backlog/`, `.work/releases/<version>/`, `.work/archive/`.
+<!-- nextup:start -->
+Durable work lives in `./.work` by default, or `nextup --root <root>`'s directory.
+Start recovery with `query`, inspect `query --pickup`, then read relevant items
+and `query <id> --history`. Incomplete or unavailable answers identify the
+known portion and the remaining gap; items and retained history supply durable
+state beyond the session.
 
-**Primary query tool:** `.work/bin/work-view` filters by stage, tag, kind, parent, and
-dependency. Common patterns:
-- `work-view --ready` — items ready to work (deps satisfied)
-- `work-view --stage review` — items awaiting review
-- `work-view --parent <id>` / `--blocking <id>` — hierarchy / sequencing
-- `work-view --scope all` — include terminal tiers: `releases/` (summary docs + archived item
-  trees) and `archive/` (bodyless ref stubs). Default shows only active + backlog.
-- `work-view --help` for the full flag set
+For development work, read `coordinator.md`, `conventions/config.toml` and the
+selected dev briefs inside the root (the project base brief is `briefs/base.md`).
+When the research pack is installed, follow its research, scouting, review and
+empirical briefs for cited investigations. When the operator pack is installed,
+read `operator.md` for the human `framing -> waiting` inbox; keep it separate
+from agent pickup.
 
-Foundation docs in `docs/` describe the system's current state or intended future state,
-never the past; git history is the audit trail. Item files are the durable state — update the
-body with implementation discoveries, review findings, blockers, and decisions instead of
-relying on chat history.
+Installed packs are project-editable, copy-once files. Project edits and
+deletions persist across ordinary commands. Locate project direction through
+its own door and report missing direction, skill routes or selected briefs
+rather than substituting generic behavior. Refer to items by title in
+conversation and by id in CLI commands. For a separate substrate worktree,
+commit it with `git -C <root> commit`.
 
-Agent rules live in `.agents/rules/agile-workflow.md` (plugin-managed; carry the
-`<!-- agile-workflow:rules:start/end -->` markers). Read them before designing, implementing,
-or reviewing. The three bespoke item rules (`item-convention`, `item-pipelines`, `tag-taxonomy`)
-are retired; the plugin's rules block and `.work/CONVENTIONS.md` are canonical.
-
-Full tag rubric, gate config, slug conventions, and platform-local conventions live in
-`.work/CONVENTIONS.md`.
-<!-- agile-workflow:end -->
+Project direction: this file is the door; `CHANGELOG.md` records what shipped
+per release, and `docs/` holds current-state direction documents (what the
+system is, never how it got there). Git history is the audit trail.
+<!-- nextup:end -->
 
 ### Platform specifics
 
-- **Terminal-tier retention: `delete-refs`** — archive items become bodyless ref stubs going
-  forward; full bodies live in git history. Historical exception: the pre-conversion release
-  archive under `releases/0.3.0/` retains full bodies as a migrated exception (no retroactive
-  prune); `delete-refs` applies from conversion forward.
-- **Release mapping: `none`** — platform ships versioned releases as scoping units, but
-  deployment is user-at-station (manual ship from the operator's station). The plugin does not
-  tag or branch on release. After `stage: released` is set, the operator walks the `## Prod
-  verification` section of the release file for prod-only checks (OAuth/SMTP/SRS RTMP/real
-  follower paths) that require production credentials and can't run in CI.
-- **Fix-verify loopback** — user re-confirmation is required only where no deterministic
-  machine proof exists for the changed behavior. A green unit/integration/e2e proof for a
-  machine-provable surface is a valid close; residual human checks carry a paired backlog item
-  with an expiry. Prod-only checks remain in `## Prod verification`.
-- **`scan-*` gate seam** — the eight `scan-*` rule libraries under `.claude/skills/scan-*`
-  plug into the plugin's `gate-refactor` seam automatically via the `refactor` entry in
-  `gates_for_release` declared in `.work/CONVENTIONS.md`. No additional configuration needed.
+- **Machine-provable verification.** A green unit, integration or e2e proof for a
+  machine-provable surface is a valid close. Human re-confirmation is required only
+  where no deterministic proof exists yet, and that residual carries a follow-up item
+  with an expiry. The checks declared in `conventions/config.toml` (`tests`,
+  `platform-lint`, `migrations`, `doc-links`, `integration`, `e2e`) run at the
+  `implementing` stage; `integration` and `e2e` report `unavailable` (exit 125) when
+  their backing service is not running, rather than failing the item.
+- **Prod-only verification is operator work.** Checks that need production
+  credentials or external systems (OAuth, SMTP relay, real followers, RTMP ingest) are
+  framed as `workflows.operator` `kind = "task"` items (`What`, `Done when`,
+  `Resolution`) and walked at the user's station after deploy; they never block a dev
+  item's close.
+- **`.research/` boundary.** The research band stays on ARD (v0.5.1) through the
+  external `agentic-research` plugin; its working contract is
+  `.research/CONVENTIONS.md` and it is independent of NextUp. A work item may cite its
+  `.research/` output; `.research/` artifacts never link into `.work/` items.

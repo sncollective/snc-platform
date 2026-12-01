@@ -39,9 +39,9 @@ A flaky spec is a product-quality signal, not a reason to weaken the gate.
 
 1. Rerun the named test from `test-results/triage.json` once locally to distinguish deterministic failure from transient infrastructure noise.
 2. If CI failed and the local rerun passes, rerun the CI job once. Do not merge on repeated unexplained flakes.
-3. If a spec is flaky, quarantine it only with an explicit reason and a linked `.work` item. The quarantine note must name the observed failure mode and the planned root-cause path.
+3. If a spec is flaky, quarantine it only with an explicit reason and an active NextUp `bug` item under `.work/` that names the observed failure mode and the root-cause path. A quarantine without an owning item is not allowed.
 4. Never delete a spec, loosen an assertion, convert it to a tautology, or expand timeouts blindly without root-cause analysis.
-5. Product bugs discovered during triage are parked/scoped as work items. Stale fixtures, drifted selectors, and bad mocks are fixed in-session so the suite remains meaningful.
+5. Product bugs discovered during triage become their own NextUp `bug` items. Stale fixtures, drifted selectors, and bad mocks are fixed in-session so the suite remains meaningful.
 
 ## L4 vision policy
 
