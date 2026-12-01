@@ -2,9 +2,9 @@
 id: "z5wtcas1-debrief-the-campaign-press-support-branch-then-merge-pinned-by-operator"
 title: "Debrief the campaign/press-support branch, then merge (pinned by operator)"
 created: "2026-12-01T01:07:30Z"
-updated: "2026-12-01T01:07:30Z"
+updated: "2026-12-01T06:17:25Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 kind: "story"
 domain: ["press"]
 ---

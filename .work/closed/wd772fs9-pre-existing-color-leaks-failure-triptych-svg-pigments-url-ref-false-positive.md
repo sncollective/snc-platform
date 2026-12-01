@@ -2,9 +2,9 @@
 id: "wd772fs9-pre-existing-color-leaks-failure-triptych-svg-pigments-url-ref-false-positive"
 title: "Pre-existing color-leaks failure: triptych SVG pigments + URL-ref false positive"
 created: "2026-12-01T01:07:52Z"
-updated: "2026-12-01T05:59:55Z"
+updated: "2026-12-01T06:17:26Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["design-system"]
 tags: ["bug"]
