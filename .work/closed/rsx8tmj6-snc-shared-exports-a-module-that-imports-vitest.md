@@ -2,10 +2,10 @@
 id: "rsx8tmj6-snc-shared-exports-a-module-that-imports-vitest"
 title: "`@snc/shared` exports a module that imports vitest"
 created: "2026-12-01T15:17:09Z"
-updated: "2026-12-01T15:36:59Z"
+updated: "2026-12-01T16:03:00Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 surfaces: ["code"]
