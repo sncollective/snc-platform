@@ -1,5 +1,5 @@
 ---
-updated: 2026-11-30
+updated: 2026-12-05
 ---
 
 # Platform AGENTS.md
@@ -11,7 +11,7 @@ Hono API + TanStack Start + Drizzle ORM + PostgreSQL + Garage S3. Monorepo with 
 Any agent (Claude Code, Codex, Cursor, Pi, local models) starts here; `CLAUDE.md` is a thin shim
 over this file.
 
-- Work runs on **NextUp** in `.work/`. Read `.work/coordinator.md` before scoping, supplying,
+- Work runs on **NextUp** in `.work/`. Read `.work/orchestrator.md` before scoping, supplying,
   reviewing or moving work; `.work/operator.md` for the operator inbox; `.work/conventions/config.toml`
   for workflows, checks and field values; and the delivered `.work/briefs/*.md` with every item.
   Run `nextup validate` before committing, and never edit `.work/records/` by hand.
@@ -67,7 +67,7 @@ Work is tracked by **NextUp**. Items are Markdown files carrying `kind` (`epic` 
 - **`closed/`** — `done` or `withdrawn`, with the retained reason.
 - **`records/`** — NextUp's append-only history (reports, verdicts, observations); never edited by hand.
 
-Static docs inside the root: `coordinator.md` (how the coordinator scopes, supplies, reviews and moves work), `operator.md` (the human `framing -> waiting` inbox), `conventions/config.toml` (workflows, stages, reviews, checks, fields and rules) and `briefs/` (the base brief plus per-stage and per-surface briefs delivered with an item). Standing docs and code never cite `.work/` item paths.
+Static docs inside the root: `orchestrator.md` (project-owned model, launch, escalation and landing policy for the `orchestrate` skill), `operator.md` (the human `framing -> waiting` inbox), `conventions/config.toml` (workflows, stages, reviews, checks, fields and rules) and `briefs/` (the base brief plus per-stage and per-surface briefs delivered with an item). Standing docs and code never cite `.work/` item paths.
 
 ### `.research/` — research band (ARD)
 
@@ -182,12 +182,13 @@ and `query <id> --history`. Incomplete or unavailable answers identify the
 known portion and the remaining gap; items and retained history supply durable
 state beyond the session.
 
-For development work, read `coordinator.md`, `conventions/config.toml` and the
+For development work, read `orchestrator.md`, `conventions/config.toml` and the
 selected dev briefs inside the root (the project base brief is `briefs/base.md`).
-When the research pack is installed, follow its research, scouting, review and
-empirical briefs for cited investigations. When the operator pack is installed,
-read `operator.md` for the human `framing -> waiting` inbox; keep it separate
-from agent pickup.
+The packaged `orchestrate` skill owns the generic delivery loop and `scope` owns
+conversational shaping. When the research pack is installed, follow its
+research, scouting, review and empirical briefs for cited investigations. When
+the operator pack is installed, read `operator.md` for the human
+`framing -> waiting` inbox; keep it separate from agent pickup.
 
 Installed packs are project-editable, copy-once files. Project edits and
 deletions persist across ordinary commands. Locate project direction through
@@ -197,8 +198,9 @@ conversation and by id in CLI commands. For a separate substrate worktree,
 commit it with `git -C <root> commit`.
 
 Project direction: this file is the door; `CHANGELOG.md` records what shipped
-per release, and `docs/` holds current-state direction documents (what the
-system is, never how it got there). Git history is the audit trail.
+per release (`docs/direction.md` states product direction and horizons), and
+`docs/` holds current-state direction documents (what the system is, never how
+it got there). Git history is the audit trail.
 <!-- nextup:end -->
 
 ### Platform specifics

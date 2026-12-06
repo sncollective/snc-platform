@@ -7,7 +7,7 @@ selected substrate root explicitly in commands, or omit `--root <root>` for
 
 ## Frame, wait, and resolve
 
-An operator `decision` or `task` at `framing` is in the coordinator's court.
+An operator `decision` or `task` at `framing` is in the orchestrator's court.
 Read the item, assemble its required intake sections, and move it deliberately
 to `waiting`:
 

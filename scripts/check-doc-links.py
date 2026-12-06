@@ -4,7 +4,7 @@
 Full-repo mode walks the standing docs (AGENTS.md, CLAUDE.md, CHANGELOG.md, README.md,
 apps/e2e/README.md, docs/), the skills tree (.agents/), the substrate bands (.memory/,
 .research/ — skipping their raw and snapshot tiers) and the NextUp static docs inside
-.work/ (coordinator.md, operator.md, briefs/**). NextUp item and record files
+.work/ (orchestrator.md, operator.md, briefs/**). NextUp item and record files
 (.work/backlog, open, closed, records) and .work.legacy-staging are never walked: items
 are transient by design and carry their own references.
 
@@ -48,7 +48,7 @@ BACKTICK_PATTERN = rf"`({ROOTED_GROUP}/[^\s`]+|{('|'.join(ROOTED_FILES))})`"
 BACKTICK_RE = re.compile(BACKTICK_PATTERN)
 BACKTICK_MD_RE = re.compile(rf"`({ROOTED_GROUP}/[^\s`]+\.md|{('|'.join(ROOTED_FILES))})`")
 
-# Markdown links: [text](foo.md) or [text](../.work/coordinator.md)
+# Markdown links: [text](foo.md) or [text](../.work/orchestrator.md)
 MD_LINK_RE = re.compile(r"\[[^\]]*\]\(([^)]+\.md)\)")
 # Inline code span — stripped before extracting MD_LINK_RE so example markdown inside
 # backticks (`[text](path.md)`) isn't flagged.
@@ -64,11 +64,11 @@ WORK_ITEM_DIR_RE = re.compile(r"(?:^|/)\.work/(?:backlog|open|closed)(?:/|$)")
 MEMORY_SKIP_DIRS = frozenset({"sessions", "scratchpad"})
 RESEARCH_SKIP_DIRS = frozenset({"reference"})
 WORK_ITEM_DIRS = ("backlog", "open", "closed", "records")
-WORK_STATIC_DOCS = ("coordinator.md", "operator.md", "briefs")
+WORK_STATIC_DOCS = ("orchestrator.md", "operator.md", "briefs")
 
 # Documents whose rooted backtick paths are all validated (not only .md).
 STRICT_ROOTED_PREFIXES = (
-    "docs/", ".agents/", ".work/coordinator.md", ".work/operator.md", ".work/briefs/",
+    "docs/", ".agents/", ".work/orchestrator.md", ".work/operator.md", ".work/briefs/",
     "apps/e2e/README.md",
 )
 

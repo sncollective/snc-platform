@@ -1,6 +1,6 @@
 # Coordinating
 
-This stage is the coordinator's own decomposition work. Read the parent's
+This stage is the orchestrator's own decomposition work. Read the parent's
 Acceptance, any accepted Architecture section, and current descendants. Carve
 children as the parent's Acceptance lines become clear, in rolling waves rather
 than one speculative batch.

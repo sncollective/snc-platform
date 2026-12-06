@@ -21,7 +21,7 @@ READMEs serve people cloning the repo, browsing the forge or contributing:
 what a directory is, how to acquire gitignored material, how to read the
 artifacts without an agent. Do not restate agent conventions, item shapes or
 workflow rules (those live in `AGENTS.md`, `.agents/skills/` and
-`.work/coordinator.md`), do not duplicate the file tree, and never use a
+`.work/orchestrator.md`), do not duplicate the file tree, and never use a
 README as a progress or session log. A README earns its place by filling an
 orientation gap; a passing link check is not proof the wording is still true.
 

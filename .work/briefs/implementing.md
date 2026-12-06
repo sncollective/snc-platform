@@ -7,12 +7,20 @@ artifact homes and ownership boundaries in the item. Do only work that is not
 carved into children, and report entanglement rather than silently taking a
 child's ownership.
 
+On an item where `section:Design` is due, author `## Design` before coding when
+the mechanism is clear. Diagnostic or survey items may probe first to settle
+the mechanism; record what the probe establishes in `## Design` before making
+the implementation changes.
+
 Assess the acceptance statements with the relevant evidence available in the
 project. Preserve useful evidence and name its limits. Keep durable discoveries,
 decisions, incomplete work and remaining context in the item so another session
 can resume. Return a report that distinguishes what was delivered and verified
 from what remains; do not claim completion the evidence does not support.
 List every change to shared test support or existing tests for review.
+
+On a rework round after a failing check or review, fix the underlying mechanism or defect class rather than patching only the cited counterexample,
+and inspect the rework diff's blast radius on existing callers and invariants before resubmitting.
 
 Every test serves a goal and describes the behaviour it protects; pin each
 behaviour once and never point a test back to a work item. Verify a one-time

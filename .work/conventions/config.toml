@@ -47,6 +47,7 @@ descendants = [{ name = "closed", entering = "done", enforcement = "refuse" }]
 stage = "implementing"
 reviewer = "agent"
 briefs = ["reviewing"]
+subject = { sections = ["Acceptance", "Design"], command = "sh \"$NEXTUP_ROOT/checks/item-patch\"" }
 context = ["descendants", "work-report", "previous-review"]
 round_limit = 3
 
@@ -79,6 +80,7 @@ command = "node scripts/dev/check-undici-alignment.mjs && bun run typecheck && b
 subject = { paths = ["apps/api/src", "apps/api/tests", "apps/web/src", "apps/web/tests", "apps/web/public", "packages/shared/src", "packages/shared/tests", "workers/template-render/src", "scripts", "package.json", "apps/api/package.json", "apps/web/package.json", "packages/shared/package.json", "tsconfig.json"], exclude = ["**/node_modules/**", "**/dist/**", "**/build/**", "apps/web/src/routeTree.gen.ts", "scripts/**/__pycache__/**", "workers/**/__pycache__/**", "scripts/experiments/**/results/**"] }
 time_limit = 1800
 round_limit = 3
+shared = true
 
 [workflows.dev.checks.platform-lint]
 stage = "implementing"
@@ -86,6 +88,7 @@ command = "bun scripts/check-platform-invariants.ts"
 subject = { paths = ["apps/api/src", "apps/api/tests", "apps/web/src", "apps/web/tests", "packages/shared/src", "packages/shared/tests", "workers/template-render/src", "scripts/check-platform-invariants.ts", "scripts/platform-invariants-baseline.json"], exclude = ["**/node_modules/**", "**/dist/**", "**/build/**", "apps/web/src/routeTree.gen.ts"] }
 time_limit = 120
 round_limit = 3
+shared = true
 
 [workflows.dev.checks.migrations]
 stage = "implementing"
@@ -93,6 +96,7 @@ command = "bash apps/api/scripts/validate-migrations.sh"
 subject = { paths = ["apps/api/src/db/schema", "apps/api/drizzle", "apps/api/scripts/validate-migrations.sh"] }
 time_limit = 120
 round_limit = 3
+shared = true
 
 [workflows.dev.checks.doc-links]
 stage = "implementing"
@@ -100,6 +104,7 @@ command = "python3 scripts/check-doc-links.py"
 subject = { paths = ["AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "README.md", "docs", "apps/e2e/README.md", ".agents", ".research/CONVENTIONS.md", ".research/analysis", ".research/attestation", "scripts/check-doc-links.py"], exclude = ["**/node_modules/**"] }
 time_limit = 120
 round_limit = 3
+shared = true
 
 [workflows.dev.checks.integration]
 stage = "implementing"
@@ -107,6 +112,7 @@ command = "bash scripts/check-api-integration.sh"
 subject = { paths = ["apps/api/src", "apps/api/tests", "apps/api/drizzle", "packages/shared/src", "scripts/check-api-integration.sh"], exclude = ["**/node_modules/**"] }
 time_limit = 1800
 round_limit = 3
+shared = true
 
 [workflows.dev.checks.e2e]
 stage = "implementing"
@@ -114,6 +120,7 @@ command = "bash scripts/check-e2e.sh"
 subject = { paths = ["apps/e2e", "apps/api/src", "apps/web/src", "packages/shared/src", "scripts/check-e2e.sh"], exclude = ["**/node_modules/**", "apps/e2e/playwright-report/**", "apps/e2e/test-results/**", "apps/e2e/auth/**", "apps/web/src/routeTree.gen.ts"] }
 time_limit = 2400
 round_limit = 3
+shared = true
 
 [workflows.dev.fields.kind]
 cardinality = "one"
@@ -129,7 +136,7 @@ sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }]
 
 [[workflows.dev.fields.kind.values]]
 name = "feature"
-description = "Work with competing mechanisms to choose between, a defect whose cause is not isolated or has known unknowns, multi-surface or broad scope, or slices that may become children. Design records the chosen approach, any children and the labelled Acceptance lines each delivers."
+description = "Work with competing mechanisms to choose between, a defect whose cause is not isolated or has known unknowns, multi-surface or broad scope, or slices that may become children. Design records the chosen approach, any children and the labelled Acceptance lines each delivers. Every feature visits designing then implementing, with Design required before implementing and designing runnable warm in-session, forked, or cold; add design-review to require that review entering implementing and done."
 stages = ["designing", "implementing"]
 sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }, { name = "Design", from = "implementing", enforcement = "refuse" }]
 reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
@@ -188,19 +195,19 @@ reviews = [{ name = "architecture", entering = "coordinating", enforcement = "re
 
 [[workflows.dev.fields.tags.values]]
 name = "review"
-description = "Stories only: add the closing review when no parent review covers the story, it changes a shared interface or contract, it carries data or security risk, it is hard to reverse, its acceptance cannot be checked by a test, or an operator asks."
+description = "Stories only: add the closing review when no parent review covers the story, it changes a shared interface or contract, it carries data or security risk, it is hard to reverse (including data migrations, published formats and deletions), its acceptance cannot be checked by a test, or an operator asks."
 with = { kind = ["story"] }
 reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
 
 [[workflows.dev.fields.tags.values]]
 name = "design-review"
-description = "Features only: add the pre-implementation design review when decomposing into child items, changing a shared interface, persisted format or API contract, carrying data, concurrency or security risk, making a hard-to-reverse change, or when an operator asks."
+description = "Features only: require the cross-family design review entering implementing and done when decomposing into child items, changing a shared interface, persisted format or API contract, carrying data, concurrency or security risk, making a hard-to-reverse change (including data migrations, published formats and deletions), or when an operator asks."
 with = { kind = ["feature"] }
 reviews = [{ name = "design", entering = "implementing", enforcement = "refuse" }, { name = "design", entering = "done", enforcement = "refuse" }]
 
 [[workflows.dev.fields.tags.values]]
 name = "bug"
-description = "Stories and features on code surfaces: story for a defect whose cause and minimal fix are known, feature when the cause must be isolated or fix mechanisms weighed first. Adds diagnosis guidance at designing and reproduce-first guidance at implementing."
+description = "Stories and features on code surfaces: story for a defect whose cause and minimal fix are known, feature when the cause must be isolated or fix mechanisms weighed first. Adds diagnosis guidance at a contributed designing stage and reproduce-first guidance at implementing."
 
 [[workflows.dev.fields.tags.values]]
 name = "security"

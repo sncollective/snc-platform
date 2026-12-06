@@ -6,6 +6,11 @@ boundaries and intent, and the available evidence. Check relevant integration
 boundaries and important edge cases rather than relying on the assignee's
 summary alone.
 
+When `previous-review` is present without a substantive change to Intent,
+Acceptance, or Design, verify the prior blocking findings and inspect only the
+rework and its direct blast radius. Probe only changed failure paths rather
+than re-auditing untouched surfaces.
+
 Every finding names what it breaks: the acceptance line, boundary or intent
 it threatens, with enough location, reasoning and evidence for the owner to
 act. A finding that threatens none is out of scope: verdict-neutral, and noted
@@ -27,9 +32,12 @@ pre-existing test the item breaks or weakens is in scope. Planted-fault probes
 earn their cost for process, I/O, concurrency or failure-path code, ports and
 rewrites, and easily faked behaviour: they catch weak assertions, untested
 failure paths and tests that pass with the behaviour broken. Skip them for
-prose, docs and config. State whether the review probed and, if not, why.
+prose, docs and config. Plant each fault in a scratch copy of the submitted
+work and leave the item's checkout and the substrate unchanged: verdicts on a
+content subject are computed from the checkout's bytes, so a fault left there
+changes what is judged. State whether the review probed and, if not, why.
 
 A verdict does not move the item. NextUp records it against the submitted
-work; the coordinator reads the item's readiness and chooses any later
+work; the orchestrator reads the item's readiness and chooses any later
 position. The item and project declarations define the review's scope,
 evidence, and any additional procedure.

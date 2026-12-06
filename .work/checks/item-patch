@@ -1,0 +1,71 @@
+#!/bin/sh
+# Hash the committed patches attributed to this item, oldest first.
+# Quietly emit nothing when Git reports no worktree or an unborn HEAD;
+# propagate other Git failures as a nonzero exit.
+LC_ALL=C
+export LC_ALL
+unset GIT_DIFF_OPTS GIT_EXTERNAL_DIFF
+
+if inside=$(git rev-parse --is-inside-work-tree 2>/dev/null); then
+    [ "$inside" = "true" ] || exit 0
+else
+    rc=$?
+    err=$(git rev-parse --is-inside-work-tree 2>&1 >/dev/null) || rc=$?
+    case "$err" in
+        *"not a git repository"*) exit 0 ;;
+    esac
+    [ -z "$err" ] || printf '%s\n' "$err" >&2
+    exit "$rc"
+fi
+
+git_dir=$(git rev-parse --absolute-git-dir) || exit
+
+rc=0
+git rev-parse --verify 'HEAD^{commit}' >/dev/null 2>&1 || rc=$?
+if [ "$rc" -ne 0 ]; then
+    if sym=$(git symbolic-ref -q HEAD 2>/dev/null); then
+        ref_rc=0
+        git show-ref --verify -q "$sym" >/dev/null 2>&1 || ref_rc=$?
+        [ "$ref_rc" -eq 1 ] && exit 0
+        if [ "$ref_rc" -ne 0 ]; then
+            git show-ref --verify -q "$sym" >/dev/null
+            exit "$ref_rc"
+        fi
+    fi
+    git rev-parse --verify 'HEAD^{commit}' >/dev/null
+    exit "$rc"
+fi
+
+prefix=${NEXTUP_ITEM_ID%%-*}
+checkout=${NEXTUP_CHECKOUT%/}
+root=${NEXTUP_ROOT%/}
+exclude=
+if [ -n "$checkout" ]; then
+    case "$root" in
+        "$checkout"/*)
+            exclude=':(exclude)'"${root#"$checkout"/}"
+            ;;
+    esac
+fi
+
+# Select commits with log, then render canonical plumbing diffs via diff-tree
+# against an empty index path so user diff/submodule/prefix/algorithm/showRoot
+# settings cannot alter ids and working-tree files cannot mask missing blobs.
+commits=$(
+    git --no-replace-objects -c i18n.logOutputEncoding=UTF-8 \
+        log --reverse --format=%H \
+        --extended-regexp --grep="^Item:[[:space:]]*${prefix}[[:space:]]*$"
+) || exit
+[ -n "$commits" ] || exit 0
+
+patches=$(
+    printf '%s\n' "$commits" | GIT_INDEX_FILE="$git_dir/nextup-no-index" \
+        git --no-replace-objects \
+        -c core.quotepath=true -c diff.suppressBlankEmpty=false \
+        diff-tree --stdin --root -p --binary --no-color --no-ext-diff --no-textconv \
+        --no-renames --unified=3 --src-prefix=a/ --dst-prefix=b/ \
+        --ignore-submodules=none --submodule=short \
+        -- . ${exclude:+"$exclude"}
+) || exit
+patch_ids=$(printf '%s\n' "$patches" | git patch-id --stable) || exit
+[ -z "$patch_ids" ] || printf '%s\n' "$patch_ids" | awk '{ print $1 }'
