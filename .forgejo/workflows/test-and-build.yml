@@ -1,0 +1,305 @@
+name: "Test & Build"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - ".work/**"
+      - ".memory/**"
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - ".work/**"
+      - ".memory/**"
+
+jobs:
+  # ── Test (parallel) ──
+  test-shared:
+    runs-on: docker
+    container: node:24
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Dev-SSR invariant: installed undici major must match Node's bundled
+      # undici major. A skew resurfaces the dev-ssr-fetch-failed bug (every
+      # SSR'd route 500s). Exits 0 when aligned / node_modules absent; exits 1
+      # with an actionable fix on drift. See platform story dev-ssr-fetch-failed.
+      - name: Check undici↔Node alignment (dev-SSR drift guard)
+        run: node scripts/dev/check-undici-alignment.mjs
+
+      - name: Audit production dependencies
+        run: bun audit --audit-level=high
+
+      - name: Test @snc/shared
+        run: bun run --filter @snc/shared test
+
+  test-api:
+    runs-on: docker
+    container: node:24
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check undici↔Node alignment (dev-SSR drift guard)
+        run: node scripts/dev/check-undici-alignment.mjs
+
+      - name: Test @snc/api
+        run: bun run --filter @snc/api test:unit
+
+  test-web:
+    runs-on: docker
+    container: node:24
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check undici↔Node alignment (dev-SSR drift guard)
+        run: node scripts/dev/check-undici-alignment.mjs
+
+      - name: Test @snc/web
+        run: bun run --filter @snc/web test
+
+  # ── Typecheck ──
+  typecheck:
+    runs-on: docker
+    container: node:24
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check undici↔Node alignment (dev-SSR drift guard)
+        run: node scripts/dev/check-undici-alignment.mjs
+
+      - name: Typecheck shared + api + web (src + tests)
+        run: bun run typecheck
+
+  # ── Validate migrations ──
+  validate-migrations:
+    runs-on: docker
+    container: node:24
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate migration artifacts
+        run: bash apps/api/scripts/validate-migrations.sh
+
+  # ── E2E Tests ──
+  test-e2e:
+    runs-on: docker
+    container: mcr.microsoft.com/playwright:v1.60.0-noble
+    needs: [test-shared, test-api, test-web, typecheck, validate-migrations]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: snc
+          POSTGRES_PASSWORD: snc
+          POSTGRES_DB: snc
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check undici↔Node alignment (dev-SSR drift guard)
+        run: node scripts/dev/check-undici-alignment.mjs
+
+      # This Forgejo runner uses host-network mode: service containers bind
+      # to the host's loopback instead of being aliased by name, so we connect
+      # via 127.0.0.1 rather than `postgres`. Verified empirically 2026-04-14
+      # via a diagnostic probe step (see git history if this ever breaks).
+      - name: Wait for Postgres
+        run: |
+          for i in $(seq 1 30); do
+            if timeout 1 bash -c 'cat < /dev/null > /dev/tcp/127.0.0.1/5432' 2>/dev/null; then
+              echo "Postgres reachable at 127.0.0.1:5432"
+              exit 0
+            fi
+            echo "Waiting for postgres... ($i/30)"
+            sleep 1
+          done
+          echo "ERROR: Postgres not reachable at 127.0.0.1:5432 after 30s"
+          exit 1
+
+      - name: Run database migrations
+        run: bun run --filter @snc/api db:migrate
+        env:
+          DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
+
+      - name: Seed demo data
+        run: bun run --filter @snc/api seed:demo
+        env:
+          DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
+          BETTER_AUTH_SECRET: e2e-test-secret-that-is-at-least-thirty-two-chars-long
+
+      - name: Run e2e tests
+        run: bun run --filter @snc/e2e test
+        env:
+          CI: "true"
+          DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
+          BETTER_AUTH_SECRET: e2e-test-secret-that-is-at-least-thirty-two-chars-long
+          BETTER_AUTH_URL: http://localhost:3101
+          CORS_ORIGIN: http://localhost:3101
+          FEATURE_SUBSCRIPTION: "false"
+          FEATURE_MERCH: "false"
+          FEATURE_BOOKING: "false"
+          FEATURE_EMISSIONS: "false"
+          FEATURE_FEDERATION: "false"
+          # Playout/streaming/live specs skip in CI — the test-e2e job doesn't
+          # provision the Liquidsoap+SRS media stack those specs require (they
+          # assert on real HLS segments + Liquidsoap-driven nowPlaying). The
+          # guard lives in apps/e2e/tests/helpers/playout-stack.ts (platform).
+          # Drop this flag if CI ever provisions the stack (Option A). See
+          # .work/backlog/idea-e2e-playout-stack-ci-coverage.
+          E2E_PLAYOUT: "skip"
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: playwright-report
+          path: apps/e2e/playwright-report/
+          retention-days: 14
+
+  # ── Build ──
+  build:
+    runs-on: docker
+    container: node:24
+    needs: [test-shared, test-api, test-web, typecheck, validate-migrations]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.12
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check undici↔Node alignment (dev-SSR drift guard)
+        run: node scripts/dev/check-undici-alignment.mjs
+
+      - name: Build
+        run: bun run build
+        env:
+          NODE_OPTIONS: '--max-old-space-size=4096'
+
+  # ── CI result summary (machine-readable artifact for triage) ──
+  # Emits ci-result.json + echoes it into the job log so a human (or, post-Forgejo-
+  # upgrade, an agent) can see the failure topology in one place instead of walking
+  # every job's logs. NOTE: on Forgejo v15.0.5 the per-job log/artifact REST endpoints
+  # 404, so the in-log `cat` echo is the operative triage surface today; the artifact
+  # download is manual-only until the upgrade.
+  ci-result-summary:
+    runs-on: docker
+    container: node:24
+    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, test-e2e, build]
+    if: always()
+    steps:
+      - name: Write ci-result.json
+        run: |
+          cat > ci-result.json <<'JSON'
+          {
+            "workflow": "Test & Build",
+            "run_id": "${{ github.run_id }}",
+            "run_number": "${{ github.run_number }}",
+            "sha": "${{ github.sha }}",
+            "ref": "${{ github.ref }}",
+            "event": "${{ github.event_name }}",
+            "jobs": {
+              "test-shared":          "${{ needs.test-shared.result }}",
+              "test-api":             "${{ needs.test-api.result }}",
+              "test-web":             "${{ needs.test-web.result }}",
+              "typecheck":            "${{ needs.typecheck.result }}",
+              "validate-migrations":  "${{ needs.validate-migrations.result }}",
+              "test-e2e":             "${{ needs.test-e2e.result }}",
+              "build":                "${{ needs.build.result }}"
+            }
+          }
+          JSON
+          cat ci-result.json
+
+      - name: Upload CI result
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: ci-result
+          path: ci-result.json
+          retention-days: 14

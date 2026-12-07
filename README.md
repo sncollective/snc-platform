@@ -80,7 +80,7 @@ snc/
 └── CHANGELOG.md              # What shipped in each release
 ```
 
-CI workflows live in the parent repository at `../.forgejo/workflows/`. `test-and-build.yml` is project-generic; deploy workflows (`deploy-prod.yml`, `deploy-demo.yml`) are environment-specific and require Forgejo secrets to be configured.
+CI workflows live at `.forgejo/workflows/`. `test-and-build.yml` runs on pushes and pull requests to `main` (and manual dispatch) with no secrets required; deploy workflows (`deploy-prod.yml`, `deploy-demo.yml`) are manual-dispatch and environment-specific, requiring Forgejo secrets to be configured.
 
 ## Prerequisites
 
