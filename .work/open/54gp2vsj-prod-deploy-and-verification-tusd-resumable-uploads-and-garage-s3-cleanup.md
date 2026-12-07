@@ -142,10 +142,10 @@ source (loopback-only bind, firewall rule, or a shared secret on
 
 ### Notes
 
-- Could not verify the prod host or the parent-repo Forgejo `Deploy Production`
-  workflow from the platform submodule — it's conceivable (but unlikely on the
-  evidence) tusd was hand-provisioned on the box outside the repo. Confirm host
-  state before/while applying.
+- Could not verify the prod host at the time of authoring — it's conceivable (but
+  unlikely on the evidence) tusd was hand-provisioned on the box outside the repo.
+  Confirm host state before/while applying. (`Deploy Production` now lives in this
+  repo at `.forgejo/workflows/deploy-prod.yml`.)
 - Tabled for the next release (not an emergency hotfix). Drafted prod artifacts
   are committed alongside this item so the deploy is mechanical when scheduled.
 

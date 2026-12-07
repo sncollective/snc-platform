@@ -8,11 +8,9 @@
  * up, so they run and pass.
  *
  * Set `E2E_PLAYOUT=skip` in the CI test-e2e env to skip them here. Drop the flag
- * if CI later provisions the stack (Option A in the root backlog item below).
- *
- * See root .work/backlog/idea-e2e-playout-stack-ci-coverage.
+ * if CI later provisions the Liquidsoap + SRS media stack.
  */
 export const PLAYOUT_SPECS_SKIPPED = process.env.E2E_PLAYOUT === "skip";
 
 export const PLAYOUT_SKIP_REASON =
-  "playout stack (Liquidsoap+SRS) not provisioned in this environment (E2E_PLAYOUT=skip); run locally with the full stack. See .work/backlog/idea-e2e-playout-stack-ci-coverage.";
+  "playout stack (Liquidsoap+SRS) not provisioned in this environment (E2E_PLAYOUT=skip); run locally with the full stack.";

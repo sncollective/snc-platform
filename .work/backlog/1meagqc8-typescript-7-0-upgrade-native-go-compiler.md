@@ -55,7 +55,7 @@ will arrive all at once as errors when we bump straight to 7.
 Brief-first, then bump-then-diagnose:
 
 1. Write a short migration brief at
-   `platform/.research/analysis/briefs/typescript-7-migration.md` capturing the
+   `.research/analysis/briefs/typescript-7-migration.md` capturing the
    migration-relevant facts (deprecation→hard-error list, new hardcoded
    defaults, 7.1 programmatic-API caveat) from the official release notes —
    grounded in the announcement, not paraphrased from memory. This is a

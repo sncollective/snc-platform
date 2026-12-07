@@ -11,7 +11,7 @@
 #                 netns's localhost via the SOCKS egress proxy.
 #   2. SECRETS  — a `sandbox.filesystem.allowRead` carve-out in
 #                 .claude/settings.local.json lets the test subprocess read
-#                 platform/.env (DATABASE_URL + BETTER_AUTH_SECRET) directly.
+#                 .env (DATABASE_URL + BETTER_AUTH_SECRET) directly.
 #                 The agent's own Read tool stays blocked — only subprocess reads
 #                 are re-allowed. See AGENTS.md "Running tests from the agent
 #                 sandbox".

@@ -22,8 +22,7 @@ expected post-seed state — admin role granted to `admin@snc.demo` +
 demo-deploy CI **positively confirm "the seed took"** rather than relying on
 exit code alone (an upsert can exit 0 without the role actually landing in an
 edge case). Wire via `seed:demo --check` after the seed step in
-`.forgejo/workflows/platform-deploy-demo.yml` (parent repo — coordinate with the
-SNC agent).
+`.forgejo/workflows/deploy-demo.yml` (now in this repo).
 
 ## 2. Guard-hardening (latent footgun)
 `seed-demo.ts`'s production guard (`NODE_ENV=production && ALLOW_DEMO_SEED!=true

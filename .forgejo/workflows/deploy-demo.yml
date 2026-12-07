@@ -26,9 +26,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       # Dev-SSR invariant: installed undici major must match Node's bundled
-      # undici major. A skew resurfaces the dev-ssr-fetch-failed bug (every
+      # undici major. A skew resurfaces the dev-SSR "fetch failed" bug (every
       # SSR'd route 500s). Exits 0 when aligned / node_modules absent; exits 1
-      # with an actionable fix on drift. See platform story dev-ssr-fetch-failed.
+      # with an actionable fix on drift.
       - name: Check undici↔Node alignment (dev-SSR drift guard)
         run: node scripts/dev/check-undici-alignment.mjs
 

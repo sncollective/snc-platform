@@ -19,8 +19,7 @@ cd "$REPO_ROOT"
 
 say() { echo "install-git-hooks: $*" >&2; }
 
-# pre-commit needs a git directory it can write to. A submodule opened out of
-# its enclosing checkout keeps its git directory elsewhere and may not see it.
+# pre-commit needs a writable git directory (e.g. skip cleanly in bare or detached mounts).
 if ! git rev-parse --git-dir >/dev/null 2>&1; then
   say "no usable git directory at $REPO_ROOT, so there is nowhere to install the hooks."
   exit 1

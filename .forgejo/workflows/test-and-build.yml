@@ -7,11 +7,13 @@ on:
     paths-ignore:
       - ".work/**"
       - ".memory/**"
+      - ".research/**"
   pull_request:
     branches: [main]
     paths-ignore:
       - ".work/**"
       - ".memory/**"
+      - ".research/**"
 
 jobs:
   # ── Test (parallel) ──
@@ -36,9 +38,9 @@ jobs:
         run: bun install --frozen-lockfile
 
       # Dev-SSR invariant: installed undici major must match Node's bundled
-      # undici major. A skew resurfaces the dev-ssr-fetch-failed bug (every
+      # undici major. A skew resurfaces the dev-SSR "fetch failed" bug (every
       # SSR'd route 500s). Exits 0 when aligned / node_modules absent; exits 1
-      # with an actionable fix on drift. See platform story dev-ssr-fetch-failed.
+      # with an actionable fix on drift.
       - name: Check undici↔Node alignment (dev-SSR drift guard)
         run: node scripts/dev/check-undici-alignment.mjs
 
@@ -218,9 +220,8 @@ jobs:
           # Playout/streaming/live specs skip in CI — the test-e2e job doesn't
           # provision the Liquidsoap+SRS media stack those specs require (they
           # assert on real HLS segments + Liquidsoap-driven nowPlaying). The
-          # guard lives in apps/e2e/tests/helpers/playout-stack.ts (platform).
-          # Drop this flag if CI ever provisions the stack (Option A). See
-          # .work/backlog/idea-e2e-playout-stack-ci-coverage.
+          # guard lives in apps/e2e/tests/helpers/playout-stack.ts; drop this
+          # flag if CI ever provisions the media stack.
           E2E_PLAYOUT: "skip"
 
       - name: Upload test report

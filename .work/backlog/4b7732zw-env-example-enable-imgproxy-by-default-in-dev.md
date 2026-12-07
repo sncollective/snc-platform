@@ -8,7 +8,7 @@ stage: "backlog"
 domain: ["design-system"]
 kind: "story"
 ---
-In [platform/.env.example](../../.env.example), the `IMGPROXY_URL` line is commented out inside a block that groups it with `IMGPROXY_KEY` + `IMGPROXY_SALT` (production signing secrets). A fresh clone + `cp .env.example .env` (the devcontainer's postCreate default) leaves the dev API returning `thumbnail: null` / `avatar: null` / `banner: null` and the web app silently falling back to the legacy proxy routes. New devs don't see responsive images until they know to uncomment one specific line.
+In [.env.example](../../.env.example), the `IMGPROXY_URL` line is commented out inside a block that groups it with `IMGPROXY_KEY` + `IMGPROXY_SALT` (production signing secrets). A fresh clone + `cp .env.example .env` (the devcontainer's postCreate default) leaves the dev API returning `thumbnail: null` / `avatar: null` / `banner: null` and the web app silently falling back to the legacy proxy routes. New devs don't see responsive images until they know to uncomment one specific line.
 
 Surfaced 2026-04-20 during `responsive-images` review: the "all thumbs missing" regression when the user uncommented `IMGPROXY_URL` was a symptom of the broader discoverability gap — dev needs imgproxy on, prod needs signing, grouping the three under one "optional" block hides that distinction.
 

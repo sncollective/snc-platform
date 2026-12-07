@@ -18,6 +18,6 @@ Three theories:
 
 Investigate the admin playout component's content pool fetch logic (`listContent` orchestrator method on the backend; how the frontend renders count vs items).
 
-Scope: backend check whether `GET /channels/:id/content` + its count endpoint return consistent data, then audit the frontend render for the two-fetches / filter-drift pattern. Files likely: `platform/apps/web/src/routes/admin/playout.tsx` and `platform/apps/api/src/routes/playout-channels.routes.ts`.
+Scope: backend check whether `GET /channels/:id/content` + its count endpoint return consistent data, then audit the frontend render for the two-fetches / filter-drift pattern. Files likely: `apps/web/src/routes/admin/playout.tsx` and `apps/api/src/routes/playout-channels.routes.ts`.
 
 Discovery: 2026-04-18 during `/review` of `streaming-callback-rate-limit`.

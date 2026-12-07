@@ -18,4 +18,4 @@ Fix: add `SRS_CALLBACK_SECRET` to the API config Zod schema as required when `NO
 
 The dev variant (optional + warning) remains appropriate. The production variant (required + crash on missing) is the gap.
 
-Affected: API config schema (Zod), likely `platform/apps/api/src/config.ts` or equivalent config entry point.
+Affected: API config schema (Zod), likely `apps/api/src/config.ts` or equivalent config entry point.
