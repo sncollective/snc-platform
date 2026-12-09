@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
+import type { Context } from "hono";
 
 import { ok, err } from "@snc/shared";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser } from "../helpers/auth-fixtures.js";
-import { makeMockDbContent } from "../helpers/content-fixtures.js";
-import { chainablePromise } from "../helpers/db-mock-utils.js";
 
 // ── Mock State ──
 
@@ -30,6 +29,15 @@ const mockSignPart = vi.fn();
 const mockCompleteMultipartUpload = vi.fn();
 const mockAbortMultipartUpload = vi.fn();
 const mockListParts = vi.fn();
+
+const mockRequestLogger = {
+  debug: vi.fn(),
+  info: vi.fn(),
+  warn: vi.fn(),
+  error: vi.fn(),
+};
+
+type RequestLoggerEnv = { Variables: { logger: typeof mockRequestLogger } };
 
 const mockS3Multipart = {
   createMultipartUpload: mockCreateMultipartUpload,
@@ -99,7 +107,17 @@ const ctx = setupRouteTest({
     }));
   },
   mountRoute: async (app) => {
+    app.use("*", async (c: Context<RequestLoggerEnv>, next) => {
+      c.set("logger", mockRequestLogger);
+      await next();
+    });
     const { uploadRoutes } = await import("../../src/routes/upload.routes.js");
+    // vi.resetModules() hands every test a fresh registry, so the ownership store is
+    // cleared through the instance the routes just resolved, not a module-level import.
+    const { multipartUploadOwnership } = await import(
+      "../../src/services/multipart-upload-ownership.js"
+    );
+    multipartUploadOwnership.clear();
     app.route("/api/uploads", uploadRoutes);
   },
   beforeEach: () => {
@@ -124,8 +142,8 @@ const ctx = setupRouteTest({
     }));
 
     // Reset multipart mocks
-    mockCreateMultipartUpload.mockResolvedValue(
-      ok({ uploadId: "upload-id-123", key: "content/content-test-1/media/video.mp4" }),
+    mockCreateMultipartUpload.mockImplementation(async (key: string) =>
+      ok({ uploadId: "upload-id-123", key }),
     );
     mockSignPart.mockResolvedValue(ok("https://s3.example.com/part-url"));
     mockCompleteMultipartUpload.mockResolvedValue(ok(undefined));
@@ -152,6 +170,94 @@ const ctx = setupRouteTest({
     mockUpdateWhere.mockResolvedValue([]);
   },
 });
+
+interface MultipartSession {
+  readonly uploadId: string;
+  readonly key: string;
+}
+
+const createMultipartSession = async (): Promise<MultipartSession> => {
+  ctx.auth.user = makeMockUser({ id: "user_test123" });
+  ctx.auth.roles = [];
+
+  const res = await ctx.app.request("/api/uploads/s3/multipart", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      purpose: "content-media",
+      resourceId: "content-test-1",
+      filename: "big-video.mp4",
+      contentType: "video/mp4",
+      size: 100 * 1024 * 1024,
+    }),
+  });
+
+  expect(res.status).toBe(200);
+  return await res.json() as MultipartSession;
+};
+
+interface FollowUpOperation {
+  readonly name: string;
+  readonly request: (uploadId: string, key: string) => Response | Promise<Response>;
+}
+
+// One entry per follow-up endpoint, in route-file order, so a refusal matrix cannot
+// silently omit an operation.
+const followUpOperations = [
+  {
+    name: "sign-part",
+    request: (uploadId: string, key: string) =>
+      ctx.app.request(
+        `/api/uploads/s3/multipart/${uploadId}/1?key=${encodeURIComponent(key)}`,
+      ),
+  },
+  {
+    name: "list-parts",
+    request: (uploadId: string, key: string) =>
+      ctx.app.request(
+        `/api/uploads/s3/multipart/${uploadId}?key=${encodeURIComponent(key)}`,
+      ),
+  },
+  {
+    name: "complete",
+    request: (uploadId: string, key: string) =>
+      ctx.app.request(`/api/uploads/s3/multipart/${uploadId}/complete`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          key,
+          parts: [{ PartNumber: 1, ETag: '"part1-etag"' }],
+        }),
+      }),
+  },
+  {
+    name: "abort",
+    request: (uploadId: string, key: string) =>
+      ctx.app.request(
+        `/api/uploads/s3/multipart/${uploadId}?key=${encodeURIComponent(key)}`,
+        { method: "DELETE" },
+      ),
+  },
+] as const satisfies readonly FollowUpOperation[];
+
+const [signPart, listParts, complete, abort] = followUpOperations;
+
+const expectSessionNotFound = async (res: Response): Promise<void> => {
+  expect(res.status).toBe(404);
+  expect(await res.json()).toEqual({
+    error: {
+      code: "NOT_FOUND",
+      message: "Multipart upload session not found",
+    },
+  });
+};
+
+const expectNoFollowUpS3Calls = (): void => {
+  expect(mockSignPart).not.toHaveBeenCalled();
+  expect(mockListParts).not.toHaveBeenCalled();
+  expect(mockCompleteMultipartUpload).not.toHaveBeenCalled();
+  expect(mockAbortMultipartUpload).not.toHaveBeenCalled();
+};
 
 // ── Tests ──
 
@@ -294,7 +400,7 @@ describe("upload routes", () => {
 
       expect(res.status).toBe(200);
       expect(body.uploadId).toBe("upload-id-123");
-      expect(body.key).toBe("content/content-test-1/media/video.mp4");
+      expect(body.key).toBe("content/content-test-1/media/big-video.mp4");
     });
 
     it("returns 401 without auth", async () => {
@@ -326,152 +432,300 @@ describe("upload routes", () => {
 
       expect(res.status).toBe(403);
     });
+
+    it("returns 404 without creating an upload when content not found", async () => {
+      mockSelectLimit.mockResolvedValueOnce([]); // content not found
+
+      const res = await ctx.app.request("/api/uploads/s3/multipart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(validBody),
+      });
+
+      expect(res.status).toBe(404);
+      expect(mockCreateMultipartUpload).not.toHaveBeenCalled();
+    });
   });
 
-  // ── GET /api/uploads/s3/multipart/:uploadId/:partNumber ──
+  // ── S3 multipart follow-up ownership ──
 
-  describe("GET /api/uploads/s3/multipart/:uploadId/:partNumber", () => {
-    it("returns presigned part URL for authenticated user", async () => {
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123/1?key=content%2Fabc%2Fmedia%2Fvideo.mp4",
-      );
+  describe("S3 multipart follow-up ownership", () => {
+    it("signs a part for the initiating user", async () => {
+      const session = await createMultipartSession();
+
+      const res = await signPart.request(session.uploadId, session.key);
       const body = await res.json() as { url: string };
 
       expect(res.status).toBe(200);
       expect(body.url).toBe("https://s3.example.com/part-url");
-    });
-
-    it("returns 401 without auth", async () => {
-      ctx.auth.user = null;
-      ctx.auth.session = null;
-
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123/1?key=content%2Fabc%2Fmedia%2Fvideo.mp4",
+      expect(mockSignPart).toHaveBeenCalledWith(
+        session.uploadId,
+        session.key,
+        1,
+        3600,
       );
-
-      expect(res.status).toBe(401);
     });
 
-    it("returns 400 for invalid part number", async () => {
-      const res = await ctx.app.request(
+    it("lists parts for the initiating user", async () => {
+      const session = await createMultipartSession();
+
+      const res = await listParts.request(session.uploadId, session.key);
+      const body = await res.json() as Array<{
+        PartNumber: number;
+        Size: number;
+        ETag: string;
+      }>;
+
+      expect(res.status).toBe(200);
+      expect(body).toEqual([
+        { PartNumber: 1, Size: 5242880, ETag: '"part1-etag"' },
+      ]);
+      expect(mockListParts).toHaveBeenCalledWith(session.uploadId, session.key);
+    });
+
+    it("completes an upload for the initiating user", async () => {
+      const session = await createMultipartSession();
+
+      const res = await complete.request(session.uploadId, session.key);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+      expect(mockCompleteMultipartUpload).toHaveBeenCalledWith(
+        session.uploadId,
+        session.key,
+        [{ PartNumber: 1, ETag: '"part1-etag"' }],
+      );
+    });
+
+    it("aborts an upload for the initiating user", async () => {
+      const session = await createMultipartSession();
+
+      const res = await abort.request(session.uploadId, session.key);
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true });
+      expect(mockAbortMultipartUpload).toHaveBeenCalledWith(
+        session.uploadId,
+        session.key,
+      );
+    });
+
+    it.each(followUpOperations)(
+      "returns 401 without calling S3 for unauthenticated $name",
+      async (operation) => {
+        ctx.auth.user = null;
+        ctx.auth.session = null;
+
+        const res = await operation.request(
+          "upload-id-123",
+          "content/content-test-1/media/big-video.mp4",
+        );
+
+        expect(res.status).toBe(401);
+        expectNoFollowUpS3Calls();
+        expect(mockRequestLogger.warn).not.toHaveBeenCalled();
+      },
+    );
+
+    it("refuses malformed follow-up input without calling S3", async () => {
+      const invalidPart = await ctx.app.request(
         "/api/uploads/s3/multipart/upload-id-123/0?key=content%2Fabc%2Fmedia%2Fvideo.mp4",
       );
-
-      expect(res.status).toBe(400);
-    });
-
-    it("returns 400 for missing key query param", async () => {
-      const res = await ctx.app.request(
+      const missingKey = await ctx.app.request(
         "/api/uploads/s3/multipart/upload-id-123/1",
       );
-
-      expect(res.status).toBe(400);
-    });
-  });
-
-  // ── POST /api/uploads/s3/multipart/:uploadId/complete ──
-
-  describe("POST /api/uploads/s3/multipart/:uploadId/complete", () => {
-    const validBody = {
-      key: "content/abc/media/video.mp4",
-      parts: [{ PartNumber: 1, ETag: '"part1-etag"' }],
-    };
-
-    it("completes multipart upload for authenticated user", async () => {
-      const res = await ctx.app.request(
+      const emptyParts = await ctx.app.request(
         "/api/uploads/s3/multipart/upload-id-123/complete",
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(validBody),
+          body: JSON.stringify({
+            key: "content/abc/media/video.mp4",
+            parts: [],
+          }),
         },
       );
-      const body = await res.json() as { ok: boolean };
 
-      expect(res.status).toBe(200);
-      expect(body.ok).toBe(true);
+      expect(invalidPart.status).toBe(400);
+      expect(missingKey.status).toBe(400);
+      expect(emptyParts.status).toBe(400);
+      expectNoFollowUpS3Calls();
+      expect(mockRequestLogger.warn).not.toHaveBeenCalled();
     });
 
-    it("returns 401 without auth", async () => {
-      ctx.auth.user = null;
-      ctx.auth.session = null;
+    it("refuses every operation for a different authenticated user without calling S3", async () => {
+      const session = await createMultipartSession();
+      ctx.auth.user = makeMockUser({ id: "user_other" });
 
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123/complete",
+      for (const operation of followUpOperations) {
+        const res = await operation.request(session.uploadId, session.key);
+        await expectSessionNotFound(res);
+      }
+
+      expectNoFollowUpS3Calls();
+      expect(mockRequestLogger.warn).toHaveBeenCalledTimes(4);
+      expect(mockRequestLogger.warn).toHaveBeenNthCalledWith(
+        1,
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(validBody),
+          event: "multipart_upload_ownership_refused",
+          userId: "user_other",
+          uploadId: session.uploadId,
         },
+        "Multipart upload ownership check failed",
       );
-
-      expect(res.status).toBe(401);
     });
 
-    it("returns 400 for empty parts array", async () => {
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123/complete",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...validBody, parts: [] }),
-        },
-      );
+    it("does not grant an administrator override on another user's session", async () => {
+      const session = await createMultipartSession();
+      ctx.auth.user = makeMockUser({ id: "user_other" });
+      ctx.auth.roles = ["admin"];
 
-      expect(res.status).toBe(400);
-    });
-  });
+      for (const operation of followUpOperations) {
+        const res = await operation.request(session.uploadId, session.key);
+        await expectSessionNotFound(res);
+      }
 
-  // ── DELETE /api/uploads/s3/multipart/:uploadId ──
-
-  describe("DELETE /api/uploads/s3/multipart/:uploadId", () => {
-    it("aborts multipart upload for authenticated user", async () => {
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123?key=content%2Fabc%2Fmedia%2Fvideo.mp4",
-        { method: "DELETE" },
-      );
-      const body = await res.json() as { ok: boolean };
-
-      expect(res.status).toBe(200);
-      expect(body.ok).toBe(true);
+      expectNoFollowUpS3Calls();
     });
 
-    it("returns 401 without auth", async () => {
-      ctx.auth.user = null;
-      ctx.auth.session = null;
+    it("refuses every operation with a mismatched key without calling S3", async () => {
+      const session = await createMultipartSession();
 
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123?key=content%2Fabc%2Fmedia%2Fvideo.mp4",
-        { method: "DELETE" },
-      );
+      for (const operation of followUpOperations) {
+        const res = await operation.request(
+          session.uploadId,
+          "content/content-test-1/media/other-video.mp4",
+        );
+        await expectSessionNotFound(res);
+      }
 
-      expect(res.status).toBe(401);
-    });
-  });
-
-  // ── GET /api/uploads/s3/multipart/:uploadId ──
-
-  describe("GET /api/uploads/s3/multipart/:uploadId", () => {
-    it("lists parts for authenticated user", async () => {
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123?key=content%2Fabc%2Fmedia%2Fvideo.mp4",
-      );
-      const body = await res.json() as Array<{ PartNumber: number; Size: number; ETag: string }>;
-
-      expect(res.status).toBe(200);
-      expect(body).toHaveLength(1);
-      expect(body[0]!.PartNumber).toBe(1);
+      expectNoFollowUpS3Calls();
     });
 
-    it("returns 401 without auth", async () => {
-      ctx.auth.user = null;
-      ctx.auth.session = null;
+    it("refuses every operation with an unknown upload ID without calling S3", async () => {
+      const session = await createMultipartSession();
 
-      const res = await ctx.app.request(
-        "/api/uploads/s3/multipart/upload-id-123?key=content%2Fabc%2Fmedia%2Fvideo.mp4",
+      for (const operation of followUpOperations) {
+        const res = await operation.request("unknown-upload-id", session.key);
+        await expectSessionNotFound(res);
+      }
+
+      expectNoFollowUpS3Calls();
+    });
+
+    it("refuses every operation after the session expires without calling S3", async () => {
+      vi.useFakeTimers();
+
+      try {
+        vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+        const session = await createMultipartSession();
+        vi.setSystemTime(new Date("2026-01-02T00:00:01Z"));
+
+        for (const operation of followUpOperations) {
+          const res = await operation.request(session.uploadId, session.key);
+          await expectSessionNotFound(res);
+        }
+
+        expectNoFollowUpS3Calls();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("consumes ownership only after a successful completion", async () => {
+      const session = await createMultipartSession();
+      const first = await complete.request(session.uploadId, session.key);
+      expect(first.status).toBe(200);
+
+      for (const operation of followUpOperations) {
+        const res = await operation.request(session.uploadId, session.key);
+        await expectSessionNotFound(res);
+      }
+
+      expect(mockCompleteMultipartUpload).toHaveBeenCalledTimes(1);
+      expect(mockSignPart).not.toHaveBeenCalled();
+      expect(mockListParts).not.toHaveBeenCalled();
+      expect(mockAbortMultipartUpload).not.toHaveBeenCalled();
+    });
+
+    it("consumes ownership only after a successful abortion", async () => {
+      const session = await createMultipartSession();
+      const first = await abort.request(session.uploadId, session.key);
+      expect(first.status).toBe(200);
+
+      for (const operation of followUpOperations) {
+        const res = await operation.request(session.uploadId, session.key);
+        await expectSessionNotFound(res);
+      }
+
+      expect(mockAbortMultipartUpload).toHaveBeenCalledTimes(1);
+      expect(mockSignPart).not.toHaveBeenCalled();
+      expect(mockListParts).not.toHaveBeenCalled();
+      expect(mockCompleteMultipartUpload).not.toHaveBeenCalled();
+    });
+
+    it("retains ownership when S3 completion fails", async () => {
+      const { AppError } = await import("@snc/shared");
+      const session = await createMultipartSession();
+      mockCompleteMultipartUpload.mockResolvedValueOnce(
+        err(new AppError("S3_ERROR", "S3 unavailable", 502)),
       );
 
-      expect(res.status).toBe(401);
+      const failed = await complete.request(session.uploadId, session.key);
+      const retry = await complete.request(session.uploadId, session.key);
+      const afterRetry = await complete.request(session.uploadId, session.key);
+
+      expect(failed.status).toBe(502);
+      expect(retry.status).toBe(200);
+      await expectSessionNotFound(afterRetry);
+      expect(mockCompleteMultipartUpload).toHaveBeenCalledTimes(2);
+    });
+
+    it("retains ownership when S3 abortion fails", async () => {
+      const { AppError } = await import("@snc/shared");
+      const session = await createMultipartSession();
+      mockAbortMultipartUpload.mockResolvedValueOnce(
+        err(new AppError("S3_ERROR", "S3 unavailable", 502)),
+      );
+
+      const failed = await abort.request(session.uploadId, session.key);
+      const retry = await abort.request(session.uploadId, session.key);
+      const afterRetry = await abort.request(session.uploadId, session.key);
+
+      expect(failed.status).toBe(502);
+      expect(retry.status).toBe(200);
+      await expectSessionNotFound(afterRetry);
+      expect(mockAbortMultipartUpload).toHaveBeenCalledTimes(2);
+    });
+
+    it("registers no ownership when multipart initiation fails", async () => {
+      const { AppError } = await import("@snc/shared");
+      mockCreateMultipartUpload.mockResolvedValueOnce(
+        err(new AppError("S3_ERROR", "S3 unavailable", 502)),
+      );
+
+      const created = await ctx.app.request("/api/uploads/s3/multipart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          purpose: "content-media",
+          resourceId: "content-test-1",
+          filename: "big-video.mp4",
+          contentType: "video/mp4",
+          size: 100 * 1024 * 1024,
+        }),
+      });
+      expect(created.status).toBe(502);
+
+      for (const operation of followUpOperations) {
+        const res = await operation.request(
+          "upload-id-123",
+          "content/content-test-1/media/big-video.mp4",
+        );
+        await expectSessionNotFound(res);
+      }
+
+      expectNoFollowUpS3Calls();
     });
   });
 

@@ -1,9 +1,11 @@
 import { Hono } from "hono";
+import type { Context } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
 import {
   AppError,
+  NotFoundError,
   ValidationError,
   ACCEPTED_MIME_TYPES,
   MAX_FILE_SIZES,
@@ -31,7 +33,14 @@ import {
   PURPOSE_FIELD,
 } from "../services/upload-completion.js";
 import { sanitizeFilename } from "../lib/file-utils.js";
-import { ERROR_400, ERROR_401, ERROR_403, ERROR_503 } from "../lib/openapi-errors.js";
+import { multipartUploadOwnership } from "../services/multipart-upload-ownership.js";
+import {
+  ERROR_400,
+  ERROR_401,
+  ERROR_403,
+  ERROR_404,
+  ERROR_503,
+} from "../lib/openapi-errors.js";
 import { UploadIdParam, UploadPartParams } from "./route-params.js";
 
 // ── Private Constants ──
@@ -55,6 +64,38 @@ const requireS3 = (): void => {
       "Direct uploads require S3 storage backend",
       503,
     );
+  }
+};
+
+/**
+ * Refuse a follow-up multipart request unless its session was initiated by the caller
+ * for exactly this key, before any S3 call is made. Every refusal is the same
+ * non-leaking 404 (a 403 would confirm that an intercepted `uploadId` exists), so it is
+ * logged here with IDs only because `errorHandler` does not log 404s. There is no admin or
+ * creator-manager override: a role must not turn an intercepted session into a
+ * cross-user complete/abort capability.
+ */
+const assertMultipartOwnership = (
+  c: Context<AuthEnv>,
+  uploadId: string,
+  key: string,
+): void => {
+  const userId = c.get("user").id;
+
+  try {
+    multipartUploadOwnership.assertOwned(uploadId, userId, key);
+  } catch (error) {
+    if (error instanceof NotFoundError) {
+      c.var.logger.warn(
+        {
+          event: "multipart_upload_ownership_refused",
+          userId,
+          uploadId,
+        },
+        "Multipart upload ownership check failed",
+      );
+    }
+    throw error;
   }
 };
 
@@ -194,6 +235,12 @@ uploadRoutes.post(
 
     if (!result.ok) throw result.error;
 
+    multipartUploadOwnership.register({
+      uploadId: result.value.uploadId,
+      userId: user.id,
+      key,
+    });
+
     return c.json(result.value);
   },
 );
@@ -214,6 +261,7 @@ uploadRoutes.get(
         },
       },
       401: ERROR_401,
+      404: ERROR_404,
       503: ERROR_503,
     },
   }),
@@ -228,6 +276,8 @@ uploadRoutes.get(
     if (Number.isNaN(partNumber) || partNumber < 1) {
       throw new ValidationError("Invalid part number");
     }
+
+    assertMultipartOwnership(c, uploadId, key);
 
     const result = await s3Multipart!.signPart(
       uploadId,
@@ -254,6 +304,7 @@ uploadRoutes.post(
       200: { description: "Multipart upload completed" },
       400: ERROR_400,
       401: ERROR_401,
+      404: ERROR_404,
       503: ERROR_503,
     },
   }),
@@ -264,6 +315,8 @@ uploadRoutes.post(
     const { uploadId } = c.req.valid("param");
     const body = c.req.valid("json");
 
+    assertMultipartOwnership(c, uploadId, body.key);
+
     const result = await s3Multipart!.completeMultipartUpload(
       uploadId,
       body.key,
@@ -271,6 +324,8 @@ uploadRoutes.post(
     );
 
     if (!result.ok) throw result.error;
+
+    multipartUploadOwnership.remove(uploadId);
 
     return c.json({ ok: true });
   },
@@ -287,6 +342,7 @@ uploadRoutes.delete(
     responses: {
       200: { description: "Multipart upload aborted" },
       401: ERROR_401,
+      404: ERROR_404,
       503: ERROR_503,
     },
   }),
@@ -297,9 +353,13 @@ uploadRoutes.delete(
     const { uploadId } = c.req.valid("param");
     const { key } = c.req.valid("query");
 
+    assertMultipartOwnership(c, uploadId, key);
+
     const result = await s3Multipart!.abortMultipartUpload(uploadId, key);
 
     if (!result.ok) throw result.error;
+
+    multipartUploadOwnership.remove(uploadId);
 
     return c.json({ ok: true });
   },
@@ -321,6 +381,7 @@ uploadRoutes.get(
         },
       },
       401: ERROR_401,
+      404: ERROR_404,
       503: ERROR_503,
     },
   }),
@@ -330,6 +391,8 @@ uploadRoutes.get(
     requireS3();
     const { uploadId } = c.req.valid("param");
     const { key } = c.req.valid("query");
+
+    assertMultipartOwnership(c, uploadId, key);
 
     const result = await s3Multipart!.listParts(uploadId, key);
 

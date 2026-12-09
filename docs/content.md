@@ -67,6 +67,8 @@ The system selects between three upload paths based on upload purpose and S3 ava
 
 Aborted multipart uploads can be cleaned up via `DELETE /api/uploads/s3/multipart/:uploadId?key=...`. In-progress parts can be listed via `GET /api/uploads/s3/multipart/:uploadId?key=...` for resumption.
 
+**Multipart session ownership:** initiation binds the S3-issued `uploadId` to the initiating user and the server-generated key in a bounded, process-local store (`apps/api/src/services/multipart-upload-ownership.ts`). Each follow-up — signing a part, listing parts, completing, aborting — must present that exact `uploadId` as that exact user with that exact key, and anything else (unknown, expired, another user, another key) gets the same non-leaking `404 NOT_FOUND` before any S3 call is made. There is no admin or creator-manager override on follow-ups: only the initiating user can finish or cancel an upload. A successful complete or abort consumes the binding; a failed S3 call keeps it so the initiator can retry. Bindings expire 24 hours after initiation regardless of activity and are capped at 10,000 entries, evicting the oldest. Because the store is process-local, an API restart or a different instance treats earlier sessions as unknown and never falls back to authorizing by key alone; the orphan cleanup below removes the abandoned bucket state.
+
 **Legacy direct-upload path (local development only):** Client sends the file as multipart form data to `POST /api/content/:id/upload?field=media|thumbnail`. The API server streams it to local disk. This path is only reachable when S3 is unavailable.
 
 **Orphan cleanup:** a daily pg-boss cron job (`storage/cleanup-incomplete-uploads`, 3 AM) aborts incomplete multipart uploads ≥24h old, preferring the Garage Admin API and falling back to S3 `ListMultipartUploads` + `AbortMultipartUpload`.
@@ -113,11 +115,11 @@ All content routes are mounted under `/api/content`. Upload routes are mounted u
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | `POST` | `/api/uploads/presign` | Required | Get presigned PUT URL for direct-to-S3 upload. 503 if S3 not configured. |
-| `POST` | `/api/uploads/s3/multipart` | Required | Create S3 multipart upload. |
-| `GET` | `/api/uploads/s3/multipart/:uploadId/:partNumber?key=...` | Required | Sign a multipart part. |
-| `POST` | `/api/uploads/s3/multipart/:uploadId/complete` | Required | Complete multipart upload (parts manifest). |
-| `DELETE` | `/api/uploads/s3/multipart/:uploadId?key=...` | Required | Abort multipart upload. |
-| `GET` | `/api/uploads/s3/multipart/:uploadId?key=...` | Required | List uploaded parts (for resumption). |
+| `POST` | `/api/uploads/s3/multipart` | Required | Create S3 multipart upload. Binds the upload to the initiating user. |
+| `GET` | `/api/uploads/s3/multipart/:uploadId/:partNumber?key=...` | Required, initiating user | Sign a multipart part. |
+| `POST` | `/api/uploads/s3/multipart/:uploadId/complete` | Required, initiating user | Complete multipart upload (parts manifest). |
+| `DELETE` | `/api/uploads/s3/multipart/:uploadId?key=...` | Required, initiating user | Abort multipart upload. |
+| `GET` | `/api/uploads/s3/multipart/:uploadId?key=...` | Required, initiating user | List uploaded parts (for resumption). |
 | `POST` | `/api/uploads/complete` | Required | Record upload in DB after direct-to-storage upload. Verifies file via HEAD, enforces size limits, deletes old file if replacing. |
 
 ### tus hooks (`apps/api/src/routes/tusd-hooks.routes.ts`)
