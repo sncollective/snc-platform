@@ -135,8 +135,10 @@ cp .env.example .env
 
 `.env.example` is a complete dev configuration — it already carries the Garage S3, Mailpit and
 streaming settings the compose stack provides — so the only value left to fill in is the auth
-secret. `DATABASE_URL` and `BETTER_AUTH_SECRET` are the only required variables; every other key
-defaults in `apps/api/src/config.ts`.
+secret. `DATABASE_URL` and `BETTER_AUTH_SECRET` are the only variables you must fill in; every
+other key comes from the template or defaults in `apps/api/src/config.ts`. Keep the template's
+`SRS_CALLBACK_SECRET` line if you trim the file: the API refuses to start without it unless
+`NODE_ENV=development`.
 
 ```bash
 # Auth — generate a secret with: openssl rand -base64 32
@@ -295,7 +297,7 @@ bun run --filter @snc/e2e test
 | `PLAYOUT_CALLBACK_SECRET` | — | Bearer secret for Liquidsoap callbacks and control calls; min 32 characters and required at startup in production |
 | `LIQUIDSOAP_API_URL` | — | Liquidsoap control API URL |
 | `LIQUIDSOAP_RTMP_URL` | `rtmp://snc-liquidsoap:1936/live/stream` | Liquidsoap RTMP ingest URL |
-| `SRS_CALLBACK_SECRET` | — | Shared secret for SRS HTTP callback authentication |
+| `SRS_CALLBACK_SECRET` | — | Shared secret for SRS HTTP callback authentication; min 32 characters and required at startup unless `NODE_ENV=development` |
 | `TUSD_HOOK_SECRET` | — | Shared secret tusd appends to its hook URL; required in production for resumable uploads |
 | `MEDIA_TEMP_DIR` | `/tmp/snc-media` | Temp directory for media processing jobs |
 | `MEDIA_FFMPEG_CONCURRENCY` | `2` | Max parallel FFmpeg processes for job queue |

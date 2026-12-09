@@ -5,11 +5,12 @@ import { rootLogger } from "../logging/logger.js";
 import { config } from "../config.js";
 import { getClientIp } from "../lib/request-helpers.js";
 
-// Warn once at startup if callback auth is disabled
+// Warn once at startup if callback auth is disabled. Only development gets
+// here without a secret: ENV_SCHEMA refuses to load anywhere else.
 if (!config.SRS_CALLBACK_SECRET) {
   rootLogger.warn(
     { event: "srs_callback_secret_missing" },
-    "SRS_CALLBACK_SECRET is not set — all SRS callbacks will be accepted without authentication",
+    "SRS_CALLBACK_SECRET is not set — SRS callbacks are accepted without authentication in development only",
   );
 }
 
@@ -22,7 +23,8 @@ if (!config.SRS_CALLBACK_SECRET) {
  * standard approach. Use `srs_log_level warn` in production to suppress
  * callback URL logging.
  *
- * When `SRS_CALLBACK_SECRET` is not configured (dev), all requests pass.
+ * Only development can run without `SRS_CALLBACK_SECRET`: `ENV_SCHEMA` refuses
+ * to load anywhere else. There, all requests pass and startup logs a warning.
  * When configured, a missing or wrong secret returns 403.
  */
 export const verifySrsCallback: MiddlewareHandler = async (c, next) => {

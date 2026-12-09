@@ -203,6 +203,10 @@ jobs:
         env:
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
           BETTER_AUTH_SECRET: e2e-test-secret-that-is-at-least-thirty-two-chars-long
+          # The API config refuses to load without this anywhere but development,
+          # and CI declares no NODE_ENV. Same value the e2e API server gets from
+          # apps/e2e/playwright.config.ts.
+          SRS_CALLBACK_SECRET: e2e-srs-callback-secret-minimum-32-chars
 
       - name: Run e2e tests
         run: bun run --filter @snc/e2e test

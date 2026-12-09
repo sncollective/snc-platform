@@ -11,6 +11,13 @@ const TEST_CONTROL_SECRET = process.env.TEST_CONTROL_SECRET ?? DEFAULT_TEST_CONT
  * CI: start fresh servers with explicit feature flag env vars.
  */
 
+/**
+ * The CI API server runs with NODE_ENV unset, and the API config refuses to
+ * load without this secret anywhere but development. The PM2 dev stack used
+ * locally runs under NODE_ENV=development and does not need it here.
+ */
+const SRS_CALLBACK_SECRET = "e2e-srs-callback-secret-minimum-32-chars";
+
 /** Feature flags for the CI servers: every gated domain off. */
 const PROD_FLAGS = {
   FEATURE_SUBSCRIPTION: "false",
@@ -88,6 +95,7 @@ export default defineConfig({
             AUTH_RATE_LIMIT_PROFILE: "e2e",
             TEST_CONTROL_PROFILE: "e2e",
             TEST_CONTROL_SECRET,
+            SRS_CALLBACK_SECRET,
           },
           cwd: "../..",
         },

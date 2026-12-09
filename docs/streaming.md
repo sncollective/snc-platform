@@ -206,6 +206,8 @@ SRS calls back to the platform API on three events:
 | `on_unpublish` | Stream ends | Closes session, deactivates live channel |
 | `on_forward` | Stream needs forwarding | Returns RTMP destination URLs (Liquidsoap for creator streams, simulcast destinations for playout) |
 
+Each callback URL in `srs.conf` carries `?secret=<SRS_CALLBACK_SECRET>`. The API compares the value in constant time and answers 403 when it is missing or wrong. The secret is optional only in development, where startup logs a warning and callbacks pass without it. Under any other `NODE_ENV`, including an unset one, the API refuses to start unless `SRS_CALLBACK_SECRET` is set to at least 32 characters.
+
 ### Stream Keys
 
 Creators generate stream keys from their manage page. The raw key is shown once at creation and never stored. The database keeps a SHA256 hash and a short prefix for identification. When a stream connects, `on_publish` hashes the incoming key and looks up the match.

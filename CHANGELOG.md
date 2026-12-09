@@ -17,6 +17,11 @@ tracked as operator tasks in `.work/`, not here.
   (`-hooks-http=…/api/tusd/hooks?secret=…`, see `deploy/snc-tusd.service.example`). In production
   the API refuses every tusd hook while the secret is unset, so resumable uploads stop completing
   until both sides carry it.
+- `SRS_CALLBACK_SECRET` (min 32 chars) is now required at API startup unless `NODE_ENV=development`.
+  Confirm it is set in the API environment and matches the SRS callback URLs before deploying: the
+  deploy workflows write it from the repository secret of the same name and skip it when that
+  secret is empty, and the API then refuses to start. Development may leave it out, which logs a
+  warning; an empty or shorter value is rejected in every environment.
 
 ### Fixed
 
@@ -84,6 +89,10 @@ tracked as operator tasks in `.work/`, not here.
 - The tusd hook endpoint authenticates tusd with a shared secret, and `post-finish` authorizes
   the uploading user against the target resource and validates the storage key before it copies
   or deletes anything in storage.
+- The API refuses to start without `SRS_CALLBACK_SECRET` outside development. An unset secret
+  used to disable SRS callback authentication with only a warning, and only `NODE_ENV=production`
+  refused the callbacks when they arrived, so a staging or undeclared environment accepted
+  unauthenticated `on_publish` and `on_unpublish` calls.
 - Internal error text no longer reaches users. The local storage provider and the email transport
   return fixed-copy errors and log the cause server-side, a Mastodon login failure no longer
   echoes the caller-supplied instance domain, and the web error boundaries render fixed copy

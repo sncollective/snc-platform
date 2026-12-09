@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { parseConfig, ENV_SCHEMA } from "../src/config.js";
 
 import {
@@ -9,6 +9,7 @@ import {
 const TEST_STRIPE_SECRET_KEY = "sk_test_mock_key_for_testing_only";
 const TEST_STRIPE_WEBHOOK_SECRET = "whsec_mock_webhook_secret_for_testing";
 const TEST_PLAYOUT_CALLBACK_SECRET = "test-playout-callback-secret-minimum-32-chars";
+const TEST_SRS_CALLBACK_SECRET = "test-srs-callback-secret-minimum-32-chars";
 const TEST_GARAGE_ADMIN_TOKEN = "test-garage-admin-token";
 
 /** Minimal valid env for parseConfig calls in this test file. */
@@ -17,6 +18,9 @@ const BASE_ENV = {
   BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
   STRIPE_SECRET_KEY: TEST_STRIPE_SECRET_KEY,
   STRIPE_WEBHOOK_SECRET: TEST_STRIPE_WEBHOOK_SECRET,
+  // Declared explicitly: SRS_CALLBACK_SECRET is required unless NODE_ENV is
+  // "development", so an undeclared environment is not a valid base.
+  NODE_ENV: "development",
 };
 
 const PRODUCTION_ENV = {
@@ -24,6 +28,7 @@ const PRODUCTION_ENV = {
   NODE_ENV: "production",
   GARAGE_ADMIN_TOKEN: TEST_GARAGE_ADMIN_TOKEN,
   PLAYOUT_CALLBACK_SECRET: TEST_PLAYOUT_CALLBACK_SECRET,
+  SRS_CALLBACK_SECRET: TEST_SRS_CALLBACK_SECRET,
 };
 
 describe("parseConfig", () => {
@@ -31,6 +36,7 @@ describe("parseConfig", () => {
     const result = parseConfig(BASE_ENV);
 
     expect(result).toStrictEqual({
+      NODE_ENV: "development",
       DATABASE_URL: TEST_DATABASE_URL,
       PORT: 3000,
       LOG_LEVEL: "info",
@@ -69,11 +75,44 @@ describe("parseConfig", () => {
     },
   );
 
+  it.each([
+    ["production", "production"],
+    ["staging", "staging"],
+    ["test", "test"],
+    ["unset", undefined],
+  ])(
+    "refuses to start without SRS_CALLBACK_SECRET when NODE_ENV is %s",
+    (_nodeEnv, value) => {
+      expect(() => parseConfig({ ...BASE_ENV, NODE_ENV: value })).toThrow(
+        "SRS_CALLBACK_SECRET is required unless NODE_ENV=development",
+      );
+    },
+  );
+
+  it("keeps SRS_CALLBACK_SECRET optional in development", () => {
+    expect(parseConfig(BASE_ENV).SRS_CALLBACK_SECRET).toBeUndefined();
+  });
+
+  it("refuses to load the config module without SRS_CALLBACK_SECRET outside development", async () => {
+    vi.resetModules();
+    vi.stubEnv("NODE_ENV", "staging");
+    vi.stubEnv("SRS_CALLBACK_SECRET", undefined);
+    try {
+      await expect(import("../src/config.js")).rejects.toThrow(
+        "SRS_CALLBACK_SECRET is required unless NODE_ENV=development",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it("accepts the explicitly configured production service secrets", () => {
     const result = parseConfig(PRODUCTION_ENV);
 
     expect(result.GARAGE_ADMIN_TOKEN).toBe(TEST_GARAGE_ADMIN_TOKEN);
     expect(result.PLAYOUT_CALLBACK_SECRET).toBe(TEST_PLAYOUT_CALLBACK_SECRET);
+    expect(result.SRS_CALLBACK_SECRET).toBe(TEST_SRS_CALLBACK_SECRET);
   });
 
   it.each([
@@ -223,21 +262,13 @@ describe("parseConfig", () => {
   });
 
   it("accepts config when STRIPE_SECRET_KEY is missing", () => {
-    const result = parseConfig({
-      DATABASE_URL: TEST_DATABASE_URL,
-      BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
-      STRIPE_WEBHOOK_SECRET: TEST_STRIPE_WEBHOOK_SECRET,
-    });
+    const result = parseConfig({ ...BASE_ENV, STRIPE_SECRET_KEY: undefined });
 
     expect(result.STRIPE_SECRET_KEY).toBeUndefined();
   });
 
   it("accepts config when STRIPE_WEBHOOK_SECRET is missing", () => {
-    const result = parseConfig({
-      DATABASE_URL: TEST_DATABASE_URL,
-      BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
-      STRIPE_SECRET_KEY: TEST_STRIPE_SECRET_KEY,
-    });
+    const result = parseConfig({ ...BASE_ENV, STRIPE_WEBHOOK_SECRET: undefined });
 
     expect(result.STRIPE_WEBHOOK_SECRET).toBeUndefined();
   });
@@ -303,7 +334,11 @@ describe("parseConfig", () => {
   });
 
   it("does not relax auth limits from a broad staging environment alone", () => {
-    const result = parseConfig({ ...BASE_ENV, NODE_ENV: "staging" });
+    const result = parseConfig({
+      ...BASE_ENV,
+      NODE_ENV: "staging",
+      SRS_CALLBACK_SECRET: TEST_SRS_CALLBACK_SECRET,
+    });
 
     expect(result.AUTH_RATE_LIMIT_PROFILE).toBe("strict");
   });

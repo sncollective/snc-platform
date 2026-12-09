@@ -22,6 +22,9 @@ export default defineConfig({
       BETTER_AUTH_URL: "http://localhost:3000",
       STRIPE_SECRET_KEY: "sk_test_mock_key_for_testing_only",
       STRIPE_WEBHOOK_SECRET: "whsec_mock_webhook_secret_for_testing",
+      // Vitest runs under NODE_ENV=test, and config refuses to load without
+      // this secret anywhere but development.
+      SRS_CALLBACK_SECRET: "test-srs-callback-secret-minimum-32-chars",
     },
   },
 });

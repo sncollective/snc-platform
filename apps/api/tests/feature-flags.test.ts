@@ -9,6 +9,8 @@ import {
 const BASE_ENV = {
   DATABASE_URL: TEST_DATABASE_URL,
   BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
+  // Declared so the environment-dependent secrets stay optional here.
+  NODE_ENV: "development",
 };
 
 afterEach(() => {

@@ -98,6 +98,18 @@ export const ENV_SCHEMA = z.object({
     .default("false")
     .transform((v) => v === "true"),
 }).superRefine((cfg, ctx) => {
+  // SRS callback authentication fails open only in development, so this gate
+  // keys on "not development" rather than on production like the two below:
+  // an unset NODE_ENV (the default under node and bun), `staging` and `test`
+  // all refuse to start without the secret.
+  if (cfg.NODE_ENV !== "development" && !cfg.SRS_CALLBACK_SECRET) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["SRS_CALLBACK_SECRET"],
+      message: "SRS_CALLBACK_SECRET is required unless NODE_ENV=development",
+    });
+  }
+
   if (cfg.NODE_ENV !== "production") return;
 
   for (const name of ["GARAGE_ADMIN_TOKEN", "PLAYOUT_CALLBACK_SECRET"] as const) {
