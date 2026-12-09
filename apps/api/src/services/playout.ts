@@ -1,14 +1,12 @@
 import { randomUUID } from "node:crypto";
 
-import { eq, asc, and, sql } from "drizzle-orm";
+import { eq, asc, sql } from "drizzle-orm";
 import { AppError, NotFoundError, ok, err } from "@snc/shared";
 import type {
   Result,
   PlayoutItem,
   CreatePlayoutItem,
   UpdatePlayoutItem,
-  NowPlaying,
-  PlayoutStatus,
 } from "@snc/shared";
 
 import { getBoss } from "../jobs/boss.js";
@@ -16,26 +14,7 @@ import { JOB_QUEUES } from "../jobs/queue-names.js";
 
 import { db } from "../db/connection.js";
 import { playoutItems } from "../db/schema/playout.schema.js";
-import { channels } from "../db/schema/streaming.schema.js";
-import { rootLogger } from "../logging/logger.js";
-import {
-  selectPlayoutRenditionUri,
-  RENDITION_COLUMNS as RENDITION_COLUMNS_FROM_UTILS,
-} from "./playout-utils.js";
-import { orchestrator } from "../routes/playout-channels.init.js";
-
-const logger = rootLogger.child({ service: "playout" });
-
-// ── Private Helpers ──
-
-/** Get the default active playout channel ID for legacy admin operations. */
-const getDefaultPlayoutChannelId = async (): Promise<string | null> => {
-  const [channel] = await db
-    .select({ id: channels.id })
-    .from(channels)
-    .where(and(eq(channels.role, "playout"), eq(channels.isActive, true)));
-  return channel?.id ?? null;
-};
+import { RENDITION_COLUMNS as RENDITION_COLUMNS_FROM_UTILS } from "./playout-utils.js";
 
 // ── Row → Response transformer ──
 
@@ -156,94 +135,6 @@ export const deletePlayoutItem = async (
 
 // Re-export for backwards compatibility with existing callers (ingest handler, etc.)
 export { RENDITION_COLUMNS_FROM_UTILS as RENDITION_COLUMNS };
-
-// ── Now-Playing (correlate Liquidsoap data with DB) ──
-
-// ── Queue Controls (bridged to orchestrator for backward compatibility) ──
-
-/**
- * Get full playout status for admin UI.
- * Delegates to the orchestrator's queue status for the default active playout channel.
- */
-export const getPlayoutStatus = async (): Promise<PlayoutStatus> => {
-  const channelId = await getDefaultPlayoutChannelId();
-  if (!channelId) {
-    return { nowPlaying: null, queuedItems: [] };
-  }
-
-  const result = await orchestrator.getChannelQueueStatus(channelId);
-  if (!result.ok) {
-    logger.warn({ error: result.error }, "Failed to get channel queue status");
-    return { nowPlaying: null, queuedItems: [] };
-  }
-
-  const { nowPlaying: np, upcoming } = result.value;
-
-  // A queue entry is source-polymorphic: `playoutItemId` (library) XOR `contentId`
-  // (creator content), discriminated by `sourceType`. `itemId` is the id of the
-  // queued thing, so pick the populated source — keeps the admin-status shape's
-  // non-null queued `itemId` correct without assuming every row is a playout item.
-  const entrySourceId = (entry: {
-    sourceType: "playout" | "content";
-    playoutItemId: string | null;
-    contentId: string | null;
-  }): string | null =>
-    entry.sourceType === "playout" ? entry.playoutItemId : entry.contentId;
-
-  const nowPlaying: NowPlaying | null = np
-    ? {
-        itemId: entrySourceId(np),
-        title: np.title,
-        year: null,
-        director: null,
-        duration: np.duration,
-        elapsed: -1,
-        remaining: -1,
-      }
-    : null;
-
-  return {
-    nowPlaying,
-    queuedItems: upcoming.flatMap((entry) => {
-      const itemId = entrySourceId(entry);
-      // The one-source CHECK guarantees a populated id; skip defensively rather than
-      // emit an empty id if a malformed row ever slips through.
-      return itemId ? [{ itemId, title: entry.title ?? "Untitled", queuedAt: entry.createdAt }] : [];
-    }),
-  };
-};
-
-/** Queue a playout item to play next by its ID. Delegates to the orchestrator. */
-export const queuePlayoutItem = async (
-  itemId: string,
-): Promise<Result<void, AppError>> => {
-  const [row] = await db
-    .select()
-    .from(playoutItems)
-    .where(eq(playoutItems.id, itemId));
-  if (!row) return err(new NotFoundError("Playout item not found"));
-
-  const uri = selectPlayoutRenditionUri(row);
-  if (!uri) return err(new AppError("NO_RENDITION", "No playable rendition available", 400));
-
-  const channelId = await getDefaultPlayoutChannelId();
-  if (!channelId) {
-    return err(new AppError("NO_PLAYOUT_CHANNEL", "No active playout channel found", 503));
-  }
-
-  const result = await orchestrator.insertIntoQueue(channelId, { playoutItemId: itemId });
-  if (!result.ok) return result;
-  return ok(undefined);
-};
-
-/** Skip the current track on the default active playout channel. */
-export const skipCurrentTrack = async (): Promise<Result<void, AppError>> => {
-  const channelId = await getDefaultPlayoutChannelId();
-  if (!channelId) {
-    return err(new AppError("NO_PLAYOUT_CHANNEL", "No active playout channel found", 503));
-  }
-  return orchestrator.skip(channelId);
-};
 
 /**
  * Reset a failed playout item to pending and re-enqueue the ingest job.

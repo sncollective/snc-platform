@@ -75,9 +75,6 @@ const editorialCtx = setupRouteTest({
       createPlayoutItem: vi.fn().mockResolvedValue(ok({})),
       updatePlayoutItem: vi.fn().mockResolvedValue(ok({})),
       deletePlayoutItem: vi.fn().mockResolvedValue(ok(undefined)),
-      getPlayoutStatus: vi.fn().mockResolvedValue({}),
-      queuePlayoutItem: vi.fn().mockResolvedValue(ok(undefined)),
-      skipCurrentTrack: vi.fn().mockResolvedValue(ok(undefined)),
       retryPlayoutIngest: vi.fn().mockResolvedValue(ok(undefined)),
     }));
   },

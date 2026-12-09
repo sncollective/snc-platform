@@ -68,6 +68,11 @@ tracked as operator tasks in `.work/`, not here.
   ignored. The failure is logged with the user, creator and platform and without the stream key,
   the creator's streaming page says the destination was not created, and the connect still
   succeeds.
+- The channel-less admin playout routes `GET /api/playout/status`, `POST /api/playout/skip` and
+  `POST /api/playout/queue/:id` are removed. Each picked whichever active playout channel the
+  database returned first, so with two channels a skip or a queued item could land on either. The
+  queue controls are `/api/playout/channels/:channelId/queue`, `/skip` and `/queue/items`, which act
+  only on the channel in their path.
 
 ### Security
 

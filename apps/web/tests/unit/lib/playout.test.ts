@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { PlayoutItem, PlayoutItemListResponse, PlayoutStatus } from "@snc/shared";
+import type { PlayoutItem, PlayoutItemListResponse } from "@snc/shared";
 
 import {
   fetchPlayoutItems,
@@ -8,9 +8,6 @@ import {
   updatePlayoutItem,
   deletePlayoutItem,
   reorderPlayoutItems,
-  fetchPlayoutStatus,
-  skipPlayoutTrack,
-  queuePlayoutItem,
   retryPlayoutIngest,
 } from "../../../src/lib/playout.js";
 import { setupFetchMock } from "../../helpers/fetch-mock.js";
@@ -41,24 +38,6 @@ function makeMockPlayoutItem(
     hasSubtitles: false,
     createdAt: "2025-01-01T00:00:00Z",
     updatedAt: "2025-01-01T00:00:00Z",
-    ...overrides,
-  };
-}
-
-function makeMockPlayoutStatus(
-  overrides?: Partial<PlayoutStatus>,
-): PlayoutStatus {
-  return {
-    nowPlaying: {
-      itemId: "item_001",
-      title: "Test Film",
-      year: 2024,
-      director: "Jane Director",
-      duration: 5400,
-      elapsed: 120,
-      remaining: 5280,
-    },
-    queuedItems: [],
     ...overrides,
   };
 }
@@ -229,80 +208,6 @@ describe("reorderPlayoutItems", () => {
       }),
     );
     expect(result).toEqual(body);
-  });
-});
-
-// ── fetchPlayoutStatus ──
-
-describe("fetchPlayoutStatus", () => {
-  it("GETs /api/playout/status and returns status", async () => {
-    const status = makeMockPlayoutStatus();
-    getMockFetch().mockResolvedValue(
-      new Response(JSON.stringify(status), { status: 200 }),
-    );
-
-    const result = await fetchPlayoutStatus();
-
-    expect(getMockFetch()).toHaveBeenCalledWith(
-      "/api/playout/status",
-      expect.objectContaining({ credentials: "include" }),
-    );
-    expect(result).toEqual(status);
-  });
-
-  it("returns null nowPlaying when nothing is playing", async () => {
-    const status = makeMockPlayoutStatus({ nowPlaying: null });
-    getMockFetch().mockResolvedValue(
-      new Response(JSON.stringify(status), { status: 200 }),
-    );
-
-    const result = await fetchPlayoutStatus();
-    expect(result.nowPlaying).toBeNull();
-  });
-});
-
-// ── skipPlayoutTrack ──
-
-describe("skipPlayoutTrack", () => {
-  it("POSTs to /api/playout/skip", async () => {
-    getMockFetch().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    );
-
-    await skipPlayoutTrack();
-
-    expect(getMockFetch()).toHaveBeenCalledWith(
-      "/api/playout/skip",
-      expect.objectContaining({ method: "POST", credentials: "include" }),
-    );
-  });
-});
-
-// ── queuePlayoutItem ──
-
-describe("queuePlayoutItem", () => {
-  it("POSTs to /api/playout/queue/:id", async () => {
-    getMockFetch().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    );
-
-    await queuePlayoutItem("item_001");
-
-    expect(getMockFetch()).toHaveBeenCalledWith(
-      "/api/playout/queue/item_001",
-      expect.objectContaining({ method: "POST", credentials: "include" }),
-    );
-  });
-
-  it("encodes special characters in ID", async () => {
-    getMockFetch().mockResolvedValue(
-      new Response(JSON.stringify({ ok: true }), { status: 200 }),
-    );
-
-    await queuePlayoutItem("item/x y");
-
-    const calledUrl = getMockFetch().mock.calls[0]![0] as string;
-    expect(calledUrl).toContain("item%2Fx%20y");
   });
 });
 

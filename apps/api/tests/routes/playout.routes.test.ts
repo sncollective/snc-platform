@@ -9,9 +9,6 @@ const mockGetPlayoutItem = vi.fn();
 const mockCreatePlayoutItem = vi.fn();
 const mockUpdatePlayoutItem = vi.fn();
 const mockDeletePlayoutItem = vi.fn();
-const mockGetPlayoutStatus = vi.fn();
-const mockQueuePlayoutItem = vi.fn();
-const mockSkipCurrentTrack = vi.fn();
 const mockRetryPlayoutIngest = vi.fn();
 
 // ── Fixtures ──
@@ -32,11 +29,6 @@ const makePlayoutItem = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const makePlayoutStatus = () => ({
-  nowPlaying: null,
-  queuedItems: [],
-});
-
 // ── Route Test Context ──
 
 const ctx = setupRouteTest({
@@ -52,9 +44,6 @@ const ctx = setupRouteTest({
       createPlayoutItem: mockCreatePlayoutItem,
       updatePlayoutItem: mockUpdatePlayoutItem,
       deletePlayoutItem: mockDeletePlayoutItem,
-      getPlayoutStatus: mockGetPlayoutStatus,
-      queuePlayoutItem: mockQueuePlayoutItem,
-      skipCurrentTrack: mockSkipCurrentTrack,
       retryPlayoutIngest: mockRetryPlayoutIngest,
     }));
   },
@@ -68,9 +57,6 @@ const ctx = setupRouteTest({
     mockCreatePlayoutItem.mockResolvedValue({ ok: true, value: makePlayoutItem() });
     mockUpdatePlayoutItem.mockResolvedValue({ ok: true, value: makePlayoutItem() });
     mockDeletePlayoutItem.mockResolvedValue({ ok: true, value: undefined });
-    mockGetPlayoutStatus.mockResolvedValue(makePlayoutStatus());
-    mockQueuePlayoutItem.mockResolvedValue({ ok: true, value: undefined });
-    mockSkipCurrentTrack.mockResolvedValue({ ok: true, value: undefined });
     mockRetryPlayoutIngest.mockResolvedValue({ ok: true, value: undefined });
   },
 });
@@ -296,143 +282,14 @@ describe("playout routes", () => {
     });
   });
 
-  describe("GET /api/playout/status", () => {
-    it("returns playout status with nowPlaying and items", async () => {
-      mockGetPlayoutStatus.mockResolvedValue({
-        nowPlaying: {
-          itemId: "item-1",
-          title: "Test Film",
-          year: 2020,
-          director: "Test Director",
-          duration: 90.0,
-          elapsed: -1,
-          remaining: -1,
-        },
-        queuedItems: [],
-      });
-
-      const res = await ctx.app.request("/api/playout/status");
-
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.nowPlaying).not.toBeNull();
-      expect(body.nowPlaying?.itemId).toBe("item-1");
-      expect(body.nowPlaying?.title).toBe("Test Film");
-    });
-
-    it("returns status with null nowPlaying when nothing playing", async () => {
-      const res = await ctx.app.request("/api/playout/status");
-
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.nowPlaying).toBeNull();
-    });
-
-    it("returns 401 when unauthenticated", async () => {
-      ctx.auth.user = null;
-      ctx.auth.session = null;
-
-      const res = await ctx.app.request("/api/playout/status");
-      expect(res.status).toBe(401);
-    });
-
-    it("returns 403 when not admin", async () => {
-      ctx.auth.roles = [];
-
-      const res = await ctx.app.request("/api/playout/status");
-      expect(res.status).toBe(403);
-    });
-  });
-
-  describe("POST /api/playout/skip", () => {
-    it("skips current track and returns ok", async () => {
-      const res = await ctx.app.request("/api/playout/skip", { method: "POST" });
-
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.ok).toBe(true);
-      expect(mockSkipCurrentTrack).toHaveBeenCalledTimes(1);
-    });
-
-    it("returns 503 when Liquidsoap not configured", async () => {
-      const { AppError } = await import("@snc/shared");
-      mockSkipCurrentTrack.mockResolvedValue({
-        ok: false,
-        error: new AppError("LIQUIDSOAP_NOT_CONFIGURED", "Liquidsoap is not configured", 503),
-      });
-
-      const res = await ctx.app.request("/api/playout/skip", { method: "POST" });
-
-      expect(res.status).toBe(503);
-      const body = await res.json();
-      expect(body.error.code).toBe("LIQUIDSOAP_NOT_CONFIGURED");
-    });
-
-    it("returns 401 when unauthenticated", async () => {
-      ctx.auth.user = null;
-      ctx.auth.session = null;
-
-      const res = await ctx.app.request("/api/playout/skip", { method: "POST" });
-      expect(res.status).toBe(401);
-    });
-
-    it("returns 403 when not admin", async () => {
-      ctx.auth.roles = [];
-
-      const res = await ctx.app.request("/api/playout/skip", { method: "POST" });
-      expect(res.status).toBe(403);
-    });
-  });
-
-  describe("POST /api/playout/queue/:id", () => {
-    it("queues item and returns ok", async () => {
-      const res = await ctx.app.request("/api/playout/queue/item-1", { method: "POST" });
-
-      expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.ok).toBe(true);
-      expect(mockQueuePlayoutItem).toHaveBeenCalledWith("item-1");
-    });
-
-    it("returns 404 when item not found", async () => {
-      const { AppError } = await import("@snc/shared");
-      mockQueuePlayoutItem.mockResolvedValue({
-        ok: false,
-        error: new AppError("NOT_FOUND", "Item not found", 404),
-      });
-
-      const res = await ctx.app.request("/api/playout/queue/nonexistent", { method: "POST" });
-
-      expect(res.status).toBe(404);
-    });
-
-    it("returns error when no rendition available", async () => {
-      const { AppError } = await import("@snc/shared");
-      mockQueuePlayoutItem.mockResolvedValue({
-        ok: false,
-        error: new AppError("NO_RENDITION", "No rendition available for this item", 422),
-      });
-
-      const res = await ctx.app.request("/api/playout/queue/item-1", { method: "POST" });
-
-      expect(res.status).toBe(422);
-      const body = await res.json();
-      expect(body.error.code).toBe("NO_RENDITION");
-    });
-
-    it("returns 401 when unauthenticated", async () => {
-      ctx.auth.user = null;
-      ctx.auth.session = null;
-
-      const res = await ctx.app.request("/api/playout/queue/item-1", { method: "POST" });
-      expect(res.status).toBe(401);
-    });
-
-    it("returns 403 when not admin", async () => {
-      ctx.auth.roles = [];
-
-      const res = await ctx.app.request("/api/playout/queue/item-1", { method: "POST" });
-      expect(res.status).toBe(403);
+  describe("channel-less queue controls", () => {
+    // Queue controls name their channel in the path. With several active playout
+    // channels there is no row an un-named status, skip or queue request could
+    // legitimately resolve, so the router mounts none.
+    it("serves no un-named status, skip or queue route", async () => {
+      expect((await ctx.app.request("/api/playout/status")).status).toBe(404);
+      expect((await ctx.app.request("/api/playout/skip", { method: "POST" })).status).toBe(404);
+      expect((await ctx.app.request("/api/playout/queue/item-1", { method: "POST" })).status).toBe(404);
     });
   });
 

@@ -105,16 +105,6 @@ export const SavePlaylistSchema = z.object({
 
 export type SavePlaylist = z.infer<typeof SavePlaylistSchema>;
 
-// ── Queue Entry (admin visibility) ──
-
-export const QueueEntrySchema = z.object({
-  itemId: z.string(),
-  title: z.string(),
-  queuedAt: z.string().datetime(),
-});
-
-export type QueueEntry = z.infer<typeof QueueEntrySchema>;
-
 // ── Now-Playing ──
 
 export const NowPlayingSchema = z.object({
@@ -128,12 +118,3 @@ export const NowPlayingSchema = z.object({
 });
 
 export type NowPlaying = z.infer<typeof NowPlayingSchema>;
-
-// ── Playout Status (admin view — faster poll) ──
-
-export const PlayoutStatusSchema = z.object({
-  nowPlaying: NowPlayingSchema.nullable(),
-  queuedItems: z.array(QueueEntrySchema),
-});
-
-export type PlayoutStatus = z.infer<typeof PlayoutStatusSchema>;

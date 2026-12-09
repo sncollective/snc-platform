@@ -19,9 +19,6 @@ import {
   createPlayoutItem,
   updatePlayoutItem,
   deletePlayoutItem,
-  getPlayoutStatus,
-  queuePlayoutItem,
-  skipCurrentTrack,
   retryPlayoutIngest,
 } from "../services/playout.js";
 import {
@@ -46,14 +43,14 @@ const PlayoutIdParam = z.object({ id: z.string().min(1) });
 /** Playout item management and Liquidsoap control. */
 export const playoutRoutes = new Hono<AuthEnv>();
 
-// Playout item + status routes require admin role.
+// Playout item routes require admin role.
 // Note: paths under /channels/* live in playoutChannelRoutes (same /api/playout mount)
 // and manage their own auth — track-event uses shared-secret auth, not session auth.
+// Queue controls (status, skip, insert) are channel-named there too. No route may act
+// on a channel the caller did not name: with several active playout channels nothing
+// can resolve a "default" one.
 playoutRoutes.use("/items", requireAuth, requireRole("admin"));
 playoutRoutes.use("/items/*", requireAuth, requireRole("admin"));
-playoutRoutes.use("/status", requireAuth, requireRole("admin"));
-playoutRoutes.use("/skip", requireAuth, requireRole("admin"));
-playoutRoutes.use("/queue/*", requireAuth, requireRole("admin"));
 
 // GET /items — list all playout items
 playoutRoutes.get(
@@ -184,65 +181,6 @@ playoutRoutes.post(
   async (c) => {
     const { id } = c.req.valid("param" as never) as { id: string };
     const result = await retryPlayoutIngest(id);
-    if (!result.ok) throw result.error;
-    return c.json({ ok: true });
-  },
-);
-
-// GET /status — now-playing + queue state (admin fast-poll endpoint)
-playoutRoutes.get(
-  "/status",
-  describeRoute({
-    description: "Get current playout status including now-playing and queue state.",
-    tags: ["playout"],
-    responses: {
-      200: { description: "Playout status" },
-      401: ERROR_401,
-      403: ERROR_403,
-    },
-  }),
-  async (c) => {
-    const status = await getPlayoutStatus();
-    return c.json(status);
-  },
-);
-
-// POST /skip — skip current track
-playoutRoutes.post(
-  "/skip",
-  describeRoute({
-    description: "Skip the currently playing track and advance to the next item.",
-    tags: ["playout"],
-    responses: {
-      200: { description: "Skip acknowledged" },
-      401: ERROR_401,
-      403: ERROR_403,
-    },
-  }),
-  async (c) => {
-    const result = await skipCurrentTrack();
-    if (!result.ok) throw result.error;
-    return c.json({ ok: true });
-  },
-);
-
-// POST /queue/:id — queue a playout item to play next
-playoutRoutes.post(
-  "/queue/:id",
-  describeRoute({
-    description: "Queue a playout item to play next.",
-    tags: ["playout"],
-    responses: {
-      200: { description: "Item queued" },
-      401: ERROR_401,
-      403: ERROR_403,
-      404: ERROR_404,
-    },
-  }),
-  validator("param", PlayoutIdParam),
-  async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
-    const result = await queuePlayoutItem(id);
     if (!result.ok) throw result.error;
     return c.json({ ok: true });
   },

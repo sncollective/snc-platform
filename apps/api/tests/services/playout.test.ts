@@ -10,11 +10,6 @@ const mockDbUpdate = vi.fn();
 const mockDbDelete = vi.fn();
 const mockDbExecute = vi.fn().mockResolvedValue(undefined);
 
-// ── Orchestrator mock state ──
-const mockGetChannelQueueStatus = vi.fn().mockResolvedValue({ ok: true, value: { nowPlaying: null, upcoming: [], poolSize: 0 } });
-const mockInsertIntoQueue = vi.fn().mockResolvedValue({ ok: true, value: { id: "queue-1" } });
-const mockSkip = vi.fn().mockResolvedValue({ ok: true, value: undefined });
-
 // ── Fixtures ──
 
 const makeItemRow = (overrides: Record<string, unknown> = {}) => ({
@@ -37,14 +32,6 @@ const makeItemRow = (overrides: Record<string, unknown> = {}) => ({
   enabled: true,
   createdAt: new Date("2026-01-01T00:00:00Z"),
   updatedAt: new Date("2026-01-01T00:00:00Z"),
-  ...overrides,
-});
-
-const makeChannelRow = (overrides: Record<string, unknown> = {}) => ({
-  id: "channel-1",
-  ownership: "platform",
-  role: "playout",
-  isActive: true,
   ...overrides,
 });
 
@@ -124,21 +111,6 @@ const setupService = async () => {
       $inferSelect: {},
     },
   }));
-  vi.doMock("../../src/db/schema/streaming.schema.js", () => ({
-    channels: {
-      id: "id",
-      type: "type",
-      isActive: "is_active",
-      $inferSelect: {},
-    },
-  }));
-  vi.doMock("../../src/routes/playout-channels.init.js", () => ({
-    orchestrator: {
-      getChannelQueueStatus: mockGetChannelQueueStatus,
-      insertIntoQueue: mockInsertIntoQueue,
-      skip: mockSkip,
-    },
-  }));
   vi.doMock("../../src/logging/logger.js", () => ({
     rootLogger: {
       child: vi.fn().mockReturnValue({
@@ -156,9 +128,6 @@ const setupService = async () => {
 // so defaults must be set in beforeEach to survive into the test body).
 beforeEach(() => {
   mockDbExecute.mockResolvedValue(undefined);
-  mockGetChannelQueueStatus.mockResolvedValue({ ok: true, value: { nowPlaying: null, upcoming: [], poolSize: 0 } });
-  mockInsertIntoQueue.mockResolvedValue({ ok: true, value: { id: "queue-1" } });
-  mockSkip.mockResolvedValue({ ok: true, value: undefined });
 });
 
 afterEach(() => {
@@ -254,166 +223,6 @@ describe("createPlayoutItem", () => {
     if (result.ok) {
       expect(result.value.title).toBe("Test Film");
     }
-  });
-});
-
-describe("skipCurrentTrack", () => {
-  it("delegates to orchestrator.skip", async () => {
-    const { skipCurrentTrack } = await setupService();
-    // Channel lookup returns a channel
-    mockDbSelect.mockReturnValue(buildSelectWhereChain([makeChannelRow()]));
-    mockSkip.mockResolvedValue({ ok: true, value: undefined });
-
-    const result = await skipCurrentTrack();
-    expect(result.ok).toBe(true);
-    expect(mockSkip).toHaveBeenCalledWith("channel-1");
-  });
-
-  it("returns error when no active playout channel found", async () => {
-    const { skipCurrentTrack } = await setupService();
-    mockDbSelect.mockReturnValue(buildSelectWhereChain([]));
-
-    const result = await skipCurrentTrack();
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe("NO_PLAYOUT_CHANNEL");
-    }
-  });
-});
-
-describe("queuePlayoutItem", () => {
-  it("returns NotFoundError when item not found", async () => {
-    const { queuePlayoutItem } = await setupService();
-    mockDbSelect.mockReturnValue(buildSelectWhereChain([]));
-
-    const result = await queuePlayoutItem("nonexistent");
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.statusCode).toBe(404);
-    }
-  });
-
-  it("returns error when no rendition available", async () => {
-    const { queuePlayoutItem } = await setupService();
-    mockDbSelect.mockReturnValue(
-      buildSelectWhereChain([
-        makeItemRow({
-          rendition1080pKey: null,
-          rendition720pKey: null,
-          rendition480pKey: null,
-          sourceKey: null,
-        }),
-      ]),
-    );
-
-    const result = await queuePlayoutItem("item-1");
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe("NO_RENDITION");
-    }
-  });
-
-  it("delegates to orchestrator.insertIntoQueue with correct channelId", async () => {
-    const { queuePlayoutItem } = await setupService();
-    // First select: item lookup, second select: channel lookup
-    mockDbSelect
-      .mockReturnValueOnce(buildSelectWhereChain([makeItemRow()]))
-      .mockReturnValueOnce(buildSelectWhereChain([makeChannelRow()]));
-    mockInsertIntoQueue.mockResolvedValue({ ok: true, value: { id: "queue-1" } });
-
-    const result = await queuePlayoutItem("item-1");
-
-    expect(result.ok).toBe(true);
-    expect(mockInsertIntoQueue).toHaveBeenCalledWith("channel-1", {
-      playoutItemId: "item-1",
-    });
-  });
-
-  it("returns error when no active playout channel found", async () => {
-    const { queuePlayoutItem } = await setupService();
-    // item found but no channel
-    mockDbSelect
-      .mockReturnValueOnce(buildSelectWhereChain([makeItemRow()]))
-      .mockReturnValueOnce(buildSelectWhereChain([]));
-
-    const result = await queuePlayoutItem("item-1");
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe("NO_PLAYOUT_CHANNEL");
-    }
-  });
-});
-
-describe("getPlayoutStatus", () => {
-  it("returns empty status when no active playout channel", async () => {
-    const { getPlayoutStatus } = await setupService();
-    mockDbSelect.mockReturnValue(buildSelectWhereChain([]));
-
-    const status = await getPlayoutStatus();
-
-    expect(status.queuedItems).toEqual([]);
-    expect(status.nowPlaying).toBeNull();
-  });
-
-  it("returns empty status when orchestrator returns no playing item", async () => {
-    const { getPlayoutStatus } = await setupService();
-    mockDbSelect.mockReturnValue(buildSelectWhereChain([makeChannelRow()]));
-    mockGetChannelQueueStatus.mockResolvedValue({
-      ok: true,
-      value: { nowPlaying: null, upcoming: [], poolSize: 0 },
-    });
-
-    const status = await getPlayoutStatus();
-
-    expect(status.queuedItems).toEqual([]);
-    expect(status.nowPlaying).toBeNull();
-  });
-
-  it("maps orchestrator queue status to PlayoutStatus shape", async () => {
-    const { getPlayoutStatus } = await setupService();
-    mockDbSelect.mockReturnValue(buildSelectWhereChain([makeChannelRow()]));
-    mockGetChannelQueueStatus.mockResolvedValue({
-      ok: true,
-      value: {
-        nowPlaying: {
-          id: "queue-1",
-          playoutItemId: "item-1",
-          contentId: null,
-          sourceType: "playout",
-          title: "Test Film",
-          duration: 90.0,
-          status: "playing",
-          createdAt: "2026-01-01T00:00:00.000Z",
-        },
-        upcoming: [
-          {
-            id: "queue-2",
-            playoutItemId: "item-2",
-            contentId: null,
-            sourceType: "playout",
-            title: "Film Two",
-            duration: 60.0,
-            status: "queued",
-            createdAt: "2026-01-01T00:01:00.000Z",
-          },
-        ],
-        poolSize: 5,
-      },
-    });
-
-    const status = await getPlayoutStatus();
-
-    expect(status.nowPlaying).not.toBeNull();
-    expect(status.nowPlaying?.itemId).toBe("item-1");
-    expect(status.nowPlaying?.title).toBe("Test Film");
-    expect(status.nowPlaying?.elapsed).toBe(-1);
-    expect(status.nowPlaying?.remaining).toBe(-1);
-    expect(status.queuedItems).toHaveLength(1);
-    expect(status.queuedItems[0]?.itemId).toBe("item-2");
-    expect(status.queuedItems[0]?.title).toBe("Film Two");
   });
 });
 

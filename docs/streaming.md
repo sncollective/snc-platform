@@ -163,13 +163,13 @@ Liquidsoap configuration is generated from database state. The API writes `playo
 
 ### Skip and queue operations
 
-Skip and queue go through the platform API, which proxies to Liquidsoap's Harbor endpoints.
+Skip and queue go through the platform API, which proxies to Liquidsoap's Harbor endpoints. Every route names its channel in the path: `/api/playout/channels/:channelId/…` for admins and `/api/creator/playout/channels/:channelId/…` for creators. No operation resolves a channel on its own — with several active playout channels there is no "default" one to fall back on — so a request that omits the channel matches no route.
 
-**Skip** (`POST /api/playout/skip`) resolves the default active playout channel and delegates to the shared playout orchestrator. The orchestrator marks any playing queue row as played, calls Liquidsoap's bearer-authenticated `/channels/{channelId}/skip`, promotes the next queued row, auto-fills if the queue depth is low, and pushes the prefetch buffer.
+**Skip** (`POST …/channels/:channelId/skip`) delegates to the shared playout orchestrator. The orchestrator marks that channel's playing queue row as played, calls Liquidsoap's bearer-authenticated `/channels/{channelId}/skip`, promotes the channel's next queued row, auto-fills if the queue depth is low, and pushes the prefetch buffer.
 
-**Queue** (`POST /api/playout/queue/:id`) resolves the default active playout channel and inserts the selected playout item into that channel's durable queue through the shared orchestrator. The orchestrator validates the source, writes a `playout_queue` row, and prefetches queued items to Liquidsoap's bearer-authenticated `/channels/{channelId}/queue` endpoint.
+**Queue** (`POST …/channels/:channelId/queue/items`) inserts a playout item or a piece of creator content into that channel's durable queue through the shared playout orchestrator. The orchestrator validates the source, writes a `playout_queue` row, and prefetches queued items to Liquidsoap's bearer-authenticated `/channels/{channelId}/queue` endpoint.
 
-**Status polling** (`GET /api/playout/status`) resolves the default active playout channel and returns the orchestrator's channel queue status in the admin status response shape. Channel-specific admin and creator surfaces use the `/api/playout/channels/:channelId/queue` and `/api/creator/playout/channels/:channelId/queue` routes.
+**Status polling** (`GET …/channels/:channelId/queue`) returns the orchestrator's channel queue status for the named channel: its id and name, the now-playing and upcoming entries, and the pool size.
 
 ### Playout ingest
 

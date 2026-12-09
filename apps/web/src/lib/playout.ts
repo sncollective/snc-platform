@@ -4,7 +4,6 @@ import type {
   CreatePlayoutItem,
   UpdatePlayoutItem,
   ReorderPlayoutItems,
-  PlayoutStatus,
   SavePlaylist,
 } from "@snc/shared";
 
@@ -55,23 +54,6 @@ export async function reorderPlayoutItems(
   return apiMutate<PlayoutItemListResponse>("/api/playout/items/reorder", {
     method: "PUT",
     body: { orderedIds: [...orderedIds] } satisfies ReorderPlayoutItems,
-  });
-}
-
-/** Fetch playout status (now-playing + queue state). Admin fast-poll endpoint. */
-export async function fetchPlayoutStatus(): Promise<PlayoutStatus> {
-  return apiGet<PlayoutStatus>("/api/playout/status");
-}
-
-/** Skip current track. */
-export async function skipPlayoutTrack(): Promise<void> {
-  await apiMutate("/api/playout/skip", { method: "POST" });
-}
-
-/** Queue a playout item to play next. */
-export async function queuePlayoutItem(id: string): Promise<void> {
-  await apiMutate(`/api/playout/queue/${encodeURIComponent(id)}`, {
-    method: "POST",
   });
 }
 

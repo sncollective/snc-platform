@@ -148,9 +148,6 @@ vi.mock("../../../../src/lib/playout.js", () => ({
   updatePlayoutItem: vi.fn(),
   deletePlayoutItem: vi.fn(),
   reorderPlayoutItems: vi.fn(),
-  fetchPlayoutStatus: vi.fn(),
-  skipPlayoutTrack: vi.fn(),
-  queuePlayoutItem: vi.fn(),
   savePlaylist: vi.fn(),
 }));
 
