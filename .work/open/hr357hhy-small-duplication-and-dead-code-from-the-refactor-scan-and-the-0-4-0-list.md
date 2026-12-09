@@ -2,11 +2,12 @@
 id: "hr357hhy-small-duplication-and-dead-code-from-the-refactor-scan-and-the-0-4-0-list"
 title: "Small duplication and dead code from the refactor scan and the 0.4.0 list"
 created: "2026-12-01T07:41:36Z"
-updated: "2026-12-01T07:41:36Z"
+updated: "2026-12-09T19:28:49Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["ops"]
+surfaces: ["code","api","ui"]
 ---
 ## Intent
 

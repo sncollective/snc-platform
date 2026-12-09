@@ -2,11 +2,12 @@
 id: "qjvxrxp8-imgproxy-url-builder-unit-tests"
 title: "imgproxy URL builder unit tests"
 created: "2026-12-01T01:08:00Z"
-updated: "2026-12-01T07:43:15Z"
+updated: "2026-12-09T19:29:08Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 domain: ["design-system"]
 kind: "story"
+surfaces: ["api"]
 ---
 The `responsive-images` feature shipped [apps/api/src/lib/imgproxy.ts](../../apps/api/src/lib/imgproxy.ts) without the accompanying unit test file. Spec AC called for `apps/api/tests/lib/imgproxy.test.ts` covering:
 
@@ -26,3 +27,7 @@ Deferred during review (2026-04-20) because the user-visible pipeline was verifi
 - [ ] Test file created at `apps/api/tests/lib/imgproxy.test.ts`
 - [ ] All six test cases pass
 - [ ] `bun run --filter @snc/api test:unit` count increases by the expected number
+
+## Acceptance
+
+- A1. `apps/api/tests/lib/imgproxy.test.ts` covers the remaining untested builder paths in `apps/api/src/lib/imgproxy.ts`: `buildImgproxyUrl` unsigned (`unsafe` prefix) vs signed URLs, custom `resizeType` + `gravity`, optional `quality`, `buildSrcSet` with `THUMBNAIL_WIDTHS`, and `buildDprSrcSet` 1x/2x/3x entries.

@@ -2,13 +2,14 @@
 id: "dga4k419-seed-demo-ts-hardening-post-auto-seed-wiring"
 title: "seed-demo.ts hardening (post auto-seed wiring)"
 created: "2026-12-01T01:08:21Z"
-updated: "2026-12-01T07:42:57Z"
+updated: "2026-12-09T19:28:56Z"
 workflow: "dev"
 tags: ["security"]
-stage: "backlog"
+stage: "implementing"
 domain: ["ops"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
+surfaces: ["api","code"]
 ---
 Two platform-side refinements deferred from the demo auto-seed work. The CI
 wiring + scoping landed in the **parent SNC repo** (SNC agent, commits
@@ -38,3 +39,8 @@ the SNC agent 2026-08-06; recorded in its `story-demo-auto-seed` too.)
 Neither blocks the demo auto-seed (functional with the exit-code gate). Fold in
 post-EPK. Originated from the SNC agent's review of `story-demo-auto-seed`
 (parent root `.work/`).
+
+## Acceptance
+
+- A1. `apps/api/src/scripts/seed-demo.ts` supports `--check`, asserting expected demo admin roles (`admin@snc.demo`, `maya@snc.demo`) and demo creators exist and exiting non-zero otherwise; `.forgejo/workflows/deploy-demo.yml` invokes the check after seeding.
+- A2. `apps/api/package.json`'s `seed:demo` script no longer hardcodes `ALLOW_DEMO_SEED=true` (so the production guard fails closed unless explicitly opted in at the demo call site); unit tests cover `--check` and the production guard.
