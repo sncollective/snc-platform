@@ -83,7 +83,7 @@ Current audit events:
 - Chat: `chat_user_timed_out`, `chat_user_banned`, `chat_user_unbanned`, and `chat_slow_mode_updated`.
 - External-service security failures: `garage_admin_auth_failure` and `stripe_checkout_required_fields_missing`.
 
-The invite, creator-team, stream-key, chat, and external-service events above use actor, target, and resource IDs rather than email addresses, display names, credentials, or free-form moderation reasons. Webhook missing-field logs contain only the field names, never their values.
+The `user_signup` event uses the user ID and assigned-role metadata rather than the email address. The invite, creator-team, stream-key, chat, and external-service events above use actor, target, and resource IDs rather than email addresses, display names, credentials, or free-form moderation reasons. Webhook missing-field logs contain only the field names, never their values.
 
 ## Structured context
 

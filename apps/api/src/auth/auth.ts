@@ -118,7 +118,6 @@ export const auth = betterAuth({
             {
               event: "user_signup",
               userId: user.id,
-              email: user.email,
               roles: ["subscriber"],
             },
             "New user registered",
