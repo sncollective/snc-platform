@@ -283,6 +283,60 @@ describe("press PDF rendering", () => {
     );
   });
 
+  it("caps members and highlights at the same planner and renderer boundaries", async () => {
+    const boundedContent: PressContent = {
+      ...contentFixture,
+      banner: null,
+      aboutPhoto: null,
+      gallery: [],
+      members: Array.from({ length: 5 }, (_, index) => ({
+        name: `Member ${index}`,
+        bio: "Member biography",
+        photo: {
+          key: `creators/${creator.id}/press/member-${index}.jpg`,
+          alt: `Member ${index}`,
+        },
+      })),
+      highlights: Array.from({ length: 4 }, (_, index) => ({
+        eyebrow: "Selected highlight",
+        title: `Highlight ${index}`,
+        coverArt: {
+          key: `creators/${creator.id}/press/highlight-${index}.jpg`,
+          alt: `Highlight ${index}`,
+        },
+      })),
+    };
+
+    for (const orientation of ["horizontal", "vertical"] as const) {
+      mockBuildPressImageUrl.mockClear();
+      const targets = await resolveCreatorOneSheetSlotGeometry({
+        creator,
+        content: boundedContent,
+        orientation,
+      });
+      const highlightCap = orientation === "vertical" ? 2 : 3;
+      expect(targets.filter((target) => target.slot === "member")).toHaveLength(4);
+      expect(targets.filter((target) => target.slot === "cover")).toHaveLength(highlightCap);
+
+      await renderCreatorOneSheetPdf({
+        creator,
+        content: boundedContent,
+        pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+        exportIdentity: recordsIdentity,
+        orientation,
+      });
+
+      const renderedMembers = mockBuildPressImageUrl.mock.calls.filter((call) => call[1] === "member");
+      const renderedHighlights = mockBuildPressImageUrl.mock.calls.filter((call) => call[1] === "cover");
+      expect(renderedMembers.map((call) => call[0].key)).toEqual(
+        Array.from({ length: 4 }, (_, index) => `creators/${creator.id}/press/member-${index}.jpg`),
+      );
+      expect(renderedHighlights.map((call) => call[0].key)).toEqual(
+        Array.from({ length: highlightCap }, (_, index) => `creators/${creator.id}/press/highlight-${index}.jpg`),
+      );
+    }
+  });
+
   it("prepares policy evidence from the same branch that builds the one-sheet", async () => {
     const prepared = await prepareCreatorOneSheet({
       creator,
@@ -790,26 +844,30 @@ describe("press PDF rendering", () => {
     }));
   });
 
-  it("preserves mode-dependent EPK photo selection across the photo-count threshold", async () => {
+  it("shares mode-dependent EPK body-photo selection across planner and renderer index boundaries", async () => {
     const photos = Array.from({ length: 4 }, (_, index) => ({
       key: `creators/${creator.id}/press/epk-${index}.jpg`,
       alt: `EPK photo ${index}`,
       credit: null,
     }));
 
-    for (const [count, expectedCalls, expectedBody] of [
-      [0, 0, "hero-empty"],
-      [1, 1, "hero-solo"],
-      [2, 2, "hero-solo"],
-      [3, 0, "hero-triptych"],
-      [4, 1, "hero-triptych"],
+    for (const [count, expectedCalls, expectedBody, expectedBodyIndex] of [
+      [0, 0, "hero-empty", null],
+      [1, 1, "hero-solo", null],
+      [2, 2, "hero-solo", 1],
+      [3, 0, "hero-triptych", null],
+      [4, 1, "hero-triptych", 3],
     ] as const) {
       mockBuildPressImageUrl.mockClear();
       mockRenderBrowserPdf.mockClear().mockResolvedValue(pdf);
       mockStorageDownload.mockClear();
 
+      const release = { ...releaseFixture, photos: photos.slice(0, count) };
+      const targets = await resolveReleaseEpkSlotGeometry({ release, creatorId: creator.id });
+      expect(targets.filter((target) => target.slot === "gallery")).toHaveLength(expectedBodyIndex === null ? 0 : 1);
+
       await renderReleaseEpkPdf({
-        release: { ...releaseFixture, photos: photos.slice(0, count) },
+        release,
         creatorId: creator.id,
         pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
         exportIdentity: recordsIdentity,
@@ -818,23 +876,11 @@ describe("press PDF rendering", () => {
       expect(mockBuildPressImageUrl).toHaveBeenCalledTimes(expectedCalls);
       const call = mockRenderBrowserPdf.mock.calls[0]?.[0] as { replaceBodyHtml: string };
       expect(call.replaceBodyHtml).toContain(expectedBody);
-      if (count === 2) {
-        expect(mockBuildPressImageUrl).toHaveBeenLastCalledWith(
-          photos[1],
-          "gallery",
-          413,
-          656,
-          "no",
-        );
-      }
-      if (count === 4) {
-        expect(mockBuildPressImageUrl).toHaveBeenCalledWith(
-          photos[3],
-          "gallery",
-          413,
-          656,
-          "no",
-        );
+      const renderedBodyPhotos = mockBuildPressImageUrl.mock.calls.filter((call) => call[1] === "gallery");
+      expect(renderedBodyPhotos).toHaveLength(expectedBodyIndex === null ? 0 : 1);
+      if (expectedBodyIndex !== null) {
+        expect(renderedBodyPhotos[0]?.[0]).toBe(photos[expectedBodyIndex]);
+        expect(renderedBodyPhotos[0]?.slice(1)).toEqual(["gallery", 413, 656, "no"]);
       }
     }
   });
@@ -926,6 +972,56 @@ describe("press PDF rendering", () => {
       orientation: "horizontal",
     })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
     expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
+  });
+
+  describe("planned creator image authorization", () => {
+    const contentWithMember = (key: string): PressContent => ({
+      ...contentFixture,
+      banner: null,
+      members: [{ name: "Member", photo: { key, alt: "Member portrait" } }],
+    });
+
+    it.each([
+      { kind: "foreign legacy member-image key", key: "creators/creator_other/press/member.jpg", consultsLibrary: false },
+      { kind: "unowned library member-image key", key: libraryKey, consultsLibrary: true },
+    ])("rejects a $kind before metadata or storage I/O", async ({ key, consultsLibrary }) => {
+      mockCanUseAsset.mockResolvedValue(false);
+
+      await expect(resolveCreatorOneSheetSlotGeometry({
+        creator,
+        content: contentWithMember(key),
+        orientation: "horizontal",
+      })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+
+      expect(mockCanUseAsset).toHaveBeenCalledTimes(consultsLibrary ? 1 : 0);
+      if (consultsLibrary) {
+        expect(mockCanUseAsset).toHaveBeenCalledWith({ creatorId: creator.id, isAdmin: false }, key);
+      }
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(mockStorageDownload).not.toHaveBeenCalled();
+      expect(mockBuildPressImageUrl).not.toHaveBeenCalled();
+    });
+
+    it("retains authorized admin access to a library member image", async () => {
+      mockCanUseAsset.mockImplementation((actor: { isAdmin: boolean }) => actor.isAdmin);
+      mockDbSelect.mockReturnValueOnce({
+        from: () => ({
+          where: () => ({ limit: () => Promise.resolve([{ width: 300, height: 400 }]) }),
+        }),
+      });
+
+      const targets = await resolveCreatorOneSheetSlotGeometry({
+        creator,
+        content: contentWithMember(libraryKey),
+        orientation: "horizontal",
+        isAdmin: true,
+      });
+
+      expect(targets.filter((target) => target.slot === "member")).toHaveLength(1);
+      expect(mockCanUseAsset).toHaveBeenCalledWith({ creatorId: creator.id, isAdmin: true }, libraryKey);
+      expect(mockDbSelect).toHaveBeenCalledOnce();
+      expect(mockStorageDownload).not.toHaveBeenCalled();
+    });
   });
 
   describe("render-time press image authorization", () => {

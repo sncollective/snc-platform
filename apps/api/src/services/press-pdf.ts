@@ -519,6 +519,15 @@ const oneSheetLeadPointer = (content: PressContent, vertical: boolean): string =
   ? (content.aboutPhoto ? "/aboutPhoto" : content.banner ? "/banner" : "/gallery/0")
   : (content.banner ? "/banner" : content.gallery[0] ? "/gallery/0" : "/aboutPhoto");
 
+const selectOneSheetMembers = (
+  content: Pick<PressContent, "members">,
+): PressContent["members"] => content.members.slice(0, 4);
+
+const selectOneSheetHighlights = (
+  content: Pick<PressContent, "highlights">,
+  vertical: boolean,
+): PressContent["highlights"] => content.highlights.slice(0, vertical ? 2 : 3);
+
 const resolveMemberImagePlan = async (
   member: PressContent["members"][number],
   vertical: boolean,
@@ -549,23 +558,29 @@ export type CreatorOneSheetSlotGeometryInput = {
   readonly creator: RenderCreatorOneSheetInput["creator"];
   readonly content: PressContent;
   readonly orientation: Exclude<OneSheetOrientation, "auto">;
+  /** Admin authorization is derived from the authenticated session by the caller. */
+  readonly isAdmin?: boolean;
 };
 
-/** Resolve the image raster targets selected by the creator sheet template. */
+/** Resolve creator-sheet raster targets only after authorizing every referenced press/library key for the actor. */
 export const resolveCreatorOneSheetSlotGeometry = async (
   input: CreatorOneSheetSlotGeometryInput,
 ): Promise<readonly PlannedPressImageTarget[]> => {
+  await validateOwnedPressKeys(input.content, {
+    creatorId: input.creator.id,
+    isAdmin: input.isAdmin ?? false,
+  });
   const vertical = input.orientation === "vertical";
   const targets: PlannedPressImageTarget[] = [];
   const lead = oneSheetLeadImage(input.content, vertical);
   if (lead) targets.push(plannedTarget(oneSheetLeadTarget(vertical), ["content", "variant"]));
-  for (const member of input.content.members.slice(0, 4)) {
+  for (const member of selectOneSheetMembers(input.content)) {
     if (!member.photo) continue;
     const plan = await resolveMemberImagePlan(member, vertical);
     targets.push(plannedTarget(plan.target, ["uploaded-dimensions", "variant"]));
   }
   const highlightTarget = highlightImageTarget(vertical);
-  for (const highlight of input.content.highlights.slice(0, vertical ? 2 : 3)) {
+  for (const highlight of selectOneSheetHighlights(input.content, vertical)) {
     if (highlight.coverArt) targets.push(plannedTarget(highlightTarget, ["variant"]));
   }
   return targets;
@@ -643,8 +658,8 @@ const oneSheetHtml = async (input: {
     ...qrOptions,
     color: { dark: QR_DARK, light: QR_LIGHT },
   });
-  const selectedMembers = content.members.slice(0, 4);
-  const selectedHighlights = content.highlights.slice(0, vertical ? 2 : 3);
+  const selectedMembers = selectOneSheetMembers(content);
+  const selectedHighlights = selectOneSheetHighlights(content, vertical);
   if (capture) {
     recordSelection(capture, "members", selectedMembers.map((_, index) => `/members/${index}`), content.members.length, selectedMembers.length, "members cap 4");
     recordSelection(capture, "highlights", selectedHighlights.map((_, index) => `/highlights/${index}`), content.highlights.length, selectedHighlights.length, `highlights ${vertical ? "vertical" : "horizontal"} cap ${vertical ? 2 : 3}`);
@@ -811,6 +826,14 @@ export const resolveReleaseSheetSlotGeometry = async (
 
 export type ReleaseEpkSlotGeometryInput = Pick<RenderReleaseEpkInput, "release" | "creatorId">;
 
+const selectEpkBodyPhoto = (
+  release: ReleaseOneSheet,
+  mode: "solo" | "triptych",
+): { readonly index: number; readonly photo: PressImage | null } => {
+  const index = mode === "triptych" ? 3 : 1;
+  return { index, photo: release.photos[index] ?? null };
+};
+
 /** Resolve the planned image targets selected by the EPK template mode. */
 export const resolveReleaseEpkSlotGeometry = async (
   input: ReleaseEpkSlotGeometryInput,
@@ -823,7 +846,7 @@ export const resolveReleaseEpkSlotGeometry = async (
       ["content", "variant"],
     ));
   }
-  if (input.release.photos[mode === "triptych" ? 3 : 1]) {
+  if (selectEpkBodyPhoto(input.release, mode).photo) {
     targets.push(plannedTarget(epkDuoTarget(), ["content", "variant"]));
   }
   if (input.release.artKey) targets.push(plannedTarget(epkCoverTarget(), ["content"]));
@@ -1018,9 +1041,9 @@ const releaseEpkSheet = async (
     ?? (heroImage ? await resolvePrintImageUrl(heroImage, creatorId, heroSpec, capture, release.photos[0] ? "/photos/0" : "/artKey", "hero") : null);
   // Mode-dependent body slot: solo hero (photos.length < 3) -> photos[1];
   // triptych -> photos[3] (outside the panel slice). Single-photo configs render bodyless.
-  const bodyImage = release.photos[mode === "triptych" ? 3 : 1] ?? null;
+  const { index: bodyPhotoIndex, photo: bodyImage } = selectEpkBodyPhoto(release, mode);
   const duoSrc = bodyImage
-    ? await resolvePrintImageUrl(bodyImage, creatorId, duoSpec, capture, `/photos/${mode === "triptych" ? 3 : 1}`, "body")
+    ? await resolvePrintImageUrl(bodyImage, creatorId, duoSpec, capture, `/photos/${bodyPhotoIndex}`, "body")
     : null;
   const coverSrc = release.artKey
     ? await resolvePrintImageUrl(
