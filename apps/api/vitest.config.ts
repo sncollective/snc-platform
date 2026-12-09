@@ -1,7 +1,12 @@
 import { defineConfig } from "vitest/config";
 
+const parsedMaxWorkers = Number.parseInt(process.env.VITEST_MAX_WORKERS ?? "", 10);
+const maxWorkers =
+  Number.isInteger(parsedMaxWorkers) && parsedMaxWorkers > 0 ? parsedMaxWorkers : undefined;
+
 export default defineConfig({
   test: {
+    ...(maxWorkers !== undefined ? { maxWorkers } : {}),
     exclude: ["tests/integration/**", "node_modules/**"],
     restoreMocks: true,
     mockReset: true,

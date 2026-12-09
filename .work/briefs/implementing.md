@@ -41,6 +41,17 @@ the end of the commit body. The trailer keeps commits findable with
 Commit before reporting when following that practice. The tests check runs in
 place in the current checkout and includes uncommitted product changes.
 
+When running as a delegated assignee in an isolated git worktree during a
+parallel wave:
+
+- Run targeted tests for the files and workspaces you changed (plus typecheck
+  for affected workspaces), rather than running the full multi-workspace
+  `bun run test:unit` or `nextup check` inside the worktree. The orchestrator
+  runs the shared batched `nextup check` once on `main` after landing the wave.
+- Do not edit `.work/` orchestration records, run `nextup submit`/`move`, or
+  invoke closing reviews yourself — commit your product and test changes with
+  the `Item: <prefix>` trailer and return your final report.
+
 Update standing docs whose assertions, links or references the change makes
 untrue. Keep them in current-state wording and include them in the delivery
 rather than excluding affected docs in Boundaries.
