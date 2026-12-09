@@ -117,7 +117,12 @@ streamingConnectRoutes.post(
     const user = c.get("user");
     const { creatorId } = c.req.valid("json");
 
-    await requireCreatorPermission(user.id, creatorId, "manageMembers");
+    await requireCreatorPermission(
+      user.id,
+      creatorId,
+      "manageStreaming",
+      c.get("roles"),
+    );
 
     const result = startTwitchConnect(user.id, creatorId);
     if (!result.ok) throw result.error;
@@ -185,7 +190,12 @@ streamingConnectRoutes.post(
     const user = c.get("user");
     const { creatorId } = c.req.valid("json");
 
-    await requireCreatorPermission(user.id, creatorId, "manageMembers");
+    await requireCreatorPermission(
+      user.id,
+      creatorId,
+      "manageStreaming",
+      c.get("roles"),
+    );
 
     const result = startYouTubeConnect(user.id, creatorId);
     if (!result.ok) throw result.error;

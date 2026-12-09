@@ -119,7 +119,10 @@ const ctx = setupRouteTest({
 // ── Tests ──
 
 describe("POST /api/streaming/connect/twitch/start", () => {
-  it("returns authorization URL for authenticated owner", async () => {
+  it("returns authorization URL for a member who holds manageStreaming", async () => {
+    const roles = ["stakeholder", "admin"];
+    ctx.auth.roles = roles;
+
     const res = await ctx.app.request("/api/streaming/connect/twitch/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -130,7 +133,14 @@ describe("POST /api/streaming/connect/twitch/start", () => {
     const body = await res.json() as { authorizationUrl: string };
     expect(body.authorizationUrl).toContain("twitch.tv");
     expect(mockStartTwitchConnect).toHaveBeenCalledWith("user_test123", "creator-1");
-    expect(mockRequireCreatorPermission).toHaveBeenCalledWith("user_test123", "creator-1", "manageMembers");
+    expect(mockRequireCreatorPermission).toHaveBeenCalledWith(
+      "user_test123",
+      "creator-1",
+      "manageStreaming",
+      roles,
+    );
+    // The roles requireAuth hydrated are handed over as they are, not looked up again.
+    expect(mockRequireCreatorPermission.mock.calls[0]?.[3]).toBe(roles);
   });
 
   it("returns 401 when not authenticated", async () => {
@@ -146,7 +156,7 @@ describe("POST /api/streaming/connect/twitch/start", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 403 when user lacks owner permission", async () => {
+  it("returns 403 and starts no OAuth flow when the caller lacks manageStreaming permission", async () => {
     const { ForbiddenError } = await import("@snc/shared");
     mockRequireCreatorPermission.mockRejectedValue(new ForbiddenError("Insufficient permissions"));
 
@@ -157,6 +167,13 @@ describe("POST /api/streaming/connect/twitch/start", () => {
     });
 
     expect(res.status).toBe(403);
+    expect(mockRequireCreatorPermission).toHaveBeenCalledWith(
+      "user_test123",
+      "creator-1",
+      "manageStreaming",
+      [],
+    );
+    expect(mockStartTwitchConnect).not.toHaveBeenCalled();
   });
 
   it("returns 400 when creatorId is missing", async () => {
@@ -308,7 +325,10 @@ describe("GET /api/streaming/connect/twitch/callback", () => {
 });
 
 describe("POST /api/streaming/connect/youtube/start", () => {
-  it("returns authorization URL for authenticated owner", async () => {
+  it("returns authorization URL for a member who holds manageStreaming", async () => {
+    const roles = ["stakeholder"];
+    ctx.auth.roles = roles;
+
     const res = await ctx.app.request("/api/streaming/connect/youtube/start", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -319,6 +339,12 @@ describe("POST /api/streaming/connect/youtube/start", () => {
     const body = await res.json() as { authorizationUrl: string };
     expect(body.authorizationUrl).toContain("google.com");
     expect(mockStartYouTubeConnect).toHaveBeenCalledWith("user_test123", "creator-1");
+    expect(mockRequireCreatorPermission).toHaveBeenCalledWith(
+      "user_test123",
+      "creator-1",
+      "manageStreaming",
+      roles,
+    );
   });
 
   it("returns 401 when not authenticated", async () => {
@@ -334,7 +360,7 @@ describe("POST /api/streaming/connect/youtube/start", () => {
     expect(res.status).toBe(401);
   });
 
-  it("returns 403 when user lacks owner permission", async () => {
+  it("returns 403 and starts no OAuth flow when the caller lacks manageStreaming permission", async () => {
     const { ForbiddenError } = await import("@snc/shared");
     mockRequireCreatorPermission.mockRejectedValue(new ForbiddenError("Insufficient permissions"));
 
@@ -345,6 +371,13 @@ describe("POST /api/streaming/connect/youtube/start", () => {
     });
 
     expect(res.status).toBe(403);
+    expect(mockRequireCreatorPermission).toHaveBeenCalledWith(
+      "user_test123",
+      "creator-1",
+      "manageStreaming",
+      [],
+    );
+    expect(mockStartYouTubeConnect).not.toHaveBeenCalled();
   });
 
   it("propagates service error when YouTube is not configured", async () => {

@@ -26,7 +26,15 @@ export const getCreatorMemberships = async (
 
 /**
  * Check whether a user has a specific permission for a creator entity.
- * Admin platform-role bypasses all checks.
+ *
+ * The platform `admin` role bypasses every check and each bypass is audited: one
+ * `creator_authz_admin_bypass` log line carrying only the user, creator and permission ids.
+ * No other outcome is logged here. In particular a non-admin `false` result is silent, so
+ * the caller chooses the refusal status (403, or 404 where existence must not leak) and logs
+ * the request-scoped denial itself.
+ *
+ * When `userRoles` is prefetched (e.g. the Hono context after `requireAuth`), the
+ * `getUserRoles` DB query is skipped. An admin is admitted before any membership lookup.
  */
 export const checkCreatorPermission = async (
   userId: string,
@@ -35,7 +43,18 @@ export const checkCreatorPermission = async (
   userRoles?: string[],
 ): Promise<boolean> => {
   const roles = userRoles ?? await getUserRoles(userId);
-  if (roles.includes("admin")) return true;
+  if (roles.includes("admin")) {
+    rootLogger.info(
+      {
+        event: "creator_authz_admin_bypass",
+        userId,
+        creatorId,
+        permission,
+      },
+      "Creator permission granted by admin bypass",
+    );
+    return true;
+  }
 
   const rows = await db
     .select({ role: creatorMembers.role })

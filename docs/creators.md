@@ -32,7 +32,7 @@ The three team roles and their permissions, defined in `CREATOR_ROLE_PERMISSIONS
 | `manageStreaming` | yes | no | no |
 | `viewPrivate` | yes | yes | yes |
 
-Permission checks are enforced server-side by `requireCreatorPermission()` in `apps/api/src/services/creator-team.ts`. Platform admins bypass all creator permission checks -- if the user has the `admin` platform role, every permission returns `true` regardless of team membership.
+Permission checks are enforced server-side by `requireCreatorPermission()` in `apps/api/src/services/creator-team.ts`. Platform admins bypass all creator permission checks -- if the user has the `admin` platform role, every permission returns `true` regardless of team membership. Each bypass is audited with a `creator_authz_admin_bypass` event (see [logging.md](logging.md)).
 
 ### Who Can Create Creator Entities
 

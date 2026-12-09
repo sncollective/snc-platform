@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 
 import { Hono } from "hono";
+import type { Context } from "hono";
+import type { PinoLogger } from "hono-pino";
 import { describeRoute, resolver } from "hono-openapi";
-import { eq, and, asc, gt, or, isNull, gte, ne } from "drizzle-orm";
+import { eq, and, asc, or, isNull, isNotNull, gte, inArray } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 
 import {
   CreateProjectSchema,
@@ -12,10 +15,11 @@ import {
   ProjectResponseSchema,
   ProjectsResponseSchema,
   CalendarEventsResponseSchema,
+  CREATOR_ROLE_PERMISSIONS,
+  ForbiddenError,
   NotFoundError,
-  AppError,
 } from "@snc/shared";
-import type { Project } from "@snc/shared";
+import type { Project, Role } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -23,7 +27,6 @@ import { projects } from "../db/schema/project.schema.js";
 import { calendarEvents } from "../db/schema/calendar.schema.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";
 import { requireAuth } from "../middleware/require-auth.js";
-import { requireRole } from "../middleware/require-role.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import {
   ERROR_400,
@@ -33,7 +36,13 @@ import {
 } from "../lib/openapi-errors.js";
 import { buildCursorCondition, buildPaginatedResponse, decodeCursor } from "../lib/cursor.js";
 import { toEventResponse } from "../lib/calendar-helpers.js";
-import { requireCreatorPermission } from "../services/creator-team.js";
+import { rootLogger } from "../logging/logger.js";
+import type { Logger } from "../logging/logger.js";
+import {
+  checkCreatorPermission,
+  getCreatorMemberships,
+  requireCreatorPermission,
+} from "../services/creator-team.js";
 import { generateUniqueSlug } from "../services/slug.js";
 import { toISO, toISOOrNull } from "../lib/response-helpers.js";
 import { IdParam } from "./route-params.js";
@@ -70,13 +79,139 @@ const findProjectByIdOrSlug = async (param: string): Promise<ProjectRow | undefi
   return row;
 };
 
+/** Request-scoped logger, or the root logger where no request logger is installed. */
+const requestLogger = (c: Context<AuthEnv>): PinoLogger | Logger =>
+  c.var?.logger ?? rootLogger;
+
+/** Org roles hydrated for this request by `requireAuth`. */
+const getRoles = (c: Context<AuthEnv>): Role[] => c.get("roles");
+
+/**
+ * Refuse a caller who holds no `stakeholder` org role. No private row's existence is at
+ * stake on this path, so the refusal is a logged 403.
+ */
+const denyWithoutStakeholder = (c: Context<AuthEnv>): never => {
+  requestLogger(c).warn(
+    { event: "authz_denial", userId: c.get("user").id, requiredRoles: ["stakeholder"] },
+    "Authorization denied — insufficient permissions",
+  );
+  throw new ForbiddenError("Insufficient permissions");
+};
+
+/**
+ * Authorize a collection or create request before any project is read or written.
+ *
+ * A governance scope (`creatorId === null`) requires the `stakeholder` org role; a creator
+ * scope requires `manageScheduling` on that creator, with the platform-admin bypass inside
+ * `requireCreatorPermission`. Both refusals are 403: no project row is addressed.
+ */
+const requireProjectAccess = async (
+  c: Context<AuthEnv>,
+  creatorId: string | null,
+): Promise<void> => {
+  if (creatorId === null) {
+    if (!getRoles(c).includes("stakeholder")) denyWithoutStakeholder(c);
+    return;
+  }
+  await requireCreatorPermission(c.get("user").id, creatorId, "manageScheduling", getRoles(c));
+};
+
+/**
+ * Authorize a request against a project row that has already been resolved.
+ *
+ * A refusal is the same 404 as a missing row, so an id or slug cannot be used to tell an
+ * existing project the caller may not access from one that does not exist; only the
+ * server-side log records that a row existed. Only an explicit authorization refusal takes
+ * this path — database and service failures propagate unchanged.
+ */
+const requireExistingProjectAccess = async (
+  c: Context<AuthEnv>,
+  row: ProjectRow,
+): Promise<void> => {
+  const user = c.get("user");
+
+  if (row.creatorId === null) {
+    if (!getRoles(c).includes("stakeholder")) {
+      requestLogger(c).warn(
+        {
+          event: "authz_denial",
+          userId: user.id,
+          projectId: row.id,
+          requiredRoles: ["stakeholder"],
+        },
+        "Authorization denied — insufficient permissions",
+      );
+      throw new NotFoundError("Project not found");
+    }
+    return;
+  }
+
+  const allowed = await checkCreatorPermission(
+    user.id,
+    row.creatorId,
+    "manageScheduling",
+    getRoles(c),
+  );
+  if (!allowed) {
+    requestLogger(c).warn(
+      {
+        event: "creator_authz_denial",
+        userId: user.id,
+        projectId: row.id,
+        creatorId: row.creatorId,
+        permission: "manageScheduling",
+      },
+      "Creator permission denied",
+    );
+    throw new NotFoundError("Project not found");
+  }
+};
+
+/**
+ * Visibility predicate for the unfiltered project list, applied in SQL before pagination.
+ *
+ * Governance projects are visible to stakeholders only. Creator projects are visible for
+ * creators whose membership role grants `manageScheduling` and, without a membership
+ * lookup, to org admins — who see no governance rows unless they are also stakeholders.
+ *
+ * Returns `undefined` when no row is restricted. A caller with neither governance access nor
+ * any manageable creator is refused with 403 before any project query runs.
+ */
+const resolveListVisibility = async (c: Context<AuthEnv>): Promise<SQL | undefined> => {
+  const stakeholder = getRoles(c).includes("stakeholder");
+
+  if (getRoles(c).includes("admin")) {
+    return stakeholder ? undefined : isNotNull(projects.creatorId);
+  }
+
+  const manageableCreatorIds = (await getCreatorMemberships(c.get("user").id))
+    .filter((membership) => CREATOR_ROLE_PERMISSIONS[membership.role].manageScheduling)
+    .map((membership) => membership.creatorId);
+
+  if (manageableCreatorIds.length === 0) {
+    if (stakeholder) return isNull(projects.creatorId);
+    denyWithoutStakeholder(c);
+  }
+
+  const creatorRows = inArray(projects.creatorId, manageableCreatorIds);
+  return stakeholder ? or(isNull(projects.creatorId), creatorRows) : creatorRows;
+};
+
 // ── Public API ──
 
-/** Project CRUD for internal stakeholders. */
+/**
+ * Project CRUD for co-op governance stakeholders and authorized creator-team members.
+ *
+ * Governance projects (`creatorId === null`) require the `stakeholder` org role; creator
+ * projects require `manageScheduling` on the project's creator, with the platform-admin
+ * bypass. An `admin` role alone does not imply `stakeholder`.
+ */
 export const projectRoutes = new Hono<AuthEnv>();
 
 projectRoutes.use("*", requireAuth);
-projectRoutes.use("*", requireRole("stakeholder"));
+// No router-wide role guard. Each handler authorizes once the project's tenant is known:
+// a blanket requireRole("stakeholder") 403'd creator members who hold no org role before
+// their creator permission was ever checked.
 
 // ── GET /projects — List projects ──
 
@@ -104,15 +239,20 @@ projectRoutes.get(
     const { creatorId, completed, cursor, limit } =
       c.req.valid("query");
 
-    const conditions = [];
+    const conditions: SQL[] = [];
 
     if (creatorId !== undefined) {
+      await requireProjectAccess(c, creatorId);
+      // Stakeholders keep governance projects alongside the creator's; everyone else
+      // sees the creator's projects only.
       conditions.push(
-        or(
-          eq(projects.creatorId, creatorId),
-          isNull(projects.creatorId),
-        )!,
+        getRoles(c).includes("stakeholder")
+          ? or(eq(projects.creatorId, creatorId), isNull(projects.creatorId))!
+          : eq(projects.creatorId, creatorId),
       );
+    } else {
+      const visibility = await resolveListVisibility(c);
+      if (visibility !== undefined) conditions.push(visibility);
     }
     if (completed !== undefined) {
       conditions.push(eq(projects.completed, completed));
@@ -167,7 +307,6 @@ projectRoutes.get(
         },
       },
       401: ERROR_401,
-      403: ERROR_403,
       404: ERROR_404,
     },
   }),
@@ -180,6 +319,8 @@ projectRoutes.get(
     if (!row) {
       throw new NotFoundError("Project not found");
     }
+
+    await requireExistingProjectAccess(c, row);
 
     return c.json({ project: toProjectResponse(row) });
   },
@@ -210,11 +351,8 @@ projectRoutes.post(
   async (c) => {
     const data = c.req.valid("json");
     const user = c.get("user");
-    const roles = (c.get("roles") as string[] | undefined) ?? [];
 
-    if (data.creatorId) {
-      await requireCreatorPermission(user.id, data.creatorId, "manageScheduling", roles);
-    }
+    await requireProjectAccess(c, data.creatorId);
 
     const id = randomUUID();
     const now = new Date();
@@ -231,7 +369,7 @@ projectRoutes.post(
         name: data.name,
         slug,
         description: data.description,
-        creatorId: data.creatorId ?? null,
+        creatorId: data.creatorId,
         createdBy: user.id,
         completed: false,
         createdAt: now,
@@ -261,7 +399,6 @@ projectRoutes.patch(
       },
       400: ERROR_400,
       401: ERROR_401,
-      403: ERROR_403,
       404: ERROR_404,
     },
   }),
@@ -276,6 +413,8 @@ projectRoutes.patch(
     if (!existing) {
       throw new NotFoundError("Project not found");
     }
+
+    await requireExistingProjectAccess(c, existing);
 
     const updates: Record<string, unknown> = { updatedAt: new Date() };
     if (data.name !== undefined) {
@@ -317,7 +456,6 @@ projectRoutes.delete(
     responses: {
       204: { description: "Project deleted" },
       401: ERROR_401,
-      403: ERROR_403,
       404: ERROR_404,
     },
   }),
@@ -330,6 +468,8 @@ projectRoutes.delete(
     if (!existing) {
       throw new NotFoundError("Project not found");
     }
+
+    await requireExistingProjectAccess(c, existing);
 
     await db.delete(projects).where(eq(projects.id, existing.id));
 
@@ -355,7 +495,6 @@ projectRoutes.get(
       },
       400: ERROR_400,
       401: ERROR_401,
-      403: ERROR_403,
       404: ERROR_404,
     },
   }),
@@ -370,6 +509,8 @@ projectRoutes.get(
     if (!project) {
       throw new NotFoundError("Project not found");
     }
+
+    await requireExistingProjectAccess(c, project);
 
     const now = new Date();
 

@@ -11,10 +11,13 @@ revisit_if:
 
 # Position: Authorization model — two orthogonal systems (org roles + per-creator permissions)
 
-**Status: held.** The two-system architecture is sound and kept. What is *not* settled is its
-**completeness**: a multi-month migration off coarse org-role route gating onto fine-grained
-per-creator permissions is still in progress, and `manageStreaming` is only half-adopted. Those
-are tracked cleanup, not an architecture change.
+**Status: held.** The two-system architecture is sound and kept. The migration off coarse
+org-role route gating onto fine-grained per-creator permissions is complete on the surfaces
+audited here: the `requireRole("stakeholder")` gates that remain sit on governance surfaces
+(calendar, dashboard, emissions, booking review), and `manageStreaming` gates stream-key
+management, creator simulcast management, the Twitch and YouTube OAuth starts, the creator
+playout routes, and the Streaming and Programming manage-nav items. What remains open is
+performance — the uncached role lookups below — not authorization.
 
 ## The stance
 
@@ -48,15 +51,16 @@ duplication of the matrix itself.
 ### Where the two intersect (the seams)
 
 - **The `admin` bypass.** `checkCreatorPermission` returns `true` immediately if org roles
-  include `admin` (`creator-team.ts:38`). Platform admins get implicit owner-level access to
-  every creator. `stakeholder` does **not** bypass. This is correct and intended — but it is
-  **silent** (no audit log, unlike the `ForbiddenError` path that logs denials).
+  include `admin`. Platform admins get implicit owner-level access to every creator.
+  `stakeholder` does **not** bypass. Each grant through the bypass is audited: one
+  `creator_authz_admin_bypass` log line carrying the user, creator and permission ids, the
+  counterpart of the `creator_authz_denial` line the `ForbiddenError` path emits.
 - **A third, ad-hoc access tier.** `content-access.ts:81` grants free content access to
   stakeholders *and* creator members — a separate path from both systems above. Conceptually
   this is a third authorization surface; flagged as a watch item (a fourth would mean the
   "two orthogonal systems" framing is leaking).
 
-## How it got here (why it's incomplete, not wrong)
+## How it got here (why it was incomplete, not wrong)
 
 The model **accreted, then was rationalized** — the docs declaring it "deliberate" were written
 *after* the split already existed:
@@ -74,32 +78,28 @@ The model **accreted, then was rationalized** — the docs declaring it "deliber
 - **2026-06-20** — calendar checkbox fix removed the last `requireRole("stakeholder")` blanket
   guard from `creator-events.routes.ts` (a creator member without an org role was 403'd before
   their creator permission was checked). This was a symptom of the half-finished migration.
+- **2026-12** — the project routes dropped the remaining blanket `requireRole("stakeholder")`
+  over creator-scoped work and authorize per handler on the stored project's tenant; the OAuth
+  starts gate on `manageStreaming`, the manage nav reads the matrix for it, and the admin
+  bypass is audited.
 
 The throughline: the platform has been **incrementally shedding coarse `requireRole` route
 gating on creator-scoped operations in favor of fine-grained `requireCreatorPermission`** since
-March. It is not done.
+March. The authorization side of that migration is done; the uncached-lookup follow-up is open.
 
-## Open gaps (verified 2026-06-20, in code — not yet fixed)
+## Open gaps
 
-These are the concrete, grounded smells. They are *cleanup within the model*, scoped as a work
-item, not reasons to redesign:
+One gap from the 2026-06-20 code audit remains. It is performance, not authorization, and
+belongs in its own item:
 
-1. **One remaining live dual-gate (latent 403 bug).** `project.routes.ts:82` applies a
-   router-wide `requireRole("stakeholder")` over a per-handler
-   `requireCreatorPermission("manageScheduling")` (`:219`). A creator member with
-   `manageScheduling` but no `stakeholder` role is 403'd creating a project — the exact bug
-   class fixed in creator-events today. (creator-events is now clean.)
-2. **`manageStreaming` is half-adopted.** The permission exists in the matrix (added 2026-04-24,
-   owner-only) and is used correctly in `stream-keys.ts:41` + `simulcast.ts:61`, but:
-   - `streaming-connect.routes.ts:60,141` gates OAuth connect/disconnect on **`manageMembers`**
-     — the wrong permission (should be `manageStreaming`).
-   - `manage.tsx:114` hard-codes the Streaming nav as `memberRole !== "owner"` with a **stale
-     comment** ("not in permission matrix") — it *is* in the matrix; the client ignores the
-     matrix it imports.
-3. **No caching** on either `getUserRoles` (per request) or `checkCreatorPermission` (per call)
-   — N+1 risk in loops (feed pin, bulk ops). Perf, not correctness.
-4. **Silent admin bypass** — no audit trail when an org admin acts via the creator-permission
-   bypass.
+1. **No caching** on either `getUserRoles` (per request) or `checkCreatorPermission` (per
+   call) — N+1 risk in loops (feed pin, bulk ops). Prefetched roles already remove the
+   duplicate query on the paths that thread them through (`requireAuth` hydrates the org roles
+   once per request). A cross-request cache would add stale-allow/stale-deny behavior and need
+   invalidation when roles or memberships change — an authorization-correctness concern, not a
+   local memoization — so the follow-up starts by measuring query counts at the feed and bulk
+   call sites and defines freshness and invalidation tests before choosing a request-scoped
+   memo or a TTL cache.
 
 ## Rejected alternatives (load-bearing)
 
@@ -117,3 +117,12 @@ item, not reasons to redesign:
 - **better-auth admin/roles plugin instead of the hand-rolled `user_roles` table.** Not
   adopted — the hand-rolled table predates a stable plugin and supports multi-role per user
   cleanly; revisit only if the plugin subsumes it without regressions.
+
+## Revisions
+
+- **2026-12-09 — correction.** The three authorization gaps recorded on 2026-06-20 as open are
+  closed in code; the position is unchanged. Project routes authorize per handler on the
+  stored project's tenant (governance → `stakeholder`, creator → `manageScheduling`), and a
+  refused existing project answers 404 like a missing one. The Twitch and YouTube OAuth starts
+  gate on `manageStreaming` and the Streaming manage-nav item reads the matrix for it. Each
+  admin bypass emits `creator_authz_admin_bypass`. The uncached-lookup gap stays open.

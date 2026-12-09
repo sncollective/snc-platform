@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
+import { CREATOR_MEMBER_ROLES, CREATOR_ROLE_PERMISSIONS } from "@snc/shared";
+import type { CreatorMemberRole } from "@snc/shared";
+
 import { extractRouteComponent } from "../../../../helpers/route-test-utils.js";
 import { createRouterMock } from "../../../../helpers/router-mock.js";
 
@@ -52,10 +55,36 @@ const ManageLayout = extractRouteComponent(
 
 const CREATOR = { id: "creator-123", handle: "my-band", displayName: "My Band" };
 
+/** The manage-nav items gated on `manageStreaming`. */
+const MANAGE_STREAMING_ITEMS = ["Streaming", "Programming"] as const;
+
+const renderManage = (memberRole: CreatorMemberRole, isAdmin: boolean): void => {
+  mockUseLoaderData.mockReturnValue({
+    creator: CREATOR,
+    memberRole,
+    isAdmin,
+    userId: "u1",
+  });
+
+  render(<ManageLayout />);
+};
+
+/** Links carrying this exact name; zero means the nav item is not rendered at all. */
+const linkCount = (label: string): number => screen.queryAllByRole("link", { name: label }).length;
+
+const ORIGINAL_EDITOR_MANAGE_STREAMING = CREATOR_ROLE_PERMISSIONS.editor.manageStreaming;
+
+/** The matrix is a readonly `as const` object; one entry changes for a single test. */
+const setEditorManageStreaming = (value: boolean): void => {
+  (CREATOR_ROLE_PERMISSIONS.editor as { manageStreaming: boolean }).manageStreaming = value;
+};
+
 // ── Lifecycle ──
 
 afterEach(() => {
   vi.restoreAllMocks();
+  // A matrix override must not leak into the real-matrix cases.
+  setEditorManageStreaming(ORIGINAL_EDITOR_MANAGE_STREAMING);
 });
 
 beforeEach(() => {
@@ -64,59 +93,43 @@ beforeEach(() => {
 
 // ── Tests ──
 
-describe("ManageLayout — permission-aware nav visibility", () => {
-  it("shows the Programming nav item for an owner (manageStreaming = true)", () => {
-    mockUseLoaderData.mockReturnValue({
-      creator: CREATOR,
-      memberRole: "owner",
-      isAdmin: false,
-      userId: "u1",
+describe("ManageLayout — Streaming and Programming follow the permission matrix", () => {
+  describe.each(CREATOR_MEMBER_ROLES)("member role %s", (memberRole: CreatorMemberRole) => {
+    it.each([
+      ["as a platform admin", true],
+      ["as a team member", false],
+    ] as const)("gates both items on manageStreaming %s", (_case, isAdmin) => {
+      const expectedVisible = isAdmin || CREATOR_ROLE_PERMISSIONS[memberRole].manageStreaming;
+
+      renderManage(memberRole, isAdmin);
+
+      for (const label of MANAGE_STREAMING_ITEMS) {
+        const count = linkCount(label);
+        if (expectedVisible) {
+          // Dual-rendered (sidebar + mobile chip bar), so at least one link exists.
+          expect(count).toBeGreaterThan(0);
+        } else {
+          expect(count).toBe(0);
+        }
+      }
     });
-
-    render(<ManageLayout />);
-
-    // Dual-rendered (sidebar + mobile chip bar), so at least one link exists.
-    expect(screen.getAllByRole("link", { name: "Programming" }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("link", { name: "Library" }).length).toBeGreaterThan(0);
   });
 
-  it("shows the Programming nav item for a platform admin", () => {
-    mockUseLoaderData.mockReturnValue({
-      creator: CREATOR,
-      memberRole: "viewer",
-      isAdmin: true,
-      userId: "u1",
-    });
+  it("shows both items for an editor once the matrix grants editors manageStreaming", () => {
+    // A hard-coded owner check on Streaming would keep Streaming hidden here while
+    // Programming, which reads the matrix, appears.
+    setEditorManageStreaming(true);
 
-    render(<ManageLayout />);
+    renderManage("editor", false);
 
-    expect(screen.getAllByRole("link", { name: "Programming" }).length).toBeGreaterThan(0);
+    expect(linkCount("Streaming")).toBeGreaterThan(0);
+    expect(linkCount("Programming")).toBeGreaterThan(0);
   });
 
-  it("hides the Programming nav item for a viewer-role member", () => {
-    mockUseLoaderData.mockReturnValue({
-      creator: CREATOR,
-      memberRole: "viewer",
-      isAdmin: false,
-      userId: "u1",
-    });
+  it("still hides items whose permission the role lacks", () => {
+    renderManage("viewer", false);
 
-    render(<ManageLayout />);
-
-    expect(screen.queryByRole("link", { name: "Programming" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Library" })).toBeNull();
-  });
-
-  it("hides the Programming nav item for an editor-role member (manageStreaming = false)", () => {
-    mockUseLoaderData.mockReturnValue({
-      creator: CREATOR,
-      memberRole: "editor",
-      isAdmin: false,
-      userId: "u1",
-    });
-
-    render(<ManageLayout />);
-
-    expect(screen.queryByRole("link", { name: "Programming" })).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Overview" }).length).toBeGreaterThan(0);
   });
 });

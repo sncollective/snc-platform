@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import type React from "react";
 
-import type { CreatorProfileResponse, CreatorMemberRole, CreatorPermission } from "@snc/shared";
+import type { CreatorProfileResponse, CreatorMemberRole } from "@snc/shared";
 import { CREATOR_ROLE_PERMISSIONS } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../../components/error/route-error-boundary.js";
@@ -29,7 +29,7 @@ const MANAGE_ITEMS: readonly ContextNavItem[] = [
   { to: "/library", label: "Library", creatorPermission: "editProfile" },
   { to: "/calendar", label: "Calendar", creatorPermission: "manageScheduling" },
   { to: "/projects", label: "Projects", creatorPermission: "manageScheduling" },
-  { to: "/streaming", label: "Streaming" },
+  { to: "/streaming", label: "Streaming", creatorPermission: "manageStreaming" },
   { to: "/programming", label: "Programming", creatorPermission: "manageStreaming" },
   { to: "/join", label: "Join page", creatorPermission: "editProfile" },
   { to: "/press", label: "Press page", creatorPermission: "editProfile" },
@@ -110,12 +110,10 @@ function ManageLayout(): React.ReactElement {
     items: MANAGE_ITEMS,
   };
 
-  const itemFilter = (item: ContextNavItem): boolean => {
-    if (item.creatorPermission && !permissions[item.creatorPermission as CreatorPermission]) return false;
-    // Streaming: owner-only (not in permission matrix)
-    if (item.to === "/streaming" && memberRole !== "owner" && !isAdmin) return false;
-    return true;
-  };
+  // Streaming and Programming follow the shared matrix: both appear iff the effective
+  // role's `manageStreaming` is true. Page-level owner gates in those tabs are separate.
+  const itemFilter = (item: ContextNavItem): boolean =>
+    !item.creatorPermission || permissions[item.creatorPermission];
 
   return (
     <ContextShell

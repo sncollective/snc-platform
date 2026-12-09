@@ -76,14 +76,14 @@ logger.info({
 
 Current audit events:
 
-- Access and identity: `auth_failure`, `authz_denial`, `role_assigned`, `role_revoked`, `user_signup`, and `multipart_upload_ownership_refused` (a multipart follow-up whose `uploadId`, user, or key does not match a live session; logged because its response is a non-leaking 404, which `errorHandler` does not log).
+- Access and identity: `auth_failure`, `authz_denial`, `creator_authz_denial`, `creator_authz_admin_bypass`, `role_assigned`, `role_revoked`, `user_signup`, and `multipart_upload_ownership_refused` (a multipart follow-up whose `uploadId`, user, or key does not match a live session; logged because its response is a non-leaking 404, which `errorHandler` does not log).
 - Invites: `invite_created`, `invite_accepted`, and `invite_email_mismatch`.
 - Creator teams: `creator_member_added`, `creator_member_role_updated`, and `creator_member_removed`.
 - Streaming: `stream_key_created`, `stream_key_revoked`, and `simulcast_destination_refused` (a simulcast destination refused for its host, with `at` set to `save` or `forward`).
 - Chat: `chat_user_timed_out`, `chat_user_banned`, `chat_user_unbanned`, and `chat_slow_mode_updated`.
 - External-service security failures: `garage_admin_auth_failure` and `stripe_checkout_required_fields_missing`.
 
-The `user_signup` event uses the user ID and assigned-role metadata rather than the email address. The invite, creator-team, stream-key, multipart-ownership, chat, and external-service events above use actor, target, and resource IDs rather than email addresses, display names, credentials, or free-form moderation reasons. The multipart refusal carries only the user and upload IDs — never the storage key, which embeds a user-chosen filename. Webhook missing-field logs contain only the field names, never their values.
+The `user_signup` event uses the user ID and assigned-role metadata rather than the email address. `creator_authz_denial` records a refused creator permission and `creator_authz_admin_bypass` a grant made through the platform-admin bypass; both name only the user, creator and permission. The invite, creator-team, stream-key, multipart-ownership, chat, and external-service events above use actor, target, and resource IDs rather than email addresses, display names, credentials, or free-form moderation reasons. The multipart refusal carries only the user and upload IDs — never the storage key, which embeds a user-chosen filename. Webhook missing-field logs contain only the field names, never their values.
 
 ## Structured context
 
