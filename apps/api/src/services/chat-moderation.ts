@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { and, eq, desc, lt, gt } from "drizzle-orm";
+import { and, eq, desc, lt, gt, notExists } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 
 import { ok, err, NotFoundError, ForbiddenError } from "@snc/shared";
 import type { Result, ModerationAction, AppError } from "@snc/shared";
@@ -16,6 +17,12 @@ import { rootLogger } from "../logging/logger.js";
 const DEFAULT_HISTORY_LIMIT = 50;
 
 // ── Private Helpers ──
+
+/**
+ * The audit table under a second name, so a ban can be compared with the unbans
+ * that follow it.
+ */
+const laterUnban = alias(chatModerationActions, "later_unban");
 
 const toModerationActionResponse = (
   row: typeof chatModerationActions.$inferSelect,
@@ -298,64 +305,58 @@ export const getModerationHistory = async (opts: {
 };
 
 /**
- * Get active bans and timeouts for a room.
- * Returns all active bans (no subsequent unban) and active timeouts (expiresAt > now()).
+ * Get the active bans and timeouts for a room: bans first, newest first.
+ *
+ * A user's newest ban stays active until an unban follows it, so banning again —
+ * after an unban or not — yields exactly the newer ban. A timeout stays active until
+ * it expires. Each set is read with one query whatever the number of users, and both
+ * queries run concurrently. Returns `ok` with the sanctions; database failures throw.
  */
 export const getActiveSanctions = async (
   roomId: string,
 ): Promise<Result<ModerationAction[], AppError>> => {
   const now = new Date();
 
-  // Active timeouts: expiresAt > now
-  const activeTimeouts = await db
-    .select()
-    .from(chatModerationActions)
-    .where(
-      and(
-        eq(chatModerationActions.roomId, roomId),
-        eq(chatModerationActions.action, "timeout"),
-        gt(chatModerationActions.expiresAt, now),
-      ),
-    );
-
-  // For active bans, we need all users' most recent ban/unban in this room
-  // where the most recent is "ban"
-  const allBanActions = await db
-    .select()
-    .from(chatModerationActions)
-    .where(
-      and(
-        eq(chatModerationActions.roomId, roomId),
-        eq(chatModerationActions.action, "ban"),
-      ),
-    )
-    .orderBy(desc(chatModerationActions.createdAt));
-
-  // For each banned user, check there's no subsequent unban
-  const activeBans: (typeof chatModerationActions.$inferSelect)[] = [];
-  const checkedUsers = new Set<string>();
-
-  for (const banAction of allBanActions) {
-    if (checkedUsers.has(banAction.targetUserId)) continue;
-    checkedUsers.add(banAction.targetUserId);
-
-    const [laterUnban] = await db
+  const [activeBans, activeTimeouts] = await Promise.all([
+    // One row per user — their newest ban — kept only when no unban follows it.
+    db
+      .selectDistinctOn([chatModerationActions.targetUserId])
+      .from(chatModerationActions)
+      .where(
+        and(
+          eq(chatModerationActions.roomId, roomId),
+          eq(chatModerationActions.action, "ban"),
+          notExists(
+            db
+              .select({ id: laterUnban.id })
+              .from(laterUnban)
+              .where(
+                and(
+                  eq(laterUnban.roomId, chatModerationActions.roomId),
+                  eq(laterUnban.targetUserId, chatModerationActions.targetUserId),
+                  eq(laterUnban.action, "unban"),
+                  gt(laterUnban.createdAt, chatModerationActions.createdAt),
+                ),
+              ),
+          ),
+        ),
+      )
+      // DISTINCT ON requires its column first; the response order is restored below.
+      .orderBy(chatModerationActions.targetUserId, desc(chatModerationActions.createdAt)),
+    db
       .select()
       .from(chatModerationActions)
       .where(
         and(
           eq(chatModerationActions.roomId, roomId),
-          eq(chatModerationActions.targetUserId, banAction.targetUserId),
-          eq(chatModerationActions.action, "unban"),
-          gt(chatModerationActions.createdAt, banAction.createdAt),
+          eq(chatModerationActions.action, "timeout"),
+          gt(chatModerationActions.expiresAt, now),
         ),
-      )
-      .limit(1);
+      ),
+  ]);
 
-    if (!laterUnban) {
-      activeBans.push(banAction);
-    }
-  }
+  // Array.prototype.sort is stable, so bans sharing a timestamp keep their query order.
+  activeBans.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
   const allActive = [...activeBans, ...activeTimeouts].map(
     toModerationActionResponse,

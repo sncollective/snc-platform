@@ -10,6 +10,17 @@ import { inboxNotifications } from "../db/schema/notification-inbox.schema.js";
 import { rootLogger } from "../logging/logger.js";
 import { sendToUser } from "./chat-rooms.js";
 
+// ── Public Types ──
+
+/**
+ * The recipient-defined fields of a notification; id and timestamps are
+ * assigned on insert.
+ */
+export type NewInboxNotification = Pick<
+  typeof inboxNotifications.$inferInsert,
+  "userId" | "type" | "title" | "body" | "actionUrl"
+>;
+
 // ── Private Helpers ──
 
 const toNotificationResponse = (
@@ -82,6 +93,41 @@ export const createNotification = async (opts: {
   pushUnreadCountInBackground(opts.userId);
 
   return ok(toNotificationResponse(row!));
+};
+
+/**
+ * Create in-app notifications with a single insert, then push each recipient's unread
+ * count to their connected WebSocket clients — once per user, in the background. An
+ * empty list stores nothing and pushes to no one. Returns `ok` once the rows are
+ * stored; it never returns `err`.
+ *
+ * @throws When the insert fails. Nothing is stored in that case: the batch is
+ * all-or-nothing, so one rejected row (for example a user deleted mid-dispatch)
+ * rolls back the others.
+ */
+export const createNotifications = async (
+  notifications: readonly NewInboxNotification[],
+): Promise<Result<void, AppError>> => {
+  if (notifications.length === 0) return ok(undefined);
+
+  await db
+    .insert(inboxNotifications)
+    .values(
+      notifications.map((notification) => ({
+        id: randomUUID(),
+        userId: notification.userId,
+        type: notification.type,
+        title: notification.title,
+        body: notification.body,
+        actionUrl: notification.actionUrl ?? null,
+      })),
+    );
+
+  for (const userId of new Set(notifications.map((notification) => notification.userId))) {
+    pushUnreadCountInBackground(userId);
+  }
+
+  return ok(undefined);
 };
 
 /**

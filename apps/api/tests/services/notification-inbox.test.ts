@@ -205,6 +205,88 @@ describe("notification inbox service", () => {
     });
   });
 
+  describe("createNotifications", () => {
+    it("inserts every notification in one statement, with a fresh id each", async () => {
+      const mockValues = vi.fn().mockResolvedValue(undefined);
+      mockDbInsert.mockReturnValueOnce({ values: mockValues });
+
+      const service = await setupService();
+      const result = await service.createNotifications([
+        { userId: "user-1", type: "go_live", title: "Live", body: "Content" },
+        {
+          userId: "user-2",
+          type: "event_reminder",
+          title: "Soon",
+          body: "Starting in 15 minutes",
+          actionUrl: "/calendar?event=event-1",
+        },
+      ]);
+
+      expect(result).toEqual({ ok: true, value: undefined });
+      expect(mockDbInsert).toHaveBeenCalledTimes(1);
+      expect(mockValues).toHaveBeenCalledTimes(1);
+      const rows = mockValues.mock.calls[0]?.[0];
+      expect(rows).toEqual([
+        {
+          id: expect.any(String),
+          userId: "user-1",
+          type: "go_live",
+          title: "Live",
+          body: "Content",
+          actionUrl: null,
+        },
+        {
+          id: expect.any(String),
+          userId: "user-2",
+          type: "event_reminder",
+          title: "Soon",
+          body: "Starting in 15 minutes",
+          actionUrl: "/calendar?event=event-1",
+        },
+      ]);
+      expect(new Set(rows.map((row: { id: string }) => row.id)).size).toBe(2);
+    });
+
+    it("pushes the unread count once per recipient user", async () => {
+      mockDbInsert.mockReturnValueOnce({
+        values: vi.fn().mockResolvedValue(undefined),
+      });
+      // One count query per user pushed, in first-recipient order.
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereChain([{ count: 2 }]));
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereChain([{ count: 1 }]));
+
+      const service = await setupService();
+      await service.createNotifications([
+        { userId: "user-1", type: "go_live", title: "Live", body: "Content" },
+        { userId: "user-1", type: "new_content", title: "New", body: "Content" },
+        { userId: "user-2", type: "go_live", title: "Live", body: "Content" },
+      ]);
+
+      await vi.waitFor(() => {
+        expect(mockSendToUser).toHaveBeenCalledTimes(2);
+      });
+      expect(mockSendToUser).toHaveBeenNthCalledWith(1, "user-1", {
+        type: "notification_count",
+        count: 2,
+      });
+      expect(mockSendToUser).toHaveBeenNthCalledWith(2, "user-2", {
+        type: "notification_count",
+        count: 1,
+      });
+    });
+
+    it("stores nothing and pushes to no one for an empty batch", async () => {
+      const service = await setupService();
+
+      const result = await service.createNotifications([]);
+
+      expect(result).toEqual({ ok: true, value: undefined });
+      expect(mockDbInsert).not.toHaveBeenCalled();
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(mockSendToUser).not.toHaveBeenCalled();
+    });
+  });
+
   describe("getNotifications", () => {
     it("returns paginated notifications with hasMore=false when fewer than limit", async () => {
       const rows = [makeNotificationRow()];
