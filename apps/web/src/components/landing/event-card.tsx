@@ -45,10 +45,15 @@ export function EventCard({ event, reminded, onToggleRemind, isToggling }: Event
         </div>
         <h3 className={styles.title}>{event.title}</h3>
         {event.location && (
-          <span className={styles.location}>
+          <a
+            className={styles.location}
+            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <MapPin size={14} aria-hidden="true" />
             {event.location}
-          </span>
+          </a>
         )}
       </div>
       <button

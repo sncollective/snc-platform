@@ -42,6 +42,20 @@ describe("EventCard", () => {
     expect(screen.getByRole("article")).toHaveAttribute("data-item-voice", "tv");
   });
 
+  it("links the location to an encoded map search that opens in a new tab", () => {
+    const location = "The Whiskey, 123 Main St & 5th Ave";
+    render(<EventCard event={makeMockUpcomingEvent({ location })} reminded={false} />);
+
+    const locationLink = screen.getByRole("link", { name: location });
+    expect(locationLink).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/search/?api=1&query=The%20Whiskey%2C%20123%20Main%20St%20%26%205th%20Ave",
+    );
+    expect(locationLink).toHaveAttribute("target", "_blank");
+    expect(locationLink).toHaveAttribute("rel", "noopener noreferrer");
+    expect(locationLink.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("maps recording sessions to the studio unit and unknown types to parent", () => {
     const { rerender } = render(
       <EventCard
@@ -61,11 +75,19 @@ describe("EventCard", () => {
     expect(screen.getByRole("article").getAttribute("style") ?? "").not.toContain("--item-unit");
   });
 
-  it("hides location element when location is empty", () => {
-    render(<EventCard event={makeMockUpcomingEvent({ location: "" })} reminded={false} />);
+  it("hides the location link when location is empty or null", () => {
+    const { rerender } = render(
+      <EventCard event={makeMockUpcomingEvent({ location: "" })} reminded={false} />,
+    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
 
-    // MapPin icon container should not be visible when location is empty
-    expect(screen.queryByText("Studio A")).not.toBeInTheDocument();
+    rerender(
+      <EventCard
+        event={makeMockUpcomingEvent({ location: null as unknown as string })}
+        reminded={false}
+      />,
+    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("shows raw string for custom event type not in DEFAULT_EVENT_TYPE_LABELS", () => {

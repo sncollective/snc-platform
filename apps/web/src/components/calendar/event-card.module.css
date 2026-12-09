@@ -73,9 +73,17 @@
 }
 
 .location {
+  align-self: flex-start;
   font-family: var(--font-body);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
+  text-decoration: none;
+  text-underline-offset: 0.15em;
+}
+
+.location:hover,
+.location:focus-visible {
+  text-decoration: underline;
 }
 
 .description {

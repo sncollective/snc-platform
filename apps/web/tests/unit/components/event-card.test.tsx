@@ -77,10 +77,32 @@ describe("EventCard", () => {
     expect(screen.queryByText(/Jane Smith/i)).not.toBeInTheDocument();
   });
 
-  it("shows location when present", () => {
-    const event = makeMockCalendarEvent({ location: "Studio A" });
+  it("links the location to an encoded map search that opens in a new tab", () => {
+    const location = "The Whiskey, 123 Main St & 5th Ave";
+    const event = makeMockCalendarEvent({ location });
     render(<EventCard event={event} />);
-    expect(screen.getByText("Studio A")).toBeInTheDocument();
+
+    const locationLink = screen.getByRole("link", { name: location });
+    expect(locationLink).toHaveAttribute(
+      "href",
+      "https://www.google.com/maps/search/?api=1&query=The%20Whiskey%2C%20123%20Main%20St%20%26%205th%20Ave",
+    );
+    expect(locationLink).toHaveAttribute("target", "_blank");
+    expect(locationLink).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it("hides the location link when location is empty or null", () => {
+    const { rerender } = render(
+      <EventCard event={makeMockCalendarEvent({ location: "" })} />,
+    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+
+    rerender(
+      <EventCard
+        event={makeMockCalendarEvent({ location: null as unknown as string })}
+      />,
+    );
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it("renders all-day label for all-day events", () => {

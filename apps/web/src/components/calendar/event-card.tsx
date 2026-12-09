@@ -70,7 +70,14 @@ export function EventCard({
         <h3 className={styles.title}>{event.title}</h3>
       </div>
       {event.location && (
-        <span className={styles.location}>{event.location}</span>
+        <a
+          className={styles.location}
+          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {event.location}
+        </a>
       )}
       {event.description && (
         <p className={styles.description}>{event.description}</p>
