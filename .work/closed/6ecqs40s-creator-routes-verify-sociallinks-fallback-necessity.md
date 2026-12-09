@@ -2,9 +2,9 @@
 id: "6ecqs40s-creator-routes-verify-sociallinks-fallback-necessity"
 title: "Creator Routes — Verify `socialLinks ?? []` Fallback Necessity"
 created: "2026-12-01T01:08:08Z"
-updated: "2026-12-01T07:42:46Z"
+updated: "2026-12-09T21:03:22Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["creators"]
 kind: "story"
 ---

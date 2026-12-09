@@ -2,11 +2,12 @@
 id: "kwxggyvw-unused-editorial-config-delete-helper"
 title: "Unused editorial config delete helper"
 created: "2026-12-01T01:07:50Z"
-updated: "2026-12-01T01:07:50Z"
+updated: "2026-12-09T21:03:32Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["ops"]
+surfaces: ["api", "code"]
 ---
 ## Severity
 Low
@@ -33,3 +34,8 @@ export const deleteEditorialConfig = async (
 
 ## Remediation direction
 Remove it, or expose a deliberate operator/admin path that uses it.
+
+## Acceptance
+
+- A1. `deleteEditorialConfig` (unused dead code with zero production callers) is removed from `apps/api/src/services/editorial-config.ts` along with its dead-code unit tests in `apps/api/tests/services/editorial-config.test.ts`, and `git grep -n -w deleteEditorialConfig -- apps/ packages/ scripts/` returns no matches.
+- A2. `@snc/api` typecheck, unit tests, and `platform-lint` pass with zero regressions.

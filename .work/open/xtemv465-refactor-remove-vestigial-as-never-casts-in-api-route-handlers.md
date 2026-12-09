@@ -2,12 +2,13 @@
 id: "xtemv465-refactor-remove-vestigial-as-never-casts-in-api-route-handlers"
 title: "[refactor] Remove vestigial `as never` casts in API route handlers"
 created: "2026-12-01T01:08:15Z"
-updated: "2026-12-01T07:43:25Z"
+updated: "2026-12-09T21:03:52Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 domain: ["ops"]
 research_origin: "stack-library-gap-audit"
 kind: "story"
+surfaces: ["api", "code", "docs"]
 ---
 Our route files carry ~122 `c.req.valid("param" as never) as T` (and `"query"`/`"json"`) casts.
 The gap audit's adversarial-verification pass established these are **vestigial, not required**:
@@ -44,3 +45,8 @@ These were separate backlog items covering the same ground. Each is withdrawn wi
 
 - **Creator Routes — Candidates Handler Inline Type** (`7abd0vbd`). `apps/api/src/routes/creator.routes.ts` — candidates handler uses an inline `{ q?: string; limit: number }` type instead of referencing the inferred type from `CandidatesQuerySchema`. Pattern drift from the surrounding routes which consistently reference the schema-inferred type. Align for readability and single-source-of-truth. P3 — low priority. Land during next creator-routes touch. *Triage:* Exactly the cast pattern xtemv465 removes repo-wide. No separate item needed.
 - **Creator Routes — Consider `createFactory()` for Typed Middleware Composition** (`gp5zm69t`). Optional migration from `new Hono<AuthEnv>()` with mixed `optionalAuth`/`requireAuth` middleware to `createFactory()` for typed middleware composition. Current approach works; `createFactory()` would give tighter type inference on middleware-added vars. Low effort, fully optional. Land only if other creator-routes work touches the route construction pattern. P3 — low priority, fully optional. *Triage:* Self-described 'fully optional'. Only worth doing inside the route-typing cleanup; otherwise drop.
+
+## Acceptance
+
+- A1. All vestigial `c.req.valid("..." as never) as T` casts across `apps/api/src/routes/*.routes.ts` are removed where Hono's `validator()` inference already supplies the typed value (including the candidates handler inline type in `creator.routes.ts`), with behavior unchanged and `@snc/api` typecheck + unit tests green.
+- A2. `.research/analysis/positions/route-handler-ceremony.md` is updated to correct the disproven `c.req.valid(... as never)` Hono-OpenAPI limitation claim (without citing any `.work/` paths), and `doc-links` / `platform-lint` pass cleanly.

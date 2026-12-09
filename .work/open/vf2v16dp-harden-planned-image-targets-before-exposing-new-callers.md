@@ -2,11 +2,12 @@
 id: "vf2v16dp-harden-planned-image-targets-before-exposing-new-callers"
 title: "Harden planned image targets before exposing new callers"
 created: "2026-12-01T01:07:56Z"
-updated: "2026-12-01T07:43:21Z"
+updated: "2026-12-09T21:03:27Z"
 workflow: "dev"
 tags: ["security"]
-stage: "backlog"
+stage: "implementing"
 domain: ["press"]
+surfaces: ["api", "code"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 ---
@@ -36,3 +37,8 @@ Planned targets also remain distinct from delivery observations: unavailable
 triptych assets can fall back to solo output, omitted assets may still appear
 in a plan, and a triptych canvas is not a source-image raster request. The
 contract's actual-render reporting owns those observed outcomes.
+
+## Acceptance
+
+- A1. Shared selection helpers in `apps/api/src/services/press-pdf.ts` own the member/highlight caps and EPK body-photo index shared by the planner and renderer, with unit tests covering cap and index boundaries so planner and renderer cannot drift.
+- A2. `resolveCreatorOneSheetSlotGeometry` enforces the existing owned-press/library-key authorization policy before performing any storage download/I/O (preserving existing library access rules and making validated creator/content ownership explicit), with unit tests proving a foreign/unowned legacy member-image key is rejected without triggering storage I/O.

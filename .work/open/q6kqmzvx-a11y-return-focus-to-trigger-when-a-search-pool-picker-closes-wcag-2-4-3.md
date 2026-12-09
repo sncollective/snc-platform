@@ -2,12 +2,13 @@
 id: "q6kqmzvx-a11y-return-focus-to-trigger-when-a-search-pool-picker-closes-wcag-2-4-3"
 title: "A11y: return focus to trigger when a search/pool picker closes (WCAG 2.4.3)"
 created: "2026-12-01T01:06:52Z"
-updated: "2026-12-01T07:43:14Z"
+updated: "2026-12-09T21:03:42Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 domain: ["design-system"]
 tags: ["bug"]
 kind: "story"
+surfaces: ["ui", "code"]
 ---
 Surfaced during the review pass on the `a11y-admin-playout-console` feature (2026-06-20). Not a
 4.1.2 finding (that sweep covered the listbox/combobox ARIA), so it was deferred to its own item
@@ -41,3 +42,8 @@ target after close), distinct from the 2.4.11 / 4.1.2 work already done on these
 - [ ] Same for click-outside close and select-an-item close.
 - [ ] Visible focus ring on the trigger after restore.
 - [ ] No regression to the existing combobox/listbox keyboard nav.
+
+## Acceptance
+
+- A1. Closing `PoolItemPicker` or `ContentSearchPicker` (used in `apps/web/src/components/playout/editorial-surface.tsx`) via Escape, click-outside, or item selection restores DOM focus to the trigger button that opened the picker, preserving visible focus styling and existing keyboard navigation.
+- A2. Web unit tests verify focus restoration on Escape, click-outside, and selection close paths without regressing combobox/listbox keyboard navigation.
