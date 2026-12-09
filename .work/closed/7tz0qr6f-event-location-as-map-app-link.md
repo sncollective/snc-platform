@@ -2,9 +2,9 @@
 id: "7tz0qr6f-event-location-as-map-app-link"
 title: "Event location as map-app link"
 created: "2026-12-01T01:07:44Z"
-updated: "2026-12-09T21:03:47Z"
+updated: "2026-12-09T21:29:20Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["content","community","design-system"]
 kind: "story"
 surfaces: ["ui", "code"]

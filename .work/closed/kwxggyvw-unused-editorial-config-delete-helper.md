@@ -2,9 +2,9 @@
 id: "kwxggyvw-unused-editorial-config-delete-helper"
 title: "Unused editorial config delete helper"
 created: "2026-12-01T01:07:50Z"
-updated: "2026-12-09T21:03:32Z"
+updated: "2026-12-09T21:29:03Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 surfaces: ["api", "code"]

@@ -2,10 +2,10 @@
 id: "vf2v16dp-harden-planned-image-targets-before-exposing-new-callers"
 title: "Harden planned image targets before exposing new callers"
 created: "2026-12-01T01:07:56Z"
-updated: "2026-12-09T21:03:27Z"
+updated: "2026-12-09T21:34:16Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 domain: ["press"]
 surfaces: ["api", "code"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"

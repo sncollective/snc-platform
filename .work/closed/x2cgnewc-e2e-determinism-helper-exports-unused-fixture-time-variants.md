@@ -2,9 +2,9 @@
 id: "x2cgnewc-e2e-determinism-helper-exports-unused-fixture-time-variants"
 title: "E2E determinism helper exports unused fixture-time variants"
 created: "2026-12-01T01:07:49Z"
-updated: "2026-12-09T21:03:37Z"
+updated: "2026-12-09T21:29:08Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 surfaces: ["code"]
