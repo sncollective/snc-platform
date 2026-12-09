@@ -349,11 +349,13 @@ jobs:
           # has no DB access. seed-demo.ts is idempotent (fixed UUIDs +
           # onConflictDoUpdate upserts; cleanup only deletes seed_% rows) and
           # guarded against production. Re-running on a live demo is safe — it
-          # touches no non-seed data. Under set -euo pipefail a seed failure
-          # fails this job WITHOUT breaking the deploy, which already passed
-          # the health check above.
+          # touches no non-seed data. The read-only --check pass positively
+          # confirms the required roles and creators landed. Under set -euo
+          # pipefail a seed or check failure fails this job WITHOUT breaking
+          # the deploy, which already passed the health check above.
           echo "::group::Seed demo data"
           ALLOW_DEMO_SEED=true bun run --filter @snc/api seed:demo
-          echo "Demo seed complete."
+          ALLOW_DEMO_SEED=true bun run --filter @snc/api seed:demo --check
+          echo "Demo seed and post-seed check complete."
           echo "::endgroup::"
           DEPLOY

@@ -35,10 +35,9 @@ import { emissions } from "../db/schema/emission.schema.js";
 import { inboxNotifications } from "../db/schema/notification-inbox.schema.js";
 import { creatorFollows } from "../db/schema/notification.schema.js";
 import { createSeedStorage, bufferToStream } from "./seed-storage.js";
+import { runDemoSeedCheck } from "./seed-demo-check.js";
 
 // ── Storage ──
-
-const storage = createSeedStorage();
 
 const storageExists = async (key: string): Promise<boolean> => {
   const result = await storage.head(key);
@@ -193,6 +192,22 @@ if (!databaseUrl) {
 const sql = postgres(databaseUrl);
 const db = drizzle(sql);
 
+if (process.argv.includes("--check")) {
+  let exitCode = 0;
+
+  try {
+    exitCode = await runDemoSeedCheck(db);
+  } catch (e) {
+    console.error("Demo seed check error:", e);
+    exitCode = 1;
+  } finally {
+    await sql.end();
+  }
+
+  process.exit(exitCode);
+}
+
+const storage = createSeedStorage();
 const now = new Date();
 
 // ── Deterministic IDs ──

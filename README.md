@@ -186,6 +186,12 @@ bun run --filter @snc/api seed:demo
 
 This creates five demo users — `admin@snc.demo` (admin), `maya@snc.demo` (admin and stakeholder), `jordan@snc.demo` and `sam@snc.demo` (stakeholders), and `pat@snc.demo` (a registered user with no platform role) — all with the password `password123`, plus sample creators, content, subscription plans, services, bookings, emissions and notifications. It is useful for seeing the full app working. Skip this if you prefer to start with an empty database and seed manually (see [Seeding Data](#seeding-data) below).
 
+To verify that the required demo admin roles and creator profiles are present without re-seeding or generating media:
+
+```bash
+bun run --filter @snc/api seed:demo --check
+```
+
 ### 5. Start development servers
 
 Caddy already runs as part of the compose stack (step 2), so only the two dev servers are left:
