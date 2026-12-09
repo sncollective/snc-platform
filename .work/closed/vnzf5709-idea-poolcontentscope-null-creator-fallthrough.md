@@ -2,10 +2,10 @@
 id: "vnzf5709-idea-poolcontentscope-null-creator-fallthrough"
 title: "Idea poolcontentscope null creator fallthrough"
 created: "2026-12-01T01:07:55Z"
-updated: "2026-12-09T18:31:05Z"
+updated: "2026-12-09T19:21:16Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 domain: ["streaming"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"

@@ -2,9 +2,9 @@
 id: "3669caps-optionalimage-unit-tests"
 title: "OptionalImage unit tests"
 created: "2026-12-01T01:08:01Z"
-updated: "2026-12-09T18:31:16Z"
+updated: "2026-12-09T19:14:45Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["design-system"]
 kind: "story"
 surfaces: ["ui"]

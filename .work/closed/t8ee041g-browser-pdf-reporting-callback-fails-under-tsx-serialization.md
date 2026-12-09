@@ -2,9 +2,9 @@
 id: "t8ee041g-browser-pdf-reporting-callback-fails-under-tsx-serialization"
 title: "Browser PDF reporting callback fails under tsx serialization"
 created: "2026-12-01T01:07:57Z"
-updated: "2026-12-09T18:31:11Z"
+updated: "2026-12-09T19:14:47Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["press"]
 tags: ["bug"]
 kind: "story"

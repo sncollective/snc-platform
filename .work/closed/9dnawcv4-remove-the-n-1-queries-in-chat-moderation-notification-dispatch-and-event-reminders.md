@@ -2,9 +2,9 @@
 id: "9dnawcv4-remove-the-n-1-queries-in-chat-moderation-notification-dispatch-and-event-reminders"
 title: "Remove the N+1 queries in chat moderation, notification dispatch and event reminders"
 created: "2026-12-01T07:41:35Z"
-updated: "2026-12-09T18:30:48Z"
+updated: "2026-12-09T19:14:49Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["community","streaming"]
 surfaces: ["api"]
