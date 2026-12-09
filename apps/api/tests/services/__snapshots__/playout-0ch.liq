@@ -41,8 +41,8 @@ end)
 
 harbor.http.register(port=8888, method="POST", "/admin/shutdown", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     res.data("shutting down")
     shutdown()
   else

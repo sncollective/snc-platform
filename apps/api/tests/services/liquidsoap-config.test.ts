@@ -455,6 +455,15 @@ describe("regenerateAndRestart", () => {
     const result = await regenerateAndRestart();
 
     expect(result.ok).toBe(true);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8888/admin/shutdown",
+      expect.objectContaining({
+        method: "POST",
+        headers: {
+          Authorization: "Bearer test-playout-callback-secret-minimum-32-chars",
+        },
+      }),
+    );
   });
 
   it("publishes playout.engine-restarted on successful restart", async () => {

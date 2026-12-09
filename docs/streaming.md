@@ -69,7 +69,7 @@ Destinations are managed by admins at `/admin/simulcast`. Adding or removing a d
 
 Admins manage playout content at `/admin/playout`. Two concepts:
 
-**The content pool** is the background rotation for a channel — a curated set of playable items. Liquidsoap's generated pool source asks the API for the next item with `GET /api/playout/channels/:channelId/pool/next?secret=...`; the API selects from `channel_content` in least-recently-played order, updates play stats, and returns the S3 URI to play. There is no M3U playlist reload path.
+**The content pool** is the background rotation for a channel — a curated set of playable items. Liquidsoap's generated pool source asks the API for the next item with `GET /api/playout/channels/:channelId/pool/next` and an `Authorization: Bearer …` header; the API selects from `channel_content` in least-recently-played order, updates play stats, and returns the S3 URI to play. There is no M3U playlist reload path.
 
 **The queue** is for live control — "play this next." Queue entries are stored in `playout_queue`, prefetched into Liquidsoap's per-channel `request.queue`, and can be armed so the queued program participates in the readiness fallback. When the queue source has nothing ready, the channel falls back to its pool or carried source.
 
@@ -129,17 +129,17 @@ Liquidsoap exposes an HTTP control API on port 8888. The generated `playout.liq`
 | Method | Path | What it does |
 |--------|------|-------------|
 | GET | `/health` | Health check |
-| POST | `/admin/shutdown?secret=...` | Shut down Liquidsoap so the container restarts with the latest generated config |
-| POST | `/channels/{channelId}/queue?secret=...` | Push the request-body URI into that channel's `request.queue` |
-| POST | `/channels/{channelId}/skip?secret=...` | Skip the current source for that channel |
+| POST | `/admin/shutdown` | Shut down Liquidsoap so the container restarts with the latest generated config |
+| POST | `/channels/{channelId}/queue` | Push the request-body URI into that channel's `request.queue` |
+| POST | `/channels/{channelId}/skip` | Skip the current source for that channel |
 | GET | `/channels/{channelId}/now-playing` | Return current URI/title refs, elapsed/remaining time, and selected source label |
-| POST | `/channels/{channelId}/arm?secret=...` | Arm or disarm a non-broadcast playout channel's queue tier |
+| POST | `/channels/{channelId}/arm` | Arm or disarm a non-broadcast playout channel's queue tier |
 
-The API wrapper (`services/liquidsoap-client.ts`) builds those paths through `harborChannelPaths(channelId)`, adds `?secret=...` to mutating Harbor calls (`queue`, `skip`, and playout-channel `arm`), adds a 3-second timeout to Liquidsoap calls, and returns `null` for now-playing when Liquidsoap is unreachable or unconfigured. Mutating Harbor endpoints require `PLAYOUT_CALLBACK_SECRET`; the client fails fast when that secret is not configured.
+The API wrapper (`services/liquidsoap-client.ts`) builds those paths through `harborChannelPaths(channelId)`, sends `PLAYOUT_CALLBACK_SECRET` as a bearer token on mutating Harbor calls (`queue`, `skip`, and playout-channel `arm`), adds a 3-second timeout to Liquidsoap calls, and returns `null` for now-playing when Liquidsoap is unreachable or unconfigured. Mutating Harbor endpoints require the bearer secret; the client fails fast when it is not configured. Liquidsoap uses the same bearer header for track-event, input-switch, and pool-next API callbacks, keeping the secret out of URLs and request logs. The API compares it in constant time, refuses callbacks when it is unset, and production startup requires `PLAYOUT_CALLBACK_SECRET` (minimum 32 characters).
 
 ### Configuration regeneration and pool rotation
 
-Liquidsoap configuration is generated from database state. The API writes `playout.liq` to the configured Liquidsoap directory, and structural changes signal `POST /admin/shutdown?secret=...` so Liquidsoap restarts and reads the new file. There is no `/reload-playlist` endpoint and no `playlist.m3u` regeneration path.
+Liquidsoap configuration is generated from database state. The API writes `playout.liq` to the configured Liquidsoap directory, and structural changes signal `POST /admin/shutdown` with bearer authentication so Liquidsoap restarts and reads the new file. There is no `/reload-playlist` endpoint and no `playlist.m3u` regeneration path.
 
 **The cycle:**
 
@@ -149,7 +149,7 @@ Liquidsoap configuration is generated from database state. The API writes `playo
 4. `renderPlayoutLiq()` emits channel blocks with per-channel `request.queue` sources, `request.dynamic` pool callbacks, fallback/switch expressions, RTMP outputs, and Harbor handlers.
 5. `regenerateAndRestart()` writes `playout.liq` and signals `/admin/shutdown`; the container restart loads the new structure.
 
-**Pool selection.** The generated pool source calls `GET /api/playout/channels/:channelId/pool/next?secret=...`. The API selects the next least-recently-played pool item, applies the channel's ownership scope, resolves a playable S3 URI, updates `lastPlayedAt`/`playCount`, and returns the URI as plain text. For platform playout items, URI preference is 1080p → 720p → 480p → source; for creator content, the transcoded media key is preferred over the original media key.
+**Pool selection.** The generated pool source calls `GET /api/playout/channels/:channelId/pool/next` with bearer authentication. The API selects the next least-recently-played pool item, applies the channel's ownership scope, resolves a playable S3 URI, updates `lastPlayedAt`/`playCount`, and returns the URI as plain text. For platform playout items, URI preference is 1080p → 720p → 480p → source; for creator content, the transcoded media key is preferred over the original media key.
 
 **Live vs structural control.** Queue push, skip, now-playing, and arm are live Harbor calls; queue push, skip, and arm are secret-guarded mutating calls and now-playing is read-only. Mode changes, manual pins, and tier topology changes are structural: they persist to the database and take effect through `regenerateAndRestart()`.
 
@@ -157,9 +157,9 @@ Liquidsoap configuration is generated from database state. The API writes `playo
 
 Skip and queue go through the platform API, which proxies to Liquidsoap's Harbor endpoints.
 
-**Skip** (`POST /api/playout/skip`) resolves the default active playout channel and delegates to the shared playout orchestrator. The orchestrator marks any playing queue row as played, calls Liquidsoap's per-channel `/channels/{channelId}/skip?secret=...`, promotes the next queued row, auto-fills if the queue depth is low, and pushes the prefetch buffer.
+**Skip** (`POST /api/playout/skip`) resolves the default active playout channel and delegates to the shared playout orchestrator. The orchestrator marks any playing queue row as played, calls Liquidsoap's bearer-authenticated `/channels/{channelId}/skip`, promotes the next queued row, auto-fills if the queue depth is low, and pushes the prefetch buffer.
 
-**Queue** (`POST /api/playout/queue/:id`) resolves the default active playout channel and inserts the selected playout item into that channel's durable queue through the shared orchestrator. The orchestrator validates the source, writes a `playout_queue` row, and prefetches queued items to Liquidsoap's per-channel `/channels/{channelId}/queue?secret=...` endpoint.
+**Queue** (`POST /api/playout/queue/:id`) resolves the default active playout channel and inserts the selected playout item into that channel's durable queue through the shared orchestrator. The orchestrator validates the source, writes a `playout_queue` row, and prefetches queued items to Liquidsoap's bearer-authenticated `/channels/{channelId}/queue` endpoint.
 
 **Status polling** (`GET /api/playout/status`) resolves the default active playout channel and returns the orchestrator's channel queue status in the admin status response shape. Channel-specific admin and creator surfaces use the `/api/playout/channels/:channelId/queue` and `/api/creator/playout/channels/:channelId/queue` routes.
 

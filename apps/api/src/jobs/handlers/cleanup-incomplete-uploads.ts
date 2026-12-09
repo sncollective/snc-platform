@@ -28,6 +28,13 @@ export async function handleCleanupIncompleteUploads(
   const [job] = jobs;
   const { olderThanSecs } = job.data;
   const logger = rootLogger.child({ job: "cleanup-incomplete-uploads" });
+  const adminToken = config.GARAGE_ADMIN_TOKEN;
+
+  if (!adminToken) {
+    logger.warn("GARAGE_ADMIN_TOKEN is not configured, using the S3 cleanup fallback");
+    await cleanupViaS3Api(olderThanSecs, logger);
+    return;
+  }
 
   try {
     const response = await fetch(
@@ -35,7 +42,7 @@ export async function handleCleanupIncompleteUploads(
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${config.GARAGE_ADMIN_TOKEN}`,
+          Authorization: `Bearer ${adminToken}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ olderThanSecs }),

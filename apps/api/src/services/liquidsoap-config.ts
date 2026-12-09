@@ -153,8 +153,9 @@ export const regenerateAndRestart = async (): Promise<Result<void, AppError>> =>
 
   try {
     const secret = config.PLAYOUT_CALLBACK_SECRET ?? "";
-    const res = await fetch(`${baseUrl}/admin/shutdown?secret=${encodeURIComponent(secret)}`, {
+    const res = await fetch(`${baseUrl}/admin/shutdown`, {
       method: "POST",
+      headers: { Authorization: `Bearer ${secret}` },
       signal: AbortSignal.timeout(5000),
     });
     // Liquidsoap may close the connection before responding (shutdown is immediate)

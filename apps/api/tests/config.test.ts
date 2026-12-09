@@ -8,6 +8,8 @@ import {
 
 const TEST_STRIPE_SECRET_KEY = "sk_test_mock_key_for_testing_only";
 const TEST_STRIPE_WEBHOOK_SECRET = "whsec_mock_webhook_secret_for_testing";
+const TEST_PLAYOUT_CALLBACK_SECRET = "test-playout-callback-secret-minimum-32-chars";
+const TEST_GARAGE_ADMIN_TOKEN = "test-garage-admin-token";
 
 /** Minimal valid env for parseConfig calls in this test file. */
 const BASE_ENV = {
@@ -15,6 +17,13 @@ const BASE_ENV = {
   BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
   STRIPE_SECRET_KEY: TEST_STRIPE_SECRET_KEY,
   STRIPE_WEBHOOK_SECRET: TEST_STRIPE_WEBHOOK_SECRET,
+};
+
+const PRODUCTION_ENV = {
+  ...BASE_ENV,
+  NODE_ENV: "production",
+  GARAGE_ADMIN_TOKEN: TEST_GARAGE_ADMIN_TOKEN,
+  PLAYOUT_CALLBACK_SECRET: TEST_PLAYOUT_CALLBACK_SECRET,
 };
 
 describe("parseConfig", () => {
@@ -31,7 +40,6 @@ describe("parseConfig", () => {
       STORAGE_TYPE: "local",
       STORAGE_LOCAL_DIR: "./uploads",
       S3_REGION: "garage",
-      GARAGE_ADMIN_TOKEN: "dev-admin-token",
       STRIPE_SECRET_KEY: TEST_STRIPE_SECRET_KEY,
       STRIPE_WEBHOOK_SECRET: TEST_STRIPE_WEBHOOK_SECRET,
       SMTP_PORT: 587,
@@ -48,6 +56,52 @@ describe("parseConfig", () => {
       FEATURE_FEDERATION: false,
       LIQUIDSOAP_RTMP_URL: "rtmp://snc-liquidsoap:1936/live/stream",
     });
+  });
+
+  it("does not supply a shared Garage admin token outside production", () => {
+    expect(parseConfig(BASE_ENV).GARAGE_ADMIN_TOKEN).toBeUndefined();
+  });
+
+  it.each(["GARAGE_ADMIN_TOKEN", "PLAYOUT_CALLBACK_SECRET"] as const)(
+    "requires %s at startup in production",
+    (name) => {
+      expect(() => parseConfig({ ...PRODUCTION_ENV, [name]: undefined })).toThrow(name);
+    },
+  );
+
+  it("accepts the explicitly configured production service secrets", () => {
+    const result = parseConfig(PRODUCTION_ENV);
+
+    expect(result.GARAGE_ADMIN_TOKEN).toBe(TEST_GARAGE_ADMIN_TOKEN);
+    expect(result.PLAYOUT_CALLBACK_SECRET).toBe(TEST_PLAYOUT_CALLBACK_SECRET);
+  });
+
+  it.each([
+    {},
+    { IMGPROXY_KEY: "11".repeat(32) },
+    { IMGPROXY_SALT: "22".repeat(32) },
+  ])("requires both imgproxy signing values in production: %o", (signing) => {
+    expect(() => parseConfig({
+      ...PRODUCTION_ENV,
+      IMGPROXY_URL: "https://images.example.test",
+      ...signing,
+    })).toThrow(/IMGPROXY_(KEY|SALT)/);
+  });
+
+  it("accepts a production imgproxy with both signing values", () => {
+    const result = parseConfig({
+      ...PRODUCTION_ENV,
+      IMGPROXY_URL: "https://images.example.test",
+      IMGPROXY_KEY: "11".repeat(32),
+      IMGPROXY_SALT: "22".repeat(32),
+    });
+
+    expect(result.IMGPROXY_KEY).toBe("11".repeat(32));
+    expect(result.IMGPROXY_SALT).toBe("22".repeat(32));
+  });
+
+  it("does not require imgproxy signing values when production imgproxy is disabled", () => {
+    expect(() => parseConfig(PRODUCTION_ENV)).not.toThrow();
   });
 
   it("throws ZodError when DATABASE_URL is missing", () => {

@@ -22,6 +22,11 @@ const mockEnsurePlayout = vi.fn();
 /** Must match the value in test-constants.ts TEST_CONFIG.PLAYOUT_CALLBACK_SECRET */
 const VALID_SECRET = "test-playout-callback-secret-minimum-32-chars";
 
+const callbackHeaders = (secret = VALID_SECRET) => ({
+  Authorization: `Bearer ${secret}`,
+  "Content-Type": "application/json",
+});
+
 const makeQueueEntry = (overrides: Record<string, unknown> = {}) => ({
   id: "entry-1",
   channelId: "channel-1",
@@ -187,12 +192,12 @@ describe("playout channel routes", () => {
   // ── Track Event ──
 
   describe("POST /api/playout/channels/:channelId/track-event", () => {
-    it("accepts event with valid secret", async () => {
+    it("accepts event with valid bearer secret", async () => {
       const res = await ctx.app.request(
-        `/api/playout/channels/channel-1/track-event?secret=${VALID_SECRET}`,
+        "/api/playout/channels/channel-1/track-event",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: callbackHeaders(),
           body: JSON.stringify({ uri: "s3://snc-storage/playout/item-1/1080p.mp4" }),
         },
       );
@@ -221,12 +226,12 @@ describe("playout channel routes", () => {
       expect(body.error.code).toBe("UNAUTHORIZED");
     });
 
-    it("rejects wrong secret with 401", async () => {
+    it("rejects wrong bearer secret with 401", async () => {
       const res = await ctx.app.request(
-        "/api/playout/channels/channel-1/track-event?secret=wrong-secret",
+        "/api/playout/channels/channel-1/track-event",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: callbackHeaders("wrong-secret"),
           body: JSON.stringify({ uri: "s3://snc-storage/playout/item-1/1080p.mp4" }),
         },
       );
@@ -236,10 +241,10 @@ describe("playout channel routes", () => {
 
     it("returns 400 when body is missing required uri field", async () => {
       const res = await ctx.app.request(
-        `/api/playout/channels/channel-1/track-event?secret=${VALID_SECRET}`,
+        "/api/playout/channels/channel-1/track-event",
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: callbackHeaders(),
           body: JSON.stringify({ title: "no uri here" }),
         },
       );
@@ -254,6 +259,19 @@ describe("playout channel routes", () => {
       });
 
       const res = await ctx.app.request(
+        "/api/playout/channels/channel-1/track-event",
+        {
+          method: "POST",
+          headers: callbackHeaders(),
+          body: JSON.stringify({ uri: "s3://snc-storage/playout/item-1/1080p.mp4" }),
+        },
+      );
+
+      expect(res.status).toBe(404);
+    });
+
+    it("rejects a legacy query secret without bearer authentication", async () => {
+      const res = await ctx.app.request(
         `/api/playout/channels/channel-1/track-event?secret=${VALID_SECRET}`,
         {
           method: "POST",
@@ -262,7 +280,8 @@ describe("playout channel routes", () => {
         },
       );
 
-      expect(res.status).toBe(404);
+      expect(res.status).toBe(401);
+      expect(mockOnTrackStarted).not.toHaveBeenCalled();
     });
   });
 
@@ -814,10 +833,10 @@ describe("POST /api/playout/broadcast/input-switch", () => {
   it("returns 401 with wrong secret", async () => {
     const app = await buildInputSwitchApp({ id: "broadcast-1" });
     const res = await app.request(
-      "/api/playout/broadcast/input-switch?secret=wrong",
+      "/api/playout/broadcast/input-switch",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: callbackHeaders("wrong"),
         body: JSON.stringify({ source: "live" }),
       },
     );
@@ -827,10 +846,10 @@ describe("POST /api/playout/broadcast/input-switch", () => {
   it("publishes channel.live-state-changed with live:true on source='live'", async () => {
     const app = await buildInputSwitchApp({ id: "broadcast-ch-1" });
     const res = await app.request(
-      `/api/playout/broadcast/input-switch?secret=${VALID_SECRET}`,
+      "/api/playout/broadcast/input-switch",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: callbackHeaders(),
         body: JSON.stringify({ source: "live" }),
       },
     );
@@ -846,10 +865,10 @@ describe("POST /api/playout/broadcast/input-switch", () => {
   it("publishes live:false on source='queue'", async () => {
     const app = await buildInputSwitchApp({ id: "broadcast-ch-1" });
     await app.request(
-      `/api/playout/broadcast/input-switch?secret=${VALID_SECRET}`,
+      "/api/playout/broadcast/input-switch",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: callbackHeaders(),
         body: JSON.stringify({ source: "queue" }),
       },
     );
@@ -861,10 +880,10 @@ describe("POST /api/playout/broadcast/input-switch", () => {
   it("records the airing source via setAiringSource on valid call", async () => {
     const app = await buildInputSwitchApp({ id: "broadcast-ch-1" });
     await app.request(
-      `/api/playout/broadcast/input-switch?secret=${VALID_SECRET}`,
+      "/api/playout/broadcast/input-switch",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: callbackHeaders(),
         body: JSON.stringify({ source: "live" }),
       },
     );
@@ -874,10 +893,10 @@ describe("POST /api/playout/broadcast/input-switch", () => {
   it("maps 'blank' to 'fallback' in setAiringSource", async () => {
     const app = await buildInputSwitchApp({ id: "broadcast-ch-1" });
     await app.request(
-      `/api/playout/broadcast/input-switch?secret=${VALID_SECRET}`,
+      "/api/playout/broadcast/input-switch",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: callbackHeaders(),
         body: JSON.stringify({ source: "blank" }),
       },
     );
@@ -887,10 +906,10 @@ describe("POST /api/playout/broadcast/input-switch", () => {
   it("returns 404 when no broadcast channel exists", async () => {
     const app = await buildInputSwitchApp(null);
     const res = await app.request(
-      `/api/playout/broadcast/input-switch?secret=${VALID_SECRET}`,
+      "/api/playout/broadcast/input-switch",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: callbackHeaders(),
         body: JSON.stringify({ source: "live" }),
       },
     );

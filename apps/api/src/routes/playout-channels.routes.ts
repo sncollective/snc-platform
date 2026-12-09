@@ -10,6 +10,7 @@ import {
   TrackEventSchema,
 } from "@snc/shared";
 
+import { constantTimeSecretEqual } from "../lib/secrets.js";
 import { validator } from "../lib/validator.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -29,6 +30,16 @@ import { resolvePoolNextUri } from "../services/editorial-control.js";
 
 /** Playout channel queue management and Liquidsoap webhook endpoints. */
 export const playoutChannelRoutes = new Hono<AuthEnv>();
+
+const BEARER_PREFIX = "Bearer ";
+
+/** Authenticate a Liquidsoap callback without putting its secret in the URL. */
+const hasValidPlayoutCallbackSecret = (authorization: string | undefined): boolean => {
+  const expected = config.PLAYOUT_CALLBACK_SECRET;
+  if (!expected || !authorization?.startsWith(BEARER_PREFIX)) return false;
+
+  return constantTimeSecretEqual(authorization.slice(BEARER_PREFIX.length), expected);
+};
 
 // ── Channel Creation (admin) ──
 
@@ -122,11 +133,7 @@ playoutChannelRoutes.post(
   }),
   validator("json", TrackEventSchema),
   async (c) => {
-    const secret = c.req.query("secret");
-    if (
-      !config.PLAYOUT_CALLBACK_SECRET ||
-      secret !== config.PLAYOUT_CALLBACK_SECRET
-    ) {
+    if (!hasValidPlayoutCallbackSecret(c.req.header("Authorization"))) {
       return c.json(
         { error: { code: "UNAUTHORIZED", message: "Invalid callback secret" } },
         401,
@@ -161,7 +168,7 @@ playoutChannelRoutes.post(
     description:
       "Receive a fallback-transition event from Liquidsoap. " +
       "Updates the in-memory airing-state holder and publishes a channel.live-state-changed event. " +
-      "Authenticated via shared secret query param.",
+      "Authenticated via a PLAYOUT_CALLBACK_SECRET bearer token.",
     tags: ["playout"],
     responses: {
       200: { description: "Transition recorded" },
@@ -171,11 +178,7 @@ playoutChannelRoutes.post(
   }),
   validator("json", InputSwitchBodySchema),
   async (c) => {
-    const secret = c.req.query("secret");
-    if (
-      !config.PLAYOUT_CALLBACK_SECRET ||
-      secret !== config.PLAYOUT_CALLBACK_SECRET
-    ) {
+    if (!hasValidPlayoutCallbackSecret(c.req.header("Authorization"))) {
       return c.json(
         { error: { code: "UNAUTHORIZED", message: "Invalid callback secret" } },
         401,
@@ -462,7 +465,7 @@ playoutChannelRoutes.delete(
 );
 
 // ── Pool / Next Callback (Liquidsoap → API) ──
-// Called by the rendered `.liq` via `request.dynamic` — `GET /api/playout/channels/{id}/pool/next?secret=<secret>`.
+// Called by the rendered `.liq` via `request.dynamic` with an Authorization bearer header.
 // The render treats the plain-text response body as the next URI to play.
 // An empty body signals "no content available" and the pool source is not-ready (safe for fallback).
 // Auth: shared-secret guard (same pattern as track-event / input-switch).
@@ -474,7 +477,7 @@ playoutChannelRoutes.get(
     description:
       "Fetch the next pool URI for a channel (Liquidsoap request.dynamic callback). " +
       "Returns the URI as plain text or empty body when the pool is empty. " +
-      "Authenticated via PLAYOUT_CALLBACK_SECRET query param.",
+      "Authenticated via a PLAYOUT_CALLBACK_SECRET bearer token.",
     tags: ["playout"],
     responses: {
       200: { description: "Next pool URI (plain text) or empty body" },
@@ -482,12 +485,7 @@ playoutChannelRoutes.get(
     },
   }),
   async (c) => {
-    // Secret guard — mirror the track-event / input-switch pattern
-    const secret = c.req.query("secret");
-    if (
-      !config.PLAYOUT_CALLBACK_SECRET ||
-      secret !== config.PLAYOUT_CALLBACK_SECRET
-    ) {
+    if (!hasValidPlayoutCallbackSecret(c.req.header("Authorization"))) {
       // Return 401 with empty body so the Liquidsoap request.dynamic receives an error,
       // not a URI string. The pool source will be not-ready and the fallback skips through.
       c.status(401);

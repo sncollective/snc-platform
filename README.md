@@ -277,6 +277,10 @@ bun run --filter @snc/e2e test
 | `S3_BUCKET` | — | S3 bucket name |
 | `S3_ACCESS_KEY_ID` | — | S3 access key |
 | `S3_SECRET_ACCESS_KEY` | — | S3 secret key |
+| `GARAGE_ADMIN_TOKEN` | — | Garage Admin API token; explicit in dev and required at startup in production |
+| `IMGPROXY_URL` | — | imgproxy base URL (imgproxy disabled without it) |
+| `IMGPROXY_KEY` | — | Hex-encoded imgproxy HMAC key; required with `IMGPROXY_SALT` when imgproxy is enabled in production |
+| `IMGPROXY_SALT` | — | Hex-encoded imgproxy HMAC salt; required with `IMGPROXY_KEY` when imgproxy is enabled in production |
 | `STRIPE_SECRET_KEY` | — | Stripe API key (billing returns 503 without it) |
 | `STRIPE_WEBHOOK_SECRET` | — | Stripe webhook secret (billing returns 503 without it) |
 | `SHOPIFY_STORE_DOMAIN` | — | Shopify `.myshopify.com` domain (merch returns 503 without it) |
@@ -284,6 +288,7 @@ bun run --filter @snc/e2e test
 | `SRS_API_URL` | — | SRS streaming server API URL (e.g., `http://srs-ip:1985`) |
 | `SRS_HLS_URL` | — | SRS HLS base URL (e.g., `https://stream.s-nc.tv/live`) |
 | `PLAYOUT_STREAM_KEY` | — | Stream key for Liquidsoap playout (validated by `on_publish` callback) |
+| `PLAYOUT_CALLBACK_SECRET` | — | Bearer secret for Liquidsoap callbacks and control calls; min 32 characters and required at startup in production |
 | `LIQUIDSOAP_API_URL` | — | Liquidsoap control API URL |
 | `LIQUIDSOAP_RTMP_URL` | `rtmp://snc-liquidsoap:1936/live/stream` | Liquidsoap RTMP ingest URL |
 | `SRS_CALLBACK_SECRET` | — | Shared secret for SRS HTTP callback authentication |

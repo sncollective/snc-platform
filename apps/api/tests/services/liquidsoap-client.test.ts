@@ -73,7 +73,7 @@ describe("createLiquidsoapClient", () => {
       }
     });
 
-    it("POSTs to /channels/{channelId}/queue with ?secret=", async () => {
+    it("POSTs to /channels/{channelId}/queue with bearer authentication", async () => {
       const { createLiquidsoapClient } = await setupModule();
       const client = createLiquidsoapClient();
       mockFetch.mockReturnValue(mockFetchResponse("queued", 200));
@@ -81,8 +81,13 @@ describe("createLiquidsoapClient", () => {
       await client.pushTrack("channel-1", "s3://snc-storage/playout/item-1/1080p.mp4");
 
       expect(mockFetch).toHaveBeenCalledWith(
-        "http://localhost:8888/channels/channel-1/queue?secret=test-playout-callback-secret-minimum-32-chars",
-        expect.objectContaining({ method: "POST" }),
+        "http://localhost:8888/channels/channel-1/queue",
+        expect.objectContaining({
+          method: "POST",
+          headers: expect.objectContaining({
+            Authorization: "Bearer test-playout-callback-secret-minimum-32-chars",
+          }),
+        }),
       );
     });
 
@@ -111,7 +116,10 @@ describe("createLiquidsoapClient", () => {
         expect.any(String),
         expect.objectContaining({
           body: `annotate:s3_uri="${uri}":${uri}`,
-          headers: { "Content-Type": "text/plain" },
+          headers: {
+            Authorization: "Bearer test-playout-callback-secret-minimum-32-chars",
+            "Content-Type": "text/plain",
+          },
         }),
       );
     });
@@ -173,7 +181,7 @@ describe("createLiquidsoapClient", () => {
       }
     });
 
-    it("POSTs to /channels/{channelId}/skip with ?secret=", async () => {
+    it("POSTs to /channels/{channelId}/skip with bearer authentication", async () => {
       const { createLiquidsoapClient } = await setupModule();
       const client = createLiquidsoapClient();
       mockFetch.mockReturnValue(mockFetchResponse("skipped", 200));
@@ -181,8 +189,13 @@ describe("createLiquidsoapClient", () => {
       await client.skipTrack("channel-1");
 
       expect(mockFetch).toHaveBeenCalledWith(
-        "http://localhost:8888/channels/channel-1/skip?secret=test-playout-callback-secret-minimum-32-chars",
-        expect.objectContaining({ method: "POST" }),
+        "http://localhost:8888/channels/channel-1/skip",
+        expect.objectContaining({
+          method: "POST",
+          headers: expect.objectContaining({
+            Authorization: "Bearer test-playout-callback-secret-minimum-32-chars",
+          }),
+        }),
       );
     });
 
@@ -325,7 +338,7 @@ describe("createLiquidsoapClient", () => {
       }
     });
 
-    it("POSTs 'true' to /channels/{channelId}/arm with ?secret= when armed=true", async () => {
+    it("POSTs 'true' to /channels/{channelId}/arm with bearer authentication when armed=true", async () => {
       const { createLiquidsoapClient } = await setupModule();
       const client = createLiquidsoapClient();
       mockFetch.mockReturnValue(mockFetchResponse("ok", 200));
@@ -333,8 +346,14 @@ describe("createLiquidsoapClient", () => {
       await client.armQueue("channel-1", true);
 
       expect(mockFetch).toHaveBeenCalledWith(
-        "http://localhost:8888/channels/channel-1/arm?secret=test-playout-callback-secret-minimum-32-chars",
-        expect.objectContaining({ method: "POST", body: "true" }),
+        "http://localhost:8888/channels/channel-1/arm",
+        expect.objectContaining({
+          method: "POST",
+          body: "true",
+          headers: expect.objectContaining({
+            Authorization: "Bearer test-playout-callback-secret-minimum-32-chars",
+          }),
+        }),
       );
     });
 

@@ -11,6 +11,7 @@ const booleanFlag = z
 // ── Public Types ──
 
 export const ENV_SCHEMA = z.object({
+  NODE_ENV: z.string().optional(),
   DATABASE_URL: z.string().min(1),
   PORT: z.coerce.number().int().default(3000),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
@@ -26,9 +27,10 @@ export const ENV_SCHEMA = z.object({
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
   // Garage admin token — authorizes POST /v2/CleanupIncompleteUploads on :3903.
-  // Defaults to the dev admin token in garage.toml; set a real value in prod.
-  GARAGE_ADMIN_TOKEN: z.string().default("dev-admin-token"),
-  // imgproxy (optional — image proxy disabled when IMGPROXY_URL absent)
+  // No shared fallback: development must opt into its local value explicitly.
+  GARAGE_ADMIN_TOKEN: z.string().min(1).optional(),
+  // imgproxy (optional — image proxy disabled when IMGPROXY_URL absent).
+  // Production signing keys are required whenever the proxy is enabled.
   IMGPROXY_URL: z.string().url().optional(),
   IMGPROXY_KEY: z.string().optional(),
   IMGPROXY_SALT: z.string().optional(),
@@ -95,6 +97,30 @@ export const ENV_SCHEMA = z.object({
     .string()
     .default("false")
     .transform((v) => v === "true"),
+}).superRefine((cfg, ctx) => {
+  if (cfg.NODE_ENV !== "production") return;
+
+  for (const name of ["GARAGE_ADMIN_TOKEN", "PLAYOUT_CALLBACK_SECRET"] as const) {
+    if (!cfg[name]) {
+      ctx.addIssue({
+        code: "custom",
+        path: [name],
+        message: `${name} is required when NODE_ENV=production`,
+      });
+    }
+  }
+
+  if (cfg.IMGPROXY_URL) {
+    for (const name of ["IMGPROXY_KEY", "IMGPROXY_SALT"] as const) {
+      if (!cfg[name]) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: `${name} is required in production when IMGPROXY_URL is set`,
+        });
+      }
+    }
+  }
 });
 
 export type Config = z.infer<typeof ENV_SCHEMA>;

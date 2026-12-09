@@ -36,7 +36,7 @@ export type LiquidsoapClient = {
   /**
    * Arm or disarm the channel queue for take-over.
    *
-   * Calls the `?secret=`-guarded POST `/channels/{channelId}/arm` endpoint.
+   * Calls the bearer-authenticated POST `/channels/{channelId}/arm` endpoint.
    * Returns err(LIQUIDSOAP_SECRET_NOT_CONFIGURED) when `PLAYOUT_CALLBACK_SECRET`
    * is unset.
    */
@@ -52,8 +52,8 @@ const logger = rootLogger.child({ service: "liquidsoap-client" });
  * Endpoint pattern: POST /channels/{channelId}/queue, POST /channels/{channelId}/skip,
  * GET /channels/{channelId}/now-playing.
  *
- * The mutating harbor endpoints (queue, skip, arm) are `?secret=`-guarded: they
- * require `PLAYOUT_CALLBACK_SECRET` to be set. When the secret is absent the client
+ * The mutating harbor endpoints (queue, skip, arm) require
+ * `PLAYOUT_CALLBACK_SECRET` as a bearer token. When the secret is absent the client
  * returns err(LIQUIDSOAP_SECRET_NOT_CONFIGURED) immediately rather than making a call
  * that would 401 — the secret is a deployment invariant, not a runtime condition, so
  * failing fast with a clear code is preferable to surfacing an opaque 401.
@@ -90,7 +90,7 @@ export const createLiquidsoapClient = (): LiquidsoapClient => {
   };
 
   /**
-   * POST to a `?secret=`-guarded harbor endpoint.
+   * POST to a bearer-authenticated harbor endpoint.
    *
    * Returns err(LIQUIDSOAP_SECRET_NOT_CONFIGURED) immediately when
    * `PLAYOUT_CALLBACK_SECRET` is unset, avoiding a guaranteed 401.
@@ -111,10 +111,13 @@ export const createLiquidsoapClient = (): LiquidsoapClient => {
         ),
       );
     }
-    return request(`${path}?secret=${encodeURIComponent(secret)}`, {
+    return request(path, {
       method: "POST",
       body,
-      headers: { "Content-Type": "text/plain" },
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        "Content-Type": "text/plain",
+      },
     });
   };
 

@@ -361,11 +361,16 @@ describe("editorial control routes", () => {
 
 // ── Pool/next callback route tests ──
 
+const callbackOptions = (secret = VALID_SECRET): RequestInit => ({
+  headers: { Authorization: `Bearer ${secret}` },
+});
+
 describe("pool/next callback route", () => {
   describe("GET /api/playout/channels/:channelId/pool/next", () => {
-    it("200 — returns URI as plain text with valid secret", async () => {
+    it("200 — returns URI as plain text with valid bearer secret", async () => {
       const res = await poolCtx.app.request(
-        `/api/playout/channels/ch-1/pool/next?secret=${VALID_SECRET}`,
+        "/api/playout/channels/ch-1/pool/next",
+        callbackOptions(),
       );
 
       expect(res.status).toBe(200);
@@ -377,7 +382,8 @@ describe("pool/next callback route", () => {
       mockResolvePoolNextUri.mockResolvedValue(null);
 
       const res = await poolCtx.app.request(
-        `/api/playout/channels/ch-1/pool/next?secret=${VALID_SECRET}`,
+        "/api/playout/channels/ch-1/pool/next",
+        callbackOptions(),
       );
 
       expect(res.status).toBe(200);
@@ -389,7 +395,8 @@ describe("pool/next callback route", () => {
       mockDbWhere.mockResolvedValue([]);
 
       const res = await poolCtx.app.request(
-        `/api/playout/channels/nonexistent/pool/next?secret=${VALID_SECRET}`,
+        "/api/playout/channels/nonexistent/pool/next",
+        callbackOptions(),
       );
 
       expect(res.status).toBe(200);
@@ -397,9 +404,10 @@ describe("pool/next callback route", () => {
       expect(text).toBe("");
     });
 
-    it("401 — rejects with wrong secret", async () => {
+    it("401 — rejects with wrong bearer secret", async () => {
       const res = await poolCtx.app.request(
-        "/api/playout/channels/ch-1/pool/next?secret=wrong-secret",
+        "/api/playout/channels/ch-1/pool/next",
+        callbackOptions("wrong-secret"),
       );
 
       expect(res.status).toBe(401);
@@ -418,7 +426,8 @@ describe("pool/next callback route", () => {
 
     it("calls poolContentScope and resolvePoolNextUri with resolved scope", async () => {
       await poolCtx.app.request(
-        `/api/playout/channels/ch-1/pool/next?secret=${VALID_SECRET}`,
+        "/api/playout/channels/ch-1/pool/next",
+        callbackOptions(),
       );
 
       expect(mockPoolContentScope).toHaveBeenCalledWith(
@@ -433,7 +442,8 @@ describe("pool/next callback route", () => {
       mockResolvePoolNextUri.mockResolvedValue("s3://test-bucket/creator-item.mp4");
 
       const res = await poolCtx.app.request(
-        `/api/playout/channels/ch-creator/pool/next?secret=${VALID_SECRET}`,
+        "/api/playout/channels/ch-creator/pool/next",
+        callbackOptions(),
       );
 
       expect(res.status).toBe(200);

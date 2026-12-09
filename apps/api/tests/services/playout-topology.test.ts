@@ -90,15 +90,22 @@ describe("buildPlayoutTopology — existing behavior (no editorial configs)", ()
     expect(topology.broadcastInputPort).toBe(1936);
   });
 
-  it("renders queue and skip harbor endpoints with the callback-secret guard", () => {
+  it("renders bearer-authenticated Harbor endpoints and callbacks without query secrets", () => {
     const config = renderPlayoutLiq(buildPlayoutTopology([ROW], []));
 
     expect(config).toMatch(
-      /"\/channels\/903e6a20-0dea-42b1-8dd5-86afbec496ac\/queue"[\s\S]*?q\["secret"\] == secret and secret != ""[\s\S]*?push\.uri\(req\.body\(\)\)[\s\S]*?res\.status_code\(401\)/,
+      /"\/channels\/903e6a20-0dea-42b1-8dd5-86afbec496ac\/queue"[\s\S]*?authorization == "Bearer #\{secret\}" and secret != ""[\s\S]*?push\.uri\(req\.body\(\)\)[\s\S]*?res\.status_code\(401\)/,
     );
     expect(config).toMatch(
-      /"\/channels\/903e6a20-0dea-42b1-8dd5-86afbec496ac\/skip"[\s\S]*?q\["secret"\] == secret and secret != ""[\s\S]*?_source\.skip\(\)[\s\S]*?res\.status_code\(401\)/,
+      /"\/channels\/903e6a20-0dea-42b1-8dd5-86afbec496ac\/skip"[\s\S]*?authorization == "Bearer #\{secret\}" and secret != ""[\s\S]*?_source\.skip\(\)[\s\S]*?res\.status_code\(401\)/,
     );
+    expect(config).toContain(
+      'http.get(headers=[("Authorization", "Bearer #{callback_secret}")]',
+    );
+    expect(config).toContain(
+      '("Authorization", "Bearer #{callback_secret}")',
+    );
+    expect(config).not.toContain("?secret=");
   });
 });
 

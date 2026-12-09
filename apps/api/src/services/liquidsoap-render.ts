@@ -27,8 +27,8 @@ const envGet = (ref: EnvRef): string =>
  * The `${vid}_queue_program` var is what participates in the readiness fallback switch.
  *
  * `${vid}_pool` is a `request.dynamic` that fetches the next least-recently-played
- * item by calling `/api/playout/channels/{id}/pool/next?secret=...` (implemented by
- * the control-service story). Until that endpoint exists, the pool source is not-ready
+ * item by calling `/api/playout/channels/{id}/pool/next` with a bearer token.
+ * Until that endpoint exists, the pool source is not-ready
  * and the fallback falls through to silence — safe startup behavior.
  */
 const renderTierSource = (
@@ -53,11 +53,11 @@ const renderTierSource = (
       const queueVar = `${vid}_queue`;
       const poolVar = `${vid}_pool`;
       const programVar = `${vid}_queue_program`;
-      const poolNextUrl = `http://\#{api_host}:\#{api_port}/api/playout/channels/${ch.id}/pool/next?secret=\#{callback_secret}`;
+      const poolNextUrl = `http://\#{api_host}:\#{api_port}/api/playout/channels/${ch.id}/pool/next`;
       const decls = [
         `${queueVar} = request.queue(id="${tier.queueId}")`,
         `${poolVar} = request.dynamic(fun() -> begin`,
-        `  uri = http.get("${poolNextUrl}")`,
+        `  uri = http.get(headers=[("Authorization", "Bearer \#{callback_secret}")], "${poolNextUrl}")`,
         `  if uri == "" then null() else request.create(uri) end`,
         `end)`,
         `${programVar} = fallback(track_sensitive=true, [${queueVar}, ${poolVar}])`,
@@ -254,9 +254,12 @@ const renderChannelBlock = (t: PlayoutTopology, ch: PlayoutChannelTopology): str
 def notify_switch(name) =
   fun (_, b) -> begin
     ignore(http.post(
-      headers=[("Content-Type", "application/json")],
+      headers=[
+        ("Authorization", "Bearer #{callback_secret}"),
+        ("Content-Type", "application/json")
+      ],
       data='{"source":"#{name}"}',
-      "http://#{api_host}:#{api_port}${BROADCAST_INPUT_SWITCH_PATH}?secret=#{callback_secret}"
+      "http://#{api_host}:#{api_port}${BROADCAST_INPUT_SWITCH_PATH}"
     ))
     b
   end
@@ -289,9 +292,12 @@ ${queueWebhookVarName}.on_metadata(synchronous=false, fun(m) -> begin
   u = m["s3_uri"]
   q_uri = if u == "" then m["filename"] else u end
   ignore(http.post(
-    headers=[("Content-Type", "application/json")],
+    headers=[
+      ("Authorization", "Bearer #{callback_secret}"),
+      ("Content-Type", "application/json")
+    ],
     data='{"uri":"#{q_uri}","title":"#{m["title"]}"}',
-    "http://#{api_host}:#{api_port}${ch.trackEventPath}?secret=#{callback_secret}"
+    "http://#{api_host}:#{api_port}${ch.trackEventPath}"
   ))
 end)`
       : `
@@ -300,9 +306,12 @@ ${queueWebhookVarName}.on_metadata(synchronous=false, fun(m) -> begin
   ${vid}_uri := if u == "" then m["filename"] else u end
   ${vid}_title := m["title"]
   ignore(http.post(
-    headers=[("Content-Type", "application/json")],
+    headers=[
+      ("Authorization", "Bearer #{callback_secret}"),
+      ("Content-Type", "application/json")
+    ],
     data='{"uri":"#{${vid}_uri()}","title":"#{${vid}_title()}"}',
-    "http://#{api_host}:#{api_port}${ch.trackEventPath}?secret=#{callback_secret}"
+    "http://#{api_host}:#{api_port}${ch.trackEventPath}"
   ))
 end)`
     : "";
@@ -330,8 +339,8 @@ end)`
 
 harbor.http.register(port=${t.harborPort}, method="POST", "${ch.harborPaths.arm}", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ${vid}_armed := req.body() == "true"
     res.data("ok")
   else
@@ -355,8 +364,8 @@ output.url(url="rtmp://#{srs_host}:${t.srsRtmpPort}/live/${escLiq(ch.srsStreamNa
 
 harbor.http.register(port=${t.harborPort}, method="POST", "${ch.harborPaths.queue}", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ${queueWebhookVarName ?? `${vid}_queue`}.push.uri(req.body())
     res.data("queued")
   else
@@ -367,8 +376,8 @@ end)
 
 harbor.http.register(port=${t.harborPort}, method="POST", "${ch.harborPaths.skip}", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ${vid}_source.skip()
     res.data("skipped")
   else
@@ -452,8 +461,8 @@ end)
 
 harbor.http.register(port=${t.harborPort}, method="POST", "/admin/shutdown", fun(req, res) -> begin
   secret = ${envGet(t.env.callbackSecret)}
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     res.data("shutting down")
     shutdown()
   else

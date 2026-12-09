@@ -41,8 +41,8 @@ end)
 
 harbor.http.register(port=8888, method="POST", "/admin/shutdown", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     res.data("shutting down")
     shutdown()
   else
@@ -57,7 +57,7 @@ end)
 
 ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_queue = request.queue(id="channel-903e6a20-0dea-42b1-8dd5-86afbec496ac")
 ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_pool = request.dynamic(fun() -> begin
-  uri = http.get("http://#{api_host}:#{api_port}/api/playout/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/pool/next?secret=#{callback_secret}")
+  uri = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], "http://#{api_host}:#{api_port}/api/playout/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/pool/next")
   if uri == "" then null() else request.create(uri) end
 end)
 ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_queue_program = fallback(track_sensitive=true, [ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_queue, ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_pool])
@@ -76,9 +76,12 @@ ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_queue.on_metadata(synchronous=false, fun
   ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_uri := if u == "" then m["filename"] else u end
   ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_title := m["title"]
   ignore(http.post(
-    headers=[("Content-Type", "application/json")],
+    headers=[
+      ("Authorization", "Bearer #{callback_secret}"),
+      ("Content-Type", "application/json")
+    ],
     data='{"uri":"#{ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_uri()}","title":"#{ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_title()}"}',
-    "http://#{api_host}:#{api_port}/api/playout/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/track-event?secret=#{callback_secret}"
+    "http://#{api_host}:#{api_port}/api/playout/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/track-event"
   ))
 end)
 
@@ -86,8 +89,8 @@ output.url(url="rtmp://#{srs_host}:1935/live/channel-classics?key=#{playout_key}
 
 harbor.http.register(port=8888, method="POST", "/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/queue", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_queue.push.uri(req.body())
     res.data("queued")
   else
@@ -98,8 +101,8 @@ end)
 
 harbor.http.register(port=8888, method="POST", "/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/skip", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_source.skip()
     res.data("skipped")
   else
@@ -128,8 +131,8 @@ end)
 
 harbor.http.register(port=8888, method="POST", "/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/arm", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_armed := req.body() == "true"
     res.data("ok")
   else
@@ -144,7 +147,7 @@ end)
 ch_f0f0f0f0_0000_0000_0000_000000000001_live = input.rtmp(listen=true, "rtmp://0.0.0.0:1936/live/stream")
 ch_f0f0f0f0_0000_0000_0000_000000000001_queue = request.queue(id="channel-f0f0f0f0-0000-0000-0000-000000000001")
 ch_f0f0f0f0_0000_0000_0000_000000000001_pool = request.dynamic(fun() -> begin
-  uri = http.get("http://#{api_host}:#{api_port}/api/playout/channels/f0f0f0f0-0000-0000-0000-000000000001/pool/next?secret=#{callback_secret}")
+  uri = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], "http://#{api_host}:#{api_port}/api/playout/channels/f0f0f0f0-0000-0000-0000-000000000001/pool/next")
   if uri == "" then null() else request.create(uri) end
 end)
 ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program = fallback(track_sensitive=true, [ch_f0f0f0f0_0000_0000_0000_000000000001_queue, ch_f0f0f0f0_0000_0000_0000_000000000001_pool])
@@ -158,9 +161,12 @@ ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program = fallback(track_sensitive
 def notify_switch(name) =
   fun (_, b) -> begin
     ignore(http.post(
-      headers=[("Content-Type", "application/json")],
+      headers=[
+        ("Authorization", "Bearer #{callback_secret}"),
+        ("Content-Type", "application/json")
+      ],
       data='{"source":"#{name}"}',
-      "http://#{api_host}:#{api_port}/api/playout/broadcast/input-switch?secret=#{callback_secret}"
+      "http://#{api_host}:#{api_port}/api/playout/broadcast/input-switch"
     ))
     b
   end
@@ -176,9 +182,12 @@ ch_f0f0f0f0_0000_0000_0000_000000000001_queue.on_metadata(synchronous=false, fun
   u = m["s3_uri"]
   q_uri = if u == "" then m["filename"] else u end
   ignore(http.post(
-    headers=[("Content-Type", "application/json")],
+    headers=[
+      ("Authorization", "Bearer #{callback_secret}"),
+      ("Content-Type", "application/json")
+    ],
     data='{"uri":"#{q_uri}","title":"#{m["title"]}"}',
-    "http://#{api_host}:#{api_port}/api/playout/channels/f0f0f0f0-0000-0000-0000-000000000001/track-event?secret=#{callback_secret}"
+    "http://#{api_host}:#{api_port}/api/playout/channels/f0f0f0f0-0000-0000-0000-000000000001/track-event"
   ))
 end)
 ch_f0f0f0f0_0000_0000_0000_000000000001_source.on_metadata(synchronous=false, fun(m) -> begin
@@ -191,8 +200,8 @@ output.url(url="rtmp://#{srs_host}:1935/live/snc-tv?key=#{playout_key}", enc, ch
 
 harbor.http.register(port=8888, method="POST", "/channels/f0f0f0f0-0000-0000-0000-000000000001/queue", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ch_f0f0f0f0_0000_0000_0000_000000000001_queue.push.uri(req.body())
     res.data("queued")
   else
@@ -203,8 +212,8 @@ end)
 
 harbor.http.register(port=8888, method="POST", "/channels/f0f0f0f0-0000-0000-0000-000000000001/skip", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
-  q = req.query
-  if q["secret"] == secret and secret != "" then
+  authorization = req.headers["authorization"]
+  if authorization == "Bearer #{secret}" and secret != "" then
     ch_f0f0f0f0_0000_0000_0000_000000000001_source.skip()
     res.data("skipped")
   else
