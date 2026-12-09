@@ -113,6 +113,31 @@ describe("chat-word-filters service", () => {
       }
     });
 
+    it("creates a valid regex filter with the linear-time engine", async () => {
+      mockCanModerateRoom.mockResolvedValue({ ok: true, value: true });
+      const filterRow = makeFilterRow({ pattern: "b[a4]d", isRegex: true });
+
+      mockDbSelect
+        .mockReturnValueOnce(buildSelectWhereChain([]))
+        .mockReturnValueOnce(buildSelectCountChain(0));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([filterRow]));
+
+      const { addWordFilter } = await setupService();
+      const result = await addWordFilter({
+        roomId: "room-1",
+        moderatorUserId: "mod-1",
+        pattern: "b[a4]d",
+        isRegex: true,
+      });
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        expect(result.value.pattern).toBe("b[a4]d");
+        expect(result.value.isRegex).toBe(true);
+      }
+      expect(mockDbInsert).toHaveBeenCalledOnce();
+    });
+
     it("rejects invalid regex pattern", async () => {
       mockCanModerateRoom.mockResolvedValue({ ok: true, value: true });
 
@@ -297,6 +322,23 @@ describe("chat-word-filters service", () => {
       const result = await isMessageFiltered("room-1", "this is not only");
 
       expect(result).toBe(false);
+    });
+
+    it("skips an incompatible persisted pattern and evaluates later filters", async () => {
+      const legacyFilter = makeFilterRow({ pattern: "(a)\\1", isRegex: true });
+      const supportedFilter = makeFilterRow({
+        id: "filter-2",
+        pattern: "b[a4]d",
+        isRegex: true,
+      });
+      mockDbSelect.mockReturnValueOnce(
+        buildSelectWhereChain([legacyFilter, supportedFilter]),
+      );
+
+      const { isMessageFiltered } = await setupService();
+      const result = await isMessageFiltered("room-1", "this is b4d content");
+
+      expect(result).toBe(true);
     });
 
     it("evaluates a catastrophic-backtracking pattern in linear time", async () => {
