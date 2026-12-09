@@ -2,10 +2,10 @@
 id: "tv34fk7h-srs-callback-secret-enforce-required-in-production-at-startup"
 title: "SRS Callback Secret: Enforce Required in Production at Startup"
 created: "2026-12-01T01:08:20Z"
-updated: "2026-12-09T18:30:59Z"
+updated: "2026-12-09T19:27:59Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 domain: ["streaming"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
