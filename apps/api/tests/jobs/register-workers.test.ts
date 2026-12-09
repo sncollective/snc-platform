@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+import { JOB_QUEUES } from "../../src/jobs/queue-names.js";
+
 // ── Mock pg-boss ──
 
 const mockCreateQueue = vi.fn().mockResolvedValue(undefined);
@@ -82,21 +84,9 @@ describe("register-workers", () => {
     vi.resetAllMocks();
   });
 
-  describe("JOB_QUEUES", () => {
-    it("exports the expected queue name constants", async () => {
-      const { JOB_QUEUES } = await setupRegisterWorkers();
-
-      expect(JOB_QUEUES.PROBE_CODEC).toBe("media/probe-codec");
-      expect(JOB_QUEUES.TRANSCODE).toBe("media/transcode");
-      expect(JOB_QUEUES.EXTRACT_THUMBNAIL).toBe("media/extract-thumbnail");
-      expect(JOB_QUEUES.VOD_REMUX).toBe("media/vod-remux");
-      expect(JOB_QUEUES.PLAYOUT_INGEST).toBe("playout/ingest");
-    });
-  });
-
   describe("registerWorkers", () => {
     it("creates all required queues", async () => {
-      const { registerWorkers, JOB_QUEUES } = await setupRegisterWorkers();
+      const { registerWorkers } = await setupRegisterWorkers();
 
       await registerWorkers(mockBoss as never);
 
@@ -110,7 +100,7 @@ describe("register-workers", () => {
     });
 
     it("registers workers for PROBE_CODEC, TRANSCODE, EXTRACT_THUMBNAIL, and PLAYOUT_INGEST", async () => {
-      const { registerWorkers, JOB_QUEUES } = await setupRegisterWorkers();
+      const { registerWorkers } = await setupRegisterWorkers();
 
       await registerWorkers(mockBoss as never);
 
@@ -124,7 +114,7 @@ describe("register-workers", () => {
     });
 
     it("sets localConcurrency from config for media queues", async () => {
-      const { registerWorkers, JOB_QUEUES } = await setupRegisterWorkers();
+      const { registerWorkers } = await setupRegisterWorkers();
 
       await registerWorkers(mockBoss as never);
 
@@ -136,7 +126,7 @@ describe("register-workers", () => {
     });
 
     it("sets localConcurrency to 1 for PLAYOUT_INGEST queue", async () => {
-      const { registerWorkers, JOB_QUEUES } = await setupRegisterWorkers();
+      const { registerWorkers } = await setupRegisterWorkers();
 
       await registerWorkers(mockBoss as never);
 

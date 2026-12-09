@@ -22,13 +22,6 @@ import { writeConfigOnly, waitForHealth } from "../services/liquidsoap-config.js
 import { ensureBroadcastEditorialConfig } from "../services/editorial-config.js";
 import { JOB_QUEUES } from "./queue-names.js";
 
-// ── Job Queue Names ──
-
-// JOB_QUEUES lives in ./queue-names.ts so services can reference it without
-// pulling in this file's handler imports. Re-exported here for backward
-// compatibility with existing consumers and tests that mock register-workers.
-export { JOB_QUEUES };
-
 // ── Public API ──
 
 /**

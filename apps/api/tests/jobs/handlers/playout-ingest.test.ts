@@ -110,11 +110,6 @@ const setupModule = async () => {
     uploadFromTemp: mockUploadFromTemp,
     cleanupTemp: mockCleanupTemp,
   }));
-  vi.doMock("../../../src/jobs/register-workers.js", () => ({
-    JOB_QUEUES: {
-      PLAYOUT_INGEST: "playout/ingest",
-    },
-  }));
   vi.doMock("../../../src/logging/logger.js", () => ({
     rootLogger: {
       child: vi.fn().mockReturnValue({

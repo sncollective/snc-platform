@@ -136,6 +136,13 @@ tracked as operator tasks in `.work/`, not here.
 - New deterministic checks: `scripts/check-platform-invariants.ts` (mechanical conventions with a
   shrink-only baseline), `scripts/check-api-integration.sh` and `scripts/check-e2e.sh`
   (reachability gates that report `unavailable` instead of a false failure).
+- Dead weight removed: `react` and `@types/react` from `@snc/api`, `@uppy/dashboard` and
+  `@uppy/react` from `@snc/web`, and `postgres`, `drizzle-orm` and `better-auth` from
+  `@snc/e2e`; two stale pnpm lockfiles; the sandbox-era test forwarders and a one-time migration
+  baseline script; two tests for retired research lints. Job handlers take `JOB_QUEUES` from
+  `jobs/queue-names.ts`, which removes the API's one import cycle. The devcontainer installs the
+  pinned `nextup` release through `scripts/dev/install-nextup.sh` and no longer recommends
+  Prettier or ESLint editor extensions, tools the repository carries no configuration for.
 
 ## 0.4.0 — Post-0.3.0 Platform Sweep (2026-08-06)
 

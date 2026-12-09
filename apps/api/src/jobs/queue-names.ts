@@ -1,10 +1,12 @@
 /**
  * Canonical pg-boss queue names for media, playout, and notification jobs.
  *
- * This file is intentionally dependency-free so services can import
- * `JOB_QUEUES` without pulling in the full worker-registration chain
+ * This file is intentionally dependency-free so services and job handlers can
+ * import `JOB_QUEUES` without pulling in the full worker-registration chain
  * (handlers, orchestrator init, Liquidsoap config). Keep it that way —
- * do not add imports here.
+ * do not add imports here. A handler must not import `JOB_QUEUES` from
+ * `register-workers.ts` instead: that module imports every handler, so the
+ * import would close a cycle.
  */
 export const JOB_QUEUES = {
   PROBE_CODEC: "media/probe-codec",

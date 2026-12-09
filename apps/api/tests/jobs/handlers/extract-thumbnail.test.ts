@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+import { JOB_QUEUES } from "../../../src/jobs/queue-names.js";
+
 // ── Setup Factory ──
 
 const makeContentRow = (overrides: Record<string, unknown> = {}) => ({
@@ -21,7 +23,7 @@ const makeJobRecord = (overrides: Record<string, unknown> = {}) => ({
 
 const makeJob = (data: Record<string, unknown> = {}) => ({
   id: "pg-boss-job-1",
-  name: "media:extract-thumbnail",
+  name: JOB_QUEUES.EXTRACT_THUMBNAIL,
   data: { contentId: "content-1", ...data },
 });
 
@@ -52,14 +54,6 @@ const setupModule = async () => {
     extractThumbnail: mockExtractThumbnail,
   }));
 
-  vi.doMock("../../../src/jobs/register-workers.js", () => ({
-    JOB_QUEUES: {
-      PROBE_CODEC: "media:probe-codec",
-      TRANSCODE: "media:transcode",
-      EXTRACT_THUMBNAIL: "media:extract-thumbnail",
-      VOD_REMUX: "media:vod-remux",
-    },
-  }));
 
   vi.doMock("../../../src/config.js", () => ({
     config: {

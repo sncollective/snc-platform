@@ -88,15 +88,16 @@ CI workflows live at `.forgejo/workflows/`. `test-and-build.yml` runs on pushes 
 - **Bun** >= 1.3.0
 - **Docker** (the dev service stack: PostgreSQL, Garage S3, SRS, Liquidsoap, imgproxy, Mailpit, tusd and Caddy)
 - **Caddy** needs no host install: it runs as a compose service and is the unified `:3080` entry point (without it, the API is on `:3000` and web on `:3001`)
+- **NextUp** (`nextup`) — the work-tracking CLI behind `.work/`; every commit is preceded by `nextup validate` (see `AGENTS.md`)
 
 Dev services run under **PM2** (`pm2 status` / `pm2 logs api|web`); `bash scripts/dev/start-dev.sh` boots everything idempotently (pre-commit hooks + Caddy + docker stack + Garage init + PM2 servers). Dev email is captured by Mailpit at `http://localhost:8025` — nothing real is delivered.
 
 ## Getting Started
 
 **Fastest path: open in the Dev Container** (VS Code → "Reopen in Container"). The
-[devcontainer](.devcontainer/devcontainer.json) installs every prerequisite, scaffolds `.env`
-with a fresh auth secret, and boots the full service stack — git hooks included — via
-[scripts/dev/start-dev.sh](scripts/dev/start-dev.sh) — when it finishes, `pm2 status` shows
+[devcontainer](.devcontainer/devcontainer.json) installs every prerequisite, `nextup` included,
+scaffolds `.env` with a fresh auth secret, and boots the full service stack — git hooks included —
+via [scripts/dev/start-dev.sh](scripts/dev/start-dev.sh) — when it finishes, `pm2 status` shows
 the API and web servers running. (Playwright browsers for the e2e suite install on demand:
 `bash scripts/dev/install-e2e-browsers.sh`.) The manual steps below are for setups outside
 the container.
@@ -118,6 +119,18 @@ secrets, the doc-link check for Markdown, and whitespace and file hygiene. The s
 `pre-commit` for your user when it is missing and is safe to re-run; `bash scripts/dev/start-dev.sh`
 runs it for you. If your Python refuses `pip --user` installs, install pre-commit yourself first
 (`pipx install pre-commit`, `brew install pre-commit` or your package manager).
+
+### 1c. Install NextUp
+
+```bash
+bash scripts/dev/install-nextup.sh
+```
+
+[scripts/dev/install-nextup.sh](scripts/dev/install-nextup.sh) installs the static Linux x86_64 release of
+the pinned `nextup` version — checked against the checksum published beside it — into
+`/usr/local/bin` (through sudo when needed), or `~/.local/bin` when it cannot. On another platform,
+build it from a NextUp source checkout instead. It is safe to re-run: a `nextup` of the pinned
+version already on PATH is left alone.
 
 ### 2. Start the dev service stack
 

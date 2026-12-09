@@ -31,7 +31,7 @@ over this file.
 
 ### Running tests from the agent sandbox
 
-Agents run the test commands exactly as a developer does. No agent sandbox is configured on the dev host: an agent's shell runs in the base namespace, so the dev services on `localhost` are directly reachable and the integration suite loads `.env` itself. Integration and e2e tests therefore need only a running stack (`bash scripts/dev/start-dev.sh`) — `bun run --filter @snc/api test:integration` and `bun run --filter @snc/e2e test`, with no relay, carve-out or `--no-sandbox` flag. If a sandbox is ever introduced for agent sessions, its network and `.env` access contract is documented here. The forwarder scripts in `scripts/dev/` (`sandbox-forward.py`, `sandbox-test-integration.sh`) belong to an earlier sandboxed runtime and are not part of the test path.
+Agents run the test commands exactly as a developer does. No agent sandbox is configured on the dev host: an agent's shell runs in the base namespace, so the dev services on `localhost` are directly reachable and the integration suite loads `.env` itself. Integration and e2e tests therefore need only a running stack (`bash scripts/dev/start-dev.sh`) — `bun run --filter @snc/api test:integration` and `bun run --filter @snc/e2e test`, with no relay, carve-out or `--no-sandbox` flag. If a sandbox is ever introduced for agent sessions, its network and `.env` access contract is documented here.
 
 ## Tech References
 

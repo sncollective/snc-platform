@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+import { JOB_QUEUES } from "../../../src/jobs/queue-names.js";
+
 // ── Setup Factory ──
 
 const makeContentRow = (overrides: Record<string, unknown> = {}) => ({
@@ -35,7 +37,7 @@ const makeProbeResult = (overrides: Record<string, unknown> = {}) => ({
 
 const makeJob = (data: Record<string, unknown> = {}) => ({
   id: "pg-boss-job-1",
-  name: "media:probe-codec",
+  name: JOB_QUEUES.PROBE_CODEC,
   data: { contentId: "content-1", ...data },
 });
 
@@ -63,15 +65,6 @@ const setupModule = async () => {
 
   vi.doMock("../../../src/services/media-processing.js", () => ({
     probeMedia: mockProbeMedia,
-  }));
-
-  vi.doMock("../../../src/jobs/register-workers.js", () => ({
-    JOB_QUEUES: {
-      PROBE_CODEC: "media:probe-codec",
-      TRANSCODE: "media:transcode",
-      EXTRACT_THUMBNAIL: "media:extract-thumbnail",
-      VOD_REMUX: "media:vod-remux",
-    },
   }));
 
   vi.doMock("../../../src/logging/logger.js", () => ({
@@ -153,7 +146,7 @@ describe("handleProbeCodec", () => {
 
     await handleProbeCodec([makeJob() as never], mockBoss as never);
 
-    expect(mockBossSend).toHaveBeenCalledWith("media:transcode", { contentId: "content-1", isHdr: false, sourceHeight: 1080 });
+    expect(mockBossSend).toHaveBeenCalledWith(JOB_QUEUES.TRANSCODE, { contentId: "content-1", isHdr: false, sourceHeight: 1080 });
   });
 
   it("does NOT queue transcode for H.264 video", async () => {
@@ -161,7 +154,7 @@ describe("handleProbeCodec", () => {
 
     await handleProbeCodec([makeJob() as never], mockBoss as never);
 
-    expect(mockBossSend).not.toHaveBeenCalledWith("media:transcode", expect.anything());
+    expect(mockBossSend).not.toHaveBeenCalledWith(JOB_QUEUES.TRANSCODE, expect.anything());
   });
 
   it("queues thumbnail when no custom thumbnail exists", async () => {
@@ -169,7 +162,7 @@ describe("handleProbeCodec", () => {
 
     await handleProbeCodec([makeJob() as never], mockBoss as never);
 
-    expect(mockBossSend).toHaveBeenCalledWith("media:extract-thumbnail", { contentId: "content-1" });
+    expect(mockBossSend).toHaveBeenCalledWith(JOB_QUEUES.EXTRACT_THUMBNAIL, { contentId: "content-1" });
   });
 
   it("skips thumbnail when custom thumbnail already exists", async () => {
@@ -178,7 +171,7 @@ describe("handleProbeCodec", () => {
 
     await handleProbeCodec([makeJob() as never], mockBoss as never);
 
-    expect(mockBossSend).not.toHaveBeenCalledWith("media:extract-thumbnail", expect.anything());
+    expect(mockBossSend).not.toHaveBeenCalledWith(JOB_QUEUES.EXTRACT_THUMBNAIL, expect.anything());
   });
 
   it("skips when content or mediaKey not found", async () => {
@@ -253,7 +246,7 @@ describe("handleProbeCodec", () => {
 
     await handleProbeCodec([makeJob() as never], mockBoss as never);
 
-    expect(mockBossSend).toHaveBeenCalledWith("media:transcode", { contentId: "content-1", isHdr: true, sourceHeight: 1080 });
+    expect(mockBossSend).toHaveBeenCalledWith(JOB_QUEUES.TRANSCODE, { contentId: "content-1", isHdr: true, sourceHeight: 1080 });
   });
 
   it("does NOT mark HDR H.264 content as ready without transcoding", async () => {

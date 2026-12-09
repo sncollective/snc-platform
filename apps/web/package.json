@@ -28,8 +28,6 @@
     "@tanstack/react-table": "^8.21.3",
     "@uppy/aws-s3": "^5.1.0",
     "@uppy/core": "^5.2.0",
-    "@uppy/dashboard": "^5.1.1",
-    "@uppy/react": "^5.2.0",
     "@uppy/tus": "^5.1.1",
     "@vidstack/react": "1.12.13",
     "better-auth": "~1.6.23",

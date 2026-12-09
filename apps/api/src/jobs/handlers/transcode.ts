@@ -16,7 +16,7 @@ import {
 } from "../../services/processing-jobs.js";
 import { failContentJob } from "./job-error.js";
 import { config } from "../../config.js";
-import { JOB_QUEUES } from "../register-workers.js";
+import { JOB_QUEUES } from "../queue-names.js";
 import { rootLogger } from "../../logging/logger.js";
 
 // ── Types ──
