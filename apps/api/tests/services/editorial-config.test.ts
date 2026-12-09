@@ -7,7 +7,6 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 //   getAllEditorialConfigs:    select().from() [x2] + orderBy()                → parallel
 //   upsertEditorialConfig:    select().from().where()  [manualTierId check]
 //                             insert().values().onConflictDoUpdate().returning()
-//   deleteEditorialConfig:    delete().where().returning()
 //   createEditorialTier:      select().from().where()  [fetchChannel]
 //                             select().from().where()  [existingTiers]
 //                             select().from().where()  [carry edges — channel-as-source only]
@@ -391,44 +390,6 @@ describe("upsertEditorialConfig", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe("VALIDATION_ERROR");
-    }
-  });
-});
-
-// ── deleteEditorialConfig ──
-
-describe("deleteEditorialConfig", () => {
-  it("returns ok when config is deleted", async () => {
-    const { deleteEditorialConfig } = await setupModule();
-    mockDeleteReturning.mockResolvedValueOnce([{ channelId: "chan-1" }]);
-
-    const result = await deleteEditorialConfig("chan-1");
-
-    expect(result.ok).toBe(true);
-  });
-
-  it("does NOT cascade tiers — only the config row is deleted", async () => {
-    // Semantic verification: deleteEditorialConfig only calls db.delete once
-    // (the config row). Tiers FK to channels.id, not the config row, so they
-    // are not cascade-deleted here. This test guards against future regressions
-    // that accidentally add a tier-delete call.
-    const { deleteEditorialConfig } = await setupModule();
-    mockDeleteReturning.mockResolvedValueOnce([{ channelId: "chan-1" }]);
-
-    await deleteEditorialConfig("chan-1");
-
-    expect(mockDelete).toHaveBeenCalledTimes(1);
-  });
-
-  it("returns NotFoundError when config does not exist", async () => {
-    const { deleteEditorialConfig } = await setupModule();
-    mockDeleteReturning.mockResolvedValueOnce([]);
-
-    const result = await deleteEditorialConfig("chan-missing");
-
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe("NOT_FOUND");
     }
   });
 });

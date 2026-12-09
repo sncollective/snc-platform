@@ -357,35 +357,6 @@ export const upsertEditorialConfig = async (
   return ok(toConfig(row));
 };
 
-/**
- * Delete the editorial config for a channel.
- *
- * Semantics: deleting the config row does NOT cascade to tiers. The
- * `channel_editorial_tiers.channelId` FK references `channels.id` (not
- * the config row), so tiers are only removed when the channel itself is
- * deleted. Deleting the config alone leaves tiers in place — they become
- * orphaned from `getAllEditorialConfigs` (which maps over configs) but are
- * recoverable by re-creating a config for the channel.
- *
- * If full cleanup is required, call `deleteChannel` (which cascades both
- * the config and all tiers) rather than this function.
- *
- * Returns NotFoundError if no config exists.
- */
-export const deleteEditorialConfig = async (
-  channelId: string,
-): Promise<Result<void>> => {
-  const rows = await db
-    .delete(channelEditorialConfig)
-    .where(eq(channelEditorialConfig.channelId, channelId))
-    .returning({ channelId: channelEditorialConfig.channelId });
-
-  if (rows.length === 0) {
-    return err(new NotFoundError(`No editorial config for channel ${channelId}`));
-  }
-  return ok(undefined);
-};
-
 // ── Tier CRUD ──
 
 /**
