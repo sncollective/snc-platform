@@ -93,6 +93,15 @@ describe("parseConfig", () => {
     expect(parseConfig(BASE_ENV).SRS_CALLBACK_SECRET).toBeUndefined();
   });
 
+  it.each(["", "too-short"])(
+    "rejects an empty or short SRS_CALLBACK_SECRET in development: %j",
+    (secret) => {
+      expect(() => parseConfig({ ...BASE_ENV, SRS_CALLBACK_SECRET: secret })).toThrow(
+        "SRS_CALLBACK_SECRET",
+      );
+    },
+  );
+
   it("refuses to load the config module without SRS_CALLBACK_SECRET outside development", async () => {
     vi.resetModules();
     vi.stubEnv("NODE_ENV", "staging");
@@ -145,12 +154,8 @@ describe("parseConfig", () => {
 
   it("throws ZodError when DATABASE_URL is missing", () => {
     expect(() =>
-      parseConfig({
-        BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
-        STRIPE_SECRET_KEY: TEST_STRIPE_SECRET_KEY,
-        STRIPE_WEBHOOK_SECRET: TEST_STRIPE_WEBHOOK_SECRET,
-      }),
-    ).toThrow();
+      parseConfig({ ...BASE_ENV, DATABASE_URL: undefined }),
+    ).toThrow("DATABASE_URL");
   });
 
   it("throws ZodError when DATABASE_URL is empty", () => {
@@ -188,12 +193,8 @@ describe("parseConfig", () => {
 
   it("throws ZodError when BETTER_AUTH_SECRET is missing", () => {
     expect(() =>
-      parseConfig({
-        DATABASE_URL: TEST_DATABASE_URL,
-        STRIPE_SECRET_KEY: TEST_STRIPE_SECRET_KEY,
-        STRIPE_WEBHOOK_SECRET: TEST_STRIPE_WEBHOOK_SECRET,
-      }),
-    ).toThrow();
+      parseConfig({ ...BASE_ENV, BETTER_AUTH_SECRET: undefined }),
+    ).toThrow("BETTER_AUTH_SECRET");
   });
 
   it("throws ZodError when BETTER_AUTH_SECRET is shorter than 32 characters", () => {
