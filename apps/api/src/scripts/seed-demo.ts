@@ -201,7 +201,9 @@ if (process.argv.includes("--check")) {
     console.error("Demo seed check error:", e);
     exitCode = 1;
   } finally {
-    await sql.end();
+    // A rejected check can leave its sibling query unsettled. Bound shutdown
+    // so the CLI reports the failure and exits 1 instead of hanging on close.
+    await sql.end({ timeout: 5 });
   }
 
   process.exit(exitCode);
