@@ -80,7 +80,7 @@ ch_aaaaaaaa_0000_0000_0000_000000000001_queue.on_metadata(synchronous=false, fun
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data='{"uri":"#{ch_aaaaaaaa_0000_0000_0000_000000000001_uri()}","title":"#{ch_aaaaaaaa_0000_0000_0000_000000000001_title()}"}',
+    data=json.stringify({uri = ch_aaaaaaaa_0000_0000_0000_000000000001_uri(), title = ch_aaaaaaaa_0000_0000_0000_000000000001_title()}),
     "http://#{api_host}:#{api_port}/api/playout/channels/aaaaaaaa-0000-0000-0000-000000000001/track-event"
   ))
 end)
@@ -169,7 +169,7 @@ ch_bbbbbbbb_0000_0000_0000_000000000002_queue.on_metadata(synchronous=false, fun
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data='{"uri":"#{ch_bbbbbbbb_0000_0000_0000_000000000002_uri()}","title":"#{ch_bbbbbbbb_0000_0000_0000_000000000002_title()}"}',
+    data=json.stringify({uri = ch_bbbbbbbb_0000_0000_0000_000000000002_uri(), title = ch_bbbbbbbb_0000_0000_0000_000000000002_title()}),
     "http://#{api_host}:#{api_port}/api/playout/channels/bbbbbbbb-0000-0000-0000-000000000002/track-event"
   ))
 end)
@@ -254,7 +254,7 @@ def notify_switch(name) =
         ("Authorization", "Bearer #{callback_secret}"),
         ("Content-Type", "application/json")
       ],
-      data='{"source":"#{name}"}',
+      data=json.stringify({source = name}),
       "http://#{api_host}:#{api_port}/api/playout/broadcast/input-switch"
     ))
     b
@@ -275,7 +275,7 @@ ch_f0f0f0f0_0000_0000_0000_000000000001_queue.on_metadata(synchronous=false, fun
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data='{"uri":"#{q_uri}","title":"#{m["title"]}"}',
+    data=json.stringify({uri = q_uri, title = m["title"]}),
     "http://#{api_host}:#{api_port}/api/playout/channels/f0f0f0f0-0000-0000-0000-000000000001/track-event"
   ))
 end)

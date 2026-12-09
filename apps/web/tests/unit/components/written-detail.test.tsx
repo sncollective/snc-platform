@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { MAX_BODY_LENGTH } from "@snc/shared";
 
 import { makeMockFeedItem } from "../../helpers/content-fixtures.js";
 import { stubComponent } from "../../helpers/component-stubs.js";
@@ -169,6 +170,15 @@ describe("WrittenDetail", () => {
       const item = makeMockFeedItem({ body: null });
       render(<WrittenDetail item={item} isEditing editCallbacks={makeEditCallbacks()} />);
       expect(screen.getByRole("textbox", { name: "Body" })).toHaveValue("");
+    });
+
+    it("caps the inline body textarea at the maximum body length", () => {
+      const item = makeMockFeedItem({ body: "Hello world" });
+      render(<WrittenDetail item={item} isEditing editCallbacks={makeEditCallbacks()} />);
+      expect(screen.getByRole("textbox", { name: "Body" })).toHaveAttribute(
+        "maxLength",
+        String(MAX_BODY_LENGTH),
+      );
     });
 
     it("renders thumbnail upload placeholder when editing and no thumbnail and onThumbnailUpload provided", () => {

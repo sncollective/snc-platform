@@ -53,7 +53,7 @@ end)
 
 # ── Channels (generated from database — playout + S/NC TV broadcast) ──
 
-# ── Channel: Channel \"Special\" \\ Test (playout) ──
+# ── Channel: Channel "Special" \ Test (playout) ──
 
 ch_aaaaaaaa_0000_0000_0000_000000000001_queue = request.queue(id="channel-aaaaaaaa-0000-0000-0000-000000000001")
 ch_aaaaaaaa_0000_0000_0000_000000000001_pool = request.dynamic(fun() -> begin
@@ -80,7 +80,7 @@ ch_aaaaaaaa_0000_0000_0000_000000000001_queue.on_metadata(synchronous=false, fun
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data='{"uri":"#{ch_aaaaaaaa_0000_0000_0000_000000000001_uri()}","title":"#{ch_aaaaaaaa_0000_0000_0000_000000000001_title()}"}',
+    data=json.stringify({uri = ch_aaaaaaaa_0000_0000_0000_000000000001_uri(), title = ch_aaaaaaaa_0000_0000_0000_000000000001_title()}),
     "http://#{api_host}:#{api_port}/api/playout/channels/aaaaaaaa-0000-0000-0000-000000000001/track-event"
   ))
 end)

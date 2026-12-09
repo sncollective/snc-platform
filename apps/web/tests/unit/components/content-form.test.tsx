@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { MAX_BODY_LENGTH } from "@snc/shared";
 
 // ── Hoisted Mocks ──
 
@@ -177,5 +178,37 @@ describe("ContentForm", () => {
 
     const callArg = mockCreateContent.mock.calls[0]![0];
     expect(callArg).not.toHaveProperty("publishImmediately");
+  });
+
+  it("caps the body textarea at the maximum body length", () => {
+    render(
+      <ContentForm creatorId="creator-1" onSuccess={vi.fn()} />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/type/i), { target: { value: "written" } });
+
+    expect(screen.getByLabelText(/body/i)).toHaveAttribute(
+      "maxLength",
+      String(MAX_BODY_LENGTH),
+    );
+  });
+
+  it("refuses a body over the maximum length before calling the API", async () => {
+    render(
+      <ContentForm creatorId="creator-1" onSuccess={vi.fn()} />,
+    );
+
+    fireEvent.change(screen.getByLabelText(/type/i), { target: { value: "written" } });
+    fireEvent.change(screen.getByLabelText(/title/i), { target: { value: "My Post" } });
+    fireEvent.change(screen.getByLabelText(/body/i), {
+      target: { value: "x".repeat(MAX_BODY_LENGTH + 1) },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /create content/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+    });
+    expect(mockCreateContent).not.toHaveBeenCalled();
   });
 });

@@ -2,7 +2,7 @@ import type React from "react";
 import type { RefObject } from "react";
 import { clsx } from "clsx/lite";
 
-import { CONTENT_TYPES, VISIBILITY, ACCEPTED_MIME_TYPES, MAX_TITLE_LENGTH, MAX_DESCRIPTION_LENGTH } from "@snc/shared";
+import { CONTENT_TYPES, VISIBILITY, ACCEPTED_MIME_TYPES, MAX_TITLE_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_BODY_LENGTH } from "@snc/shared";
 import type { ContentType, Visibility } from "@snc/shared";
 
 import { useContentFormFields } from "../../hooks/use-content-form-fields.js";
@@ -217,6 +217,7 @@ export function ContentForm({ creatorId, onSuccess, onCancel, onUploadComplete }
             }}
             className={clsx(formStyles.textarea, styles.textarea, submit.fieldErrors.body && formStyles.inputError)}
             disabled={submit.isSubmitting}
+            maxLength={MAX_BODY_LENGTH}
             rows={8}
           />
           {submit.fieldErrors.body && (

@@ -761,6 +761,153 @@ describe("playout channel routes", () => {
       expect(res.status).toBe(403);
     });
   });
+
+  // ── Input Validation ──
+  // SQL is parameterized, so these bounds are not an injection boundary. They are the
+  // fail-fast contract: a malformed id or query is refused before any service,
+  // orchestrator or database call runs.
+
+  describe("input validation", () => {
+    const VALID_ID = "channel-1";
+    const OVER_LONG_ID = "x".repeat(129);
+    const JSON_HEADERS = { "Content-Type": "application/json" };
+
+    /** Every route that takes `:channelId`; `path` is the suffix after the id. */
+    const channelIdRoutes: ReadonlyArray<{
+      readonly route: string;
+      readonly path: string;
+      readonly method: string;
+      readonly init?: RequestInit;
+      readonly spy: ReturnType<typeof vi.fn>;
+    }> = [
+      { route: "DELETE /channels/:channelId", path: "", method: "DELETE", spy: mockDeactivatePlayoutChannel },
+      {
+        route: "POST /channels/:channelId/track-event",
+        path: "/track-event",
+        method: "POST",
+        init: {
+          headers: callbackHeaders(),
+          body: JSON.stringify({ uri: "s3://snc-storage/playout/item-1/1080p.mp4" }),
+        },
+        spy: mockOnTrackStarted,
+      },
+      { route: "GET /channels/:channelId/queue", path: "/queue", method: "GET", spy: mockGetChannelQueueStatus },
+      {
+        route: "POST /channels/:channelId/queue/items",
+        path: "/queue/items",
+        method: "POST",
+        init: { headers: JSON_HEADERS, body: JSON.stringify({ playoutItemId: "item-1" }) },
+        spy: mockInsertIntoQueue,
+      },
+      {
+        route: "DELETE /channels/:channelId/queue/items/:entryId",
+        path: "/queue/items/entry-1",
+        method: "DELETE",
+        spy: mockRemoveFromQueue,
+      },
+      { route: "POST /channels/:channelId/skip", path: "/skip", method: "POST", spy: mockSkip },
+      { route: "GET /channels/:channelId/content/search", path: "/content/search", method: "GET", spy: mockSearchAvailableContent },
+      { route: "GET /channels/:channelId/content", path: "/content", method: "GET", spy: mockListContent },
+      {
+        route: "POST /channels/:channelId/content",
+        path: "/content",
+        method: "POST",
+        init: { headers: JSON_HEADERS, body: JSON.stringify({ playoutItemIds: ["item-1"] }) },
+        spy: mockAssignContent,
+      },
+      {
+        route: "DELETE /channels/:channelId/content",
+        path: "/content",
+        method: "DELETE",
+        init: { headers: JSON_HEADERS, body: JSON.stringify({ playoutItemIds: ["item-1"] }) },
+        spy: mockRemoveContent,
+      },
+    ];
+
+    it.each(channelIdRoutes)(
+      "refuses an over-long :channelId on $route before calling the service",
+      async ({ path, method, init, spy }) => {
+        const res = await ctx.app.request(
+          `/api/playout/channels/${OVER_LONG_ID}${path}`,
+          { method, ...init },
+        );
+
+        expect(res.status).toBe(400);
+        const body = await res.json();
+        expect(body.error).toMatchObject({
+          code: "VALIDATION_ERROR",
+          details: [{ path: ["channelId"], message: "Value is too large" }],
+        });
+        expect(spy).not.toHaveBeenCalled();
+      },
+    );
+
+    it("refuses an over-long :entryId before calling the service", async () => {
+      const res = await ctx.app.request(
+        `/api/playout/channels/${VALID_ID}/queue/items/${OVER_LONG_ID}`,
+        { method: "DELETE" },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: [{ path: ["entryId"], message: "Value is too large" }],
+      });
+      expect(mockRemoveFromQueue).not.toHaveBeenCalled();
+    });
+
+    it("refuses an over-long :channelId on the pool/next callback before comparing the secret", async () => {
+      const res = await ctx.app.request(
+        `/api/playout/channels/${OVER_LONG_ID}/pool/next`,
+        { headers: callbackHeaders() },
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: [{ path: ["channelId"], message: "Value is too large" }],
+      });
+      expect(await constantTimeComparisons()).toEqual([]);
+    });
+
+    it("accepts a :channelId of exactly 128 characters", async () => {
+      const channelId = "x".repeat(128);
+
+      const res = await ctx.app.request(`/api/playout/channels/${channelId}/skip`, {
+        method: "POST",
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockSkip).toHaveBeenCalledWith(channelId);
+    });
+
+    it("refuses a search term longer than 200 characters before searching", async () => {
+      const res = await ctx.app.request(
+        `/api/playout/channels/${VALID_ID}/content/search?q=${"x".repeat(201)}`,
+      );
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error).toMatchObject({
+        code: "VALIDATION_ERROR",
+        details: [{ path: ["q"], message: "Value is too large" }],
+      });
+      expect(mockSearchAvailableContent).not.toHaveBeenCalled();
+    });
+
+    it("forwards a search term of exactly 200 characters", async () => {
+      const q = "x".repeat(200);
+
+      const res = await ctx.app.request(
+        `/api/playout/channels/${VALID_ID}/content/search?q=${q}`,
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockSearchAvailableContent).toHaveBeenCalledWith(VALID_ID, q);
+    });
+  });
 });
 
 // ── Input-Switch Webhook Tests ──

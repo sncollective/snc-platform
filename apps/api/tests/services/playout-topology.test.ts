@@ -6,6 +6,7 @@ import {
 } from "../../src/services/playout-topology.js";
 import { renderPlayoutLiq } from "../../src/services/liquidsoap-render.js";
 import type { EditorialConfigWithTiers, EditorialTierType } from "@snc/shared";
+import { ValidationError } from "@snc/shared";
 
 // ── Test row fixtures ──
 
@@ -457,6 +458,88 @@ describe("buildPlayoutTopology — cycle detection", () => {
   });
 });
 
+// ── Rendered script treats channel rows as data ──
+// Channel rows reach the generated .liq as identifiers, string literals, a
+// comment and runtime webhook payloads. None of those positions may turn a row
+// value into Liquidsoap code or into a malformed payload.
+
+describe("rendered script treats channel rows as data", () => {
+  const render = (row: Partial<typeof ROW>): string =>
+    renderPlayoutLiq(buildPlayoutTopology([{ ...ROW, ...row }], []));
+
+  /** Header comment line for the channel, and the line that follows it. */
+  const headerAndNextLine = (config: string): [string, string] => {
+    const lines = config.split("\n");
+    const index = lines.findIndex((line) => line.startsWith("# ── Channel: "));
+    return [lines[index] ?? "", lines[index + 1] ?? ""];
+  };
+
+  it("serializes the track-event payload instead of interpolating metadata", () => {
+    const config = render({});
+    const vid = `ch_${ROW.id.replaceAll("-", "_")}`;
+
+    // A title holding a quote or a backslash would break a hand-built payload.
+    expect(config).toContain(
+      `data=json.stringify({uri = ${vid}_uri(), title = ${vid}_title()}),`,
+    );
+  });
+
+  it("builds no JSON payload by string interpolation", () => {
+    expect(render({})).not.toContain("data='{\"");
+  });
+
+  it("keeps a channel name with a line break inside its comment line", () => {
+    // A `#` comment ends at its first line break: uncollapsed, the rest of the
+    // name is parsed as code when the engine loads the script.
+    const [header, nextLine] = headerAndNextLine(
+      render({ name: 'Classics\nprint("escaped the comment") #' }),
+    );
+
+    expect(header).toBe(
+      '# ── Channel: Classics print("escaped the comment") # (playout) ──',
+    );
+    expect(nextLine).toBe("");
+  });
+
+  // Control characters take the hex form `\xNN`, whatever they are.
+  it.each([
+    ["an interpolation opener", "x#{1+1}y", "x\\x23{1+1}y"],
+    ["a quote", 'a"b', 'a\\"b'],
+    ["a backslash", "a\\b", "a\\\\b"],
+    ["a line break", "a\nb", "a\\x0ab"],
+    ["a tab", "a\tb", "a\\x09b"],
+  ])(
+    "escapes %s in a value rendered into a string literal",
+    (_, streamName, literal) => {
+      const config = render({ srsStreamName: streamName });
+
+      expect(config).toContain(`/live/${literal}?key=`);
+    },
+  );
+
+  it.each([
+    ["an interpolation opener", "x#{1+1}"],
+    ["a quote", 'x"y'],
+    ["whitespace", "x y"],
+    ["a line break", "x\ny"],
+    ["nothing", ""],
+  ])("refuses a channel id containing %s", (_, id) => {
+    // The id is rendered verbatim into Liquidsoap identifiers, where no
+    // escaping exists — a row that is not a plain token cannot be rendered.
+    expect(() =>
+      buildPlayoutTopology([makeRow(id, "A", "channel-a")], []),
+    ).toThrow(ValidationError);
+  });
+
+  it("renders a channel id made of the identifier-safe characters", () => {
+    const config = render({ id: "Aa0_-" });
+    const vid = `ch_${"Aa0_-".replaceAll("-", "_")}`;
+
+    expect(config).toContain(`${vid}_queue = request.queue(id="channel-Aa0_-")`);
+    expect(config).toContain("/channels/Aa0_-/track-event");
+  });
+});
+
 // ── Broadcast-role render (snctv-composition: live tier + fallback telemetry) ──
 
 describe("renderChannelBlock — broadcast role", () => {
@@ -563,6 +646,15 @@ describe("renderChannelBlock — broadcast role", () => {
     expect(queueHook).toContain("/track-event");
     expect(queueHook).not.toContain(`${bvid}_uri :=`);
     expect(queueHook).not.toContain(`${bvid}_title :=`);
+  });
+
+  it("serializes the queue webhook's track-event payload instead of interpolating metadata", () => {
+    const config = renderBroadcast();
+
+    expect(config).toContain(
+      'data=json.stringify({uri = q_uri, title = m["title"]}),',
+    );
+    expect(config).not.toContain("data='{\"");
   });
 
   it("does NOT emit an _armed ref or /arm endpoint for the broadcast channel (inert control removed)", () => {

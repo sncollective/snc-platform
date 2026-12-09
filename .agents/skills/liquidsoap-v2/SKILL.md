@@ -6,7 +6,7 @@ description: >
   RTMP push, live streaming automation, playout.liq, annotate, metadata,
   on_metadata, s3 protocol, request.queue.
 user-invocable: false
-updated: 2026-06-16
+updated: 2026-12-09
 ---
 
 # Liquidsoap v2.4 Reference
@@ -151,13 +151,31 @@ process.run("curl -s -X POST #{url}")
 For HTTP requests, prefer native `http.post` / `http.get` — no shell escaping, no external dependency:
 
 ```liquidsoap
-# Best — native HTTP
+# Best — native HTTP, with the payload serialized rather than templated
 ignore(http.post(
   headers=[("Content-Type", "application/json")],
-  data='{"uri":"#{uri()}","title":"#{title()}"}',
+  data=json.stringify({uri = uri(), title = title()}),
   "http://api:3000/webhook"
 ))
 ```
+
+### Values Rendered Into a Script Need Escaping; JSON Payloads Need `json.stringify`
+
+A program that writes a `.liq` file (the API regenerates `playout.liq` from database rows) puts values into a language that evaluates them:
+
+- `#{…}` is interpolated inside both `"…"` and `'…'` literals, so a value carrying `#{` is code. In a literal, write `#` as the hex escape `\x23` and control characters as `\xNN`.
+- A `#` comment ends at its first line break, so a multi-line value continues as code. Fold a value onto one line before putting it in a comment.
+- An identifier cannot be escaped at all: a value used to build one must be validated as a plain token (`[A-Za-z0-9_-]`) first.
+
+```liquidsoap
+# Wrong — a title holding a quote, a backslash or a line break breaks the payload
+http.post(headers=hs, data='{"uri":"#{uri()}","title":"#{title()}"}', url)
+
+# Correct — the metadata is data, so it is serialized
+http.post(headers=hs, data=json.stringify({uri = uri(), title = title()}), url)
+```
+
+`json.stringify` lays long records out over several lines; the whitespace between tokens is insignificant to a JSON parser.
 
 ### Non-AV Streams Hang the FFmpeg Decoder
 
@@ -180,6 +198,8 @@ Liquidsoap's FFmpeg decoder hangs indefinitely on files containing data streams 
 6. **Don't forget `mksafe()` or `fallback()`** — unhandled fallible sources prevent Liquidsoap from starting. Every `input.rtmp` and `input.http` is fallible.
 
 7. **Don't use `process.run` for HTTP requests** — `process.run` takes a single shell command string (not separate binary + args), requiring manual escaping for interpolated values. Use native `http.post` / `http.get` instead — type-safe, no escaping, no external dependency.
+
+8. **Don't build a JSON payload by string interpolation** — `data='{"title":"#{m["title"]}"}'` is broken by any title holding a quote, a backslash or a line break. Pass the record to `json.stringify`.
 
 ## Resources
 

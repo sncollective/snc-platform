@@ -15,6 +15,18 @@ export const PROCESSING_STATUSES = ["uploaded", "processing", "ready", "failed"]
 export const MAX_TITLE_LENGTH = 200;
 /** Maximum content description length. */
 export const MAX_DESCRIPTION_LENGTH = 2000;
+/**
+ * Maximum written-content body length, in UTF-16 code units — the unit a JS
+ * string and a textarea's `maxLength` both count.
+ *
+ * Sized for long-form writing (roughly 7,500 words) against a column that has
+ * no limit of its own. A body is stored whole on write and embedded in every
+ * feed item on read, so this one bound is also the bound on a feed response.
+ *
+ * Rejected: leaving writes unbounded and capping feed payload size elsewhere —
+ * the unbounded write is what has to be refused.
+ */
+export const MAX_BODY_LENGTH = 50_000;
 
 // ── Public Schemas ──
 
@@ -28,7 +40,7 @@ export const CreateContentSchema = z.object({
   type: ContentTypeSchema,
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   visibility: VisibilitySchema.default("public"),
-  body: z.string().optional(),
+  body: z.string().max(MAX_BODY_LENGTH).optional(),
   sourceType: SourceTypeSchema.default("upload"),
 });
 
@@ -36,7 +48,7 @@ export const UpdateContentSchema = z.object({
   title: z.string().min(1).max(MAX_TITLE_LENGTH).optional(),
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   visibility: VisibilitySchema.optional(),
-  body: z.string().optional(),
+  body: z.string().max(MAX_BODY_LENGTH).optional(),
   clearThumbnail: z.boolean().optional(),
   clearMedia: z.boolean().optional(),
 });

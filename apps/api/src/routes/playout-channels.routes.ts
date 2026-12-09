@@ -31,6 +31,28 @@ import { resolvePoolNextUri } from "../services/editorial-control.js";
 /** Playout channel queue management and Liquidsoap webhook endpoints. */
 export const playoutChannelRoutes = new Hono<AuthEnv>();
 
+// ── Input validators ──
+// SQL is already parameterized, so these are not an injection boundary — they
+// enforce the platform's input-validation convention (bounded, well-typed params)
+// and keep the route surface explicit. The bounds match the creator-facing
+// playout routes, which share these orchestrator methods.
+
+/** `:channelId` path param. */
+const ChannelIdParamSchema = z.object({
+  channelId: z.string().min(1).max(128),
+});
+
+/** `:channelId` + `:entryId` path params (queue-entry routes). */
+const ChannelEntryParamSchema = z.object({
+  channelId: z.string().min(1).max(128),
+  entryId: z.string().min(1).max(128),
+});
+
+/** Bounded content-search query. `q` is optional and length-capped. */
+const ContentSearchQuerySchema = z.object({
+  q: z.string().max(200).optional(),
+});
+
 const BEARER_PREFIX = "Bearer ";
 
 /** Authenticate a Liquidsoap callback without putting its secret in the URL. */
@@ -99,13 +121,15 @@ playoutChannelRoutes.delete(
     tags: ["playout"],
     responses: {
       200: { description: "Channel deactivated" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
       404: { description: "Channel not found" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const result = await deactivatePlayoutChannel(channelId);
 
     if (!result.ok) {
@@ -128,9 +152,11 @@ playoutChannelRoutes.post(
     tags: ["playout"],
     responses: {
       200: { description: "Event processed" },
+      400: { description: "Invalid request" },
       401: { description: "Invalid callback secret" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   validator("json", TrackEventSchema),
   async (c) => {
     if (!hasValidPlayoutCallbackSecret(c.req.header("Authorization"))) {
@@ -140,7 +166,7 @@ playoutChannelRoutes.post(
       );
     }
 
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const { uri } = c.req.valid("json");
 
     const result = await orchestrator.onTrackStarted(channelId, uri);
@@ -238,13 +264,15 @@ playoutChannelRoutes.get(
     tags: ["playout"],
     responses: {
       200: { description: "Channel queue status" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
       404: { description: "Channel not found" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const result = await orchestrator.getChannelQueueStatus(channelId);
     if (!result.ok) {
       return c.json(
@@ -267,14 +295,16 @@ playoutChannelRoutes.post(
     tags: ["playout"],
     responses: {
       201: { description: "Queue entry created" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
       404: { description: "Playout item not found" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   validator("json", InsertQueueSourceSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const { playoutItemId, contentId, position } = c.req.valid("json");
     // The schema's exactly-one-of refine guarantees precisely one source is set.
     const source =
@@ -299,15 +329,16 @@ playoutChannelRoutes.delete(
     tags: ["playout"],
     responses: {
       200: { description: "Queue entry removed" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
       404: { description: "Queue entry not found" },
       409: { description: "Cannot remove currently playing item" },
     },
   }),
+  validator("param", ChannelEntryParamSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
-    const entryId = c.req.param("entryId");
+    const { channelId, entryId } = c.req.valid("param");
     const result = await orchestrator.removeFromQueue(channelId, entryId);
     if (!result.ok) {
       return c.json(
@@ -328,12 +359,14 @@ playoutChannelRoutes.post(
     tags: ["playout"],
     responses: {
       200: { description: "Track skipped" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const result = await orchestrator.skip(channelId);
     if (!result.ok) {
       return c.json(
@@ -356,14 +389,17 @@ playoutChannelRoutes.get(
     tags: ["playout"],
     responses: {
       200: { description: "Search results" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
+  validator("query", ContentSearchQuerySchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
-    const q = c.req.query("q") ?? "";
-    const result = await orchestrator.searchAvailableContent(channelId, q);
+    const { channelId } = c.req.valid("param");
+    const { q } = c.req.valid("query");
+    const result = await orchestrator.searchAvailableContent(channelId, q ?? "");
     if (!result.ok) {
       return c.json(
         { error: { code: result.error.code, message: result.error.message } },
@@ -383,12 +419,14 @@ playoutChannelRoutes.get(
     tags: ["playout"],
     responses: {
       200: { description: "Content pool items" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const result = await orchestrator.listContent(channelId);
     if (!result.ok) {
       return c.json(
@@ -409,13 +447,15 @@ playoutChannelRoutes.post(
     tags: ["playout"],
     responses: {
       200: { description: "Items assigned" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   validator("json", AssignContentSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const { playoutItemIds, contentIds } = c.req.valid("json");
     const result = await orchestrator.assignContent(
       channelId,
@@ -441,13 +481,15 @@ playoutChannelRoutes.delete(
     tags: ["playout"],
     responses: {
       200: { description: "Items removed" },
+      400: { description: "Invalid request" },
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   validator("json", RemoveContentSchema),
   async (c) => {
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
     const { playoutItemIds, contentIds } = c.req.valid("json");
     const result = await orchestrator.removeContent(
       channelId,
@@ -481,9 +523,11 @@ playoutChannelRoutes.get(
     tags: ["playout"],
     responses: {
       200: { description: "Next pool URI (plain text) or empty body" },
+      400: { description: "Invalid request" },
       401: { description: "Invalid or missing callback secret" },
     },
   }),
+  validator("param", ChannelIdParamSchema),
   async (c) => {
     if (!hasValidPlayoutCallbackSecret(c.req.header("Authorization"))) {
       // Return 401 with empty body so the Liquidsoap request.dynamic receives an error,
@@ -492,7 +536,7 @@ playoutChannelRoutes.get(
       return c.text("");
     }
 
-    const channelId = c.req.param("channelId");
+    const { channelId } = c.req.valid("param");
 
     // Resolve the channel's ownership to determine pool scope
     const [channel] = await db

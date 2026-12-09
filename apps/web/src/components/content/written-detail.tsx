@@ -1,5 +1,6 @@
 import type React from "react";
 import type { FeedItem, SubscriptionPlan, Visibility } from "@snc/shared";
+import { MAX_BODY_LENGTH } from "@snc/shared";
 
 import { ContentMeta } from "./content-meta.js";
 import { EditableContentMeta } from "./editable-content-meta.js";
@@ -91,6 +92,7 @@ export function WrittenDetail({
             value={item.body ?? ""}
             onChange={(e) => editCallbacks.onBodyChange!(e.target.value)}
             className={styles.bodyTextarea}
+            maxLength={MAX_BODY_LENGTH}
             rows={20}
           />
         </>

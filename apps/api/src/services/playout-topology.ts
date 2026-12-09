@@ -153,6 +153,15 @@ export interface PlayoutTopology {
 /** Convert a UUID to a valid Liquidsoap identifier (replace hyphens with underscores, prefix with `ch_`). */
 const liqId = (id: string): string => `ch_${id.replaceAll("-", "_")}`;
 
+/**
+ * The characters a channel id may carry into the generated script. The id is
+ * rendered verbatim into Liquidsoap identifiers (`ch_<id>`), where no escaping
+ * exists, and into string literals, so anything outside this set cannot be
+ * rendered safely. Ids are UUIDs by construction; a row that is not a plain
+ * token is refused at this boundary instead of reaching the script.
+ */
+const RENDER_SAFE_CHANNEL_ID = /^[A-Za-z0-9_-]+$/;
+
 // ── Public API ──
 
 /**
@@ -243,6 +252,8 @@ const resolveEditorialTier = (
  *
  * @throws {ValidationError} If a cycle is detected (defense-in-depth; config-schema
  *   rejects cycles on write, so a cycle here is a build-time invariant violation).
+ * @throws {ValidationError} If a channel id is not a plain token and so cannot
+ *   be rendered as a Liquidsoap identifier.
  */
 const topoSort = (
   channels: PlayoutChannelTopology[],
@@ -334,6 +345,15 @@ export const buildPlayoutTopology = (
   rows: readonly PlayoutChannelRow[],
   editorialConfigs: readonly EditorialConfigWithTiers[],
 ): PlayoutTopology => {
+  for (const row of rows) {
+    if (!RENDER_SAFE_CHANNEL_ID.test(row.id)) {
+      throw new ValidationError(
+        "buildPlayoutTopology: channel id cannot be rendered into the Liquidsoap config",
+        { channelId: row.id },
+      );
+    }
+  }
+
   // Index configs by channelId for O(1) lookup
   const configByChannelId = new Map(editorialConfigs.map((c) => [c.channelId, c]));
 

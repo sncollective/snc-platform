@@ -14,6 +14,7 @@ import {
   FeedResponseSchema,
   DraftQuerySchema,
   getContentStatus,
+  MAX_BODY_LENGTH,
   type ContentType,
   type Visibility,
   type ContentStatus,
@@ -205,6 +206,27 @@ describe("CreateContentSchema", () => {
     expect(result.description).toHaveLength(2000);
   });
 
+  it("rejects body exceeding the maximum body length", () => {
+    expect(() =>
+      CreateContentSchema.parse({
+        creatorId: CREATOR_ID,
+        title: "Post",
+        type: "written",
+        body: "x".repeat(MAX_BODY_LENGTH + 1),
+      }),
+    ).toThrow();
+  });
+
+  it("accepts body at exactly the maximum body length", () => {
+    const result = CreateContentSchema.parse({
+      creatorId: CREATOR_ID,
+      title: "Post",
+      type: "written",
+      body: "x".repeat(MAX_BODY_LENGTH),
+    });
+    expect(result.body).toHaveLength(MAX_BODY_LENGTH);
+  });
+
   it("rejects invalid content type", () => {
     expect(() =>
       CreateContentSchema.parse({
@@ -278,6 +300,12 @@ describe("UpdateContentSchema", () => {
   it("rejects description exceeding 2000 characters when provided", () => {
     expect(() =>
       UpdateContentSchema.parse({ description: "x".repeat(2001) }),
+    ).toThrow();
+  });
+
+  it("rejects body exceeding the maximum body length when provided", () => {
+    expect(() =>
+      UpdateContentSchema.parse({ body: "x".repeat(MAX_BODY_LENGTH + 1) }),
     ).toThrow();
   });
 

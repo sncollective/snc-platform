@@ -8,8 +8,27 @@ import type {
 
 // ── Private Helpers ──
 
-/** Escape a string for use in Liquidsoap string literals. */
-const escLiq = (s: string): string => s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+/**
+ * Escape a string for use inside a Liquidsoap string literal.
+ *
+ * Liquidsoap evaluates `#{…}` inside its literals, so a value carrying `#{` is
+ * code, not text. `#` is rewritten to the hex escape `\x23`, which the lexer
+ * consumes before it can open an interpolation. Control characters are escaped
+ * the same way: a raw line break would end the literal.
+ */
+const escLiq = (s: string): string =>
+  s
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/#/g, "\\x23")
+    .replace(/[\u0000-\u001f\u007f]/g, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`);
+
+/**
+ * Collapse a value onto one line for a `#` comment, which ends at its first
+ * line break: uncollapsed, the rest of the value is parsed as code.
+ */
+const liqCommentText = (s: string): string =>
+  s.replace(/[\r\n\u2028\u2029]+/g, " ");
 
 /** Render a runtime env reference as a Liquidsoap environment.get expression. */
 const envGet = (ref: EnvRef): string =>
@@ -258,7 +277,7 @@ def notify_switch(name) =
         ("Authorization", "Bearer #{callback_secret}"),
         ("Content-Type", "application/json")
       ],
-      data='{"source":"#{name}"}',
+      data=json.stringify({source = name}),
       "http://#{api_host}:#{api_port}${BROADCAST_INPUT_SWITCH_PATH}"
     ))
     b
@@ -275,6 +294,9 @@ end
 
   // Queue webhook block (only emitted if a queue tier exists — attaches to ${vid}_queue,
   // NOT ${vid}_queue_program, so the track-event webhook fires on operator-curated content only).
+  //
+  // The payload is serialized with json.stringify: metadata is runtime data, and a
+  // title holding a quote or a backslash would break a hand-built JSON string.
   //
   // For a PLAYOUT channel this block also writes ${vid}_uri / ${vid}_title (its now-playing refs) —
   // correct there because the playout source is the queue program; its airing track == its queue
@@ -296,7 +318,7 @@ ${queueWebhookVarName}.on_metadata(synchronous=false, fun(m) -> begin
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data='{"uri":"#{q_uri}","title":"#{m["title"]}"}',
+    data=json.stringify({uri = q_uri, title = m["title"]}),
     "http://#{api_host}:#{api_port}${ch.trackEventPath}"
   ))
 end)`
@@ -310,7 +332,7 @@ ${queueWebhookVarName}.on_metadata(synchronous=false, fun(m) -> begin
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data='{"uri":"#{${vid}_uri()}","title":"#{${vid}_title()}"}',
+    data=json.stringify({uri = ${vid}_uri(), title = ${vid}_title()}),
     "http://#{api_host}:#{api_port}${ch.trackEventPath}"
   ))
 end)`
@@ -350,7 +372,7 @@ harbor.http.register(port=${t.harborPort}, method="POST", "${ch.harborPaths.arm}
 end)`;
 
   return `
-# ── Channel: ${escLiq(ch.name)} (${isBroadcast ? "broadcast" : "playout"}) ──
+# ── Channel: ${liqCommentText(ch.name)} (${isBroadcast ? "broadcast" : "playout"}) ──
 
 ${tierDeclarations.join("\n")}
 ${armedRefDecl}

@@ -139,7 +139,7 @@ Upload routes handle both content files and creator profile images. The `purpose
 | `type` | `text` | `"video"`, `"audio"`, or `"written"` |
 | `title` | `text` NOT NULL | Max 200 characters |
 | `slug` | `text` | Auto-generated, unique per creator |
-| `body` | `text` | Written content body (nullable) |
+| `body` | `text` | Written content body. Max 50,000 characters (nullable) |
 | `description` | `text` | Max 2000 characters (nullable) |
 | `visibility` | `text` | `"public"` (default) or `"subscribers"` |
 | `source_type` | `text` | `"upload"` (default) or `"stream-recording"` |
@@ -165,7 +165,7 @@ Upload routes handle both content files and creator profile images. The `purpose
 - `SourceType`: `"upload" | "stream-recording"` (from `packages/shared/src/uploads.ts`)
 - `CreateContentSchema` / `UpdateContentSchema` -- Zod validation schemas
 - `ContentResponseSchema` / `FeedItemSchema` / `FeedResponseSchema` -- API response schemas with cursor pagination
-- `MAX_TITLE_LENGTH`: 200, `MAX_DESCRIPTION_LENGTH`: 2000
+- `MAX_TITLE_LENGTH`: 200, `MAX_DESCRIPTION_LENGTH`: 2000, `MAX_BODY_LENGTH`: 50,000 (UTF-16 code units, the unit a textarea's `maxLength` counts)
 
 ## Configuration
 

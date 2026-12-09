@@ -93,6 +93,20 @@ tracked as operator tasks in `.work/`, not here.
   the creator may not use, such as a library image that was deleted or whose grant was revoked
   after the page was saved, with a 400 `VALIDATION_ERROR` instead of embedding it. A platform
   admin who is signed in can still export those PDFs.
+- The generated Liquidsoap config treats channel rows as data. A channel name containing
+  a line break used to continue outside its header comment as Liquidsoap code, which the
+  engine ran when it loaded the config. Names now stay on one comment line, values rendered
+  into string literals have `#{` and control characters escaped, a channel id that is not a
+  plain token is refused when the topology is built, and the track-event and input-switch
+  payloads are built with `json.stringify` instead of by interpolating metadata into a JSON
+  template.
+- Written-content bodies are limited to 50,000 characters on create and update, and both
+  editors cap their textarea to match. Every playout-channel route validates its path
+  parameters (`:channelId`, and `:entryId` where present) and bounds the content-pool
+  search term to 200 characters, refusing a malformed value with a 400 `VALIDATION_ERROR`
+  before any service call. The search escapes `%`, `_` and `\`, so a term matches literally
+  instead of acting as a wildcard. The login page forwards only the OIDC
+  authorization-request parameters, one bounded value each, to the authorize endpoint.
 
 ### Substrate
 

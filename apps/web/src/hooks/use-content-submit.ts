@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import { z, safeParse } from "zod/mini";
 
 import type { CreateContent, UploadPurpose } from "@snc/shared";
-import { MAX_TITLE_LENGTH, MAX_DESCRIPTION_LENGTH, CONTENT_TYPES, VISIBILITY } from "@snc/shared";
+import { MAX_TITLE_LENGTH, MAX_DESCRIPTION_LENGTH, MAX_BODY_LENGTH, CONTENT_TYPES, VISIBILITY } from "@snc/shared";
 
 import { extractFieldErrors } from "../lib/form-utils.js";
 import { createContent } from "../lib/content.js";
@@ -19,7 +19,7 @@ const FormSchema = z.object({
   type: z.enum(CONTENT_TYPES),
   description: z.optional(z.string().check(z.maxLength(MAX_DESCRIPTION_LENGTH))),
   visibility: z.enum(VISIBILITY),
-  body: z.optional(z.string()),
+  body: z.optional(z.string().check(z.maxLength(MAX_BODY_LENGTH))),
 });
 
 // ── Public Types ──

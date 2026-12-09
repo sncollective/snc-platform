@@ -298,17 +298,18 @@ describe("generateLiquidsoapConfig", () => {
     expect(config).not.toContain("input.rtmp");
   });
 
-  it("escapes channel names with special characters in comments", async () => {
+  it("keeps a channel name with a line break inside its comment line", async () => {
     const { generateLiquidsoapConfig } = await setupModule();
 
     makeDbChain([
-      { id: "aaaaaaaa-0000-0000-0000-000000000001", name: 'Channel "Special" \\ Test', srsStreamName: "channel-special", ownership: "platform", creatorId: null },
+      { id: "aaaaaaaa-0000-0000-0000-000000000001", name: "Channel\nshutdown() #", srsStreamName: "channel-special", ownership: "platform", creatorId: null, role: "playout" },
     ]);
 
     const config = await generateLiquidsoapConfig();
 
-    // Name is escaped for use in Liquidsoap string context
-    expect(config).toContain('Channel \\"Special\\" \\\\ Test');
+    // A `#` comment ends at its first line break: the rest of the name would be
+    // parsed as code when the engine loads the script.
+    expect(config).toContain("# ── Channel: Channel shutdown() # (playout) ──\n");
   });
 
   it("includes shutdown endpoint", async () => {

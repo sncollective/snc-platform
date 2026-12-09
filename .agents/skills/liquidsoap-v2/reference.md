@@ -760,17 +760,19 @@ ignore(http.post(
     ("Authorization", "Bearer #{secret}"),
     ("Content-Type", "application/json")
   ],
-  data='{"uri":"#{current_uri()}","title":"#{current_title()}"}',
+  data=json.stringify({uri = current_uri(), title = current_title()}),
   "http://api:3000/api/playout/track-event"
 ))
 ```
+
+Build the body with `json.stringify`, never by interpolating values into a quoted JSON template: metadata is runtime data, and a quote, a backslash or a line break in it breaks the template.
 
 **Example — fire-and-forget in a metadata callback:**
 ```liquidsoap
 source.on_metadata(synchronous=false, fun(m) -> begin
   ignore(http.post(
     headers=[("Content-Type", "application/json")],
-    data='{"title":"#{m["title"]}"}',
+    data=json.stringify({title = m["title"]}),
     "http://api:3000/webhook"
   ))
 end)

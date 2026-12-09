@@ -19,6 +19,19 @@ export type ContentPoolLogger = {
   warn: (bindings: Record<string, unknown>, message: string) => void;
 };
 
+// ── Private Helpers ──
+
+/**
+ * Escape the PostgreSQL LIKE / ILIKE metacharacters (`\`, `%`, `_`) in a
+ * search term so the term matches literally.
+ *
+ * The backslash is the pattern operator's default escape character. The
+ * pattern travels as a bound parameter, so statement-literal escaping does not
+ * apply to it — only this pattern-level escaping does.
+ */
+const escapeLikePattern = (term: string): string =>
+  term.replace(/[\\%_]/g, "\\$&");
+
 /** Assign items to a channel's content pool. */
 export const assignContent = async (
   channelId: string,
@@ -219,7 +232,7 @@ export const searchAvailableContent = async (
   channelId: string,
   query: string,
 ): Promise<Result<PoolCandidate[], AppError>> => {
-  const searchPattern = `%${query}%`;
+  const searchPattern = `%${escapeLikePattern(query)}%`;
   const scopeResult = await resolvePoolScope(channelId);
   if (!scopeResult.ok) return scopeResult;
   const scope = scopeResult.value;

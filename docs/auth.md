@@ -17,7 +17,7 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 4. **Typed Hono env** (`middleware/auth-env.ts`) defines `AuthEnv` with `Variables: { user, session, roles, logger }` so route handlers get full type safety via `c.get("user")` etc. `OptionalAuthEnv` (in `optional-auth.ts`) makes `user` and `session` nullable.
 
-5. **OIDC provider** — S/NC acts as an identity provider. The `oidcProvider` plugin issues JWTs with `roles` in the user info claim (via `getAdditionalUserInfoClaim`). Trusted clients are declared in the Better Auth config and seeded into the database at startup by `seed-oidc-clients.ts` (upsert on `clientId`). PKCE is not required. Consent is skipped for trusted clients.
+5. **OIDC provider** — S/NC acts as an identity provider. The `oidcProvider` plugin issues JWTs with `roles` in the user info claim (via `getAdditionalUserInfoClaim`). Trusted clients are declared in the Better Auth config and seeded into the database at startup by `seed-oidc-clients.ts` (upsert on `clientId`). PKCE is not required. Consent is skipped for trusted clients. A signed-out authorize request lands on the login page with the request's query string; after sign-in the page resumes it with only the authorization-request parameters (`client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`, `max_age`), forwarding the first value of each when it is non-empty and at most 2048 characters.
 
 6. **Role lookup** (`auth/user-roles.ts`) provides `getUserRoles(userId)` and `batchGetUserRoles(userIds)` for single and batch role queries against the `user_roles` table.
 
