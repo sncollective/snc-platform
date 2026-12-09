@@ -10,7 +10,12 @@ import type {
   CreateSimulcastDestination,
   UpdateSimulcastDestination,
 } from "@snc/shared";
-import { MAX_CREATOR_SIMULCAST_DESTINATIONS } from "@snc/shared";
+import {
+  DESTINATION_NOT_CREATED_SEARCH_PARAM,
+  MAX_CREATOR_SIMULCAST_DESTINATIONS,
+  SIMULCAST_PLATFORMS,
+  SIMULCAST_PLATFORM_KEYS,
+} from "@snc/shared";
 
 import { SimulcastDestinationManager } from "../../../../components/simulcast/simulcast-destination-manager.js";
 import { ConfirmDialog } from "../../../../components/ui/confirm-dialog.js";
@@ -45,6 +50,12 @@ export const Route = createFileRoute(
   validateSearch: z.object({
     connected: z.optional(z.string()),
     error: z.optional(z.string()),
+    // Set by the streaming-connect callbacks. An unknown value reads as absent, so a stale or
+    // hand-edited link cannot fail the page.
+    [DESTINATION_NOT_CREATED_SEARCH_PARAM]: z.catch(
+      z.optional(z.enum(SIMULCAST_PLATFORM_KEYS)),
+      undefined,
+    ),
   }),
   component: StreamingPage,
 });
@@ -89,7 +100,9 @@ function StreamingPage(): React.ReactElement {
   const { creator, memberRole, isAdmin } = parentRoute.useLoaderData();
   const creatorId = creator.id;
   const isOwner = isAdmin || memberRole === "owner";
-  const { connected, error: connectError } = Route.useSearch();
+  const search = Route.useSearch();
+  const { connected, error: connectError } = search;
+  const notCreatedPlatform = search[DESTINATION_NOT_CREATED_SEARCH_PARAM];
 
   const [keys, setKeys] = useState<StreamKeyResponse[]>([]);
   const [newKeyName, setNewKeyName] = useState("");
@@ -323,6 +336,14 @@ function StreamingPage(): React.ReactElement {
         {connectError && (
           <div className={errorStyles.error} role="alert">
             {connectError}
+          </div>
+        )}
+
+        {notCreatedPlatform !== undefined && (
+          <div className={errorStyles.error} role="alert">
+            The {SIMULCAST_PLATFORMS[notCreatedPlatform].label} destination was not created
+            automatically. Review your simulcast destinations below and add it yourself if it is
+            missing.
           </div>
         )}
 

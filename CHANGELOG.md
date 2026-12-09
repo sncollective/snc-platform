@@ -56,6 +56,10 @@ tracked as operator tasks in `.work/`, not here.
   field's path and a message under `details`, instead of the validator library's default body that
   echoed the submitted input. Route files validate through `apps/api/src/lib/validator.ts`, and
   `platform-lint` refuses a route that imports the library's validator directly.
+- After a Twitch or YouTube connect, a simulcast destination that is not auto-created is no longer
+  ignored. The failure is logged with the user, creator and platform and without the stream key,
+  the creator's streaming page says the destination was not created, and the connect still
+  succeeds.
 
 ### Security
 

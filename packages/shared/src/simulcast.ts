@@ -110,6 +110,13 @@ export const SIMULCAST_PLATFORM_KEYS = Object.keys(SIMULCAST_PLATFORMS) as [
 /** Maximum simulcast destinations a single creator can configure. */
 export const MAX_CREATOR_SIMULCAST_DESTINATIONS = 5;
 
+/**
+ * Search parameter the streaming-connect callbacks put on the creator's streaming page when the
+ * destination was not auto-created. Its value is the `SimulcastPlatform` that was connected.
+ * The API redirect and the page's search validation both read this name, so they cannot drift.
+ */
+export const DESTINATION_NOT_CREATED_SEARCH_PARAM = "destinationNotCreated" as const;
+
 // ── API Schemas ──
 
 export const SimulcastDestinationSchema = z.object({

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
-import { extractRouteComponent } from "../../../../helpers/route-test-utils.js";
+import { DESTINATION_NOT_CREATED_SEARCH_PARAM } from "@snc/shared";
+
+import { extractRoute } from "../../../../helpers/route-test-utils.js";
 import { createRouterMock } from "../../../../helpers/router-mock.js";
 
 // ── Hoisted Mocks ──
@@ -60,9 +62,15 @@ vi.mock("../../../../../src/lib/url.js", () => ({
 
 // ── Component Under Test ──
 
-const StreamingPage = extractRouteComponent(
+const { component: StreamingPage, route } = extractRoute(
   () => import("../../../../../src/routes/creators/$creatorId/manage/streaming.js"),
 );
+
+/** The route's real search validation, parsed the way the router does; `route` is populated in `beforeAll`. */
+const validateSearch = (search: Record<string, unknown>): Record<string, unknown> =>
+  (route.validateSearch as { parse: (input: Record<string, unknown>) => Record<string, unknown> }).parse(
+    search,
+  );
 
 // ── Test Lifecycle ──
 
@@ -103,6 +111,21 @@ describe("StreamingPage", () => {
       expect(screen.getByRole("button", { name: "Create Key" })).toBeInTheDocument();
     });
     expect(screen.getByRole("textbox", { name: "Stream key name" })).toBeInTheDocument();
+    // No connect outcome in the search means no notice about a destination.
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says the destination was not created when the connect landing search names the platform", async () => {
+    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+    mockUseSearch.mockReturnValue({ [DESTINATION_NOT_CREATED_SEARCH_PARAM]: "youtube" });
+
+    render(<StreamingPage />);
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent(
+      "The YouTube destination was not created automatically. " +
+        "Review your simulcast destinations below and add it yourself if it is missing.",
+    );
   });
 
   it("renders create form for admin", async () => {
@@ -125,6 +148,18 @@ describe("StreamingPage", () => {
     // The non-owner branch must still carry the page H1 — a headingless page
     // fails WCAG 1.3.1 (the owner branch is not the only render path).
     expect(screen.getByRole("heading", { level: 1, name: "Streaming" })).toBeInTheDocument();
+  });
+
+  it("reads the platform of a destination that was not auto-created from the search", () => {
+    expect(validateSearch({ [DESTINATION_NOT_CREATED_SEARCH_PARAM]: "twitch" })).toEqual({
+      [DESTINATION_NOT_CREATED_SEARCH_PARAM]: "twitch",
+    });
+  });
+
+  it("reads an unknown not-created platform as absent so the page still loads", () => {
+    const search = validateSearch({ [DESTINATION_NOT_CREATED_SEARCH_PARAM]: "myspace" });
+
+    expect(search[DESTINATION_NOT_CREATED_SEARCH_PARAM]).toBeUndefined();
   });
 
   it("lists active keys", async () => {
