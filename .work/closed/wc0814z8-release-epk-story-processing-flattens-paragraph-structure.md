@@ -2,9 +2,9 @@
 id: "wc0814z8-release-epk-story-processing-flattens-paragraph-structure"
 title: "Release EPK story processing flattens paragraph structure"
 created: "2026-12-01T01:07:57Z"
-updated: "2026-12-09T19:29:02Z"
+updated: "2026-12-09T20:26:26Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["press","content"]
 tags: ["bug"]
 kind: "story"

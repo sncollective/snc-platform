@@ -2,9 +2,9 @@
 id: "qjvxrxp8-imgproxy-url-builder-unit-tests"
 title: "imgproxy URL builder unit tests"
 created: "2026-12-01T01:08:00Z"
-updated: "2026-12-09T19:29:08Z"
+updated: "2026-12-09T20:26:28Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["design-system"]
 kind: "story"
 surfaces: ["api"]

@@ -2,9 +2,9 @@
 id: "4b7732zw-env-example-enable-imgproxy-by-default-in-dev"
 title: ".env.example: enable imgproxy by default in dev"
 created: "2026-12-01T01:07:43Z"
-updated: "2026-12-09T19:29:15Z"
+updated: "2026-12-09T20:26:30Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["design-system"]
 kind: "story"
 surfaces: ["code"]

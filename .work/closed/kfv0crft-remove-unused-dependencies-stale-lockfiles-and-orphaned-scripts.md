@@ -2,9 +2,9 @@
 id: "kfv0crft-remove-unused-dependencies-stale-lockfiles-and-orphaned-scripts"
 title: "Remove unused dependencies, stale lockfiles and orphaned scripts"
 created: "2026-12-01T15:17:09Z"
-updated: "2026-12-09T19:28:43Z"
+updated: "2026-12-09T20:26:33Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 surfaces: ["code","api","ui"]
