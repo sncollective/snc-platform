@@ -122,6 +122,23 @@ time_limit = 2400
 round_limit = 3
 shared = true
 
+[workflows.dev.checks.stage-isolation]
+stage = "implementing"
+command = 'NEXTUP_ISOLATION_REVIEW=closing sh "$NEXTUP_ROOT/checks/stage-isolation"'
+fingerprint_command = '''
+observations="$NEXTUP_ROOT/records/observations/${NEXTUP_ITEM_ID%%-*}.jsonl"
+{
+  git hash-object "$NEXTUP_ROOT/checks/stage-isolation" || exit
+  if [ -f "$observations" ]; then
+    git hash-object "$observations" || exit
+  else
+    printf 'no observations\n'
+  fi
+}
+'''
+time_limit = 60
+round_limit = 3
+
 [workflows.dev.fields.kind]
 cardinality = "one"
 order = "hierarchical"
@@ -344,6 +361,18 @@ briefs = [{ at = "designing", name = "security" }, { at = "implementing", name =
 [[workflows.dev.rules]]
 when = { kind = ["story"], tags = ["security"] }
 reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["feature"] }
+checks = [{ name = "stage-isolation", entering = "done", enforcement = "warn" }]
+
+[[workflows.dev.rules]]
+when = { tags = ["review"] }
+checks = [{ name = "stage-isolation", entering = "done", enforcement = "warn" }]
+
+[[workflows.dev.rules]]
+when = { kind = ["story"], tags = ["security"] }
+checks = [{ name = "stage-isolation", entering = "done", enforcement = "warn" }]
 
 [workflows.operator.stages]
 backlog = ["backlog"]

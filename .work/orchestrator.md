@@ -51,32 +51,51 @@ whenever an item enters a stage, including when the same warm session continues
 from designing to implementing, so the new stage's brief applies. Its final
 work report returns through the launch recipe; per-run instructions belong in a
 brief.
-When dispatching headless `pi -p` workers in this repository, pass
-`--mode json --no-session --no-extensions --no-mcp --no-skills` so resident
-mesh sessions and legacy global skills do not interfere, and record completed
-runs with `observe <id> <log> --harness pi|agy|claude --exit-status "$rc"`.
+
+Successful `brief`, `report`, `submit` and `move` calls capture run windows
+passively in recognized Pi, Claude Code and Antigravity sessions. `brief`
+writes an untracked cursor and a later command harvests it; no lifecycle hooks
+or hand-cut turn windows are needed. Ephemeral `pi -p --no-session` runs have
+no session file, so when dispatching headless `pi -p` workers in this
+repository, pass `--mode json --no-session --no-extensions --no-mcp --no-skills`
+so resident mesh sessions and legacy global skills do not interfere, and record
+completed runs explicitly with `observe <id> <log> --harness pi --exit-status
+"$rc"`.
 
 A reviewer receives `brief <id> --review NAME --text`. Where the harness
 supports schema-validating output, return the verdict and exact Markdown body
-as data. For example, with standalone OAuth Claude Code (always unset API key
-vars and never pass `--bare`) or Antigravity:
+as data. When launching a headless reviewer as a proxy from the orchestrating
+session, set `NEXTUP_AUTO_OBSERVE=0` on the proxy `brief --review` / `report
+--review` calls and record the reviewer's own output with `observe --review`
+so passive capture does not attribute the review to the orchestrator's session.
+For example, with standalone OAuth Claude Code (always unset API key vars and
+never pass `--bare`) or Antigravity:
 
 ```sh
-nextup --root <root> brief <id> --review <name> --text > review.md
+NEXTUP_AUTO_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text > review.md
 schema='{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"body":{"type":"string"}},"required":["verdict","body"]}'
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN \
   claude -p --model sonnet --no-session-persistence \
   --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
   --disable-slash-commands --strict-mcp-config --setting-sources user \
   --effort high --output-format json --json-schema "$schema" < review.md > review.json
+rc=$?
+nextup --root <root> observe <id> review.json --harness claude --review <name> --exit-status "$rc"
 # Or, with Antigravity (within gatekeeper rules):
 agy --output-format json --json-schema "$schema" -p "$(cat review.md)" > review.json
+rc=$?
+nextup --root <root> observe <id> review.json --harness agy --review <name> --exit-status "$rc"
 ```
 
 Read `.structured_output.verdict` and `.structured_output.body` from the
 result. A tool-enabled worker can instead write `review-body.md` and return
-only its verdict. Record the body and verdict through `report --review`; never
-scrape a verdict from conversational narration.
+only its verdict. Record the body and verdict through `report --review`
+(passing `NEXTUP_AUTO_OBSERVE=0` when already observed above); never scrape a
+verdict from conversational narration. For an interactive or discoverable review
+session, `report --review` harvests it passively. Run `check` again after
+`report --review` when a declared check reads observations (such as
+`stage-isolation`): its observation-store fingerprint makes a pre-review
+pending pass stale, and the recheck judges the review before `move`.
 
 ## Operator inbox and escalation
 

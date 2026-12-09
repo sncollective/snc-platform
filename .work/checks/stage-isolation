@@ -1,0 +1,247 @@
+#!/bin/sh
+# Judge the newest review against the work observations that precede it.
+#
+# The review must be adapter-observed, use a session that did no earlier work,
+# avoid branched lineage, and name the same workspace.head as the latest work.
+# A review not recorded yet is pending (exit 0) so it can run; a fingerprint
+# over the observation store makes that pending pass stale when it arrives.
+# Policy violations exit 1. Missing or malformed evidence exits 125.
+LC_ALL=C
+export LC_ALL
+
+if [ -z "${NEXTUP_ROOT:-}" ] || [ -z "${NEXTUP_ITEM_ID:-}" ]; then
+    printf '%s\n' 'stage-isolation: NEXTUP_ROOT and NEXTUP_ITEM_ID are required' >&2
+    exit 125
+fi
+
+query=$(nextup --root "$NEXTUP_ROOT" query "$NEXTUP_ITEM_ID" --observations)
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$query" >&2
+    # A query refusal is evidence unavailable, not an isolation failure.
+    exit 125
+fi
+
+printf '%s\n' "$query" | awk -v wanted="${NEXTUP_ISOLATION_REVIEW:-}" '
+function parse_error(message) {
+    if (!bad) printf "stage-isolation: invalid query JSON: %s\n", message
+    bad = 1
+    pos = length(json) + 1
+}
+function whitespace(c) {
+    while (pos <= length(json)) {
+        c = substr(json, pos, 1)
+        if (c != " " && c != "\t" && c != "\r" && c != "\n") break
+        pos++
+    }
+}
+# Return encoded JSON string contents. Equal strings therefore compare
+# without inventing a Unicode decoder in POSIX awk.
+function string(start, c, escape, digits, i, result) {
+    if (substr(json, pos, 1) != "\"") {
+        parse_error("expected a string")
+        return ""
+    }
+    pos++
+    start = pos
+    while (pos <= length(json)) {
+        c = substr(json, pos, 1)
+        if (c == "\"") {
+            result = substr(json, start, pos - start)
+            pos++
+            return result
+        }
+        if (c == "\\") {
+            pos++
+            escape = substr(json, pos, 1)
+            if (escape == "u") {
+                digits = substr(json, pos + 1, 4)
+                if (length(digits) != 4) {
+                    parse_error("short Unicode escape")
+                    return ""
+                }
+                for (i = 1; i <= 4; i++) {
+                    if (substr(digits, i, 1) !~ /[0-9A-Fa-f]/) {
+                        parse_error("invalid Unicode escape")
+                        return ""
+                    }
+                }
+                pos += 5
+            } else {
+                if (escape !~ /["\\\/bfnrt]/) {
+                    parse_error("invalid string escape")
+                    return ""
+                }
+                pos++
+            }
+        } else {
+            if (c == "\n" || c == "\r" || c == "\t") {
+                parse_error("control character in a string")
+                return ""
+            }
+            pos++
+        }
+    }
+    parse_error("unterminated string")
+    return ""
+}
+function capture(path, token, kind,    prefix, rest, bracket, idx, field) {
+    prefix = ".data.observations["
+    if (substr(path, 1, length(prefix)) != prefix) return
+    rest = substr(path, length(prefix) + 1)
+    bracket = index(rest, "]")
+    if (!bracket || substr(rest, bracket + 1, 1) != ".") return
+    idx = substr(rest, 1, bracket - 1)
+    if (idx !~ /^[0-9][0-9]*$/) return
+    field = substr(rest, bracket + 2)
+    if (field == "review") {
+        if (kind == "null") kinds[idx] = "work"
+        if (kind == "string") {
+            kinds[idx] = "review"
+            reviews[idx] = token
+        }
+    } else if (field == "provenance.evidence") {
+        evidence[idx] = token
+    } else if (field == "provenance.session_id") {
+        sessions[idx] = token
+    } else if (field == "workspace.head") {
+        heads[idx] = token
+    } else if (field == "context.lineage.relation") {
+        lineage[idx] = token
+    }
+}
+function value(path,    c, key, count, token, rest) {
+    whitespace()
+    c = substr(json, pos, 1)
+    if (c == "{") {
+        pos++
+        whitespace()
+        if (substr(json, pos, 1) == "}") {
+            pos++
+            return
+        }
+        while (!bad) {
+            whitespace()
+            key = string()
+            whitespace()
+            if (substr(json, pos, 1) != ":") {
+                parse_error("expected a colon")
+                return
+            }
+            pos++
+            value(path "." key)
+            whitespace()
+            c = substr(json, pos, 1)
+            pos++
+            if (c == "}") return
+            if (c != ",") {
+                parse_error("expected an object comma or close")
+                return
+            }
+        }
+        return
+    }
+    if (c == "[") {
+        pos++
+        if (path == ".data.observations") observations = 1
+        whitespace()
+        if (substr(json, pos, 1) == "]") {
+            pos++
+            return
+        }
+        count = 0
+        while (!bad) {
+            count++
+            if (path == ".data.observations") observation_count = count
+            value(path "[" count "]")
+            whitespace()
+            c = substr(json, pos, 1)
+            pos++
+            if (c == "]") return
+            if (c != ",") {
+                parse_error("expected an array comma or close")
+                return
+            }
+        }
+        return
+    }
+    if (c == "\"") {
+        token = string()
+        capture(path, token, "string")
+        return
+    }
+    rest = substr(json, pos)
+    if (match(rest, /^-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?/)) {
+        token = substr(rest, RSTART, RLENGTH)
+        pos += RLENGTH
+        capture(path, token, "number")
+        return
+    }
+    for (count = 1; count <= 3; count++) {
+        token = (count == 1 ? "true" : (count == 2 ? "false" : "null"))
+        if (substr(json, pos, length(token)) == token) {
+            pos += length(token)
+            capture(path, token, (token == "null" ? "null" : "boolean"))
+            return
+        }
+    }
+    parse_error("expected a JSON value")
+}
+function unavailable(message) {
+    printf "stage-isolation: %s\n", message
+    exit 125
+}
+function violate(message) {
+    printf "stage-isolation: %s\n", message
+    failed = 1
+}
+BEGIN {
+    json = ""
+    while ((getline line) > 0) json = json (json == "" ? "" : "\n") line
+    pos = 1
+    value("")
+    whitespace()
+    if (!bad && pos <= length(json)) parse_error("trailing content")
+    if (bad || !observations) unavailable("the observation query returned no usable evidence")
+
+    latest_review = 0
+    for (i = 1; i <= observation_count; i++) {
+        if (kinds[i] == "review" && (wanted == "" || reviews[i] == wanted))
+            latest_review = i
+    }
+    if (!latest_review) {
+        printf "stage-isolation: %s review observation pending\n", (wanted == "" ? "any" : wanted)
+        exit 0
+    }
+
+    if (evidence[latest_review] != "observed")
+        unavailable("the newest review is not adapter-observed")
+    if (!(latest_review in sessions) || sessions[latest_review] == "")
+        unavailable("the newest review has no provenance.session_id")
+    if (!(latest_review in heads) || heads[latest_review] == "")
+        unavailable("the newest review has no workspace.head")
+
+    latest_work = 0
+    for (i = 1; i < latest_review; i++) if (kinds[i] == "work") latest_work = i
+    if (!latest_work)
+        unavailable("no work observation precedes the newest review")
+    if (evidence[latest_work] != "observed")
+        unavailable("the latest work before the review is not adapter-observed")
+    if (!(latest_work in sessions) || sessions[latest_work] == "")
+        unavailable("the latest work has no provenance.session_id")
+    if (!(latest_work in heads) || heads[latest_work] == "")
+        unavailable("the latest work has no workspace.head")
+
+    if (lineage[latest_review] == "branched")
+        violate("the newest review inherits branched lineage")
+    for (i = 1; i < latest_review; i++) {
+        if (kinds[i] == "work" && evidence[i] == "observed" &&
+            (i in sessions) && sessions[i] == sessions[latest_review])
+            violate("review session " sessions[latest_review] " also did earlier work")
+    }
+    if (heads[latest_work] != heads[latest_review])
+        violate("work and review workspace.head values differ")
+    if (failed) exit 1
+    printf "stage-isolation: independent review at workspace.head %s\n", heads[latest_review]
+}
+'
