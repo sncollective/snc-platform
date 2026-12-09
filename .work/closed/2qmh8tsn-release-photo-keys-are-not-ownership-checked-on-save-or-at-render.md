@@ -2,10 +2,10 @@
 id: "2qmh8tsn-release-photo-keys-are-not-ownership-checked-on-save-or-at-render"
 title: "Release photo keys are not ownership-checked on save or at render"
 created: "2026-12-01T15:17:06Z"
-updated: "2026-12-09T06:53:38Z"
+updated: "2026-12-09T09:07:08Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 domain: ["press"]

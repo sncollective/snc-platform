@@ -2,10 +2,10 @@
 id: "766wn7wd-chat-word-filters-a-moderator-supplied-pattern-can-stall-the-api-redos"
 title: "Chat word filters: a moderator-supplied pattern can stall the API (ReDoS)"
 created: "2026-12-01T07:41:29Z"
-updated: "2026-12-09T06:53:25Z"
+updated: "2026-12-09T09:07:06Z"
 workflow: "dev"
 tags: ["security","bug"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 domain: ["streaming","community"]

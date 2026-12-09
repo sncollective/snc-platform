@@ -2,10 +2,10 @@
 id: "216qe2h2-callback-and-service-secrets-constant-time-checks-required-in-production-no-dev-defaults"
 title: "Callback and service secrets: constant-time checks, required in production, no dev defaults"
 created: "2026-12-01T07:41:31Z"
-updated: "2026-12-09T06:53:51Z"
+updated: "2026-12-09T09:07:10Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 domain: ["ops","streaming"]
