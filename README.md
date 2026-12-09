@@ -133,12 +133,20 @@ This starts the whole dev stack, not only PostgreSQL: PostgreSQL 16 (`snc-postgr
 cp .env.example .env
 ```
 
-`.env.example` is a complete dev configuration — it already carries the Garage S3, Mailpit and
-streaming settings the compose stack provides — so the only value left to fill in is the auth
-secret. `DATABASE_URL` and `BETTER_AUTH_SECRET` are the only variables you must fill in; every
-other key comes from the template or defaults in `apps/api/src/config.ts`. Keep the template's
-`SRS_CALLBACK_SECRET` line if you trim the file: the API refuses to start without it unless
-`NODE_ENV=development`.
+`.env.example` is a complete dev configuration — it already carries the Garage S3, imgproxy,
+Mailpit and streaming settings the compose stack provides — so the only value left to fill in is
+the auth secret. `DATABASE_URL` and `BETTER_AUTH_SECRET` are the only variables you must fill in;
+every other key comes from the template or defaults in `apps/api/src/config.ts`. Keep the
+template's `SRS_CALLBACK_SECRET` line if you trim the file: the API refuses to start without it
+unless `NODE_ENV=development`.
+
+Image derivatives (responsive thumbnails, avatars and banners) are on by default: `IMGPROXY_URL`
+points the API at the compose `snc-imgproxy` service on `http://localhost:8081`, which reads the
+`snc-storage` bucket directly, so the default expects `STORAGE_TYPE=s3`. The URLs are unsigned
+because dev sets no signing pair — `IMGPROXY_KEY` and `IMGPROXY_SALT` stay commented out, and the
+API refuses to start in production without them. Remove the `IMGPROXY_URL` line to switch
+derivatives off: the API then omits the responsive image objects and the web falls back to the
+legacy API image routes.
 
 ```bash
 # Auth — generate a secret with: openssl rand -base64 32
@@ -290,8 +298,8 @@ bun run --filter @snc/e2e test
 | `S3_ACCESS_KEY_ID` | — | S3 access key |
 | `S3_SECRET_ACCESS_KEY` | — | S3 secret key |
 | `GARAGE_ADMIN_TOKEN` | — | Garage Admin API token; explicit in dev and required at startup in production |
-| `IMGPROXY_URL` | — | imgproxy base URL (imgproxy disabled without it) |
-| `IMGPROXY_KEY` | — | Hex-encoded imgproxy HMAC key; required with `IMGPROXY_SALT` when imgproxy is enabled in production |
+| `IMGPROXY_URL` | — | imgproxy base URL (imgproxy disabled without it); `.env.example` sets it to the compose service (`http://localhost:8081`), so image derivatives are on in dev |
+| `IMGPROXY_KEY` | — | Hex-encoded imgproxy HMAC key; required with `IMGPROXY_SALT` when imgproxy is enabled in production. Unset in dev, where URLs are unsigned |
 | `IMGPROXY_SALT` | — | Hex-encoded imgproxy HMAC salt; required with `IMGPROXY_KEY` when imgproxy is enabled in production |
 | `STRIPE_SECRET_KEY` | — | Stripe API key (billing returns 503 without it) |
 | `STRIPE_WEBHOOK_SECRET` | — | Stripe webhook secret (billing returns 503 without it) |

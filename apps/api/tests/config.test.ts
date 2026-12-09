@@ -1,4 +1,9 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, it, expect, vi } from "vitest";
+import { parse as parseDotenv } from "dotenv";
+
 import { parseConfig, ENV_SCHEMA } from "../src/config.js";
 
 import {
@@ -11,6 +16,11 @@ const TEST_STRIPE_WEBHOOK_SECRET = "whsec_mock_webhook_secret_for_testing";
 const TEST_PLAYOUT_CALLBACK_SECRET = "test-playout-callback-secret-minimum-32-chars";
 const TEST_SRS_CALLBACK_SECRET = "test-srs-callback-secret-minimum-32-chars";
 const TEST_GARAGE_ADMIN_TOKEN = "test-garage-admin-token";
+
+/** The committed template a developer copies to `.env`, parsed the way the API loads it. */
+const ENV_TEMPLATE = parseDotenv(
+  readFileSync(resolve(import.meta.dirname, "../../../.env.example"), "utf8"),
+);
 
 /** Minimal valid env for parseConfig calls in this test file. */
 const BASE_ENV = {
@@ -387,5 +397,21 @@ describe("parseConfig", () => {
     expect(() =>
       parseConfig({ ...BASE_ENV, LOG_LEVEL: "verbose" }),
     ).toThrow();
+  });
+});
+
+describe("committed env template", () => {
+  it("is a complete development configuration with imgproxy on and unsigned", () => {
+    // The auth secret is the one value scripts/dev/ensure-env.sh mints on a
+    // fresh copy; every other value comes straight from the template.
+    const result = parseConfig({
+      ...ENV_TEMPLATE,
+      NODE_ENV: "development",
+      BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
+    });
+
+    expect(result.IMGPROXY_URL).toBe("http://localhost:8081");
+    expect(result.IMGPROXY_KEY).toBeUndefined();
+    expect(result.IMGPROXY_SALT).toBeUndefined();
   });
 });
