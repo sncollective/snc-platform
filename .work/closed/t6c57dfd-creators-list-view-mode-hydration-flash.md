@@ -2,9 +2,9 @@
 id: "t6c57dfd-creators-list-view-mode-hydration-flash"
 title: "Creators list view-mode hydration flash"
 created: "2026-12-01T01:07:29Z"
-updated: "2026-12-09T22:07:45Z"
+updated: "2026-12-09T23:36:30Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["design-system"]
 tags: ["bug"]
 kind: "feature"
