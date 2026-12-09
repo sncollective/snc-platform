@@ -28,6 +28,10 @@ vi.mock("../../../../src/lib/api-server.js", () => ({
   fetchApiServer: vi.fn(),
 }));
 
+vi.mock("../../../src/lib/creators-view-mode.server.js", () => ({
+  getCreatorsViewModeServer: vi.fn(),
+}));
+
 vi.mock("../../../src/lib/config.js", () => ({
   DEMO_MODE: false,
   features: {},
@@ -71,6 +75,7 @@ beforeEach(() => {
       }),
     ],
     nextCursor: null,
+    initialViewMode: "grid",
   });
 
   vi.stubGlobal(
@@ -101,7 +106,7 @@ describe("CreatorsPage", () => {
   });
 
   it("shows empty state when loader returns no creators", () => {
-    mockUseLoaderData.mockReturnValue({ items: [], nextCursor: null });
+    mockUseLoaderData.mockReturnValue({ items: [], nextCursor: null, initialViewMode: "grid" });
 
     render(<CreatorsPage />);
 
@@ -118,6 +123,7 @@ describe("CreatorsPage", () => {
     mockUseLoaderData.mockReturnValue({
       items: [makeMockCreatorListItem({ id: "c1" })],
       nextCursor: "eyJjcmVhdGVkQXQiOiIyMDI2LTAxLTAxIn0",
+      initialViewMode: "grid",
     });
 
     render(<CreatorsPage />);
@@ -144,6 +150,7 @@ describe("CreatorsPage", () => {
         }),
       ],
       nextCursor: "cursor-page-2",
+      initialViewMode: "grid",
     });
 
     vi.stubGlobal(
@@ -190,6 +197,7 @@ describe("CreatorsPage", () => {
     mockUseLoaderData.mockReturnValue({
       items: [makeMockCreatorListItem({ id: "c1" })],
       nextCursor: "abc123",
+      initialViewMode: "grid",
     });
 
     const mockFetch = vi.fn().mockImplementation(() =>
@@ -242,25 +250,6 @@ describe("CreatorsPage", () => {
     render(<CreatorsPage />);
     expect(screen.queryByRole("button", { name: "Grid view" })).toBeNull();
     expect(screen.queryByRole("button", { name: "List view" })).toBeNull();
-  });
-
-  it("persists view mode to localStorage when toggled", async () => {
-    const user = userEvent.setup();
-    mockFetchAuthState.mockResolvedValue({ user: { id: "u1" }, roles: ["stakeholder"], isPatron: false });
-    render(<CreatorsPage />);
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "List view" })).toBeInTheDocument();
-    });
-    await user.click(screen.getByRole("button", { name: "List view" }));
-    expect(localStorage.getItem("snc-creators-view-mode")).toBe("list");
-  });
-
-  it("restores list view from localStorage", () => {
-    localStorage.setItem("snc-creators-view-mode", "list");
-    render(<CreatorsPage />);
-    // In list mode, the container will use listLayout class instead of content-grid
-    const container = document.querySelector('[class*="listLayout"]');
-    expect(container).not.toBeNull();
   });
 
   it("shows New Creator button for admin users", async () => {

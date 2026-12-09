@@ -8,6 +8,12 @@ import { RouteErrorBoundary } from "../../components/error/route-error-boundary.
 import { CreatorCard } from "../../components/creator/creator-card.js";
 import { CreateCreatorForm } from "../../components/creator/create-creator-form.js";
 import { fetchApiServer } from "../../lib/api-server.js";
+import { getCreatorsViewModeServer } from "../../lib/creators-view-mode.server.js";
+import {
+  CREATORS_VIEW_MODE_COOKIE,
+  serializeCreatorsViewModeCookie,
+  type CreatorsViewMode,
+} from "../../lib/creators-view-mode.js";
 import { buildCreatorListJsonLd } from "../../lib/json-ld.js";
 import { useCursorPagination } from "../../hooks/use-cursor-pagination.js";
 import { fetchAuthState } from "../../lib/auth.js";
@@ -17,16 +23,27 @@ import styles from "./creators.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
 import buttonStyles from "../../styles/button.module.css";
 
+type CreatorsLoaderData = CreatorListResponse & {
+  readonly initialViewMode: CreatorsViewMode;
+};
+
 export const Route = createFileRoute("/creators/")({
   errorComponent: RouteErrorBoundary,
-  loader: async (): Promise<CreatorListResponse> => {
-    try {
-      return (await fetchApiServer({
-        data: "/api/creators?limit=24",
-      })) as CreatorListResponse;
-    } catch {
-      return { items: [], nextCursor: null };
-    }
+  loader: async (): Promise<CreatorsLoaderData> => {
+    const [creators, initialViewMode] = await Promise.all([
+      (async (): Promise<CreatorListResponse> => {
+        try {
+          return (await fetchApiServer({
+            data: "/api/creators?limit=24",
+          })) as CreatorListResponse;
+        } catch {
+          return { items: [], nextCursor: null };
+        }
+      })(),
+      getCreatorsViewModeServer(),
+    ]);
+
+    return { ...creators, initialViewMode };
   },
   head: ({ loaderData }) => {
     const siteUrl = import.meta.env.VITE_SITE_URL ?? "";
@@ -48,21 +65,11 @@ export const Route = createFileRoute("/creators/")({
   component: CreatorsPage,
 });
 
-// ── Private Types ──
-
-type ViewMode = "grid" | "list";
-
 // ── Private Constants ──
 
-const VIEW_MODE_KEY = "snc-creators-view-mode";
+const VIEW_MODE_KEY = CREATORS_VIEW_MODE_COOKIE;
 
 // ── Private Helpers ──
-
-function getInitialViewMode(): ViewMode {
-  if (typeof window === "undefined") return "grid";
-  const stored = localStorage.getItem(VIEW_MODE_KEY);
-  return stored === "list" ? "list" : "grid";
-}
 
 function buildCreatorsUrl({
   cursor,
@@ -92,9 +99,24 @@ function CreatorsPage(): React.ReactElement {
       initialData: loaderData,
     });
 
-  const [viewMode, setViewMode] = useState<ViewMode>(getInitialViewMode);
+  const [viewMode, setViewMode] = useState<CreatorsViewMode>(
+    loaderData.initialViewMode,
+  );
   const [canManage, setCanManage] = useState(false);
   const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    if (loaderData.initialViewMode !== "grid") return;
+
+    const hasViewModeCookie = document.cookie
+      .split(";")
+      .some((pair) => pair.trim().startsWith(`${CREATORS_VIEW_MODE_COOKIE}=`));
+    if (hasViewModeCookie) return;
+    if (localStorage.getItem(VIEW_MODE_KEY) !== "list") return;
+
+    document.cookie = serializeCreatorsViewModeCookie("list");
+    setViewMode("list");
+  }, [loaderData.initialViewMode]);
 
   useEffect(() => {
     void fetchAuthState().then((auth) => {
@@ -103,8 +125,9 @@ function CreatorsPage(): React.ReactElement {
     }).catch(() => {});
   }, []);
 
-  const handleViewModeChange = (mode: ViewMode) => {
+  const handleViewModeChange = (mode: CreatorsViewMode) => {
     setViewMode(mode);
+    document.cookie = serializeCreatorsViewModeCookie(mode);
     localStorage.setItem(VIEW_MODE_KEY, mode);
   };
 
