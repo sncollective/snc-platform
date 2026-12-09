@@ -1,29 +1,29 @@
 ---
-id: "cd2ww2r8-audit-trail-and-personal-data-in-logs"
-title: "Audit trail and personal data in logs"
-created: "2026-12-01T07:41:33Z"
-updated: "2026-12-01T07:41:33Z"
+id: "6jtbasr0-input-bounds-and-validation-gaps-from-the-security-scan"
+title: "Input bounds and validation gaps from the security scan"
+created: "2026-12-01T07:41:32Z"
+updated: "2026-12-09T16:39:50Z"
 workflow: "dev"
 tags: ["security"]
-stage: "backlog"
+stage: "implementing"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
-domain: ["identity","community"]
+domain: ["content","streaming"]
+surfaces: ["code","api","ui"]
 ---
 ## Intent
 
-Security-relevant actions that leave no audit event, and log lines that carry personal data.
+Inputs that reach the database, a query or a generated script without a bound or a validator.
 
 Source: the April 2026 security-scan findings batch (`y32wdna7`) and the 0.4.0 known-debt list (`1jdshgnf`). Each finding below was re-checked against the code on 2026-11-30 by reading it (not by running the app); file and line references are from that check. The batch item is withdrawn with this item named as a successor and keeps its full text under `.work/closed/`.
 
 ## Findings
 
-- No audit event for invite create or accept, invite email mismatch (`apps/api/src/services/invites.ts:161`), stream-key create or revoke, or creator-member add, update or remove.
-- No structured log line for chat moderation actions.
-- `apps/api/src/jobs/handlers/notification-send.ts:84,92`: recipient email address logged.
-- `apps/api/src/routes/webhook.routes.ts`: Stripe identifiers logged on the missing-metadata path.
-- `apps/api/src/jobs/handlers/cleanup-incomplete-uploads.ts`: Garage admin authentication failures are not tagged as such.
-- Related, filed separately and now a sibling: the signup audit log records the raw email address.
+- `packages/shared/src/content.ts:31,39`: content body has no maximum length.
+- `apps/api/src/routes/playout-channels.routes.ts`: none of its 13 routes validates path parameters (0 `validator("param"` calls).
+- `apps/api/src/services/playout/content-pool.ts:222`: `LIKE` metacharacters in the search term are not escaped.
+- `apps/web/src/lib/url.ts:13-18`: OIDC query parameters are passed through unfiltered.
+- `apps/api/src/services/liquidsoap-render.ts`: the track-event JSON is built by string interpolation.
 
 ## Acceptance
 

@@ -2,11 +2,11 @@
 id: "83xc7cq5-bug-production-defaults-preset-referenced-but-never-exported-e2e-hard-codes-its-own-flags"
 title: "Bug: PRODUCTION_DEFAULTS preset referenced but never exported; e2e hard-codes its own flags"
 created: "2026-12-01T01:06:39Z"
-updated: "2026-12-01T01:06:39Z"
+updated: "2026-12-09T16:39:45Z"
 workflow: "dev"
 tags: ["bug"]
 surfaces: ["code","e2e","docs"]
-stage: "backlog"
+stage: "withdrawn"
 kind: "story"
 domain: ["ops"]
 ---
