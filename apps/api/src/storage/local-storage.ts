@@ -11,6 +11,7 @@ import type { StorageProvider, UploadMetadata, UploadResult, DownloadResult, Ran
 import type { Result } from "@snc/shared";
 
 import { inferContentType } from "../lib/file-utils.js";
+import { rootLogger } from "../logging/logger.js";
 
 // ── Private Helpers ──
 
@@ -28,9 +29,17 @@ const statOrNotFound = async (filePath: string): Promise<Result<Stats, AppError>
   }
 };
 
+/**
+ * Wrap an unexpected filesystem failure in fixed copy. The returned `AppError.message`
+ * is serialized to clients verbatim and the OS message embeds absolute storage paths,
+ * so the cause is logged server-side and never returned.
+ */
 const toStorageError = (error: unknown): Result<never, AppError> => {
-  const message = error instanceof Error ? error.message : String(error);
-  return err(new AppError("STORAGE_ERROR", message, 500));
+  rootLogger.error(
+    { error: error instanceof Error ? error.message : String(error) },
+    "Local storage operation failed",
+  );
+  return err(new AppError("STORAGE_ERROR", "Storage operation failed", 500));
 };
 
 const catchLocalError = (error: unknown): Result<never, AppError> => {

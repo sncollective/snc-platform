@@ -29,7 +29,14 @@ export type RangeDownloadResult = {
   readonly range: { readonly start: number; readonly end: number };
 };
 
-/** Pluggable storage backend (local filesystem, S3, etc.) for file operations. */
+/**
+ * Pluggable storage backend (local filesystem, S3, etc.) for file operations.
+ *
+ * Error contract: a failed operation returns an `AppError` whose `message` is fixed,
+ * provider-authored copy. Raw backend or OS error text (absolute paths, host names) is
+ * logged by the provider and never returned, because the API's error handler serializes
+ * `message` to clients verbatim.
+ */
 export type StorageProvider = {
   upload(
     key: string,

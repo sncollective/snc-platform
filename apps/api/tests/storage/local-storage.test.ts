@@ -1,10 +1,11 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { rm, mkdir } from "node:fs/promises";
 import node_path from "node:path";
 import { randomUUID } from "node:crypto";
 
-import { runStorageContractTests } from "@snc/shared/testing";
+import { runStorageContractTests, textToStream } from "@snc/shared/testing";
 
+import { rootLogger } from "../../src/logging/logger.js";
 import { createLocalStorage } from "../../src/storage/local-storage.js";
 
 // ── Setup ──
@@ -132,5 +133,25 @@ describe("createLocalStorage", () => {
     if (result.ok) {
       expect(result.value).toBe("/api/content/my-content-id/media");
     }
+  });
+
+  it("keeps raw filesystem errors out of the returned message and logs the cause", async () => {
+    const errorSpy = vi.spyOn(rootLogger, "error").mockImplementation(() => {});
+
+    // A file where the key expects a directory forces a real filesystem error
+    // whose raw message embeds the absolute storage path.
+    await provider.upload("blocked", textToStream("x"));
+    const result = await provider.upload("blocked/child.txt", textToStream("x"));
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("STORAGE_ERROR");
+      expect(result.error.statusCode).toBe(500);
+      expect(result.error.message).toBe("Storage operation failed");
+    }
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ error: expect.stringContaining(TEST_BASE_DIR) }),
+      expect.any(String),
+    );
   });
 });

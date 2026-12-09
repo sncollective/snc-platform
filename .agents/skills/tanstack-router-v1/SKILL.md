@@ -4,7 +4,7 @@ description: >
   TanStack Router v1 reference. Auto-loads when working with createFileRoute,
   file-based routing, useNavigate, useParams, useSearch, Link, route loaders.
 user-invocable: false
-updated: 2026-04-13
+updated: 2026-12-09
 ---
 
 # TanStack Router Reference
@@ -52,7 +52,8 @@ export const Route = createFileRoute('/posts/$id')({
   },
 
   component: PostPage,
-  errorComponent: ({ error }) => <div>Error: {error.message}</div>,
+  // Platform boundary: fixed copy, the message is logged — never render error.message
+  errorComponent: RouteErrorBoundary,
   notFoundComponent: () => <div>Post not found</div>,
   pendingComponent: () => <div>Loading...</div>,
 })
@@ -228,7 +229,8 @@ loader: async ({ params }) => {
 // Router-level defaults
 const router = createRouter({
   routeTree,
-  defaultErrorComponent: ({ error }) => <div>Error: {error.message}</div>,
+  // Fixed copy — never render error.message (see Anti-Patterns)
+  defaultErrorComponent: () => <div>Something went wrong</div>,
   defaultNotFoundComponent: () => <div>404</div>,
   notFoundMode: 'fuzzy',
 })
@@ -425,6 +427,15 @@ Throwing `notFound()` in `beforeLoad` always triggers root notFoundComponent, no
 TanStack Router uses JSON serialization for search params by default. Arrays, objects, booleans work automatically.
 
 ## Anti-Patterns
+
+### Rendering `error.message` to visitors
+```typescript
+// Bad - exception text can carry internal hosts, paths and server detail
+errorComponent: ({ error }) => <div>Error: {error.message}</div>
+
+// Good - the platform boundary logs the message and renders fixed copy
+errorComponent: RouteErrorBoundary
+```
 
 ### String concatenation in paths
 ```typescript

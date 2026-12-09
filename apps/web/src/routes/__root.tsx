@@ -17,6 +17,7 @@ import { useRouteAnnouncer } from "../hooks/use-route-announcer.js";
 import type { AuthState } from "../lib/auth.js";
 
 import { ErrorPage } from "../components/error/error-page.js";
+import { UNEXPECTED_ERROR_DESCRIPTION } from "../components/error/route-error-boundary.js";
 import { NavBar } from "../components/layout/nav-bar.js";
 import { Footer } from "../components/layout/footer.js";
 import { DemoBanner } from "../components/layout/demo-banner.js";
@@ -218,17 +219,12 @@ function RootErrorFallback({ error, reset }: ErrorComponentProps) {
     url: typeof window !== "undefined" ? window.location.href : undefined,
   });
 
-  const message =
-    error instanceof Error
-      ? error.message
-      : "An unexpected error occurred.";
-
   return (
     <RootDocument>
       <ErrorPage
         statusCode={500}
         title="Something went wrong"
-        description={message}
+        description={UNEXPECTED_ERROR_DESCRIPTION}
         showRetry
         onRetry={reset}
       />

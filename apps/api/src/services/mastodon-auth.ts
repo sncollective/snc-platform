@@ -59,6 +59,12 @@ const getMastodonRedirectUri = (): string =>
   config.MASTODON_REDIRECT_URI ??
   `${config.BETTER_AUTH_URL}/api/auth/mastodon/callback`;
 
+/**
+ * Fixed copy for an unreachable instance. The instance domain is caller-supplied, so it
+ * stays a logged structured field; echoing it would put caller text in the client response.
+ */
+const UNREACHABLE_INSTANCE_MESSAGE = "Could not reach the Mastodon instance";
+
 // ── Public API ──
 
 /**
@@ -94,7 +100,7 @@ export async function getOrRegisterApp(
     });
   } catch (e) {
     rootLogger.error({ instanceDomain, error: e instanceof Error ? e.message : String(e) }, "Mastodon app registration fetch failed");
-    return err(new AppError("MASTODON_UNREACHABLE", `Could not reach Mastodon instance: ${instanceDomain}`, 502));
+    return err(new AppError("MASTODON_UNREACHABLE", UNREACHABLE_INSTANCE_MESSAGE, 502));
   }
 
   if (!regResponse.ok) {
@@ -188,7 +194,7 @@ export async function handleMastodonCallback(
     });
   } catch (e) {
     rootLogger.error({ instanceDomain, error: e instanceof Error ? e.message : String(e) }, "Mastodon token exchange fetch failed");
-    return err(new AppError("MASTODON_UNREACHABLE", `Could not reach Mastodon instance: ${instanceDomain}`, 502));
+    return err(new AppError("MASTODON_UNREACHABLE", UNREACHABLE_INSTANCE_MESSAGE, 502));
   }
 
   if (!tokenResponse.ok) {
@@ -205,7 +211,7 @@ export async function handleMastodonCallback(
     });
   } catch (e) {
     rootLogger.error({ instanceDomain, error: e instanceof Error ? e.message : String(e) }, "Mastodon profile fetch failed");
-    return err(new AppError("MASTODON_UNREACHABLE", `Could not reach Mastodon instance: ${instanceDomain}`, 502));
+    return err(new AppError("MASTODON_UNREACHABLE", UNREACHABLE_INSTANCE_MESSAGE, 502));
   }
 
   if (!profileResponse.ok) {

@@ -130,5 +130,53 @@ describe("email/send", () => {
         messageId: expect.stringMatching(/^<[0-9a-f-]+@s-nc\.org>$/),
       });
     });
+
+    it("throws a typed error without the transport message when the send fails", async () => {
+      const transportMessage = "535-5.7.8 Username and Password not accepted";
+      const mockSendMail = vi.fn().mockRejectedValue(new Error(transportMessage));
+
+      vi.doMock("nodemailer", () => ({
+        default: {
+          createTransport: () => ({ sendMail: mockSendMail }),
+        },
+      }));
+
+      vi.doMock("../../../src/config.js", () => ({
+        config: {
+          SMTP_HOST: "smtp.example.com",
+          SMTP_PORT: 587,
+          SMTP_USER: "user",
+          SMTP_PASS: "pass",
+          EMAIL_FROM: "S/NC <noreply@s-nc.org>",
+        },
+      }));
+      mockLogger();
+
+      const { sendEmail } = await import("../../../src/email/send.js");
+
+      const rejection = await sendEmail({
+        to: "user@example.com",
+        subject: "Test",
+        html: "<p>Test</p>",
+      }).then(
+        () => undefined,
+        (error: unknown) => error,
+      );
+
+      // Same module registry as the module under test, so instanceof holds.
+      const { AppError } = await import("@snc/shared");
+      expect(rejection).toBeInstanceOf(AppError);
+      expect(rejection).toMatchObject({
+        code: "EMAIL_SEND_FAILED",
+        message: "Failed to send email",
+        statusCode: 502,
+      });
+
+      // The transport's own text is server-side diagnostic only.
+      const { rootLogger } = await import("../../../src/logging/logger.js");
+      expect(vi.mocked(rootLogger.error).mock.calls).toEqual([
+        [{ error: transportMessage }, expect.any(String)],
+      ]);
+    });
   });
 });

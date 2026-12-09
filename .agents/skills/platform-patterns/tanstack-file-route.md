@@ -168,6 +168,7 @@ function ContentDetailPage(): React.ReactElement {
 
 - **`lib/api-server.ts`**: `fetchAuthStateServer()` (server-side auth via `createServerFn`) and `fetchApiServer()` (server-side API fetch with cookie forwarding) — used in `beforeLoad` and `loader` for SSR
 - **`lib/errors.ts`**: `AccessDeniedError` — thrown when a user lacks the required role; caught by `RouteErrorBoundary` to show a friendly error page instead of redirecting
+- **`components/error/route-error-boundary.tsx`**: `RouteErrorBoundary` — renders a 403 page for `AccessDeniedError` and fixed 500 copy for every other error. The exception message is logged through `logClientError`, never rendered, because a loader or render error can carry internal hosts, paths and server detail; the root route's fallback (`RootErrorFallback` in `__root.tsx`) shares that fixed copy
 - **`lib/return-to.ts`**: `buildLoginRedirect(currentPath)` — constructs redirect with `?returnTo=` param so users return to their original page after login; `getValidReturnTo(returnTo)` validates the param to prevent open redirects
 - **`lib/config.ts`**: `isFeatureEnabled(flag)` — feature flag check; routes can gate on feature availability before auth
 

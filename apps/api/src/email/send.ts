@@ -51,6 +51,11 @@ export function isEmailConfigured(): boolean {
 
 /**
  * Sends an email via the configured SMTP transport.
+ *
+ * @throws {AppError} `EMAIL_NOT_CONFIGURED` (503) when no SMTP host is configured.
+ * @throws {AppError} `EMAIL_SEND_FAILED` (502) when the transport fails. The transport's
+ *   own message is logged server-side and never thrown: callers put `message` in front of
+ *   users, and SMTP errors quote server responses and host details.
  */
 export async function sendEmail(opts: SendEmailOptions): Promise<void> {
   if (!isEmailConfigured()) {
@@ -66,12 +71,20 @@ export async function sendEmail(opts: SendEmailOptions): Promise<void> {
 
   const domain = config.SMTP_USER?.split("@")[1] ?? "s-nc.org";
 
-  await getTransporter().sendMail({
-    from: config.EMAIL_FROM,
-    to: opts.to,
-    subject: opts.subject,
-    html: opts.html,
-    text: opts.text,
-    messageId: `<${randomUUID()}@${domain}>`,
-  });
+  try {
+    await getTransporter().sendMail({
+      from: config.EMAIL_FROM,
+      to: opts.to,
+      subject: opts.subject,
+      html: opts.html,
+      text: opts.text,
+      messageId: `<${randomUUID()}@${domain}>`,
+    });
+  } catch (error) {
+    rootLogger.error(
+      { error: error instanceof Error ? error.message : String(error) },
+      "Email send failed",
+    );
+    throw new AppError("EMAIL_SEND_FAILED", "Failed to send email", 502);
+  }
 }

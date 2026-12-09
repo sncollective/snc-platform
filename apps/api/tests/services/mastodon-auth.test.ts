@@ -81,6 +81,12 @@ afterEach(() => {
 
 // ── DB Chain Helpers ──
 
+const OFFLINE_INSTANCE = "offline.example";
+
+const UNREACHABLE_MESSAGE = "Could not reach the Mastodon instance";
+
+const cachedApp = { instanceDomain: OFFLINE_INSTANCE, clientId: "app-id", clientSecret: "app-secret" };
+
 const buildSelectChain = (rows: unknown[]) => ({
   from: vi.fn().mockReturnValue({
     where: vi.fn().mockResolvedValue(rows),
@@ -163,7 +169,15 @@ describe("getOrRegisterApp", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe("MASTODON_UNREACHABLE");
+      expect(result.error.message).toBe(UNREACHABLE_MESSAGE);
     }
+
+    // The caller-supplied domain stays a logged structured field, never message text.
+    const { rootLogger } = await import("../../src/logging/logger.js");
+    expect(rootLogger.error).toHaveBeenCalledWith(
+      { instanceDomain: "mastodon.social", error: "Network error" },
+      "Mastodon app registration fetch failed",
+    );
 
     vi.unstubAllGlobals();
   });
@@ -262,6 +276,62 @@ describe("handleMastodonCallback", () => {
     if (!result.ok) {
       expect(result.error.code).toBe("MASTODON_INVALID_STATE");
     }
+  });
+
+  it("returns a fixed MASTODON_UNREACHABLE message when the token exchange fetch throws", async () => {
+    const { startMastodonAuth, handleMastodonCallback } = await setupService();
+
+    mockDbSelect.mockReturnValue(buildSelectChain([cachedApp]));
+    const startResult = await startMastodonAuth(OFFLINE_INSTANCE);
+    if (!startResult.ok) throw new Error("startMastodonAuth did not succeed");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new Error("getaddrinfo ENOTFOUND offline.example")),
+    );
+
+    const result = await handleMastodonCallback("auth-code", startResult.value.state);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("MASTODON_UNREACHABLE");
+      expect(result.error.message).toBe(UNREACHABLE_MESSAGE);
+    }
+
+    vi.unstubAllGlobals();
+  });
+
+  it("returns a fixed MASTODON_UNREACHABLE message when the profile fetch throws", async () => {
+    const { startMastodonAuth, handleMastodonCallback } = await setupService();
+
+    mockDbSelect.mockReturnValue(buildSelectChain([cachedApp]));
+    const startResult = await startMastodonAuth(OFFLINE_INSTANCE);
+    if (!startResult.ok) throw new Error("startMastodonAuth did not succeed");
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            access_token: "test-token",
+            token_type: "Bearer",
+            scope: "read:accounts",
+            created_at: Math.floor(Date.now() / 1000),
+          }),
+        })
+        .mockRejectedValueOnce(new Error("socket hang up")),
+    );
+
+    const result = await handleMastodonCallback("auth-code", startResult.value.state);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("MASTODON_UNREACHABLE");
+      expect(result.error.message).toBe(UNREACHABLE_MESSAGE);
+    }
+
+    vi.unstubAllGlobals();
   });
 
   it("creates new user and session on successful callback", async () => {

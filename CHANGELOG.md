@@ -62,6 +62,10 @@ tracked as operator tasks in `.work/`, not here.
 - The tusd hook endpoint authenticates tusd with a shared secret, and `post-finish` authorizes
   the uploading user against the target resource and validates the storage key before it copies
   or deletes anything in storage.
+- Internal error text no longer reaches users. The local storage provider and the email transport
+  return fixed-copy errors and log the cause server-side, a Mastodon login failure no longer
+  echoes the caller-supplied instance domain, and the web error boundaries render fixed copy
+  instead of the exception message.
 
 ### Substrate
 

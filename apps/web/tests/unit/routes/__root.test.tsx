@@ -5,8 +5,10 @@ import { act, render, screen } from "@testing-library/react";
 import type React from "react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
+import type { ErrorComponentProps } from "@tanstack/react-router";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
+import { logClientError } from "../../../src/lib/client-logger.js";
 
 // ── Hoisted Mocks ──
 
@@ -98,6 +100,10 @@ vi.mock("../../../src/lib/api-server.js", () => ({
   fetchAuthStateServer: vi.fn().mockResolvedValue({ user: null, roles: [] }),
 }));
 
+vi.mock("../../../src/lib/client-logger.js", () => ({
+  logClientError: vi.fn(),
+}));
+
 vi.mock("../../../src/styles/global.css?url", () => ({
   default: "global.css",
 }));
@@ -106,11 +112,16 @@ vi.mock("../../../src/styles/global.css?url", () => ({
 
 let RootLayout: () => React.ReactElement;
 let RootDocument: React.ComponentType<Readonly<{ children: React.ReactNode }>>;
+let RootErrorFallback: React.ComponentType<ErrorComponentProps>;
 
 beforeAll(async () => {
   const mod = await import("../../../src/routes/__root.js");
   RootLayout = mod.RootLayout;
   RootDocument = mod.RootDocument;
+  // The mocked createRootRoute hands back the route options as a plain object.
+  RootErrorFallback = (mod.Route as unknown as {
+    errorComponent: React.ComponentType<ErrorComponentProps>;
+  }).errorComponent;
 });
 
 // ── Tests ──
@@ -207,6 +218,38 @@ describe("RootLayout", () => {
 
     await act(async () => root.unmount());
     localStorage.removeItem("snc.appearance.theme");
+  });
+});
+
+describe("RootErrorFallback", () => {
+  it("renders fixed copy with retry, logging the message instead", () => {
+    vi.mocked(logClientError).mockClear();
+    const error = new Error("connect ECONNREFUSED 10.0.0.5:5432");
+
+    // The root fallback replaces the whole document, so it is read as markup.
+    const markup = renderToString(<RootErrorFallback error={error} reset={vi.fn()} />);
+
+    expect(markup).toContain("Something went wrong");
+    expect(markup).toContain("An unexpected error occurred. Please try again.");
+    expect(markup).toContain("Try again");
+    expect(markup).not.toContain("ECONNREFUSED");
+    expect(logClientError).toHaveBeenCalledTimes(1);
+    expect(logClientError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: "error-boundary",
+        location: "RootErrorFallback",
+        error: "connect ECONNREFUSED 10.0.0.5:5432",
+        errorType: "Error",
+      }),
+    );
+  });
+
+  it("shows fallback copy for non-Error throws", () => {
+    const markup = renderToString(
+      <RootErrorFallback error={"string error" as unknown as Error} reset={vi.fn()} />,
+    );
+
+    expect(markup).toContain("An unexpected error occurred. Please try again.");
   });
 });
 

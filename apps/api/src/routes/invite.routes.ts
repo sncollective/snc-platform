@@ -9,7 +9,7 @@ import { requireAuth } from "../middleware/require-auth.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { requireCreatorPermission } from "../services/creator-team.js";
 import { createInvite, validateInvite, acceptInvite } from "../services/invites.js";
-import { ERROR_400, ERROR_401, ERROR_403, ERROR_404, ERROR_503 } from "../lib/openapi-errors.js";
+import { ERROR_400, ERROR_401, ERROR_403, ERROR_404, ERROR_502, ERROR_503 } from "../lib/openapi-errors.js";
 
 // ── Schemas ──
 
@@ -32,6 +32,7 @@ inviteRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
+      502: ERROR_502,
       503: ERROR_503,
     },
   }),
