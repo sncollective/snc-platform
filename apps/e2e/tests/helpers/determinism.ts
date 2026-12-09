@@ -67,17 +67,6 @@ export const seededSuffix = (
 ): string => hashSeed(Array.isArray(seed) ? seed : [seed], length);
 
 /**
- * Deterministic suffix scoped to the current Playwright test and project.
- *
- * The seed includes project name, title path, repeat index, and parallel worker slot so fixture
- * IDs are collision-safe when specs run in parallel against the shared e2e backend.
- */
-export const testSeededSuffix = (
-  testInfo: TestInfo,
-  ...parts: readonly string[]
-): string => seededSuffix([...testInfoSeedParts(testInfo), ...parts]);
-
-/**
  * Build a stable, readable, bounded identifier for e2e fixture rows.
  *
  * Example:
@@ -104,9 +93,6 @@ export const stableTestId = (
 
   return `${readable.slice(0, maxLength - suffixWithSeparator.length)}${suffixWithSeparator}`;
 };
-
-/** Return a fresh Date instance for explicit fixture timestamps. */
-export const fixedFixtureDate = (): Date => new Date(E2E_FIXED_FIXTURE_TIMESTAMP_ISO);
 
 /**
  * Freeze browser-visible `Date.now()` / `new Date()` without pausing timers.
