@@ -215,6 +215,18 @@ const truncateAtWord = (value: string, max: number): string => {
   return `${cut.slice(0, Math.max(0, cut.lastIndexOf(" "))).trimEnd()}…`;
 };
 
+const truncateParagraphsAtWord = (value: string, max: number): string => {
+  const normalized = value
+    .split(/\r?\n[\t ]*(?:\r?\n[\t ]*)+/)
+    .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .join("\n\n");
+  if (normalized.length <= max) return normalized;
+  const cut = normalized.slice(0, max + 1);
+  const wordBreak = cut.search(/\s[^\s]*$/);
+  return `${cut.slice(0, Math.max(0, wordBreak)).trimEnd()}…`;
+};
+
 const exportVoiceScope = (identity: PdfExportIdentity): string => {
   const resolved = resolvePdfExportIdentity(identity);
   const theme = identity.theme ?? "light";
@@ -1052,7 +1064,7 @@ const releaseEpkSheet = async (
       .filter((credit): credit is string => Boolean(credit)),
   )].join(" · ");
   const pulls = release.lyricPulls.slice(0, 4);
-  const story = release.story ? truncateAtWord(release.story, 700) : "";
+  const story = release.story ? truncateParagraphsAtWord(release.story, 700) : "";
   if (capture) {
     recordSelection(capture, "lyricPulls", pulls.map((_, index) => `/lyricPulls/${index}`), release.lyricPulls.length, pulls.length, "EPK lyric pulls cap 4");
     if (release.story) recordTextDecision(capture, "release", "/story", "EPK story 700-character word truncation", release.story, story);
@@ -1078,7 +1090,7 @@ ${heroSrc ? `<div class="hero ${triptych ? "hero-triptych" : "hero-solo"}" data-
 <div class="epk-body">
 <div>
 ${pulls.length ? `<div class="pull">&ldquo;${escapeHtml(pulls[0] ?? "")}&rdquo;</div>` : ""}
-${story ? `<p class="story">${accentQuotedSegments(story)}</p>` : ""}
+${story.split("\n\n").filter(Boolean).map((paragraph) => `<p class="story">${accentQuotedSegments(paragraph)}</p>`).join("")}
 </div>
 ${pulls.length > 1 ? `<div class="pulls">${pulls.slice(1).map((pull) => `<div class="pull-line">&ldquo;${escapeHtml(pull)}&rdquo;</div>`).join("")}</div>` : ""}
 <div class="support">

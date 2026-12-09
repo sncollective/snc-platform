@@ -366,6 +366,48 @@ describe("press PDF rendering", () => {
     expect(prepared.options.replaceBodyHtml).toContain("Ada Example — vocals");
   });
 
+  it("preserves EPK story paragraphs with escaping and quoted accents", async () => {
+    const prepared = await prepareReleaseEpk({
+      release: {
+        ...releaseFixture,
+        story: "First “quoted” paragraph.\r\n\r\nSecond <paragraph> & closer.",
+      },
+      creatorId: creator.id,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    });
+
+    expect(prepared.options.replaceBodyHtml).toContain(
+      '<p class="story">First <span class="t-accent">quoted</span> paragraph.</p><p class="story">Second &lt;paragraph&gt; &amp; closer.</p>',
+    );
+    expect(prepared.options.replaceBodyHtml?.match(/<p class="story">/g)).toHaveLength(2);
+  });
+
+  it("truncates an EPK story at a word without flattening its paragraphs", async () => {
+    const firstParagraph = `First ${"alpha ".repeat(40)}end`;
+    const secondParagraph = `Second ${"beta ".repeat(100)}end`;
+    const prepared = await prepareReleaseEpk({
+      release: {
+        ...releaseFixture,
+        story: `${firstParagraph}\n\n${secondParagraph}`,
+      },
+      creatorId: creator.id,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    });
+
+    const paragraphs = prepared.options.replaceBodyHtml?.match(/<p class="story">.*?<\/p>/g) ?? [];
+    expect(paragraphs).toHaveLength(2);
+    expect(paragraphs[0]).toBe(`<p class="story">${firstParagraph}</p>`);
+    expect(paragraphs[1]).toContain('<p class="story">Second beta ');
+    expect(paragraphs[1]?.endsWith("…</p>")).toBe(true);
+    const renderedLength = paragraphs
+      .map((paragraph) => paragraph.slice('<p class="story">'.length, -"</p>".length))
+      .join("\n\n")
+      .length;
+    expect(renderedLength).toBeLessThanOrEqual(700);
+  });
+
   it("prepares EPK mode evidence without a second image planner pass", async () => {
     const prepared = await prepareReleaseEpk({
       release: { ...releaseFixture, photos: [
