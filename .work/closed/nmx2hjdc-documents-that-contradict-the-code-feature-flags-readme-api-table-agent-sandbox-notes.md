@@ -2,9 +2,9 @@
 id: "nmx2hjdc-documents-that-contradict-the-code-feature-flags-readme-api-table-agent-sandbox-notes"
 title: "Documents that contradict the code: feature flags, README API table, agent sandbox notes"
 created: "2026-12-01T15:17:11Z"
-updated: "2026-12-09T06:54:12Z"
+updated: "2026-12-09T07:58:40Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 surfaces: ["docs","code"]

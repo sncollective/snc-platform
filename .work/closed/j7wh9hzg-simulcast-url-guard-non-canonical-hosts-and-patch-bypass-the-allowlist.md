@@ -2,10 +2,10 @@
 id: "j7wh9hzg-simulcast-url-guard-non-canonical-hosts-and-patch-bypass-the-allowlist"
 title: "Simulcast URL guard: non-canonical hosts and PATCH bypass the allowlist"
 created: "2026-12-01T07:41:31Z"
-updated: "2026-12-09T06:53:31Z"
+updated: "2026-12-09T08:10:11Z"
 workflow: "dev"
 tags: ["security","bug"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 domain: ["streaming"]

@@ -2,10 +2,10 @@
 id: "s3x1h124-internal-error-text-reaches-users"
 title: "Internal error text reaches users"
 created: "2026-12-01T07:41:34Z"
-updated: "2026-12-09T06:53:44Z"
+updated: "2026-12-09T08:10:09Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 domain: ["ops","design-system"]

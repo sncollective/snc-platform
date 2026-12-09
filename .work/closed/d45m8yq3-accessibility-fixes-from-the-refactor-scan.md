@@ -2,10 +2,10 @@
 id: "d45m8yq3-accessibility-fixes-from-the-refactor-scan"
 title: "Accessibility fixes from the refactor scan"
 created: "2026-12-01T07:41:37Z"
-updated: "2026-12-09T07:09:54Z"
+updated: "2026-12-09T07:58:37Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["design-system"]
 surfaces: ["ui"]
