@@ -64,9 +64,7 @@ simulcastRoutes.post(
   }),
   validator("json", CreateSimulcastDestinationSchema),
   async (c) => {
-    const body = c.req.valid("json" as never) as z.infer<
-      typeof CreateSimulcastDestinationSchema
-    >;
+    const body = c.req.valid("json");
     const result = await createSimulcastDestination(body);
     if (!result.ok) throw result.error;
     return c.json({ destination: result.value }, 201);
@@ -91,10 +89,8 @@ simulcastRoutes.patch(
   validator("param", SimulcastIdParam),
   validator("json", UpdateSimulcastDestinationSchema),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
-    const body = c.req.valid("json" as never) as z.infer<
-      typeof UpdateSimulcastDestinationSchema
-    >;
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
     const result = await updateSimulcastDestination(id, body);
     if (!result.ok) throw result.error;
     return c.json({ destination: result.value }, 200);
@@ -117,7 +113,7 @@ simulcastRoutes.delete(
   }),
   validator("param", SimulcastIdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const result = await deleteSimulcastDestination(id);
     if (!result.ok) throw result.error;
     return c.body(null, 204);

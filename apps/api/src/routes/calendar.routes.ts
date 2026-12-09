@@ -13,7 +13,6 @@ import {
   AppError,
   NotFoundError,
 } from "@snc/shared";
-import type { CalendarEventsQuery } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -118,7 +117,7 @@ calendarRoutes.get(
   validator("query", CalendarEventsQuerySchema),
   async (c) => {
     const { from, to, eventType, projectId, creatorId, cursor, limit } =
-      c.req.valid("query" as never) as CalendarEventsQuery;
+      c.req.valid("query");
 
     const conditions = [isNull(calendarEvents.deletedAt)];
 
@@ -203,7 +202,7 @@ calendarRoutes.get(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
 
     const [row] = await db
       .select({
@@ -305,7 +304,7 @@ calendarRoutes.patch(
   validator("param", IdParam),
   validator("json", UpdateCalendarEventSchema),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const data = c.req.valid("json");
 
     // Verify event exists
@@ -356,7 +355,7 @@ calendarRoutes.delete(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
 
     const existing = await findActiveEvent(id);
 
@@ -399,7 +398,7 @@ calendarRoutes.patch(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
 
     const existing = await findActiveEvent(id);
 

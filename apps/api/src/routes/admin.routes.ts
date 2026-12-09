@@ -12,7 +12,7 @@ import {
   NotFoundError,
   ForbiddenError,
 } from "@snc/shared";
-import type { AdminUsersQuery, AdminUser, Role } from "@snc/shared";
+import type { AdminUser, Role } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -119,7 +119,7 @@ adminRoutes.get(
   validator("query", AdminUsersQuerySchema),
   async (c) => {
     const { limit, cursor } =
-      c.req.valid("query" as never) as AdminUsersQuery;
+      c.req.valid("query");
 
     const conditions: SQL[] = [];
 
@@ -184,8 +184,8 @@ adminRoutes.post(
   validator("param", UserIdParam),
   validator("json", AssignRoleRequestSchema),
   async (c) => {
-    const { userId } = c.req.valid("param" as never) as { userId: string };
-    const { role } = c.req.valid("json" as never) as { role: Role };
+    const { userId } = c.req.valid("param");
+    const { role } = c.req.valid("json");
 
     // Idempotent insert
     await db
@@ -222,8 +222,8 @@ adminRoutes.delete(
   validator("param", UserIdParam),
   validator("json", RevokeRoleRequestSchema),
   async (c) => {
-    const { userId } = c.req.valid("param" as never) as { userId: string };
-    const { role } = c.req.valid("json" as never) as { role: Role };
+    const { userId } = c.req.valid("param");
+    const { role } = c.req.valid("json");
     const currentUser = c.get("user");
 
     // Self-protection: cannot remove own admin role

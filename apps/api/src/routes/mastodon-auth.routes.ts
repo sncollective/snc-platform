@@ -76,7 +76,7 @@ mastodonAuthRoutes.post(
   }),
   validator("json", StartMastodonAuthBody),
   async (c) => {
-    const { instanceDomain } = c.req.valid("json" as never) as z.infer<typeof StartMastodonAuthBody>;
+    const { instanceDomain } = c.req.valid("json");
     const result = await startMastodonAuth(instanceDomain);
     if (!result.ok) throw result.error;
     return c.json({ authorizationUrl: result.value.authorizationUrl });
@@ -98,7 +98,7 @@ mastodonAuthRoutes.get(
   }),
   validator("query", MastodonCallbackQuery),
   async (c) => {
-    const { code, state } = c.req.valid("query" as never) as z.infer<typeof MastodonCallbackQuery>;
+    const { code, state } = c.req.valid("query");
     const result = await handleMastodonCallback(code, state);
     if (!result.ok) throw result.error;
 

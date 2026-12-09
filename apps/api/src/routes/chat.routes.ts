@@ -127,11 +127,8 @@ chatRoutes.get(
   validator("param", RoomIdParam),
   validator("query", ChatHistoryQuerySchema),
   async (c) => {
-    const { roomId } = c.req.valid("param" as never) as { roomId: string };
-    const { before, limit } = c.req.valid("query" as never) as {
-      before?: string;
-      limit: number;
-    };
+    const { roomId } = c.req.valid("param");
+    const { before, limit } = c.req.valid("query");
 
     const result = await getMessageHistory({
       roomId,
@@ -497,11 +494,8 @@ chatRoutes.get(
     if (!user) {
       throw new AppError("UNAUTHORIZED", "Authentication required", 401);
     }
-    const { roomId } = c.req.valid("param" as never) as { roomId: string };
-    const { before, limit } = c.req.valid("query" as never) as {
-      before?: string;
-      limit: number;
-    };
+    const { roomId } = c.req.valid("param");
+    const { before, limit } = c.req.valid("query");
 
     const modCheck = await canModerateRoom(user.id, roomId);
     if (!modCheck.ok) throw modCheck.error;
@@ -532,7 +526,7 @@ chatRoutes.get(
     if (!user) {
       throw new AppError("UNAUTHORIZED", "Authentication required", 401);
     }
-    const { roomId } = c.req.valid("param" as never) as { roomId: string };
+    const { roomId } = c.req.valid("param");
 
     const modCheck = await canModerateRoom(user.id, roomId);
     if (!modCheck.ok) throw modCheck.error;
@@ -559,7 +553,7 @@ chatRoutes.get(
     if (!user) {
       throw new AppError("UNAUTHORIZED", "Authentication required", 401);
     }
-    const { roomId } = c.req.valid("param" as never) as { roomId: string };
+    const { roomId } = c.req.valid("param");
 
     const modCheck = await canModerateRoom(user.id, roomId);
     if (!modCheck.ok) throw modCheck.error;
@@ -590,11 +584,8 @@ chatRoutes.post(
     if (!user) {
       throw new AppError("UNAUTHORIZED", "Authentication required", 401);
     }
-    const { roomId } = c.req.valid("param" as never) as { roomId: string };
-    const body = c.req.valid("json" as never) as {
-      pattern: string;
-      isRegex: boolean;
-    };
+    const { roomId } = c.req.valid("param");
+    const body = c.req.valid("json");
 
     const modCheck = await canModerateRoom(user.id, roomId);
     if (!modCheck.ok) throw modCheck.error;
@@ -626,10 +617,7 @@ chatRoutes.delete(
     if (!user) {
       throw new AppError("UNAUTHORIZED", "Authentication required", 401);
     }
-    const { roomId, filterId } = c.req.valid("param" as never) as {
-      roomId: string;
-      filterId: string;
-    };
+    const { roomId, filterId } = c.req.valid("param");
 
     const modCheck = await canModerateRoom(user.id, roomId);
     if (!modCheck.ok) throw modCheck.error;
@@ -667,10 +655,7 @@ chatRoutes.get(
   validator("param", MessageReactionParams),
   async (c) => {
     const user = c.get("user");
-    const { messageId } = c.req.valid("param" as never) as {
-      roomId: string;
-      messageId: string;
-    };
+    const { messageId } = c.req.valid("param");
 
     const result = await getReactionsForMessage(messageId, user?.id ?? null);
     if (!result.ok) throw result.error;

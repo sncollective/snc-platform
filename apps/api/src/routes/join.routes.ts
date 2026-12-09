@@ -49,7 +49,7 @@ joinRoutes.get(
   joinRateLimiter,
   validator("param", HandleOrIdParam),
   async (c) => {
-    const { handleOrId } = c.req.valid("param" as never) as z.infer<typeof HandleOrIdParam>;
+    const { handleOrId } = c.req.valid("param");
     const result = await getJoinPagePayload(handleOrId);
     if (!result.ok) throw result.error;
     return c.json(result.value);
@@ -73,8 +73,8 @@ joinRoutes.post(
   validator("param", CreatorIdParam),
   validator("json", CompleteJoinRequestSchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as z.infer<typeof CreatorIdParam>;
-    const { policyVersion } = c.req.valid("json" as never) as z.infer<typeof CompleteJoinRequestSchema>;
+    const { creatorId } = c.req.valid("param");
+    const { policyVersion } = c.req.valid("json");
     const user = c.get("user");
     const result = await completeJoin(user.id, creatorId, policyVersion);
     if (!result.ok) throw result.error;
@@ -101,7 +101,7 @@ joinConfigRoutes.get(
   requireAuth,
   validator("param", CreatorIdParam),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as z.infer<typeof CreatorIdParam>;
+    const { creatorId } = c.req.valid("param");
     const user = c.get("user");
     const roles = (c.get("roles") ?? []) as string[];
 
@@ -132,8 +132,8 @@ joinConfigRoutes.patch(
   validator("param", CreatorIdParam),
   validator("json", JoinConfigPatchSchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as z.infer<typeof CreatorIdParam>;
-    const patch = c.req.valid("json" as never) as z.infer<typeof JoinConfigPatchSchema>;
+    const { creatorId } = c.req.valid("param");
+    const patch = c.req.valid("json");
     const user = c.get("user");
     const roles = (c.get("roles") ?? []) as string[];
 

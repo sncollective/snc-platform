@@ -7,7 +7,6 @@ import {
   UpdatePlayoutItemSchema,
   EditorialModeSchema,
 } from "@snc/shared";
-import type { CreatePlayoutItem, UpdatePlayoutItem } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
@@ -86,7 +85,7 @@ playoutRoutes.get(
   }),
   validator("param", PlayoutIdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const result = await getPlayoutItem(id);
     if (!result.ok) throw result.error;
     return c.json(result.value);
@@ -108,7 +107,7 @@ playoutRoutes.post(
   }),
   validator("json", CreatePlayoutItemSchema),
   async (c) => {
-    const body = c.req.valid("json" as never) as CreatePlayoutItem;
+    const body = c.req.valid("json");
     const result = await createPlayoutItem(body);
     if (!result.ok) throw result.error;
     return c.json(result.value, 201);
@@ -132,8 +131,8 @@ playoutRoutes.patch(
   validator("param", PlayoutIdParam),
   validator("json", UpdatePlayoutItemSchema),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
-    const body = c.req.valid("json" as never) as UpdatePlayoutItem;
+    const { id } = c.req.valid("param");
+    const body = c.req.valid("json");
     const result = await updatePlayoutItem(id, body);
     if (!result.ok) throw result.error;
     return c.json(result.value);
@@ -155,7 +154,7 @@ playoutRoutes.delete(
   }),
   validator("param", PlayoutIdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const result = await deletePlayoutItem(id);
     if (!result.ok) throw result.error;
     return c.json({ ok: true });
@@ -179,7 +178,7 @@ playoutRoutes.post(
   }),
   validator("param", PlayoutIdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const result = await retryPlayoutIngest(id);
     if (!result.ok) throw result.error;
     return c.json({ ok: true });
@@ -213,8 +212,8 @@ playoutRoutes.post(
   validator("param", ChannelIdParam),
   validator("json", z.object({ mode: EditorialModeSchema })),
   async (c) => {
-    const { channelId } = c.req.valid("param" as never) as { channelId: string };
-    const { mode } = c.req.valid("json" as never) as { mode: "manual" | "auto" };
+    const { channelId } = c.req.valid("param");
+    const { mode } = c.req.valid("json");
     const result = await editorialSetMode(channelId, mode);
     if (!result.ok) throw result.error;
     return c.json({ ok: true });
@@ -238,8 +237,8 @@ playoutRoutes.post(
   validator("param", ChannelIdParam),
   validator("json", z.object({ armed: z.boolean() })),
   async (c) => {
-    const { channelId } = c.req.valid("param" as never) as { channelId: string };
-    const { armed } = c.req.valid("json" as never) as { armed: boolean };
+    const { channelId } = c.req.valid("param");
+    const { armed } = c.req.valid("json");
     const result = await editorialArmQueue(channelId, armed, getLiquidsoapClient());
     if (!result.ok) throw result.error;
     return c.json({ ok: true });
@@ -261,7 +260,7 @@ playoutRoutes.post(
   }),
   validator("param", ChannelIdParam),
   async (c) => {
-    const { channelId } = c.req.valid("param" as never) as { channelId: string };
+    const { channelId } = c.req.valid("param");
     const result = await editorialTakeQueue(channelId, getLiquidsoapClient());
     if (!result.ok) throw result.error;
     return c.json({ ok: true });
@@ -285,8 +284,8 @@ playoutRoutes.post(
   validator("param", ChannelIdParam),
   validator("json", z.object({ tierId: z.string().min(1) })),
   async (c) => {
-    const { channelId } = c.req.valid("param" as never) as { channelId: string };
-    const { tierId } = c.req.valid("json" as never) as { tierId: string };
+    const { channelId } = c.req.valid("param");
+    const { tierId } = c.req.valid("json");
     const result = await editorialSetManualTier(channelId, tierId);
     if (!result.ok) throw result.error;
     return c.json({ ok: true });

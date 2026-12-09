@@ -15,11 +15,7 @@ import {
   NotFoundError,
   AppError,
 } from "@snc/shared";
-import type {
-  Project,
-  ProjectsQuery,
-  ProjectEventsQuery,
-} from "@snc/shared";
+import type { Project } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -106,7 +102,7 @@ projectRoutes.get(
   validator("query", ProjectsQuerySchema),
   async (c) => {
     const { creatorId, completed, cursor, limit } =
-      c.req.valid("query" as never) as ProjectsQuery;
+      c.req.valid("query");
 
     const conditions = [];
 
@@ -177,7 +173,7 @@ projectRoutes.get(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
 
     const row = await findProjectByIdOrSlug(id);
 
@@ -272,7 +268,7 @@ projectRoutes.patch(
   validator("param", IdParam),
   validator("json", UpdateProjectSchema),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const data = c.req.valid("json");
 
     const existing = await findProjectByIdOrSlug(id);
@@ -327,7 +323,7 @@ projectRoutes.delete(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
 
     const existing = await findProjectByIdOrSlug(id);
 
@@ -366,8 +362,8 @@ projectRoutes.get(
   validator("param", IdParam),
   validator("query", ProjectEventsQuerySchema),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
-    const { limit, cursor } = c.req.valid("query" as never) as ProjectEventsQuery;
+    const { id } = c.req.valid("param");
+    const { limit, cursor } = c.req.valid("query");
 
     const project = await findProjectByIdOrSlug(id);
 

@@ -14,11 +14,6 @@ import {
   ValidationError,
   AppError,
 } from "@snc/shared";
-import type {
-  AdminCreatorsQuery,
-  AdminCreateCreator,
-  UpdateCreatorStatus,
-} from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -67,7 +62,7 @@ adminCreatorRoutes.get(
   validator("query", AdminCreatorsQuerySchema),
   async (c) => {
     const { limit, cursor, status } =
-      c.req.valid("query" as never) as AdminCreatorsQuery;
+      c.req.valid("query");
 
     const conditions: SQL[] = [];
 
@@ -138,7 +133,7 @@ adminCreatorRoutes.post(
   }),
   validator("json", AdminCreateCreatorSchema),
   async (c) => {
-    const body = c.req.valid("json") as AdminCreateCreator;
+    const body = c.req.valid("json");
 
     if (body.handle) {
       const existing = await db
@@ -216,8 +211,8 @@ adminCreatorRoutes.patch(
   validator("param", CreatorIdParam),
   validator("json", UpdateCreatorStatusSchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
-    const { status } = c.req.valid("json") as UpdateCreatorStatus;
+    const { creatorId } = c.req.valid("param");
+    const { status } = c.req.valid("json");
 
     const [existing] = await db
       .select()

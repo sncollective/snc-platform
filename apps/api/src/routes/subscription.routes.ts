@@ -18,7 +18,6 @@ import {
 } from "@snc/shared";
 import type {
   SubscriptionPlan,
-  PlansQuery,
   UserSubscriptionWithPlan,
   PlanType,
   PlanInterval,
@@ -128,7 +127,7 @@ subscriptionRoutes.get(
   validator("query", PlansQuerySchema),
   async (c) => {
     const { creatorId, type } =
-      c.req.valid("query" as never) as PlansQuery;
+      c.req.valid("query");
 
     // Build WHERE conditions: always filter active plans
     const conditions = [eq(subscriptionPlans.active, true)];

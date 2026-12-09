@@ -31,10 +31,11 @@ structurally identical every time.
 
 For an agent-heavy workflow where codebase cold-reads are frequent, the explicit dispatch flow
 (every step visible on every endpoint) is readable in a way that helper abstractions obscure.
-The `c.req.valid("query" as never) as T` cast (a known Hono-OpenAPI limitation) remains
-explicit and auditable rather than hidden inside a factory. No helper convention to document,
-maintain, or migrate when Hono or `hono-openapi` changes. Linear maintenance cost: ceremony is
-repeated 105 times — real but bounded and entirely mechanical.
+The inline `validator()` middleware propagates each schema's validated output type to
+`c.req.valid()`, so handlers consume typed input without assertions or hand-maintained mirror
+types. No helper convention to document, maintain, or migrate when Hono or `hono-openapi`
+changes. Linear maintenance cost: ceremony is repeated 105 times — real but bounded and entirely
+mechanical.
 
 The factory approach (Approach C) is **rejected outright** regardless of other conditions: it
 creates coupling that forecloses Hono RPC and complicates non-standard endpoints (file upload,
@@ -73,8 +74,7 @@ A factory that assembles the full middleware chain from a declarative options ob
 
 **Rejected outright:** Introduces a framework-within-a-framework. Loses Hono's natural
 middleware composition — custom per-route middleware cannot be inserted without extending the
-factory signature. The `c.req.valid("query" as never) as T` double-cast moves into the factory,
-hiding rather than fixing it. Non-standard endpoints need escape hatches — a two-tier system.
+factory signature. Non-standard endpoints need escape hatches — a two-tier system.
 **Conflicts with Hono RPC**: a custom route factory breaks the type inference chain that
 `hc<typeof app>()` relies on. If Hono RPC is pursued after route registration is restructured
 (per `positions/api-source-of-truth.md` conditions), Approach C would foreclose that option.

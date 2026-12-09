@@ -49,7 +49,7 @@ upcomingEventsRoutes.get(
   }),
   validator("query", UpcomingEventsQuerySchema),
   async (c) => {
-    const { limit } = c.req.valid("query" as never) as { limit: number };
+    const { limit } = c.req.valid("query");
 
     const rows = await db
       .select({

@@ -23,9 +23,7 @@ import type {
   Service,
   BookingWithService,
   BookingStatus,
-  MyBookingsQuery,
   PendingBookingItem,
-  PendingBookingsQuery,
 } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
@@ -179,7 +177,7 @@ bookingRoutes.get(
   optionalAuth,
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
 
     const [row] = await db
       .select()
@@ -280,7 +278,7 @@ bookingRoutes.get(
   validator("query", MyBookingsQuerySchema),
   async (c) => {
     const { limit, cursor } =
-      c.req.valid("query" as never) as MyBookingsQuery;
+      c.req.valid("query");
     const user = c.get("user");
 
     // Build WHERE conditions
@@ -354,7 +352,7 @@ bookingRoutes.get(
   validator("query", PendingBookingsQuerySchema),
   async (c) => {
     const { limit, cursor } =
-      c.req.valid("query" as never) as PendingBookingsQuery;
+      c.req.valid("query");
 
     // Build WHERE conditions — always filter to pending status
     const conditions = [eq(bookingRequests.status, "pending")];
@@ -428,7 +426,7 @@ bookingRoutes.get(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const user = c.get("user");
 
     const [row] = await db
@@ -481,7 +479,7 @@ bookingRoutes.patch(
   validator("param", IdParam),
   validator("json", ReviewBookingRequestSchema),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const user = c.get("user");
     const { status, reviewNote } = c.req.valid("json");
 

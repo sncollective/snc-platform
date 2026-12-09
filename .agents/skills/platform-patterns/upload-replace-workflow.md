@@ -103,8 +103,8 @@ contentMediaRoutes.post(
   validator("param", IdParam),
   validator("query", UploadQuerySchema),
   async (c) => {
-    const { field } = c.req.valid("query" as never) as { field: "media" | "thumbnail" };
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { field } = c.req.valid("query");
+    const { id } = c.req.valid("param");
     const user = c.get("user");
     const existing = await requireContentOwnership(id, user.id);
 

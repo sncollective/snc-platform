@@ -115,7 +115,7 @@ streamingConnectRoutes.post(
   validator("json", StartConnectBody),
   async (c) => {
     const user = c.get("user");
-    const { creatorId } = c.req.valid("json" as never) as z.infer<typeof StartConnectBody>;
+    const { creatorId } = c.req.valid("json");
 
     await requireCreatorPermission(user.id, creatorId, "manageMembers");
 
@@ -137,7 +137,7 @@ streamingConnectRoutes.get(
   }),
   validator("query", CallbackQuery),
   async (c) => {
-    const { code, state } = c.req.valid("query" as never) as z.infer<typeof CallbackQuery>;
+    const { code, state } = c.req.valid("query");
     const result = await handleTwitchCallback(code, state);
 
     if (!result.ok) {
@@ -183,7 +183,7 @@ streamingConnectRoutes.post(
   validator("json", StartConnectBody),
   async (c) => {
     const user = c.get("user");
-    const { creatorId } = c.req.valid("json" as never) as z.infer<typeof StartConnectBody>;
+    const { creatorId } = c.req.valid("json");
 
     await requireCreatorPermission(user.id, creatorId, "manageMembers");
 
@@ -205,7 +205,7 @@ streamingConnectRoutes.get(
   }),
   validator("query", CallbackQuery),
   async (c) => {
-    const { code, state } = c.req.valid("query" as never) as z.infer<typeof CallbackQuery>;
+    const { code, state } = c.req.valid("query");
     const result = await handleYouTubeCallback(code, state);
 
     if (!result.ok) {

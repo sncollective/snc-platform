@@ -14,7 +14,6 @@ import {
   NotFoundError,
   AppError,
 } from "@snc/shared";
-import type { CalendarEventsQuery } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -100,9 +99,9 @@ creatorEventRoutes.get(
   validator("param", CreatorIdParam),
   validator("query", CalendarEventsQuerySchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const { from, to, eventType, projectId, cursor, limit } =
-      c.req.valid("query" as never) as CalendarEventsQuery;
+      c.req.valid("query");
     const user = c.get("user");
     const roles = getRoles(c);
 
@@ -216,7 +215,7 @@ creatorEventRoutes.post(
   validator("param", CreatorIdParam),
   validator("json", CreateCalendarEventSchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const data = c.req.valid("json");
     const user = c.get("user");
     const roles = getRoles(c);
@@ -279,7 +278,7 @@ creatorEventRoutes.patch(
   validator("param", CreatorEventParams),
   validator("json", UpdateCalendarEventSchema),
   async (c) => {
-    const { creatorId, eventId } = c.req.valid("param" as never) as { creatorId: string; eventId: string };
+    const { creatorId, eventId } = c.req.valid("param");
     const data = c.req.valid("json");
     const user = c.get("user");
     const roles = getRoles(c);
@@ -339,7 +338,7 @@ creatorEventRoutes.delete(
   }),
   validator("param", CreatorEventParams),
   async (c) => {
-    const { creatorId, eventId } = c.req.valid("param" as never) as { creatorId: string; eventId: string };
+    const { creatorId, eventId } = c.req.valid("param");
     const user = c.get("user");
     const roles = getRoles(c);
 
@@ -387,7 +386,7 @@ creatorEventRoutes.patch(
   }),
   validator("param", CreatorEventParams),
   async (c) => {
-    const { creatorId, eventId } = c.req.valid("param" as never) as { creatorId: string; eventId: string };
+    const { creatorId, eventId } = c.req.valid("param");
     const user = c.get("user");
     const roles = getRoles(c);
 

@@ -131,7 +131,7 @@ calendarFeedRoutes.get(
   "/feed.ics",
   validator("query", z.object({ token: z.string().min(1) })),
   async (c) => {
-    const { token } = c.req.valid("query" as never) as { token: string };
+    const { token } = c.req.valid("query");
 
     // Validate token
     const [feedToken] = await db

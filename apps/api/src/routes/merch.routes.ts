@@ -14,7 +14,6 @@ import type {
   MerchProduct,
   MerchProductDetail,
   MerchVariant,
-  MerchListQuery,
 } from "@snc/shared";
 
 import {
@@ -98,7 +97,7 @@ merchRoutes.get(
   validator("query", MerchListQuerySchema),
   async (c) => {
     const { limit, cursor, creatorId } =
-      c.req.valid("query" as never) as MerchListQuery;
+      c.req.valid("query");
 
     let after: string | undefined;
     if (cursor !== undefined) {
@@ -149,7 +148,7 @@ merchRoutes.get(
   optionalAuth,
   validator("param", HandleParam),
   async (c) => {
-    const { handle } = c.req.valid("param" as never) as { handle: string };
+    const { handle } = c.req.valid("param");
 
     const result = await getProductByHandle(handle);
     if (!result.ok) throw result.error;

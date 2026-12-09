@@ -10,10 +10,6 @@ import {
   NotFoundError,
   ValidationError,
 } from "@snc/shared";
-import type {
-  CreatorListQuery,
-  UpdateCreatorProfile,
-} from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -61,7 +57,7 @@ creatorRoutes.get(
   optionalAuth,
   validator("query", CreatorListQuerySchema),
   async (c) => {
-    const { limit, cursor } = c.req.valid("query" as never) as CreatorListQuery;
+    const { limit, cursor } = c.req.valid("query");
 
     // Active-only filter + optional cursor condition for keyset pagination
     const conditions: SQL[] = [eq(creatorProfiles.status, "active")];
@@ -182,7 +178,7 @@ creatorRoutes.get(
   optionalAuth,
   validator("param", CreatorIdParam),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const profile = await findCreatorProfile(creatorId, { activeOnly: true });
 
     if (!profile) {
@@ -219,9 +215,9 @@ creatorRoutes.patch(
   validator("param", CreatorIdParam),
   validator("json", UpdateCreatorProfileSchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const user = c.get("user");
-    const body = c.req.valid("json") as UpdateCreatorProfile;
+    const body = c.req.valid("json");
 
     const profile = await findCreatorProfile(creatorId);
     if (!profile) {
@@ -300,7 +296,7 @@ creatorRoutes.get(
   }),
   validator("param", CreatorIdParam),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const user = c.get("user");
     const roles = c.get("roles") ?? [];
 

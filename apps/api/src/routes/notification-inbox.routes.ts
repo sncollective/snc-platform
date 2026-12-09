@@ -52,10 +52,7 @@ notificationInboxRoutes.get(
   validator("query", InboxNotificationsQuerySchema),
   async (c) => {
     const user = c.get("user");
-    const { before, limit } = c.req.valid("query" as never) as {
-      before?: string;
-      limit: number;
-    };
+    const { before, limit } = c.req.valid("query");
 
     const result = await getNotifications({
       userId: user.id,
@@ -113,7 +110,7 @@ notificationInboxRoutes.patch(
   validator("param", NotificationIdParam),
   async (c) => {
     const user = c.get("user");
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
 
     const result = await markRead(user.id, id);
     if (!result.ok) throw result.error;

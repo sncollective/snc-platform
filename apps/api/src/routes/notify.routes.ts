@@ -51,7 +51,7 @@ notifyRoutes.post(
   requireAuth,
   validator("json", SubscribeRequest),
   async (c) => {
-    const { channelId } = c.req.valid("json" as never) as z.infer<typeof SubscribeRequest>;
+    const { channelId } = c.req.valid("json");
     const user = c.get("user");
 
     const result = await subscribeToChannel(user.id, channelId, PRIVACY_POLICY_VERSION);
@@ -77,7 +77,7 @@ notifyRoutes.delete(
   requireAuth,
   validator("param", ChannelIdParam),
   async (c) => {
-    const { channelId } = c.req.valid("param" as never) as z.infer<typeof ChannelIdParam>;
+    const { channelId } = c.req.valid("param");
     const user = c.get("user");
 
     const result = await unsubscribeFromChannel(user.id, channelId);

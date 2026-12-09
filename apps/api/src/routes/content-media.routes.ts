@@ -139,8 +139,8 @@ contentMediaRoutes.post(
   validator("param", IdParam),
   validator("query", UploadQuerySchema),
   async (c) => {
-    const { field } = c.req.valid("query" as never) as { field: UploadField };
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { field } = c.req.valid("query");
+    const { id } = c.req.valid("param");
     const user = c.get("user");
 
     // Look up content and verify ownership
@@ -251,7 +251,7 @@ contentMediaRoutes.get(
   validator("param", IdParam),
   optionalAuth,
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const { row, key: rawKey } = await requireContentFile(id, "mediaKey", "No media uploaded for this content");
 
     // Prefer transcoded version when processing is complete
@@ -302,7 +302,7 @@ contentMediaRoutes.get(
   optionalAuth,
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     return streamContentFile(c, id, "thumbnailKey", "No thumbnail uploaded for this content", "Thumbnail file not found", "public, max-age=86400");
   },
 );

@@ -474,7 +474,7 @@ pressRoutes.patch(
     const roles = c.get("roles") ?? [];
     await requireCreatorPermission(user.id, profile.id, "editProfile", roles);
 
-    const patch = c.req.valid("json" as never) as z.infer<typeof DraftPressConfigPatchSchema>;
+    const patch = c.req.valid("json");
     await validateOwnedPressKeys(patch, {
       creatorId: profile.id,
       isAdmin: roles.includes("admin"),

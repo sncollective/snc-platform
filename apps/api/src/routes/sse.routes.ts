@@ -113,7 +113,7 @@ export function createSseRoutes(deps?: SseRouteDeps): Hono<OptionalAuthEnv> {
     optionalAuth,
     validator("query", TopicsQuery),
     async (c) => {
-      const { topics: topicsRaw } = c.req.valid("query" as never) as z.infer<typeof TopicsQuery>;
+      const { topics: topicsRaw } = c.req.valid("query");
       const user = c.get("user");
       const session = c.get("session");
       const roles = c.get("roles") ?? [];

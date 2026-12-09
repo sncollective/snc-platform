@@ -19,12 +19,6 @@ import {
   CompleteUploadRequestSchema,
   ListPartsResponseSchema,
 } from "@snc/shared";
-import type {
-  PresignRequest,
-  CreateMultipartRequest,
-  CompleteMultipartRequest,
-  CompleteUploadRequest,
-} from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
@@ -143,7 +137,7 @@ uploadRoutes.post(
   validator("json", PresignRequestSchema),
   async (c) => {
     requireS3();
-    const body = c.req.valid("json" as never) as PresignRequest;
+    const body = c.req.valid("json");
     const user = c.get("user");
     const roles = c.get("roles") ?? [];
 
@@ -188,7 +182,7 @@ uploadRoutes.post(
   validator("json", CreateMultipartRequestSchema),
   async (c) => {
     requireS3();
-    const body = c.req.valid("json" as never) as CreateMultipartRequest;
+    const body = c.req.valid("json");
     const user = c.get("user");
     const roles = c.get("roles") ?? [];
 
@@ -227,9 +221,9 @@ uploadRoutes.get(
   validator("query", z.object({ key: z.string().min(1) })),
   async (c) => {
     requireS3();
-    const { uploadId, partNumber: partNumberStr } = c.req.valid("param" as never) as { uploadId: string; partNumber: string };
+    const { uploadId, partNumber: partNumberStr } = c.req.valid("param");
     const partNumber = parseInt(partNumberStr, 10);
-    const { key } = c.req.valid("query" as never) as { key: string };
+    const { key } = c.req.valid("query");
 
     if (Number.isNaN(partNumber) || partNumber < 1) {
       throw new ValidationError("Invalid part number");
@@ -267,8 +261,8 @@ uploadRoutes.post(
   validator("json", CompleteMultipartRequestSchema),
   async (c) => {
     requireS3();
-    const { uploadId } = c.req.valid("param" as never) as { uploadId: string };
-    const body = c.req.valid("json" as never) as CompleteMultipartRequest;
+    const { uploadId } = c.req.valid("param");
+    const body = c.req.valid("json");
 
     const result = await s3Multipart!.completeMultipartUpload(
       uploadId,
@@ -300,8 +294,8 @@ uploadRoutes.delete(
   validator("query", z.object({ key: z.string().min(1) })),
   async (c) => {
     requireS3();
-    const { uploadId } = c.req.valid("param" as never) as { uploadId: string };
-    const { key } = c.req.valid("query" as never) as { key: string };
+    const { uploadId } = c.req.valid("param");
+    const { key } = c.req.valid("query");
 
     const result = await s3Multipart!.abortMultipartUpload(uploadId, key);
 
@@ -334,8 +328,8 @@ uploadRoutes.get(
   validator("query", z.object({ key: z.string().min(1) })),
   async (c) => {
     requireS3();
-    const { uploadId } = c.req.valid("param" as never) as { uploadId: string };
-    const { key } = c.req.valid("query" as never) as { key: string };
+    const { uploadId } = c.req.valid("param");
+    const { key } = c.req.valid("query");
 
     const result = await s3Multipart!.listParts(uploadId, key);
 
@@ -362,7 +356,7 @@ uploadRoutes.post(
   }),
   validator("json", CompleteUploadRequestSchema),
   async (c) => {
-    const body = c.req.valid("json" as never) as CompleteUploadRequest;
+    const body = c.req.valid("json");
     const user = c.get("user");
     const roles = c.get("roles") ?? [];
 

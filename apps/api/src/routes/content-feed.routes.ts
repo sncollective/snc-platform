@@ -7,7 +7,6 @@ import {
   FeedQuerySchema,
   DraftQuerySchema,
 } from "@snc/shared";
-import type { FeedQuery, DraftQuery } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
@@ -52,7 +51,7 @@ contentFeedRoutes.get(
       cursor,
       type: typeFilter,
       creatorId: creatorIdFilter,
-    } = c.req.valid("query" as never) as FeedQuery;
+    } = c.req.valid("query");
 
     const user = c.get("user");
     const roles = c.get("roles") as string[];
@@ -151,7 +150,7 @@ contentFeedRoutes.get(
       limit,
       cursor,
       type: typeFilter,
-    } = c.req.valid("query" as never) as DraftQuery;
+    } = c.req.valid("query");
     const user = c.get("user");
 
     await requireCreatorPermission(user.id, creatorId, "manageContent");

@@ -121,7 +121,7 @@ contentRoutes.get(
   validator("param", ContentByCreatorParams),
   optionalAuth,
   async (c) => {
-    const { creatorIdentifier, contentIdentifier } = c.req.valid("param" as never) as { creatorIdentifier: string; contentIdentifier: string };
+    const { creatorIdentifier, contentIdentifier } = c.req.valid("param");
     const user = c.get("user");
     const roles = c.get("roles") as string[];
 
@@ -193,7 +193,7 @@ contentRoutes.get(
   validator("param", IdParam),
   optionalAuth,
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const user = c.get("user");
     const roles = c.get("roles") as string[];
 
@@ -249,7 +249,7 @@ contentRoutes.patch(
   validator("param", IdParam),
   validator("json", UpdateContentSchema),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const user = c.get("user");
     const body = c.req.valid("json");
 
@@ -352,7 +352,7 @@ contentRoutes.delete(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const user = c.get("user");
 
     const existing = await requireContentOwnership(id, user.id);
@@ -404,7 +404,7 @@ contentRoutes.post(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const user = c.get("user");
 
     const existing = await requireContentOwnership(id, user.id);
@@ -466,7 +466,7 @@ contentRoutes.post(
   }),
   validator("param", IdParam),
   async (c) => {
-    const { id } = c.req.valid("param" as never) as { id: string };
+    const { id } = c.req.valid("param");
     const user = c.get("user");
 
     const existing = await requireContentOwnership(id, user.id);

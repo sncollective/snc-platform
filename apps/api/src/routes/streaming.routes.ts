@@ -132,7 +132,7 @@ streamingRoutes.post(
   verifySrsCallback,
   validator("json", SrsOnPublishSchema),
   async (c) => {
-    const body = c.req.valid("json" as never) as z.infer<typeof SrsOnPublishSchema>;
+    const body = c.req.valid("json");
     const result = await handleSrsOnPublish(body);
     return c.json(result.body, result.status);
   },
@@ -153,7 +153,7 @@ streamingRoutes.post(
   verifySrsCallback,
   validator("json", SrsOnUnpublishSchema),
   async (c) => {
-    const body = c.req.valid("json" as never) as z.infer<typeof SrsOnUnpublishSchema>;
+    const body = c.req.valid("json");
     const result = await handleSrsOnUnpublish(body);
     return c.json(result.body, result.status);
   },
@@ -175,7 +175,7 @@ streamingRoutes.post(
   verifySrsCallback,
   validator("json", SrsOnForwardSchema),
   async (c) => {
-    const body = c.req.valid("json" as never) as z.infer<typeof SrsOnForwardSchema>;
+    const body = c.req.valid("json");
     const result = await handleSrsOnForward(body);
     return c.json(result.body, result.status);
   },
@@ -202,7 +202,7 @@ streamingRoutes.get(
   requireAuth,
   validator("param", CreatorIdParam),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const user = c.get("user");
     const result = await listStreamKeys(user.id, creatorId, getRoles(c));
     if (!result.ok) throw result.error;
@@ -231,9 +231,9 @@ streamingRoutes.post(
   validator("param", CreatorIdParam),
   validator("json", CreateStreamKeySchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const user = c.get("user");
-    const { name } = c.req.valid("json" as never) as z.infer<typeof CreateStreamKeySchema>;
+    const { name } = c.req.valid("json");
     const result = await createStreamKey(user.id, creatorId, name, getRoles(c));
     if (!result.ok) throw result.error;
     return c.json(result.value, 201);
@@ -260,7 +260,7 @@ streamingRoutes.delete(
   requireAuth,
   validator("param", CreatorKeyParams),
   async (c) => {
-    const { creatorId, keyId } = c.req.valid("param" as never) as { creatorId: string; keyId: string };
+    const { creatorId, keyId } = c.req.valid("param");
     const user = c.get("user");
     const result = await revokeStreamKey(user.id, creatorId, keyId, getRoles(c));
     if (!result.ok) throw result.error;
@@ -284,7 +284,7 @@ streamingRoutes.get(
   requireAuth,
   validator("param", CreatorIdParam),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const user = c.get("user");
     const result = await listCreatorSimulcastDestinations(user.id, creatorId, getRoles(c));
     if (!result.ok) throw result.error;
@@ -308,11 +308,9 @@ streamingRoutes.post(
   validator("param", CreatorIdParam),
   validator("json", CreateSimulcastDestinationSchema),
   async (c) => {
-    const { creatorId } = c.req.valid("param" as never) as { creatorId: string };
+    const { creatorId } = c.req.valid("param");
     const user = c.get("user");
-    const body = c.req.valid("json" as never) as z.infer<
-      typeof CreateSimulcastDestinationSchema
-    >;
+    const body = c.req.valid("json");
     const result = await createCreatorSimulcastDestination(
       user.id,
       creatorId,
@@ -341,11 +339,9 @@ streamingRoutes.patch(
   validator("param", CreatorSimulcastParams),
   validator("json", UpdateSimulcastDestinationSchema),
   async (c) => {
-    const { creatorId, id } = c.req.valid("param" as never) as { creatorId: string; id: string };
+    const { creatorId, id } = c.req.valid("param");
     const user = c.get("user");
-    const body = c.req.valid("json" as never) as z.infer<
-      typeof UpdateSimulcastDestinationSchema
-    >;
+    const body = c.req.valid("json");
     const result = await updateCreatorSimulcastDestination(
       user.id,
       creatorId,
@@ -373,7 +369,7 @@ streamingRoutes.delete(
   requireAuth,
   validator("param", CreatorSimulcastParams),
   async (c) => {
-    const { creatorId, id } = c.req.valid("param" as never) as { creatorId: string; id: string };
+    const { creatorId, id } = c.req.valid("param");
     const user = c.get("user");
     const result = await deleteCreatorSimulcastDestination(
       user.id,
