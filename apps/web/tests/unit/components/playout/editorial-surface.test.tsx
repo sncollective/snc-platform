@@ -416,6 +416,65 @@ describe("EditorialSurface — Content Pool add/remove", () => {
   });
 });
 
+describe("EditorialSurface — picker focus restoration", () => {
+  const pickers = [
+    {
+      label: "queue pool picker",
+      triggerName: "+ Add to Queue",
+      inputName: "Filter pool items",
+      optionName: /Metropolis/,
+    },
+    {
+      label: "content search picker",
+      triggerName: "+ Add Content",
+      inputName: "Search content",
+      optionName: /Nosferatu/,
+    },
+  ] as const;
+
+  for (const picker of pickers) {
+    const openPicker = async (user: ReturnType<typeof userEvent.setup>) => {
+      renderSurface();
+      const trigger = screen.getByRole("button", { name: picker.triggerName });
+      trigger.focus();
+      await user.keyboard("{Enter}");
+      const input = await screen.findByRole("combobox", { name: picker.inputName });
+      expect(input).toHaveFocus();
+      return { trigger, input };
+    };
+
+    it(`returns focus to the ${picker.label} trigger on Escape`, async () => {
+      const user = userEvent.setup();
+      const { trigger, input } = await openPicker(user);
+
+      await user.keyboard("{Escape}");
+
+      expect(input).not.toBeInTheDocument();
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
+
+    it(`returns focus to the ${picker.label} trigger on outside click`, async () => {
+      const user = userEvent.setup();
+      const { trigger, input } = await openPicker(user);
+
+      await user.click(screen.getByRole("heading", { name: "Now Playing" }));
+
+      expect(input).not.toBeInTheDocument();
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
+
+    it(`returns focus to the ${picker.label} trigger after selection`, async () => {
+      const user = userEvent.setup();
+      const { trigger, input } = await openPicker(user);
+
+      await user.click(await screen.findByRole("option", { name: picker.optionName }));
+
+      expect(input).not.toBeInTheDocument();
+      await waitFor(() => expect(trigger).toHaveFocus());
+    });
+  }
+});
+
 describe("EditorialSurface — pool request lifecycle", () => {
   it("ignores a previous channel's pool response after the channel changes", async () => {
     let resolveFirst!: (value: { items: ChannelContent[] }) => void;

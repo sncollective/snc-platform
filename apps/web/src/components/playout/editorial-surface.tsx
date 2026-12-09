@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import type {
   ChannelContent,
@@ -29,6 +29,8 @@ const QUEUE_POLL_INTERVAL_MS = 3_000;
 const POOL_INGEST_POLL_INTERVAL_MS = 2_000;
 const POOL_INGEST_POLL_MAX_DURATION_MS = 10 * 60 * 1_000;
 const POOL_INGEST_MAX_CONSECUTIVE_FAILURES = 3;
+
+type SearchPickerKind = "queue" | "pool";
 
 /** Default staleness threshold: ~2× the spine's 25s heartbeat — a missed window. */
 const STALE_THRESHOLD_MS = 50_000;
@@ -190,7 +192,47 @@ export function EditorialSurface({
   const [poolItems, setPoolItems] = useState<ChannelContent[]>([]);
   const [poolPollRevision, setPoolPollRevision] = useState(0);
   const [showAddForm, setShowAddForm] = useState(false);
-  const [showSearchPicker, setShowSearchPicker] = useState<"queue" | "pool" | null>(null);
+  const [showSearchPicker, setShowSearchPicker] = useState<SearchPickerKind | null>(null);
+  const queuePickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const poolPickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const focusRestoreFrameRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    if (focusRestoreFrameRef.current !== null) {
+      window.cancelAnimationFrame(focusRestoreFrameRef.current);
+    }
+  }, []);
+
+  const openSearchPicker = (picker: SearchPickerKind): void => {
+    if (focusRestoreFrameRef.current !== null) {
+      window.cancelAnimationFrame(focusRestoreFrameRef.current);
+      focusRestoreFrameRef.current = null;
+    }
+    setShowSearchPicker(picker);
+  };
+
+  const closeSearchPicker = (): void => {
+    if (showSearchPicker === null) return;
+    const trigger = showSearchPicker === "queue"
+      ? queuePickerTriggerRef.current
+      : poolPickerTriggerRef.current;
+    setShowSearchPicker(null);
+
+    // Defer past an outside pointer's native focus change so it cannot overwrite
+    // the trigger focus. Opening another picker cancels the stale restoration.
+    focusRestoreFrameRef.current = window.requestAnimationFrame(() => {
+      focusRestoreFrameRef.current = null;
+      trigger?.focus();
+    });
+  };
+
+  const toggleSearchPicker = (picker: SearchPickerKind): void => {
+    if (showSearchPicker === picker) {
+      closeSearchPicker();
+      return;
+    }
+    openSearchPicker(picker);
+  };
 
   const [skipError, setSkipError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -284,7 +326,6 @@ export function EditorialSurface({
           : null;
     if (source === null) return;
     setActionError(null);
-    setShowSearchPicker(null);
     try {
       await insertQueueItem(channelId, source, 1);
     } catch (e) {
@@ -294,7 +335,6 @@ export function EditorialSurface({
 
   const handleAssignContent = async (item: PoolCandidate): Promise<void> => {
     setActionError(null);
-    setShowSearchPicker(null);
     try {
       if (item.sourceType === "playout") {
         await assignChannelContent(channelId, [item.id]);
@@ -420,11 +460,10 @@ export function EditorialSurface({
           <h2 className={styles.sectionHeading}>Queue</h2>
           <div style={{ position: "relative" }}>
             <button
+              ref={queuePickerTriggerRef}
               type="button"
               className={styles.addButton}
-              onClick={() =>
-                setShowSearchPicker(showSearchPicker === "queue" ? null : "queue")
-              }
+              onClick={() => toggleSearchPicker("queue")}
             >
               + Add to Queue
             </button>
@@ -432,7 +471,7 @@ export function EditorialSurface({
               <PoolItemPicker
                 poolItems={poolItems}
                 onSelect={(item) => void handlePlayNext(item)}
-                onClose={() => setShowSearchPicker(null)}
+                onClose={closeSearchPicker}
               />
             )}
           </div>
@@ -466,11 +505,10 @@ export function EditorialSurface({
           <div style={{ display: "flex", gap: "var(--space-sm)", alignItems: "center", position: "relative" }}>
             <div style={{ position: "relative" }}>
               <button
+                ref={poolPickerTriggerRef}
                 type="button"
                 className={styles.addButton}
-                onClick={() =>
-                  setShowSearchPicker(showSearchPicker === "pool" ? null : "pool")
-                }
+                onClick={() => toggleSearchPicker("pool")}
               >
                 + Add Content
               </button>
@@ -478,7 +516,7 @@ export function EditorialSurface({
                 <ContentSearchPicker
                   channelId={channelId}
                   onSelect={(item) => void handleAssignContent(item)}
-                  onClose={() => setShowSearchPicker(null)}
+                  onClose={closeSearchPicker}
                 />
               )}
             </div>
