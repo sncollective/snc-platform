@@ -10,7 +10,9 @@ export interface GoLiveEmailData {
 // ── Public API ──
 
 /** Format a go-live notification email. */
-export const formatGoLiveEmail = (data: GoLiveEmailData) => {
+export const formatGoLiveEmail = (
+  data: GoLiveEmailData,
+): { subject: string; html: string; text: string } => {
   const name = escapeHtml(data.creatorName);
   const url = escapeHtml(data.liveUrl);
   return {

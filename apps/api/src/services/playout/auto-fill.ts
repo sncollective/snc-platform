@@ -9,15 +9,20 @@ import { resolvePoolScope } from "./pool-scope.js";
 const AUTO_FILL_THRESHOLD = 5;
 const AUTO_FILL_BATCH = 10;
 
-export type AutoFillLogger = {
+type AutoFillLogger = {
   debug: (bindings: Record<string, unknown>, message: string) => void;
   info: (bindings: Record<string, unknown>, message: string) => void;
 };
 
 /**
- * Fill the queue from the content pool when below threshold.
+ * Fill the queue from the content pool when it holds fewer than the threshold's
+ * active (`queued` or `playing`) entries, up to the batch size.
  * Selection: weighted random favoring least-recently-played items.
  * Items already in the queue (queued or playing) are excluded.
+ *
+ * The depth check is part of the fill: a caller offers a refill after every
+ * queue transition and never pre-checks the depth itself, which would read the
+ * same count twice.
  */
 export const autoFill = async (
   channelId: string,
@@ -113,21 +118,4 @@ export const autoFill = async (
     { channelId, added },
     "Auto-fill: added items to queue",
   );
-};
-
-/** Check whether a channel queue is below the auto-fill trigger depth. */
-export const queueDepthBelowAutoFillThreshold = async (
-  channelId: string,
-): Promise<boolean> => {
-  const [depthResult] = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(playoutQueue)
-    .where(
-      and(
-        eq(playoutQueue.channelId, channelId),
-        inArray(playoutQueue.status, ["queued", "playing"]),
-      ),
-    );
-
-  return (depthResult?.count ?? 0) < AUTO_FILL_THRESHOLD;
 };

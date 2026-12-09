@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type React from "react";
 import type { FormEvent } from "react";
 
 import { z, minLength, safeParse } from "zod/mini";
@@ -27,7 +28,7 @@ type FieldErrors = Partial<
 
 // ── Public API ──
 
-export function ChangePasswordForm() {
+export function ChangePasswordForm(): React.ReactElement {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");

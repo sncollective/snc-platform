@@ -1,15 +1,8 @@
 import { sql } from "drizzle-orm";
-import type {
-  ChannelContent,
-  PlayoutProcessingStatus,
-  PlayoutQueueEntry,
-} from "@snc/shared";
+import type { PlayoutQueueEntry } from "@snc/shared";
 
 import { content } from "../../db/schema/content.schema.js";
-import {
-  channelContent,
-  playoutQueue,
-} from "../../db/schema/playout-queue.schema.js";
+import { playoutQueue } from "../../db/schema/playout-queue.schema.js";
 import { playoutItems } from "../../db/schema/playout.schema.js";
 
 /**
@@ -39,7 +32,7 @@ export const QUEUE_STATUS_COLUMNS = {
     ),
 } as const;
 
-export type QueueStatusRow = typeof playoutQueue.$inferSelect & {
+type QueueStatusRow = typeof playoutQueue.$inferSelect & {
   sourceType: "playout" | "content";
   title: string | null;
   duration: number | null;
@@ -58,28 +51,4 @@ export const toQueueEntry = (row: QueueStatusRow): PlayoutQueueEntry => ({
   createdAt: row.createdAt.toISOString(),
   title: row.title,
   duration: row.duration,
-});
-
-export type ChannelContentSqlRow = typeof channelContent.$inferSelect & {
-  sourceType: "playout" | "content";
-  title: string | null;
-  duration: number | null;
-  processingStatus: PlayoutProcessingStatus | null;
-};
-
-/** Convert a channel-content SQL row into the shared channel content DTO. */
-export const toChannelContent = (row: ChannelContentSqlRow): ChannelContent => ({
-  id: row.id,
-  channelId: row.channelId,
-  playoutItemId: row.playoutItemId ?? null,
-  contentId: row.contentId ?? null,
-  sourceType: row.sourceType,
-  processingStatus: row.processingStatus,
-  title: row.title,
-  duration: row.duration,
-  lastPlayedAt: row.lastPlayedAt?.toISOString() ?? null,
-  playCount: row.playCount,
-  createdAt: row.createdAt instanceof Date
-    ? row.createdAt.toISOString()
-    : String(row.createdAt),
 });

@@ -1,12 +1,8 @@
 import { test, expect } from "@playwright/test";
 
-import {
-  fetchChannelHlsUrl,
-  fetchCreatorQueueStatus,
-  fetchHlsManifestSnapshot,
-  queueCreatorContent,
-} from "./helpers/playback-probes.js";
-import { resetMayaProgramming, seedMayaProgramming } from "./helpers/test-control.js";
+import { startCreatorChannelStream } from "./helpers/creator-channel-stream.js";
+import { fetchCreatorQueueStatus, fetchHlsManifestSnapshot } from "./helpers/playback-probes.js";
+import { resetMayaProgramming } from "./helpers/test-control.js";
 import { PLAYOUT_SPECS_SKIPPED, PLAYOUT_SKIP_REASON } from "./helpers/playout-stack.js";
 
 // Requires the full playout stack (Liquidsoap + SRS), not provisioned in CI test-e2e.
@@ -36,62 +32,17 @@ test.describe("Creator-channel queued playback machine proof", () => {
       "Creator playback proof mutates Maya's shared queue; chromium-only avoids cross-project DB races.",
     );
 
-    const seed = await seedMayaProgramming(request, {
-      pool: true,
-      queue: false,
-      channelActive: true,
-      syncPlaybackEngine: true,
-    });
-    const authenticatedRequest = page.context().request;
+    const { seed, hlsUrl } = await startCreatorChannelStream(request, page.context().request);
 
-    const queued = await queueCreatorContent(
-      authenticatedRequest,
-      seed.channelId,
-      seed.contentId,
-    );
-    expect(queued.contentId).toBe(seed.contentId);
-
-    await expect
-      .poll(
-        async () => {
-          const status = await fetchCreatorQueueStatus(authenticatedRequest, seed.channelId);
-          return status.nowPlaying?.contentId ?? null;
-        },
-        {
-          message: "Liquidsoap track-event should promote Studio Tour to creator nowPlaying",
-          timeout: PLAYBACK_PROOF_TIMEOUT_MS,
-          intervals: POLL_INTERVALS_MS,
-        },
-      )
-      .toBe(seed.contentId);
-
-    const queueStatus = await fetchCreatorQueueStatus(authenticatedRequest, seed.channelId);
+    const queueStatus = await fetchCreatorQueueStatus(page.context().request, seed.channelId);
     expect(queueStatus.nowPlaying?.title).toBe(STUDIO_TOUR_TITLE);
 
-    let hlsUrl: string | null = null;
-    await expect
-      .poll(
-        async () => {
-          hlsUrl = await fetchChannelHlsUrl(request, seed.channelId);
-          return hlsUrl;
-        },
-        {
-          message: "Streaming status should expose Maya's creator-channel HLS URL",
-          timeout: 30_000,
-          intervals: POLL_INTERVALS_MS,
-        },
-      )
-      .not.toBeNull();
-
-    if (hlsUrl === null) {
-      throw new Error("Streaming status did not expose a creator-channel HLS URL");
-    }
-
+    // The stream is live; pin the segments published so far, then prove more follow.
     let baselineSegments: string[] = [];
     await expect
       .poll(
         async () => {
-          const snapshot = await fetchHlsManifestSnapshot(request, hlsUrl!);
+          const snapshot = await fetchHlsManifestSnapshot(request, hlsUrl);
           baselineSegments = snapshot.segmentUris;
           return snapshot.segmentUris.length;
         },
@@ -107,7 +58,7 @@ test.describe("Creator-channel queued playback machine proof", () => {
     await expect
       .poll(
         async () => {
-          const snapshot = await fetchHlsManifestSnapshot(request, hlsUrl!);
+          const snapshot = await fetchHlsManifestSnapshot(request, hlsUrl);
           return snapshot.segmentUris.filter((uri) => !baselineSegmentSet.has(uri)).length;
         },
         {

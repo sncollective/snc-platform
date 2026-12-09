@@ -86,29 +86,26 @@ vi.mock("../../../src/styles/listing-page.module.css", () => ({
   default: { heading: "heading", status: "status" },
 }));
 
-vi.mock(
-  "../../../src/routes/creators/$creatorId/manage/projects/project-detail.module.css",
-  () => ({
-    default: {
-      page: "page",
-      backLink: "backLink",
-      projectHeader: "projectHeader",
-      projectTitleRow: "projectTitleRow",
-      completedBadge: "completedBadge",
-      projectDescription: "projectDescription",
-      projectActions: "projectActions",
-      actionButton: "actionButton",
-      deleteButton: "deleteButton",
-      error: "error",
-      timelineSection: "timelineSection",
-      timelineHeader: "timelineHeader",
-      timelineHeading: "timelineHeading",
-      addEventButton: "addEventButton",
-      formWrapper: "formWrapper",
-      timelineList: "timelineList",
-    },
-  }),
-);
+vi.mock("../../../src/components/project/project-detail-view.module.css", () => ({
+  default: {
+    page: "page",
+    backLink: "backLink",
+    projectHeader: "projectHeader",
+    projectTitleRow: "projectTitleRow",
+    completedBadge: "completedBadge",
+    projectDescription: "projectDescription",
+    projectActions: "projectActions",
+    actionButton: "actionButton",
+    deleteButton: "deleteButton",
+    error: "error",
+    timelineSection: "timelineSection",
+    timelineHeader: "timelineHeader",
+    timelineHeading: "timelineHeading",
+    addEventButton: "addEventButton",
+    formWrapper: "formWrapper",
+    timelineList: "timelineList",
+  },
+}));
 
 vi.mock("../../../src/components/calendar/event-card.js", () => ({
   EventCard: ({ event, onToggleComplete }: { event: { id: string; title: string }; onToggleComplete?: (id: string) => void }) => (

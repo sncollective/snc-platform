@@ -8,7 +8,7 @@ import { playoutItems } from "../../db/schema/playout.schema.js";
 import type { LiquidsoapClient } from "../liquidsoap-client.js";
 import { selectPlayoutRenditionUri } from "../playout-utils.js";
 
-export type PlayoutOrchestratorLogger = {
+type PlayoutOrchestratorLogger = {
   warn: (bindings: Record<string, unknown>, message: string) => void;
 };
 

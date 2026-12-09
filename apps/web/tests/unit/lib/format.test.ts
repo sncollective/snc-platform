@@ -11,9 +11,37 @@ import {
   getUserTimezone,
   toLocalDateKey,
   formatLocalDate,
+  splitBodyParagraphs,
 } from "../../../src/lib/format.js";
 
 const NOW = new Date("2026-02-26T12:00:00.000Z");
+
+describe("splitBodyParagraphs", () => {
+  it("splits on blank lines and keeps a single line break inside a paragraph", () => {
+    expect(splitBodyParagraphs("First line.\nStill first.\n\nSecond.")).toEqual([
+      "First line.\nStill first.",
+      "Second.",
+    ]);
+  });
+
+  it("treats any run of two or more line breaks as one separator", () => {
+    expect(splitBodyParagraphs("One.\n\n\n\n\nTwo.\n\nThree.")).toEqual([
+      "One.",
+      "Two.",
+      "Three.",
+    ]);
+  });
+
+  it("drops paragraphs that hold only whitespace", () => {
+    expect(splitBodyParagraphs("One.\n\n   \n\n\t\n\nTwo.")).toEqual(["One.", "Two."]);
+  });
+
+  it("yields no paragraphs for a missing or blank body", () => {
+    expect(splitBodyParagraphs(null)).toEqual([]);
+    expect(splitBodyParagraphs("")).toEqual([]);
+    expect(splitBodyParagraphs(" \n\n ")).toEqual([]);
+  });
+});
 
 describe("formatRelativeDate", () => {
   beforeEach(() => {

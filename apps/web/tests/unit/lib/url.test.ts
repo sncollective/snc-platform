@@ -1,6 +1,20 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-import { getOidcAuthorizeUrl } from "../../../src/lib/url.js";
+import { getCurrentPathname, getOidcAuthorizeUrl } from "../../../src/lib/url.js";
+
+describe("getCurrentPathname", () => {
+  it("returns the browser's pathname", () => {
+    const { href } = window.location;
+    window.history.replaceState({}, "", "/creators/maya/watch/1");
+    expect(getCurrentPathname()).toBe("/creators/maya/watch/1");
+    window.history.replaceState({}, "", href);
+  });
+
+  it("returns an empty string when there is no window", () => {
+    vi.stubGlobal("window", undefined);
+    expect(getCurrentPathname()).toBe("");
+  });
+});
 
 describe("getOidcAuthorizeUrl", () => {
   const originalWindow = globalThis.window;

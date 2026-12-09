@@ -110,11 +110,13 @@ export type CreateContent = z.infer<typeof CreateContentSchema>;
 export type UpdateContent = z.infer<typeof UpdateContentSchema>;
 export type ContentResponse = z.infer<typeof ContentResponseSchema>;
 
-/** Derive display status from a content response. */
+/**
+ * Derive a content item's display status from its publication timestamp:
+ * `published` when it has one, `draft` otherwise. Takes only the field it
+ * reads, so the signature cannot suggest that type or media matter.
+ */
 export const getContentStatus = (item: {
   readonly publishedAt: string | null;
-  readonly type: "video" | "audio" | "written";
-  readonly mediaUrl: string | null;
 }): ContentStatus => {
   if (item.publishedAt) return "published";
   return "draft";

@@ -1,12 +1,7 @@
 import { test, expect } from "@playwright/test";
 
-import {
-  fetchChannelHlsUrl,
-  fetchCreatorQueueStatus,
-  fetchHlsManifestSnapshot,
-  queueCreatorContent,
-} from "./helpers/playback-probes.js";
-import { resetMayaProgramming, seedMayaProgramming } from "./helpers/test-control.js";
+import { startCreatorChannelStream } from "./helpers/creator-channel-stream.js";
+import { resetMayaProgramming } from "./helpers/test-control.js";
 import { captureVisualTriageArtifact } from "./helpers/visual-triage.js";
 import { PLAYOUT_SPECS_SKIPPED, PLAYOUT_SKIP_REASON } from "./helpers/playout-stack.js";
 
@@ -46,10 +41,8 @@ const readVideoState = (page: import("@playwright/test").Page) =>
     };
   });
 
-const STREAM_PRECONDITION_TIMEOUT_MS = 90_000;
 const DECODE_TIMEOUT_MS = 30_000;
 const PROGRESS_TIMEOUT_MS = 15_000;
-const SETUP_POLL_INTERVALS_MS = [1_000, 2_000, 5_000];
 const BROWSER_POLL_INTERVALS_MS = [250, 500, 1_000];
 
 test.describe("Creator-channel browser playback proof (L3 hard gate)", () => {
@@ -83,62 +76,8 @@ test.describe("Creator-channel browser playback proof (L3 hard gate)", () => {
       "Browser decode proof needs a single chromium session to avoid cross-project DB races.",
     );
 
-    // ── Stream preconditions (mirror the L1-L2 proof so this spec is self-contained) ──
-    const seed = await seedMayaProgramming(request, {
-      pool: true,
-      queue: false,
-      channelActive: true,
-      syncPlaybackEngine: true,
-    });
-    const authenticatedRequest = page.context().request;
-
-    await queueCreatorContent(authenticatedRequest, seed.channelId, seed.contentId);
-
-    // The creator channel must be genuinely streaming before the browser proof:
-    // the queued content is promoted to nowPlaying through the real track-event path.
-    await expect
-      .poll(
-        async () => {
-          const status = await fetchCreatorQueueStatus(authenticatedRequest, seed.channelId);
-          return status.nowPlaying?.contentId ?? null;
-        },
-        {
-          message: "Liquidsoap track-event should promote Studio Tour to creator nowPlaying",
-          timeout: STREAM_PRECONDITION_TIMEOUT_MS,
-          intervals: SETUP_POLL_INTERVALS_MS,
-        },
-      )
-      .toBe(seed.contentId);
-
-    let hlsUrl: string | null = null;
-    await expect
-      .poll(
-        async () => {
-          hlsUrl = await fetchChannelHlsUrl(request, seed.channelId);
-          return hlsUrl;
-        },
-        {
-          message: "Streaming status should expose Maya's creator-channel HLS URL",
-          timeout: 30_000,
-          intervals: SETUP_POLL_INTERVALS_MS,
-        },
-      )
-      .not.toBeNull();
-    if (hlsUrl === null) throw new Error("Streaming status did not expose a creator-channel HLS URL");
-
-    await expect
-      .poll(
-        async () => {
-          const snapshot = await fetchHlsManifestSnapshot(request, hlsUrl!);
-          return snapshot.segmentUris.length;
-        },
-        {
-          message: "Creator-channel HLS manifest should publish at least one media segment",
-          timeout: STREAM_PRECONDITION_TIMEOUT_MS,
-          intervals: SETUP_POLL_INTERVALS_MS,
-        },
-      )
-      .toBeGreaterThan(0);
+    // ── Stream preconditions: the creator channel must be genuinely streaming ──
+    const { seed } = await startCreatorChannelStream(request, page.context().request);
 
     // ── Browser decode proof ──
     await page.goto(`/live?channel=${seed.channelId}`);

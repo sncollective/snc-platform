@@ -1,23 +1,12 @@
-import type {
-  ChannelQueueStatus,
-  ChannelContent,
-  PlayoutQueueEntry,
-  PoolCandidate,
-  QueueInsertSource,
-} from "@snc/shared";
+import { createPlayoutChannelApi } from "./playout-channel-api.js";
+import { apiMutate } from "./fetch-utils.js";
 
-import { apiGet, apiMutate } from "./fetch-utils.js";
+// ── Public API ──
+
+const channelApi = createPlayoutChannelApi("/api/playout/channels");
 
 /** Fetch queue status for a playout channel. */
-export const fetchChannelQueue = (
-  channelId: string,
-  signal?: AbortSignal,
-): Promise<ChannelQueueStatus> =>
-  apiGet<ChannelQueueStatus>(
-    `/api/playout/channels/${channelId}/queue`,
-    undefined,
-    signal,
-  );
+export const fetchChannelQueue = channelApi.fetchChannelQueue;
 
 /**
  * Insert a source into a channel's queue at an optional position.
@@ -25,65 +14,25 @@ export const fetchChannelQueue = (
  * @param source - Exactly one of `{ playoutItemId }` (library item) or
  *   `{ contentId }` (creator content); the route validates the exactly-one-of.
  */
-export const insertQueueItem = (
-  channelId: string,
-  source: QueueInsertSource,
-  position?: number,
-): Promise<PlayoutQueueEntry> =>
-  apiMutate<PlayoutQueueEntry>(
-    `/api/playout/channels/${channelId}/queue/items`,
-    { method: "POST", body: { ...source, position } },
-  );
+export const insertQueueItem = channelApi.insertQueueItem;
 
 /** Remove an item from a channel's queue by entry ID. */
-export const removeQueueItem = (
-  channelId: string,
-  entryId: string,
-): Promise<void> =>
-  apiMutate<void>(
-    `/api/playout/channels/${channelId}/queue/items/${entryId}`,
-    { method: "DELETE" },
-  );
+export const removeQueueItem = channelApi.removeQueueItem;
 
 /** Skip the current track on a channel. */
-export const skipChannelTrack = (channelId: string): Promise<void> =>
-  apiMutate<void>(`/api/playout/channels/${channelId}/skip`, {
-    method: "POST",
-  });
+export const skipChannelTrack = channelApi.skipChannelTrack;
 
 /** Fetch the content pool for a channel. */
-export const fetchChannelContent = (
-  channelId: string,
-  signal?: AbortSignal,
-): Promise<{ items: ChannelContent[] }> =>
-  apiGet<{ items: ChannelContent[] }>(
-    `/api/playout/channels/${channelId}/content`,
-    undefined,
-    signal,
-  );
+export const fetchChannelContent = channelApi.fetchChannelContent;
 
 /** Search for items available to add to a channel's pool. */
-export const searchAvailableContent = (
-  channelId: string,
-  query: string,
-  signal?: AbortSignal,
-): Promise<{ items: PoolCandidate[] }> =>
-  apiGet<{ items: PoolCandidate[] }>(
-    `/api/playout/channels/${channelId}/content/search`,
-    { q: query },
-    signal,
-  );
+export const searchAvailableContent = channelApi.searchAvailableContent;
 
 /** Assign playout items or creator content to a channel's pool. */
-export const assignChannelContent = (
-  channelId: string,
-  playoutItemIds?: string[],
-  contentIds?: string[],
-): Promise<void> =>
-  apiMutate<void>(`/api/playout/channels/${channelId}/content`, {
-    method: "POST",
-    body: { playoutItemIds, contentIds },
-  });
+export const assignChannelContent = channelApi.assignChannelContent;
+
+/** Remove playout items or creator content from a channel's pool. */
+export const removeChannelContent = channelApi.removeChannelContent;
 
 /** Create a new playout channel with the given name. */
 export const createChannel = (name: string): Promise<{ channelId: string; engineRestarting: boolean; engineReady: boolean }> =>
@@ -98,14 +47,3 @@ export const deleteChannel = (channelId: string): Promise<{ ok: boolean; engineR
     `/api/playout/channels/${channelId}`,
     { method: "DELETE" },
   );
-
-/** Remove playout items or creator content from a channel's pool. */
-export const removeChannelContent = (
-  channelId: string,
-  playoutItemIds?: string[],
-  contentIds?: string[],
-): Promise<void> =>
-  apiMutate<void>(`/api/playout/channels/${channelId}/content`, {
-    method: "DELETE",
-    body: { playoutItemIds, contentIds },
-  });

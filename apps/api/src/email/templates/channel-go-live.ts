@@ -10,7 +10,9 @@ export interface ChannelGoLiveEmailData {
 // ── Public API ──
 
 /** Format a channel-go-live notification email (notify-me-when-live loop). */
-export const formatChannelGoLiveEmail = (data: ChannelGoLiveEmailData) => {
+export const formatChannelGoLiveEmail = (
+  data: ChannelGoLiveEmailData,
+): { subject: string; html: string; text: string } => {
   const name = escapeHtml(data.channelName);
   const url = escapeHtml(data.liveUrl);
   return {

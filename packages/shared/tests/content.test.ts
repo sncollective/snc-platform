@@ -579,40 +579,12 @@ describe("CONTENT_STATUSES", () => {
 });
 
 describe("getContentStatus", () => {
-  it('returns "draft" when publishedAt is null', () => {
-    const status = getContentStatus({
-      publishedAt: null,
-      type: "video",
-      mediaUrl: null,
-    });
-    expect(status).toBe("draft");
+  it('returns "draft" when the item has no publication timestamp', () => {
+    expect(getContentStatus({ publishedAt: null })).toBe("draft");
   });
 
-  it('returns "published" when publishedAt is a non-null string', () => {
-    const status = getContentStatus({
-      publishedAt: "2026-01-01T00:00:00.000Z",
-      type: "video",
-      mediaUrl: "/api/content/abc/media",
-    });
-    expect(status).toBe("published");
-  });
-
-  it('returns "draft" for written content with null publishedAt', () => {
-    const status = getContentStatus({
-      publishedAt: null,
-      type: "written",
-      mediaUrl: null,
-    });
-    expect(status).toBe("draft");
-  });
-
-  it('returns "published" for written content with publishedAt set', () => {
-    const status = getContentStatus({
-      publishedAt: "2026-03-01T12:00:00.000Z",
-      type: "written",
-      mediaUrl: null,
-    });
-    expect(status).toBe("published");
+  it('returns "published" when the item has a publication timestamp', () => {
+    expect(getContentStatus({ publishedAt: "2026-01-01T00:00:00.000Z" })).toBe("published");
   });
 });
 

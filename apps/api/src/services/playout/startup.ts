@@ -14,7 +14,7 @@ interface StartupChannelRow {
   readonly ownership?: string | null;
 }
 
-export type StartupLogger = {
+type StartupLogger = {
   debug: (bindingsOrMessage: Record<string, unknown> | string, message?: string) => void;
   info: (bindings: Record<string, unknown>, message: string) => void;
   error: (bindings: Record<string, unknown>, message: string) => void;

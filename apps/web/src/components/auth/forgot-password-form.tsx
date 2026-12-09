@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type React from "react";
 import type { FormEvent } from "react";
 
 import { Link } from "@tanstack/react-router";
@@ -158,7 +159,7 @@ function OtpStep({
 
 // ── Public API ──
 
-export function ForgotPasswordForm() {
+export function ForgotPasswordForm(): React.ReactElement {
   const [step, setStep] = useState<"email" | "otp">("email");
   const [email, setEmail] = useState("");
   const [otp, setOtp] = useState("");

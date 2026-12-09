@@ -7,9 +7,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { channelContent } from "../../../src/db/schema/playout-queue.schema.js";
 import type { LiquidsoapClient } from "../../../src/services/liquidsoap-client.js";
 import type { selectPlayoutRenditionUri } from "../../../src/services/playout-utils.js";
-import type {
-  QueueControlLogger,
-} from "../../../src/services/playout/queue-control.js";
 import type { QueueRow } from "../../../src/services/playout-queue-transitions.js";
 
 // ── In-memory queue store ──
@@ -40,8 +37,14 @@ const POOL_BY_TRACK_SQL =
   '("channel_content"."channel_id" = $1 and "channel_content"."playout_item_id" = $2)';
 const TRACK_BY_ID_SQL = '"playout_items"."id" = $1';
 
+/**
+ * A `db` over `store`. Besides the row reads and writes a track-started event
+ * makes, it answers the queue-depth count auto-fill reads and the raw candidate
+ * query auto-fill issues, and counts both.
+ */
 const createDb = (store: Store) => {
   const dialect = new PgDialect();
+  const reads = { depth: 0, autoFillCandidates: 0 };
 
   const unmodelled = (table: PgTable, sql: string): Error =>
     new Error(
@@ -97,9 +100,18 @@ const createDb = (store: Store) => {
   };
 
   return {
-    select: () => ({
+    select: (projection: Record<string, unknown> | undefined) => ({
       from: (table: PgTable) => ({
         where: (condition: SQL) => {
+          // A depth count projects `count(*)` instead of queue rows.
+          if (projection !== undefined && "count" in projection) {
+            reads.depth += 1;
+            const active = store.queue.filter(
+              (row) => row.status === "queued" || row.status === "playing",
+            ).length;
+            return Promise.resolve([{ count: active }]);
+          }
+
           const rows = read(table, condition);
           // Awaitable directly, and chainable into `.orderBy().limit()` as the
           // transitions module does. Rows are already in play order, so ordering is a no-op.
@@ -119,23 +131,30 @@ const createDb = (store: Store) => {
         },
       }),
     }),
+    // Auto-fill looks for pool candidates with raw SQL; the pool is always empty here.
+    execute: (_query: SQL) => {
+      reads.autoFillCandidates += 1;
+      return Promise.resolve([]);
+    },
+    reads,
   };
 };
 
 // ── Module setup ──
 
 /**
- * Import the queue-control module against `store`. Auto-fill and the prefetch push are
- * reduced to spies (their own behaviour is covered elsewhere); the URI resolver stays
- * real so the comparison uses the URI a track is actually pushed under.
+ * Import the queue-control module against `store`. Auto-fill stays real so a test
+ * sees how many times a delivery reads the queue depth before offering a refill; the
+ * pool scope resolves to the platform pool and the prefetch push is a spy (both are
+ * covered elsewhere). The URI resolver stays real so the comparison uses the URI a
+ * track is actually pushed under.
  */
 const setupModule = async (store: Store) => {
-  const autoFill = vi.fn();
-  const belowAutoFillThreshold = vi.fn(async () => false);
   const pushPrefetchBuffer = vi.fn();
   const publish = vi.fn();
+  const db = createDb(store);
 
-  vi.doMock("../../../src/db/connection.js", () => ({ db: createDb(store) }));
+  vi.doMock("../../../src/db/connection.js", () => ({ db }));
   vi.doMock("../../../src/config.js", () => ({
     config: { S3_BUCKET: "snc-storage" },
   }));
@@ -155,9 +174,8 @@ const setupModule = async (store: Store) => {
   vi.doMock("../../../src/services/event-bus.js", () => ({
     eventBus: { publish },
   }));
-  vi.doMock("../../../src/services/playout/auto-fill.js", () => ({
-    autoFill,
-    queueDepthBelowAutoFillThreshold: belowAutoFillThreshold,
+  vi.doMock("../../../src/services/playout/pool-scope.js", () => ({
+    resolvePoolScope: async () => ok({ allCreators: true }),
   }));
   vi.doMock(
     "../../../src/services/playout/prefetch.js",
@@ -172,15 +190,14 @@ const setupModule = async (store: Store) => {
   const { onTrackStarted, skip } = await import(
     "../../../src/services/playout/queue-control.js"
   );
-  return {
-    onTrackStarted,
-    skip,
-    autoFill,
-    belowAutoFillThreshold,
-    pushPrefetchBuffer,
-    publish,
-  };
+  return { onTrackStarted, skip, db, pushPrefetchBuffer, publish };
 };
+
+/** `<depth reads, candidate queries>` a delivery made while offering a refill. */
+const refillReads = (db: ReturnType<typeof createDb>): [number, number] => [
+  db.reads.depth,
+  db.reads.autoFillCandidates,
+];
 
 // ── Fixtures ──
 
@@ -193,7 +210,8 @@ const client: LiquidsoapClient = {
   armQueue: async () => ok(undefined),
 };
 
-const logger: QueueControlLogger = {
+// Typed structurally at each call site, as the handlers' own logger parameters are private.
+const logger = {
   info: vi.fn(),
   warn: vi.fn(),
   debug: vi.fn(),
@@ -270,18 +288,14 @@ describe("playout queue-control track-started events", () => {
 
   it("advances once when Liquidsoap delivers the same track-started event twice", async () => {
     const store = playingAThenBAndC();
-    const {
-      onTrackStarted,
-      autoFill,
-      belowAutoFillThreshold,
-      pushPrefetchBuffer,
-      publish,
-    } = await setupModule(store);
+    const { onTrackStarted, db, pushPrefetchBuffer, publish } = await setupModule(store);
 
     // b starts: a retires and b is promoted.
     await onTrackStarted(CHANNEL_ID, pushedUri("track-b"), client, logger);
     expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+    expect(refillReads(db)).toEqual([1, 1]);
     vi.clearAllMocks();
+    const readsAfterFirstDelivery = refillReads(db);
 
     // The same delivery arrives again.
     const result = await onTrackStarted(
@@ -294,10 +308,48 @@ describe("playout queue-control track-started events", () => {
     expect(result.ok).toBe(true);
     expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
     expect(playCounts(store)).toEqual([1, 0, 0]);
-    expect(belowAutoFillThreshold).not.toHaveBeenCalled();
-    expect(autoFill).not.toHaveBeenCalled();
+    // An event the queue already applied changes nothing: no depth read, no refill.
+    expect(refillReads(db)).toEqual(readsAfterFirstDelivery);
     expect(pushPrefetchBuffer).not.toHaveBeenCalled();
     expect(publish).not.toHaveBeenCalled();
+  });
+
+  it("reads the queue depth once when a track-started event leaves the queue below the refill threshold", async () => {
+    const store = playingAThenBAndC();
+    const { onTrackStarted, db } = await setupModule(store);
+
+    await onTrackStarted(CHANNEL_ID, pushedUri("track-b"), client, logger);
+
+    // Two entries remain active, so auto-fill reads the depth and looks for candidates.
+    expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+    expect(refillReads(db)).toEqual([1, 1]);
+  });
+
+  it("reads the queue depth once when a skip leaves the queue below the refill threshold", async () => {
+    const store = playingAThenBAndC();
+    const { skip, db } = await setupModule(store);
+
+    await skip(CHANNEL_ID, client, logger);
+
+    expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+    expect(refillReads(db)).toEqual([1, 1]);
+  });
+
+  it("offers no refill once auto-fill has read a queue at the threshold depth", async () => {
+    const letters = ["a", "b", "c", "d", "e", "f"] as const;
+    const store = createStore(
+      letters.map((letter, index) =>
+        makeQueueRow(letter, index + 1, index === 0 ? "playing" : "queued", `track-${letter}`),
+      ),
+      [...letters],
+    );
+    const { skip, db } = await setupModule(store);
+
+    await skip(CHANNEL_ID, client, logger);
+
+    // Five entries remain active: auto-fill applies its own threshold and stops
+    // after the depth read, which is why the caller needs no separate check.
+    expect(refillReads(db)).toEqual([1, 0]);
   });
 
   it("does not advance again when the event confirms the entry a skip already promoted", async () => {

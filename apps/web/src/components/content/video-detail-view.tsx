@@ -4,6 +4,7 @@ import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
 import { useGlobalPlayer } from "../../contexts/global-player-context.js";
 import type { MediaMetadata } from "../../contexts/global-player-context.js";
+import { getCurrentPathname } from "../../lib/url.js";
 import { ContentMeta } from "./content-meta.js";
 import { ContentFooter } from "./content-footer.js";
 import { VideoLockedView } from "./video-locked-view.js";
@@ -60,7 +61,7 @@ export function VideoDetailView({ item, locked, plans }: VideoDetailViewProps): 
     );
   }
 
-  const contentUrl = typeof window !== "undefined" ? window.location.pathname : "";
+  const contentUrl = getCurrentPathname();
   const videoMetadata: MediaMetadata = {
     id: item.id,
     contentType: "video",

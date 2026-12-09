@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type React from "react";
 import type { FormEvent } from "react";
 
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -37,7 +38,7 @@ export interface LoginFormProps {
 export function LoginForm({
   oidcAuthorizeUrl,
   returnTo,
-}: LoginFormProps) {
+}: LoginFormProps): React.ReactElement {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

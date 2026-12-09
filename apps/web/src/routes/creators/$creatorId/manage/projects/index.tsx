@@ -1,16 +1,10 @@
-import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import type React from "react";
 import { FolderPlus } from "lucide-react";
-import type { Project } from "@snc/shared";
 
-import {
-  fetchProjects,
-  updateProject,
-  deleteProject,
-} from "../../../../../lib/project.js";
-import { ManageProjectForm } from "../../../../../components/project/manage-project-form.js";
-import { ManageProjectItem } from "../../../../../components/project/manage-project-item.js";
+import { ProjectBaseForm } from "../../../../../components/project/project-base-form.js";
+import { ProjectBaseItem } from "../../../../../components/project/project-base-item.js";
+import { useProjectList } from "../../../../../hooks/use-project-list.js";
 import { manageSectionHead, manageSectionLoader } from "../-section-head.js";
 import sectionStyles from "../../../../../styles/detail-section.module.css";
 import listingStyles from "../../../../../styles/listing-page.module.css";
@@ -33,71 +27,7 @@ export const Route = createFileRoute("/creators/$creatorId/manage/projects/")({
 
 function ManageProjectsPage(): React.ReactElement {
   const { creator } = manageRoute.useLoaderData();
-
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [editingProject, setEditingProject] = useState<Project | undefined>(undefined);
-  const [showCompleted, setShowCompleted] = useState(false);
-
-  const loadProjects = async () => {
-    try {
-      const params: Record<string, string> = { creatorId: creator.id };
-      if (!showCompleted) params.completed = "false";
-      const result = await fetchProjects(params);
-      setProjects(result.items);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load projects");
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: showCompleted drives reload
-  useEffect(() => {
-    void loadProjects();
-  }, [showCompleted]);
-
-  const handleFormSuccess = (project: Project) => {
-    if (editingProject) {
-      setProjects((prev) => prev.map((p) => (p.id === project.id ? project : p)));
-    } else {
-      setProjects((prev) => [project, ...prev]);
-    }
-    setShowForm(false);
-    setEditingProject(undefined);
-  };
-
-  const handleEdit = (project: Project) => {
-    setEditingProject(project);
-    setShowForm(true);
-  };
-
-  const handleToggleComplete = async (project: Project) => {
-    try {
-      const updated = await updateProject(project.id, {
-        completed: !project.completed,
-      });
-      setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update project");
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await deleteProject(id);
-      setProjects((prev) => prev.filter((p) => p.id !== id));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to delete project");
-    }
-  };
-
-  const handleNewProject = () => {
-    setEditingProject(undefined);
-    setShowForm(true);
-  };
+  const list = useProjectList({ creatorId: creator.id });
 
   return (
     <div className={styles.projectsManage}>
@@ -107,15 +37,15 @@ function ManageProjectsPage(): React.ReactElement {
           <button
             type="button"
             className={styles.newButton}
-            onClick={handleNewProject}
+            onClick={list.handleNewProject}
           >
             New Project
           </button>
         </div>
 
-        {error !== null && (
+        {list.error !== null && (
           <div className={styles.error} role="alert">
-            {error}
+            {list.error}
           </div>
         )}
 
@@ -123,44 +53,50 @@ function ManageProjectsPage(): React.ReactElement {
           <label className={styles.filterLabel}>
             <input
               type="checkbox"
-              checked={showCompleted}
-              onChange={(e) => setShowCompleted(e.target.checked)}
+              checked={list.showCompleted}
+              onChange={(e) => list.setShowCompleted(e.target.checked)}
             />
             {" "}Show completed
           </label>
         </div>
 
-        {showForm && (
+        {list.showForm && (
           <div className={styles.formWrapper}>
-            <ManageProjectForm
-              project={editingProject}
+            <ProjectBaseForm
+              project={list.editingProject}
               creatorId={creator.id}
-              onSuccess={handleFormSuccess}
-              onCancel={() => {
-                setShowForm(false);
-                setEditingProject(undefined);
-              }}
+              onSuccess={list.handleFormSuccess}
+              onCancel={list.handleFormCancel}
             />
           </div>
         )}
 
-        {isLoading ? (
+        {list.isLoading ? (
           <p className={styles.status}>Loading projects...</p>
-        ) : projects.length === 0 ? (
+        ) : list.projects.length === 0 ? (
           <div className={listingStyles.empty}>
             <FolderPlus size={32} aria-hidden="true" />
             <p>No projects yet. Create one to get started.</p>
           </div>
         ) : (
           <div className={styles.projectList}>
-            {projects.map((project) => (
-              <ManageProjectItem
+            {list.projects.map((project) => (
+              <ProjectBaseItem
                 key={project.id}
                 project={project}
-                creatorId={creator.id}
-                onEdit={handleEdit}
-                onToggleComplete={(p) => { void handleToggleComplete(p); }}
-                onDelete={(id) => { void handleDelete(id); }}
+                renderNameLink={(p) => (
+                  <Link
+                    to="/creators/$creatorId/manage/projects/$projectSlug"
+                    params={{ creatorId: creator.id, projectSlug: p.slug }}
+                    className={styles.projectName}
+                  >
+                    {p.name}
+                  </Link>
+                )}
+                styles={styles}
+                onEdit={list.handleEdit}
+                onToggleComplete={(p) => { void list.handleToggleComplete(p); }}
+                onDelete={(id) => { void list.handleDelete(id); }}
               />
             ))}
           </div>

@@ -414,29 +414,34 @@ export const deactivateLiveChannel = async (
 };
 
 /**
- * Ensure a broadcast channel exists. Idempotent — creates on first call,
- * updates name and activates if inactive.
+ * Ensure a platform-owned channel of `role` exists for an SRS stream name.
+ * Idempotent: the first call creates the channel; a later call renames it,
+ * reactivates it if inactive and, for a broadcast channel, re-syncs the default
+ * playout channel it carries (cleared when none is given). A playout channel
+ * never carries one, so its update leaves that column alone.
+ *
+ * A failed read or write is logged and returned as `CHANNEL_ENSURE_ERROR`.
  */
-export const ensureBroadcast = async (opts: {
+const ensurePlatformChannel = async (opts: {
+  role: "broadcast" | "playout";
   name: string;
   srsStreamName: string;
   defaultPlayoutChannelId?: string;
 }): Promise<Result<{ channelId: string }, AppError>> => {
+  const { role, name, srsStreamName } = opts;
+  const defaultPlayoutColumns =
+    role === "broadcast" ? { defaultPlayoutChannelId: opts.defaultPlayoutChannelId ?? null } : {};
+
   try {
     const [existing] = await db
-      .select({ id: channels.id, isActive: channels.isActive })
+      .select({ id: channels.id })
       .from(channels)
-      .where(eq(channels.srsStreamName, opts.srsStreamName));
+      .where(eq(channels.srsStreamName, srsStreamName));
 
     if (existing) {
       await db
         .update(channels)
-        .set({
-          name: opts.name,
-          isActive: true,
-          defaultPlayoutChannelId: opts.defaultPlayoutChannelId ?? null,
-          updatedAt: new Date(),
-        })
+        .set({ name, isActive: true, updatedAt: new Date(), ...defaultPlayoutColumns })
         .where(eq(channels.id, existing.id));
       return ok({ channelId: existing.id });
     }
@@ -445,26 +450,37 @@ export const ensureBroadcast = async (opts: {
 
     await db.insert(channels).values({
       id: channelId,
-      name: opts.name,
+      name,
       ownership: "platform",
-      role: "broadcast",
-      srsStreamName: opts.srsStreamName,
+      role,
+      srsStreamName,
       isActive: true,
-      defaultPlayoutChannelId: opts.defaultPlayoutChannelId ?? null,
+      ...defaultPlayoutColumns,
     });
 
     return ok({ channelId });
   } catch (e) {
-    rootLogger.error({ err: e }, "Failed to ensure broadcast channel");
+    rootLogger.error({ err: e }, `Failed to ensure ${role} channel`);
     return err(
       new AppError(
         "CHANNEL_ENSURE_ERROR",
-        "Failed to ensure broadcast channel",
+        `Failed to ensure ${role} channel`,
         500,
       ),
     );
   }
 };
+
+/**
+ * Ensure a broadcast channel exists. Idempotent — creates on first call,
+ * updates name and activates if inactive.
+ */
+export const ensureBroadcast = async (opts: {
+  name: string;
+  srsStreamName: string;
+  defaultPlayoutChannelId?: string;
+}): Promise<Result<{ channelId: string }, AppError>> =>
+  ensurePlatformChannel({ ...opts, role: "broadcast" });
 
 /**
  * Ensure a playout channel exists. Idempotent — creates on first call, activates if inactive.
@@ -473,44 +489,8 @@ export const ensureBroadcast = async (opts: {
 export const ensurePlayout = async (opts: {
   name: string;
   srsStreamName: string;
-}): Promise<Result<{ channelId: string }, AppError>> => {
-  try {
-    const [existing] = await db
-      .select({ id: channels.id, isActive: channels.isActive })
-      .from(channels)
-      .where(eq(channels.srsStreamName, opts.srsStreamName));
-
-    if (existing) {
-      await db
-        .update(channels)
-        .set({ name: opts.name, isActive: true, updatedAt: new Date() })
-        .where(eq(channels.id, existing.id));
-      return ok({ channelId: existing.id });
-    }
-
-    const channelId = randomUUID();
-
-    await db.insert(channels).values({
-      id: channelId,
-      name: opts.name,
-      ownership: "platform",
-      role: "playout",
-      srsStreamName: opts.srsStreamName,
-      isActive: true,
-    });
-
-    return ok({ channelId });
-  } catch (e) {
-    rootLogger.error({ err: e }, "Failed to ensure playout channel");
-    return err(
-      new AppError(
-        "CHANNEL_ENSURE_ERROR",
-        "Failed to ensure playout channel",
-        500,
-      ),
-    );
-  }
-};
+}): Promise<Result<{ channelId: string }, AppError>> =>
+  ensurePlatformChannel({ ...opts, role: "playout" });
 
 /**
  * Deactivate a playout channel and regenerate the rendered Liquidsoap config.

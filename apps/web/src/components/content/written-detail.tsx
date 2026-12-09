@@ -2,6 +2,7 @@ import type React from "react";
 import type { FeedItem, SubscriptionPlan, Visibility } from "@snc/shared";
 import { MAX_BODY_LENGTH } from "@snc/shared";
 
+import { splitBodyParagraphs } from "../../lib/format.js";
 import { ContentMeta } from "./content-meta.js";
 import { EditableContentMeta } from "./editable-content-meta.js";
 import { ThumbnailEditSection } from "./thumbnail-edit-section.js";
@@ -44,9 +45,7 @@ export function WrittenDetail({
     return <WrittenLockedPreview item={item} plans={plans} />;
   }
 
-  const paragraphs = item.body
-    ? item.body.split(/\n\n+/).filter((p) => p.trim().length > 0)
-    : [];
+  const paragraphs = splitBodyParagraphs(item.body);
 
   return (
     <div className={styles.writtenDetail}>

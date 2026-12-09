@@ -18,12 +18,12 @@ import {
   removeQueued,
 } from "../playout-queue-transitions.js";
 import type { QueueRow, QueueSource } from "../playout-queue-transitions.js";
-import { autoFill, queueDepthBelowAutoFillThreshold } from "./auto-fill.js";
+import { autoFill } from "./auto-fill.js";
 import { resolvePoolScope } from "./pool-scope.js";
 import { pushPrefetchBuffer, resolveContentUri } from "./prefetch.js";
 import { toQueueEntry } from "./queue-projections.js";
 
-export type QueueControlLogger = {
+type QueueControlLogger = {
   info: (bindings: Record<string, unknown>, message: string) => void;
   warn: (bindings: Record<string, unknown>, message: string) => void;
   debug: (bindings: Record<string, unknown>, message: string) => void;
@@ -105,9 +105,7 @@ export const onTrackStarted = async (
 
   await promoteNext(channelId);
 
-  if (await queueDepthBelowAutoFillThreshold(channelId)) {
-    await autoFill(channelId, logger);
-  }
+  await autoFill(channelId, logger);
 
   await pushPrefetchBuffer(channelId, client, logger);
 
@@ -249,9 +247,7 @@ export const skip = async (
 
   await promoteNext(channelId);
 
-  if (await queueDepthBelowAutoFillThreshold(channelId)) {
-    await autoFill(channelId, logger);
-  }
+  await autoFill(channelId, logger);
 
   await pushPrefetchBuffer(channelId, client, logger);
 

@@ -73,6 +73,17 @@ export function truncateToWords(text: string, maxWords: number): string {
   return words.slice(0, maxWords).join(" ");
 }
 
+/**
+ * Split a written work's body into its paragraphs: one per block separated from
+ * the next by a blank line (two or more line breaks), with blocks that hold only
+ * whitespace dropped. A single line break stays inside a paragraph. A body that
+ * is missing yields no paragraphs.
+ */
+export function splitBodyParagraphs(body: string | null): string[] {
+  if (!body) return [];
+  return body.split(/\n\n+/).filter((paragraph) => paragraph.trim().length > 0);
+}
+
 /** Extract up to two uppercase initials from a display name. */
 export function getInitials(name: string): string {
   return name

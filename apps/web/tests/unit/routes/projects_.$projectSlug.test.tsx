@@ -84,7 +84,7 @@ vi.mock("../../../src/styles/listing-page.module.css", () => ({
   default: { heading: "heading", status: "status" },
 }));
 
-vi.mock("../../../src/routes/projects_.$projectSlug.module.css", () => ({
+vi.mock("../../../src/components/project/project-detail-view.module.css", () => ({
   default: {
     page: "page",
     backLink: "backLink",

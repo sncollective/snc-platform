@@ -11,7 +11,9 @@ export interface NewContentEmailData {
 // ── Public API ──
 
 /** Format a new content notification email. */
-export const formatNewContentEmail = (data: NewContentEmailData) => {
+export const formatNewContentEmail = (
+  data: NewContentEmailData,
+): { subject: string; html: string; text: string } => {
   const name = escapeHtml(data.creatorName);
   const title = escapeHtml(data.contentTitle);
   const url = escapeHtml(data.contentUrl);

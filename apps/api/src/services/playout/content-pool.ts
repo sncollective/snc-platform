@@ -15,7 +15,7 @@ import { content } from "../../db/schema/content.schema.js";
 import { channelContent } from "../../db/schema/playout-queue.schema.js";
 import { resolvePoolScope } from "./pool-scope.js";
 
-export type ContentPoolLogger = {
+type ContentPoolLogger = {
   warn: (bindings: Record<string, unknown>, message: string) => void;
 };
 

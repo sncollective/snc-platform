@@ -2,7 +2,11 @@ import { z } from "zod";
 
 import { UserSchema, RoleSchema } from "./auth.js";
 import { createPaginationQuery } from "./pagination.js";
-import { CreatorStatusSchema, CreatorProfileResponseSchema } from "./creator.js";
+import {
+  CreatorProfileResponseSchema,
+  CreatorStatusSchema,
+  HANDLE_REGEX,
+} from "./creator.js";
 
 // ── Public Schemas ──
 
@@ -46,7 +50,7 @@ export const AdminCreateCreatorSchema = z.object({
   displayName: z.string().min(1).max(100),
   handle: z
     .string()
-    .regex(/^[a-z0-9_-]{3,30}$/, "Handle must be 3–30 characters: lowercase letters, digits, _ or -")
+    .regex(HANDLE_REGEX, "Handle must be 3–30 characters: lowercase letters, digits, _ or -")
     .optional(),
 });
 

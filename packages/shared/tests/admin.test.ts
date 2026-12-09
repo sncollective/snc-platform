@@ -1,12 +1,15 @@
+import type { ZodString } from "zod";
 import { describe, it, expect } from "vitest";
 
 import {
+  AdminCreateCreatorSchema,
   AdminUserSchema,
   AdminUsersQuerySchema,
   AdminUsersResponseSchema,
   AssignRoleRequestSchema,
   RevokeRoleRequestSchema,
   AdminUserResponseSchema,
+  HANDLE_REGEX,
   type AdminUser,
   type AdminUsersQuery,
   type AdminUsersResponse,
@@ -77,6 +80,42 @@ describe("AdminUserSchema", () => {
       AdminUserSchema.parse({ ...VALID_ADMIN_USER, email: "not-an-email" }),
     ).toThrow();
   });
+});
+
+describe("AdminCreateCreatorSchema", () => {
+  const HANDLE_RULE = "Handle must be 3–30 characters: lowercase letters, digits, _ or -";
+
+  /** The pattern a `z.string().regex(...)` field validates with. */
+  const regexPatternOf = (field: ZodString): RegExp | undefined => {
+    for (const check of field._zod.def.checks ?? []) {
+      const def = check._zod.def as { format?: unknown; pattern?: unknown };
+      if (def.format === "regex" && def.pattern instanceof RegExp) return def.pattern;
+    }
+    return undefined;
+  };
+
+  it("validates the handle with the shared creator handle rule, not a copy of it", () => {
+    // Identity, not an equal source: a second copy of the pattern would keep
+    // accepting handles the creator profile had stopped accepting.
+    expect(regexPatternOf(AdminCreateCreatorSchema.shape.handle.unwrap())).toBe(HANDLE_REGEX);
+  });
+
+  it("accepts a well-formed handle and an omitted one", () => {
+    const withHandle = AdminCreateCreatorSchema.parse({ displayName: "Maya", handle: "maya_dj-01" });
+    expect(withHandle.handle).toBe("maya_dj-01");
+    expect(AdminCreateCreatorSchema.parse({ displayName: "Maya" }).handle).toBeUndefined();
+  });
+
+  it.each(["ab", "maya_dj-01-with-a-handle-far-longer-than-allowed", "Maya", "maya dj"])(
+    'rejects handle "%s" with the shared rule message',
+    (handle) => {
+      const result = AdminCreateCreatorSchema.safeParse({ displayName: "Maya", handle });
+      expect(result.success).toBe(false);
+      expect(HANDLE_REGEX.test(handle)).toBe(false);
+      if (result.success) return;
+      expect(result.error.issues[0]?.message).toBe(HANDLE_RULE);
+    },
+  );
 });
 
 describe("AdminUsersQuerySchema", () => {

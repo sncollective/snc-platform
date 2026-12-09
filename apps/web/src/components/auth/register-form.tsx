@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type React from "react";
 import type { FormEvent } from "react";
 
 import { useNavigate } from "@tanstack/react-router";
@@ -28,7 +29,7 @@ type FieldErrors = Partial<Record<"name" | "email" | "password", string>>;
 
 // ── Public API ──
 
-export function RegisterForm() {
+export function RegisterForm(): React.ReactElement {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");

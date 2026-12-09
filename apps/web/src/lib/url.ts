@@ -24,6 +24,15 @@ const MAX_OIDC_PARAM_LENGTH = 2048;
 
 // ── Public API ──
 
+/**
+ * The current page's path: `window.location.pathname` in the browser, an empty
+ * string during server rendering. Read when called, so an event handler that
+ * builds browser-side metadata sees the page the visitor is on.
+ */
+export function getCurrentPathname(): string {
+  return typeof window === "undefined" ? "" : window.location.pathname;
+}
+
 /** Navigate to an external URL via full page load. */
 export function navigateExternal(url: string): void {
   window.location.href = url;

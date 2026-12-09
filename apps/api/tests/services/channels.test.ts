@@ -660,6 +660,53 @@ describe("channel service", () => {
       expect(mockDbUpdate).toHaveBeenCalledTimes(1);
       expect(mockDbInsert).not.toHaveBeenCalled();
     });
+
+    it("renames and reactivates an existing channel and re-syncs its default playout channel", async () => {
+      const existingChannel = { id: "broadcast-existing", isActive: false };
+      const update = buildUpdateSetWhereChain();
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([existingChannel]));
+      mockDbUpdate.mockReturnValueOnce(update);
+
+      const { ensureBroadcast } = await setupService();
+      await ensureBroadcast({ name: "S/NC TV", srsStreamName: "snc-tv", defaultPlayoutChannelId: "playout-1" });
+
+      expect(update.set).toHaveBeenCalledWith({
+        name: "S/NC TV",
+        isActive: true,
+        defaultPlayoutChannelId: "playout-1",
+        updatedAt: expect.any(Date),
+      });
+    });
+
+    it("clears the default playout channel of an existing channel when none is given", async () => {
+      const update = buildUpdateSetWhereChain();
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([{ id: "broadcast-existing", isActive: true }]));
+      mockDbUpdate.mockReturnValueOnce(update);
+
+      const { ensureBroadcast } = await setupService();
+      await ensureBroadcast({ name: "S/NC TV", srsStreamName: "snc-tv" });
+
+      expect(update.set).toHaveBeenCalledWith({
+        name: "S/NC TV",
+        isActive: true,
+        defaultPlayoutChannelId: null,
+        updatedAt: expect.any(Date),
+      });
+    });
+
+    it("returns CHANNEL_ENSURE_ERROR when the lookup fails", async () => {
+      mockDbSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockRejectedValue(new Error("down")) }),
+      });
+
+      const { ensureBroadcast } = await setupService();
+      const result = await ensureBroadcast({ name: "S/NC TV", srsStreamName: "snc-tv" });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.code).toBe("CHANNEL_ENSURE_ERROR");
+      expect(result.error.message).toBe("Failed to ensure broadcast channel");
+    });
   });
 
   describe("selectDefaultChannel with broadcast", () => {
@@ -723,6 +770,50 @@ describe("channel service", () => {
       expect(result.ok).toBe(true);
       expect(mockDbUpdate).toHaveBeenCalledTimes(1);
       expect(mockDbInsert).not.toHaveBeenCalled();
+    });
+
+    it("creates channel with playout role and platform ownership", async () => {
+      const insert = buildInsertValuesChain();
+      const values = vi.mocked(insert.values);
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([]));
+      mockDbInsert.mockReturnValueOnce(insert);
+
+      const { ensurePlayout } = await setupService();
+      await ensurePlayout({ name: "S/NC Radio", srsStreamName: "channel-main" });
+
+      expect(values).toHaveBeenCalledWith(
+        expect.objectContaining({ ownership: "platform", role: "playout", isActive: true }),
+      );
+    });
+
+    it("renames and reactivates an existing channel without writing a default playout channel", async () => {
+      // A playout channel never carries one; the update leaves the column alone.
+      const update = buildUpdateSetWhereChain();
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([{ id: "channel-existing", isActive: false }]));
+      mockDbUpdate.mockReturnValueOnce(update);
+
+      const { ensurePlayout } = await setupService();
+      await ensurePlayout({ name: "S/NC Radio", srsStreamName: "channel-main" });
+
+      expect(update.set).toHaveBeenCalledWith({
+        name: "S/NC Radio",
+        isActive: true,
+        updatedAt: expect.any(Date),
+      });
+    });
+
+    it("returns CHANNEL_ENSURE_ERROR when the lookup fails", async () => {
+      mockDbSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({ where: vi.fn().mockRejectedValue(new Error("down")) }),
+      });
+
+      const { ensurePlayout } = await setupService();
+      const result = await ensurePlayout({ name: "S/NC Radio", srsStreamName: "channel-main" });
+
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.code).toBe("CHANNEL_ENSURE_ERROR");
+      expect(result.error.message).toBe("Failed to ensure playout channel");
     });
   });
 });

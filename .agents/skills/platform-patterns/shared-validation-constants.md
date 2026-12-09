@@ -52,7 +52,7 @@ export const UpdateCreatorProfileSchema = z.object({
 ```
 
 ### Example 2: PLATFORM_CONFIG imported by frontend zod/mini schema
-**File**: `apps/web/src/routes/creators/$creatorId/manage/settings.tsx:7-12,121-125`
+**File**: `apps/web/src/routes/creators/$creatorId/manage/settings.tsx:7-10,102-106`
 ```typescript
 // Imported from shared — same config object, not a local copy
 import {
@@ -72,7 +72,7 @@ if (config.urlPattern && !config.urlPattern.test(trimmedUrl)) {
 ```
 
 ### Example 3: SOCIAL_PLATFORMS drives UI options
-**File**: `apps/web/src/routes/creators/$creatorId/manage/settings.tsx:334-338`
+**File**: `apps/web/src/routes/creators/$creatorId/manage/settings.tsx:315-319`
 ```typescript
 // SOCIAL_PLATFORMS const-tuple from @snc/shared populates the <select>
 // PLATFORM_CONFIG provides the human-readable display name for each option
@@ -82,6 +82,20 @@ if (config.urlPattern && !config.urlPattern.test(trimmedUrl)) {
   </option>
 ))}
 ```
+
+### Example 4: HANDLE_REGEX shared by every handle rule
+**File**: `packages/shared/src/creator.ts:113,134`, `packages/shared/src/admin.ts:53`, `apps/web/src/components/creator/create-creator-form.tsx:29`
+```typescript
+// Defined once in @snc/shared
+export const HANDLE_REGEX = /^[a-z0-9_-]{3,30}$/;
+
+// Server: the profile update schema and the admin create-creator schema both import it
+handle: z.string().regex(HANDLE_REGEX, "Handle must be 3–30 characters: lowercase letters, digits, _ or -").optional();
+
+// Client: the create-creator form's zod/mini schema imports the same RegExp
+handle: z.string().check(regex(HANDLE_REGEX, "Handle must be 3–30 characters: lowercase letters, digits, _ or -")),
+```
+An inlined copy of the pattern in a second schema is equal to the shared one only until the rule changes; `packages/shared/tests/admin.test.ts` asserts the admin schema's check is the shared `RegExp` object itself.
 
 ## When to Use
 - When a field has a non-trivial validation rule (regex, enum, custom constraint) that must run on both client and server

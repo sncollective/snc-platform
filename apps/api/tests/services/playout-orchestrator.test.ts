@@ -939,7 +939,7 @@ describe("playout orchestrator", () => {
       // 1. Find playing entry → [playingEntry]
       // 2. Resolve the playing entry's track (item-1) → [item row]
       // 3. Find next queued → []
-      // 4. Queue depth check → above threshold
+      // 4. autoFill depth check → at threshold, so no candidates are queried
       // 5. pushPrefetchBuffer unpushed → []
       mockDbSelect
         .mockReturnValueOnce({
@@ -1058,10 +1058,8 @@ describe("playout orchestrator", () => {
       // Select calls in order:
       // 1. Find playing entry → none
       // 2. Find next queued → none
-      // 3. Queue depth check → below threshold (2)
-      // 4. autoFill: depth check (in autoFill fn) → also low
-      // 5. autoFill: max position query
-      // 6. pushPrefetchBuffer unpushed → []
+      // 3. autoFill: depth check → below threshold (2)
+      // 4. pushPrefetchBuffer unpushed → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
@@ -1075,11 +1073,6 @@ describe("playout orchestrator", () => {
                 limit: vi.fn().mockResolvedValue([]),
               }),
             }),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ count: 2 }]),
           }),
         })
         .mockReturnValueOnce({

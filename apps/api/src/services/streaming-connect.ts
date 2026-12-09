@@ -16,17 +16,20 @@ export interface ConnectStartResult {
 }
 
 export interface StreamingCredentials {
-  platform: "twitch" | "youtube";
+  platform: ConnectPlatform;
   rtmpUrl: string;
   streamKey: string;
 }
+
+/** A streaming platform with an OAuth connect flow. */
+type ConnectPlatform = "twitch" | "youtube";
 
 // ── CSRF State Store ──
 
 interface StateEntry {
   userId: string;
   creatorId: string;
-  platform: "twitch" | "youtube";
+  platform: ConnectPlatform;
   expiresAt: number;
 }
 
@@ -37,8 +40,38 @@ const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 // ── Private Helpers ──
 
 /** Build the OAuth redirect URI for a given streaming platform. */
-const buildRedirectUri = (platform: "twitch" | "youtube"): string =>
+const buildRedirectUri = (platform: ConnectPlatform): string =>
   `${config.BETTER_AUTH_URL}/api/streaming/connect/${platform}/callback`;
+
+/**
+ * Resolve the CSRF state a callback echoes to the user and creator that started
+ * the connect flow, and consume it so the same callback cannot be replayed.
+ *
+ * An unknown state is refused and leaves the store untouched. An expired state,
+ * or one issued for another platform, is refused and discarded. The error code
+ * carries the handling platform's name (`TWITCH_INVALID_STATE`,
+ * `YOUTUBE_STATE_EXPIRED`, …): the callback routes match on it to redirect to
+ * login instead of raising the error.
+ */
+const consumeConnectState = (state: string, platform: ConnectPlatform): Result<StateEntry> => {
+  const stateError = (suffix: string, message: string): AppError =>
+    new AppError(`${platform.toUpperCase()}_${suffix}`, message, 400);
+
+  const entry = stateStore.get(state);
+  if (!entry) {
+    return err(stateError("INVALID_STATE", "Invalid or expired OAuth state"));
+  }
+  if (Date.now() > entry.expiresAt) {
+    stateStore.delete(state);
+    return err(stateError("STATE_EXPIRED", "OAuth state has expired"));
+  }
+  if (entry.platform !== platform) {
+    stateStore.delete(state);
+    return err(stateError("WRONG_PLATFORM", "State was issued for a different platform"));
+  }
+  stateStore.delete(state);
+  return ok(entry);
+};
 
 // ── Twitch ──
 
@@ -82,21 +115,9 @@ export async function handleTwitchCallback(
   code: string,
   state: string,
 ): Promise<Result<{ credentials: StreamingCredentials; userId: string; creatorId: string }>> {
-  const entry = stateStore.get(state);
-  if (!entry) {
-    return err(new AppError("TWITCH_INVALID_STATE", "Invalid or expired OAuth state", 400));
-  }
-  if (Date.now() > entry.expiresAt) {
-    stateStore.delete(state);
-    return err(new AppError("TWITCH_STATE_EXPIRED", "OAuth state has expired", 400));
-  }
-  if (entry.platform !== "twitch") {
-    stateStore.delete(state);
-    return err(new AppError("TWITCH_WRONG_PLATFORM", "State was issued for a different platform", 400));
-  }
-  stateStore.delete(state);
-
-  const { userId, creatorId } = entry;
+  const stateResult = consumeConnectState(state, "twitch");
+  if (!stateResult.ok) return stateResult;
+  const { userId, creatorId } = stateResult.value;
 
   if (!config.TWITCH_CLIENT_ID || !config.TWITCH_CLIENT_SECRET) {
     return err(new AppError("TWITCH_NOT_CONFIGURED", "Twitch is not configured", 503));
@@ -237,21 +258,9 @@ export async function handleYouTubeCallback(
   code: string,
   state: string,
 ): Promise<Result<{ credentials: StreamingCredentials; userId: string; creatorId: string }>> {
-  const entry = stateStore.get(state);
-  if (!entry) {
-    return err(new AppError("YOUTUBE_INVALID_STATE", "Invalid or expired OAuth state", 400));
-  }
-  if (Date.now() > entry.expiresAt) {
-    stateStore.delete(state);
-    return err(new AppError("YOUTUBE_STATE_EXPIRED", "OAuth state has expired", 400));
-  }
-  if (entry.platform !== "youtube") {
-    stateStore.delete(state);
-    return err(new AppError("YOUTUBE_WRONG_PLATFORM", "State was issued for a different platform", 400));
-  }
-  stateStore.delete(state);
-
-  const { userId, creatorId } = entry;
+  const stateResult = consumeConnectState(state, "youtube");
+  if (!stateResult.ok) return stateResult;
+  const { userId, creatorId } = stateResult.value;
 
   if (!config.YOUTUBE_CLIENT_ID || !config.YOUTUBE_CLIENT_SECRET) {
     return err(new AppError("YOUTUBE_NOT_CONFIGURED", "YouTube is not configured", 503));

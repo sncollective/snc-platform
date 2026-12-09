@@ -162,6 +162,31 @@ describe("handleTwitchCallback", () => {
     expect(result.error.code).toBe("TWITCH_WRONG_PLATFORM");
   });
 
+  it("refuses a state a completed callback has already consumed", async () => {
+    const { startTwitchConnect, handleTwitchCallback } = await setupService();
+
+    const startResult = startTwitchConnect("user-1", "creator-1");
+    if (!startResult.ok) throw new Error("expected a started connect flow");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "token" }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{ id: "broadcaster-123" }] }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ data: [{ stream_key: "live_abc123" }] }) });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect((await handleTwitchCallback("auth-code", startResult.value.state)).ok).toBe(true);
+    const fetchCalls = fetchMock.mock.calls.length;
+
+    // The same callback is delivered again: the state is gone, so no token is requested.
+    const replay = await handleTwitchCallback("auth-code", startResult.value.state);
+
+    expect(replay.ok).toBe(false);
+    if (replay.ok) return;
+    expect(replay.error.code).toBe("TWITCH_INVALID_STATE");
+    expect(fetchMock.mock.calls.length).toBe(fetchCalls);
+    vi.unstubAllGlobals();
+  });
+
   it("returns error when token exchange fails", async () => {
     const { startTwitchConnect, handleTwitchCallback } = await setupService();
 
@@ -296,6 +321,56 @@ describe("handleYouTubeCallback", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error.code).toBe("YOUTUBE_INVALID_STATE");
+  });
+
+  it("returns error for expired state", async () => {
+    const { startYouTubeConnect, handleYouTubeCallback } = await setupService();
+
+    const startResult = startYouTubeConnect("user-1", "creator-1");
+    if (!startResult.ok) throw new Error("expected a started connect flow");
+
+    // Advance time past TTL
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(11 * 60 * 1000);
+
+    const result = await handleYouTubeCallback("code", startResult.value.state);
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("YOUTUBE_STATE_EXPIRED");
+    expect(result.error.statusCode).toBe(400);
+    vi.useRealTimers();
+  });
+
+  it("refuses a state a completed callback has already consumed", async () => {
+    const { startYouTubeConnect, handleYouTubeCallback } = await setupService();
+
+    const startResult = startYouTubeConnect("user-1", "creator-1");
+    if (!startResult.ok) throw new Error("expected a started connect flow");
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ access_token: "token" }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          items: [
+            { cdn: { ingestionInfo: { ingestionAddress: "rtmp://a.rtmp.youtube.com/live2", streamName: "key" } } },
+          ],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect((await handleYouTubeCallback("yt-code", startResult.value.state)).ok).toBe(true);
+    const fetchCalls = fetchMock.mock.calls.length;
+
+    // The same callback is delivered again: the state is gone, so no token is requested.
+    const replay = await handleYouTubeCallback("yt-code", startResult.value.state);
+
+    expect(replay.ok).toBe(false);
+    if (replay.ok) return;
+    expect(replay.error.code).toBe("YOUTUBE_INVALID_STATE");
+    expect(fetchMock.mock.calls.length).toBe(fetchCalls);
+    vi.unstubAllGlobals();
   });
 
   it("returns error when state was issued for wrong platform", async () => {

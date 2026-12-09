@@ -13,7 +13,9 @@ export interface InviteEmailData {
 // ── Public API ──
 
 /** Format an invite email with accept link. */
-export const formatInviteEmail = (data: InviteEmailData) => {
+export const formatInviteEmail = (
+  data: InviteEmailData,
+): { subject: string; html: string; text: string } => {
   const rawAcceptUrl = `${getFrontendBaseUrl()}/invite/${encodeURIComponent(data.token)}`;
   const acceptUrl = escapeHtml(rawAcceptUrl);
 

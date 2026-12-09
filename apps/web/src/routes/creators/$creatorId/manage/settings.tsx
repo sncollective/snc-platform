@@ -1,5 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { createFileRoute, getRouteApi } from "@tanstack/react-router";
+import { useState } from "react";
 import type { FormEvent } from "react";
 import type React from "react";
 import { z, safeParse } from "zod/mini";
@@ -10,13 +10,12 @@ import {
   MAX_SOCIAL_LINKS,
   FEDERATION_DOMAIN,
 } from "@snc/shared";
-import type { SocialLink, SocialPlatform } from "@snc/shared";
+import type { CreatorProfileResponse, SocialLink, SocialPlatform } from "@snc/shared";
 
 import { FediverseAddress } from "../../../../components/federation/fediverse-address.js";
 import { extractFieldErrors } from "../../../../lib/form-utils.js";
 import { isFeatureEnabled } from "../../../../lib/config.js";
 import {
-  fetchCreatorProfile,
   updateCreatorProfile,
   uploadCreatorAvatar,
   uploadCreatorBanner,
@@ -40,6 +39,8 @@ const URL_SCHEMA = z.object({
 
 // ── Route ──
 
+const manageRoute = getRouteApi("/creators/$creatorId/manage");
+
 export const Route = createFileRoute("/creators/$creatorId/manage/settings")({
   component: ManageSettingsPage,
 });
@@ -47,14 +48,23 @@ export const Route = createFileRoute("/creators/$creatorId/manage/settings")({
 // ── Component ──
 
 function ManageSettingsPage(): React.ReactElement {
-  const { creatorId } = Route.useParams();
+  const { creator } = manageRoute.useLoaderData();
+
+  // The form keeps its own copy of the profile. Keyed on the creator, a move to
+  // another creator's console starts from that creator's profile rather than
+  // showing the previous creator's fields.
+  return <SettingsForm key={creator.id} creator={creator} />;
+}
+
+function SettingsForm({ creator }: { readonly creator: CreatorProfileResponse }): React.ReactElement {
+  const creatorId = creator.id;
 
   // ── Profile Fields State ──
-  const [displayName, setDisplayName] = useState("");
-  const [handle, setHandle] = useState("");
-  const [bio, setBio] = useState("");
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState(creator.displayName);
+  const [handle, setHandle] = useState(creator.handle ?? "");
+  const [bio, setBio] = useState(creator.bio ?? "");
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(creator.avatarUrl);
+  const [bannerUrl, setBannerUrl] = useState<string | null>(creator.bannerUrl);
 
   // ── Image Upload State ──
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
@@ -63,7 +73,7 @@ function ManageSettingsPage(): React.ReactElement {
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
 
   // ── Social Links State ──
-  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([]);
+  const [socialLinks, setSocialLinks] = useState<SocialLink[]>([...creator.socialLinks]);
   const [newPlatform, setNewPlatform] = useState<SocialPlatform>("bandcamp");
   const [newUrl, setNewUrl] = useState("");
   const [newLabel, setNewLabel] = useState("");
@@ -73,35 +83,6 @@ function ManageSettingsPage(): React.ReactElement {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
   const [serverError, setServerError] = useState("");
-
-  // ── Load Profile ──
-  useEffect(() => {
-    if (!creatorId) return;
-    let cancelled = false;
-
-    async function loadProfile(): Promise<void> {
-      try {
-        const profile = await fetchCreatorProfile(creatorId);
-        if (cancelled) return;
-        setDisplayName(profile.displayName);
-        setHandle(profile.handle ?? "");
-        setBio(profile.bio ?? "");
-        setAvatarUrl(profile.avatarUrl);
-        setBannerUrl(profile.bannerUrl);
-        setSocialLinks([...profile.socialLinks]);
-        setSuccessMessage("");
-        setServerError("");
-      } catch {
-        if (!cancelled) setServerError("Failed to load profile");
-      }
-    }
-
-    void loadProfile();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creatorId]);
 
   // ── Add Link Handler ──
   const handleAddLink = (): void => {

@@ -1,15 +1,9 @@
 import { createContext, useContext } from "react";
 import type React from "react";
-import type {
-  ChannelContent,
-  ChannelQueueStatus,
-  PlayoutQueueEntry,
-  PoolCandidate,
-  QueueInsertSource,
-} from "@snc/shared";
 
 import * as adminChannels from "../../lib/playout-channels.js";
 import * as creatorChannels from "../../lib/creator-playout-channels.js";
+import type { PlayoutChannelApi } from "../../lib/playout-channel-api.js";
 
 // ── Contract ──
 
@@ -22,41 +16,10 @@ import * as creatorChannels from "../../lib/creator-playout-channels.js";
  * `creator-playout-channels.ts` functions (`/api/creator/playout/*`). One surface,
  * two mounts, no admin-endpoint footgun in the creator path.
  *
- * The eight functions are exactly those the surface and its pickers
- * (`ContentSearchPicker`, `AddContentForm`) call — both libs satisfy this interface.
+ * The contract is the playout channel client itself: its functions are exactly
+ * those the surface and its pickers (`ContentSearchPicker`, `AddContentForm`) call.
  */
-export interface EditorialApi {
-  readonly fetchChannelQueue: (
-    channelId: string,
-    signal?: AbortSignal,
-  ) => Promise<ChannelQueueStatus>;
-  readonly fetchChannelContent: (
-    channelId: string,
-    signal?: AbortSignal,
-  ) => Promise<{ items: ChannelContent[] }>;
-  readonly searchAvailableContent: (
-    channelId: string,
-    query: string,
-    signal?: AbortSignal,
-  ) => Promise<{ items: PoolCandidate[] }>;
-  readonly skipChannelTrack: (channelId: string) => Promise<void>;
-  readonly insertQueueItem: (
-    channelId: string,
-    source: QueueInsertSource,
-    position?: number,
-  ) => Promise<PlayoutQueueEntry>;
-  readonly removeQueueItem: (channelId: string, entryId: string) => Promise<void>;
-  readonly assignChannelContent: (
-    channelId: string,
-    playoutItemIds?: string[],
-    contentIds?: string[],
-  ) => Promise<void>;
-  readonly removeChannelContent: (
-    channelId: string,
-    playoutItemIds?: string[],
-    contentIds?: string[],
-  ) => Promise<void>;
-}
+export type EditorialApi = PlayoutChannelApi;
 
 // ── Bundles ──
 

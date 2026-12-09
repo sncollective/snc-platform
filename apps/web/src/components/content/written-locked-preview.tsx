@@ -1,7 +1,7 @@
 import type React from "react";
 import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
-import { truncateToWords } from "../../lib/format.js";
+import { splitBodyParagraphs, truncateToWords } from "../../lib/format.js";
 import { ContentMeta } from "./content-meta.js";
 import { SubscribeCta } from "./subscribe-cta.js";
 import styles from "./written-detail.module.css";
@@ -24,9 +24,7 @@ export function WrittenLockedPreview({ item, plans }: WrittenLockedPreviewProps)
   const previewText = item.body
     ? truncateToWords(item.body, TRUNCATE_WORD_COUNT)
     : "";
-  const previewParagraphs = previewText
-    .split(/\n\n+/)
-    .filter((p) => p.trim().length > 0);
+  const previewParagraphs = splitBodyParagraphs(previewText);
 
   return (
     <div className={styles.writtenDetail}>

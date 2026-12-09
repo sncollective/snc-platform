@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
 import { useGlobalPlayer } from "../../contexts/global-player-context.js";
+import { splitBodyParagraphs } from "../../lib/format.js";
 import { ContentMeta } from "./content-meta.js";
 import { WrittenLockedPreview } from "./written-locked-preview.js";
 import styles from "./written-detail.module.css";
@@ -31,9 +32,7 @@ export function WrittenDetailView({ item, locked, plans }: WrittenDetailViewProp
     return <WrittenLockedPreview item={item} plans={plans} />;
   }
 
-  const paragraphs = item.body
-    ? item.body.split(/\n\n+/).filter((p) => p.trim().length > 0)
-    : [];
+  const paragraphs = splitBodyParagraphs(item.body);
 
   return (
     <div className={styles.writtenDetail}>

@@ -4,6 +4,7 @@ import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
 import { useGlobalPlayer } from "../../contexts/global-player-context.js";
 import type { MediaMetadata } from "../../contexts/global-player-context.js";
+import { getCurrentPathname } from "../../lib/url.js";
 import { ContentMeta } from "./content-meta.js";
 import { ContentFooter } from "./content-footer.js";
 import { AudioLockedView } from "./audio-locked-view.js";
@@ -75,7 +76,7 @@ export function AudioDetailView({ item, locked, plans }: AudioDetailViewProps): 
     );
   }
 
-  const contentUrl = typeof window !== "undefined" ? window.location.pathname : "";
+  const contentUrl = getCurrentPathname();
   const audioMetadata: MediaMetadata = {
     id: item.id,
     contentType: "audio",
