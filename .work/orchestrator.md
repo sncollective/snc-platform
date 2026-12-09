@@ -65,14 +65,14 @@ completed runs explicitly with `observe <id> <log> --harness pi --exit-status
 A reviewer receives `brief <id> --review NAME --text`. Where the harness
 supports schema-validating output, return the verdict and exact Markdown body
 as data. When launching a headless reviewer as a proxy from the orchestrating
-session, set `NEXTUP_AUTO_OBSERVE=0` on the proxy `brief --review` / `report
+session, set `NEXTUP_PASSIVE_OBSERVE=0` on the proxy `brief --review` / `report
 --review` calls and record the reviewer's own output with `observe --review`
 so passive capture does not attribute the review to the orchestrator's session.
 For example, with standalone OAuth Claude Code (always unset API key vars and
 never pass `--bare`) or Antigravity:
 
 ```sh
-NEXTUP_AUTO_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text > review.md
+NEXTUP_PASSIVE_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text > review.md
 schema='{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"body":{"type":"string"}},"required":["verdict","body"]}'
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN \
   claude -p --model sonnet --no-session-persistence \
@@ -90,7 +90,7 @@ nextup --root <root> observe <id> review.json --harness agy --review <name> --ex
 Read `.structured_output.verdict` and `.structured_output.body` from the
 result. A tool-enabled worker can instead write `review-body.md` and return
 only its verdict. Record the body and verdict through `report --review`
-(passing `NEXTUP_AUTO_OBSERVE=0` when already observed above); never scrape a
+(passing `NEXTUP_PASSIVE_OBSERVE=0` when already observed above); never scrape a
 verdict from conversational narration. For an interactive or discoverable review
 session, `report --review` harvests it passively. Run `check` again after
 `report --review` when a declared check reads observations (such as
