@@ -8,7 +8,7 @@ import { RouteErrorBoundary } from "../../components/error/route-error-boundary.
 import { CreatorCard } from "../../components/creator/creator-card.js";
 import { CreateCreatorForm } from "../../components/creator/create-creator-form.js";
 import { fetchApiServer } from "../../lib/api-server.js";
-import { getCreatorsViewModeServer } from "../../lib/creators-view-mode.server.js";
+import { getCreatorsViewModeServer } from "../../lib/creators-view-mode-server.js";
 import {
   CREATORS_VIEW_MODE_COOKIE,
   serializeCreatorsViewModeCookie,

@@ -11,6 +11,11 @@ import {
  * server function also runs through RPC during client navigation, where the
  * browser supplies its cookies to that request. Outside a request context it
  * safely falls back to grid.
+ *
+ * This module is deliberately `-server.ts` rather than `.server.ts`: the
+ * creators route imports it in its loader, which is bundled for client
+ * navigation too, and TanStack Start's import protection denies client
+ * imports of dot-server modules.
  */
 export const getCreatorsViewModeServer = createServerFn({ method: "GET" })
   .handler(async (): Promise<CreatorsViewMode> => {

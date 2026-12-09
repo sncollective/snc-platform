@@ -25,7 +25,7 @@ vi.mock("@tanstack/react-start", () => ({
   }),
 }));
 
-await import("../../../src/lib/creators-view-mode.server.js");
+await import("../../../src/lib/creators-view-mode-server.js");
 
 describe("parseCreatorsViewModeCookie", () => {
   it.each([

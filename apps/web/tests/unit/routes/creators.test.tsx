@@ -28,7 +28,7 @@ vi.mock("../../../../src/lib/api-server.js", () => ({
   fetchApiServer: vi.fn(),
 }));
 
-vi.mock("../../../src/lib/creators-view-mode.server.js", () => ({
+vi.mock("../../../src/lib/creators-view-mode-server.js", () => ({
   getCreatorsViewModeServer: vi.fn(),
 }));
 
