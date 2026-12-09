@@ -98,6 +98,24 @@ export function ChatPanel({
     (r) => !r.closedAt && (r.type === "platform" || r.channelId === channelId),
   );
 
+  const handleRoomTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ): void => {
+    let targetIndex: number | null = null;
+    if (event.key === "ArrowRight") targetIndex = (index + 1) % visibleRooms.length;
+    if (event.key === "ArrowLeft") targetIndex = (index - 1 + visibleRooms.length) % visibleRooms.length;
+    if (event.key === "Home") targetIndex = 0;
+    if (event.key === "End") targetIndex = visibleRooms.length - 1;
+    if (targetIndex === null) return;
+
+    event.preventDefault();
+    const targetRoom = visibleRooms[targetIndex];
+    if (!targetRoom) return;
+    actions.setActiveRoom(targetRoom.id);
+    document.getElementById(`chat-room-tab-${targetRoom.id}`)?.focus();
+  };
+
   return (
     <div className={styles.panel}>
       {/* Tab bar with optional collapse button */}
@@ -113,20 +131,27 @@ export function ChatPanel({
             {"→"}
           </button>
         )}
-        {visibleRooms.map((room) => (
-          <button
-            key={room.id}
-            type="button"
-            className={
-              room.id === state.activeRoomId
-                ? styles.tabActive
-                : styles.tab
-            }
-            onClick={() => actions.setActiveRoom(room.id)}
-          >
-            {room.name}
-          </button>
-        ))}
+        <div className={styles.roomTabs} role="tablist" aria-label="Chat rooms">
+          {visibleRooms.map((room, index) => (
+            <button
+              key={room.id}
+              id={`chat-room-tab-${room.id}`}
+              type="button"
+              role="tab"
+              aria-selected={room.id === state.activeRoomId}
+              tabIndex={room.id === state.activeRoomId || (state.activeRoomId === null && index === 0) ? 0 : -1}
+              className={
+                room.id === state.activeRoomId
+                  ? styles.tabActive
+                  : styles.tab
+              }
+              onClick={() => actions.setActiveRoom(room.id)}
+              onKeyDown={(event) => handleRoomTabKeyDown(event, index)}
+            >
+              {room.name}
+            </button>
+          ))}
+        </div>
         <span
           className={styles.viewerCount}
           title="Viewers in this room"

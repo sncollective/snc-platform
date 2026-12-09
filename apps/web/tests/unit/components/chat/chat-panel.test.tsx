@@ -118,6 +118,35 @@ describe("ChatPanel collapse button", () => {
   });
 });
 
+describe("ChatPanel room tabs", () => {
+  it("exposes room tabs and moves focus with arrow keys", async () => {
+    const user = userEvent.setup();
+    const setActiveRoom = vi.fn();
+    const secondRoom = { ...OPEN_ROOM, id: "room-2", name: "Backstage" };
+    mockUseChat.mockReturnValue({
+      state: {
+        ...DEFAULT_CHAT_STATE,
+        rooms: [OPEN_ROOM, secondRoom],
+        activeRoomId: OPEN_ROOM.id,
+      },
+      actions: { ...DEFAULT_CHAT_ACTIONS, setActiveRoom },
+    });
+
+    render(<ChatPanel />);
+
+    const community = screen.getByRole("tab", { name: "Community" });
+    const backstage = screen.getByRole("tab", { name: "Backstage" });
+    expect(community).toHaveAttribute("aria-selected", "true");
+    expect(backstage).toHaveAttribute("tabindex", "-1");
+
+    community.focus();
+    await user.keyboard("{ArrowRight}");
+
+    expect(setActiveRoom).toHaveBeenCalledWith("room-2");
+    expect(backstage).toHaveFocus();
+  });
+});
+
 describe("ChatPanel badge rendering", () => {
   it("renders no badge markup for empty badges array", () => {
     mockUseChat.mockReturnValue({

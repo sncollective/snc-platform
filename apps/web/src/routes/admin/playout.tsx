@@ -260,6 +260,24 @@ function PlayoutPageInner(): React.ReactElement {
     }
   };
 
+  const handleChannelTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ): void => {
+    let targetIndex: number | null = null;
+    if (event.key === "ArrowRight") targetIndex = (index + 1) % playoutChannels.length;
+    if (event.key === "ArrowLeft") targetIndex = (index - 1 + playoutChannels.length) % playoutChannels.length;
+    if (event.key === "Home") targetIndex = 0;
+    if (event.key === "End") targetIndex = playoutChannels.length - 1;
+    if (targetIndex === null) return;
+
+    event.preventDefault();
+    const targetChannel = playoutChannels[targetIndex];
+    if (!targetChannel) return;
+    setSelectedChannelId(targetChannel.id);
+    document.getElementById(`playout-tab-${targetChannel.id}`)?.focus();
+  };
+
   return (
     <div className={styles.page}>
       <h1 className={pageHeadingStyles.heading}>Playout</h1>
@@ -270,7 +288,7 @@ function PlayoutPageInner(): React.ReactElement {
       <div>
         {playoutChannels.length > 0 ? (
           <div className={styles.channelTabs} role="tablist" aria-label="Playout channels">
-            {playoutChannels.map((ch) => (
+            {playoutChannels.map((ch, index) => (
               <button
                 key={ch.id}
                 type="button"
@@ -280,6 +298,7 @@ function PlayoutPageInner(): React.ReactElement {
                 // Single swap-in-place panel: every tab controls the one rendered
                 // panel (stable id), not a per-channel panel that isn't in the DOM.
                 aria-controls="playout-panel"
+                tabIndex={ch.id === selectedChannelId ? 0 : -1}
                 className={[
                   styles.channelTab,
                   ch.id === selectedChannelId ? styles.channelTabActive : null,
@@ -290,6 +309,7 @@ function PlayoutPageInner(): React.ReactElement {
                 onClick={() => {
                   setSelectedChannelId(ch.id);
                 }}
+                onKeyDown={(event) => handleChannelTabKeyDown(event, index)}
               >
                 {ch.name}
               </button>

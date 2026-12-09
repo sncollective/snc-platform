@@ -138,6 +138,14 @@ describe("AdminCreatorsPage", () => {
     expect(screen.getByRole("button", { name: "Create Creator" })).toBeInTheDocument();
   });
 
+  it("gives every button an explicit type", () => {
+    render(<CreatorsPage />);
+
+    for (const button of screen.getAllByRole("button")) {
+      expect(button).toHaveAttribute("type");
+    }
+  });
+
   it("renders filter tabs with counts", () => {
     render(<CreatorsPage />);
     expect(screen.getByRole("button", { name: /All/ })).toBeInTheDocument();

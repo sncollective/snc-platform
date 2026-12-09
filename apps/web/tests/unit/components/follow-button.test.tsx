@@ -70,13 +70,19 @@ describe("FollowButton", () => {
     });
   });
 
-  it("is disabled for unauthenticated users", async () => {
+  it("keeps the unavailable action in the tab order for unauthenticated users", async () => {
+    const user = userEvent.setup();
     mockApiGet.mockResolvedValue(defaultStatus({ isFollowing: false }));
     render(<FollowButton creatorId="creator-1" isAuthenticated={false} />);
-    await waitFor(() => {
-      const button = screen.getByRole("button", { name: "Follow" });
-      expect(button).toBeDisabled();
-    });
+
+    const button = await screen.findByRole("button", { name: "Follow" });
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
+
+    await user.tab();
+    expect(button).toHaveFocus();
+    await user.click(button);
+    expect(mockApiMutate).not.toHaveBeenCalled();
   });
 
   it("shows sign in hint title for unauthenticated users", async () => {

@@ -16,6 +16,12 @@
   background: var(--color-bg-elevated);
 }
 
+.roomTabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
 .collapseButton {
   display: flex;
   align-items: center;

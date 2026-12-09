@@ -156,10 +156,10 @@ beforeEach(() => {
 // ── Tests ──
 
 describe("ManageEventsPage", () => {
-  it("renders the Calendar heading", () => {
+  it("renders Calendar as the page-level heading", () => {
     render(<ManageEventsPage />);
     expect(
-      screen.getByRole("heading", { name: "Calendar" }),
+      screen.getByRole("heading", { level: 1, name: "Calendar" }),
     ).toBeInTheDocument();
   });
 

@@ -279,6 +279,39 @@ describe("PlayoutPage", () => {
     expect(screen.getByRole("tab", { name: "Music Videos" })).toBeInTheDocument();
   });
 
+  it("implements roving channel tabs with Arrow, Home, and End keys", async () => {
+    const channels = [
+      makeMockPlayoutChannel({ id: "ch1", name: "Classics" }),
+      makeMockPlayoutChannel({ id: "ch2", name: "Music Videos" }),
+      makeMockPlayoutChannel({ id: "ch3", name: "Documentaries" }),
+    ];
+    mockUseLoaderData.mockReturnValue({
+      allChannels: channels,
+      playoutChannels: channels,
+    });
+    const user = userEvent.setup();
+    render(<PlayoutPage />);
+
+    const classics = screen.getByRole("tab", { name: "Classics" });
+    const musicVideos = screen.getByRole("tab", { name: "Music Videos" });
+    const documentaries = screen.getByRole("tab", { name: "Documentaries" });
+    expect(classics).toHaveAttribute("tabindex", "0");
+    expect(musicVideos).toHaveAttribute("tabindex", "-1");
+
+    classics.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(musicVideos).toHaveFocus();
+    expect(musicVideos).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "playout-tab-ch2");
+
+    await user.keyboard("{End}");
+    expect(documentaries).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(classics).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(documentaries).toHaveFocus();
+  });
+
   it("renders pool items in the content pool table", async () => {
     render(<PlayoutPage />);
     await waitFor(() => {

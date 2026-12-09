@@ -84,6 +84,7 @@ function StatusActions({ creator, onStatusChange }: StatusActionsProps): React.R
     <div className={styles.actionButtons}>
       {creator.status === "inactive" && (
         <button
+          type="button"
           className={styles.actionButton}
           disabled={busy}
           onClick={() => { void handle("active"); }}
@@ -97,6 +98,7 @@ function StatusActions({ creator, onStatusChange }: StatusActionsProps): React.R
           <button
             className={styles.actionButton}
             disabled={busy}
+            type="button"
             onClick={() => { void handle("inactive"); }}
           >
             <Pause size={14} aria-hidden="true" />
@@ -105,6 +107,7 @@ function StatusActions({ creator, onStatusChange }: StatusActionsProps): React.R
           <button
             className={styles.actionButton}
             disabled={busy}
+            type="button"
             onClick={() => { void handle("archived"); }}
           >
             <Archive size={14} aria-hidden="true" />
@@ -114,6 +117,7 @@ function StatusActions({ creator, onStatusChange }: StatusActionsProps): React.R
       )}
       {creator.status === "archived" && (
         <button
+          type="button"
           className={styles.actionButton}
           disabled={busy}
           onClick={() => { void handle("active"); }}
@@ -342,10 +346,10 @@ function AdminCreatorsPage(): React.ReactElement {
       <div className={styles.header}>
         <h1 className={listingStyles.heading}>Creators</h1>
         <div className={styles.actions}>
-          <button onClick={() => { setShowInviteDialog(true); setInviteSuccess(false); }}>
+          <button type="button" onClick={() => { setShowInviteDialog(true); setInviteSuccess(false); }}>
             Invite Creator
           </button>
-          <button onClick={() => { setShowCreateForm(true); setError(null); }}>
+          <button type="button" onClick={() => { setShowCreateForm(true); setError(null); }}>
             Create Creator
           </button>
         </div>
@@ -388,6 +392,7 @@ function AdminCreatorsPage(): React.ReactElement {
         {(["all", ...CREATOR_STATUSES] as const).map((s) => (
           <button
             key={s}
+            type="button"
             className={`${styles.filterTab} ${statusFilter === s ? styles.filterTabActive : ""}`}
             onClick={() => setStatusFilter(s)}
           >

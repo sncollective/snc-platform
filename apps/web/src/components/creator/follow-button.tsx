@@ -66,7 +66,8 @@ export function FollowButton({
         type="button"
         className={`${styles.button} ${isFollowing ? styles.following : ""}`}
         onClick={() => { void handleToggle(); }}
-        disabled={!isAuthenticated || isToggling}
+        disabled={isToggling}
+        aria-disabled={!isAuthenticated || isToggling}
         title={isAuthenticated ? undefined : "Sign in to follow"}
       >
         {isFollowing ? "Following" : "Follow"}

@@ -28,7 +28,7 @@ function ManageCalendarPage(): React.ReactElement {
     <div className={styles.calendarManage}>
       <section className={sectionStyles.section}>
         <div className={styles.headerRow}>
-          <h2 className={sectionStyles.sectionHeading}>Calendar</h2>
+          <h1 className={sectionStyles.sectionHeading}>Calendar</h1>
           <button
             type="button"
             className={styles.newEventButton}
