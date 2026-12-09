@@ -20,6 +20,7 @@
     "start": "docker compose up -d --wait && bun install --frozen-lockfile && bun run --filter @snc/api db:migrate && bun run dev",
     "test:unit": "bash scripts/run-unit-suites.sh",
     "test:scripts": "bun test scripts/tests",
+    "test:template-render": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s workers/template-render/tests -p 'test_*.py' -v",
     "lint": "bun run --filter '*' lint",
     "typecheck": "bun run --filter '*' typecheck"
   },

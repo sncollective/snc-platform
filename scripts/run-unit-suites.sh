@@ -31,6 +31,7 @@ run_suite() {
 run_suite "@snc/shared unit tests" --filter @snc/shared test
 run_suite "@snc/web unit tests" --filter @snc/web test
 run_suite "@snc/api unit tests" --filter @snc/api test:unit
+run_suite "template-render worker tests" test:template-render
 run_suite "repository script tests" test:scripts
 
 if (( ${#failed[@]} > 0 )); then

@@ -210,11 +210,14 @@ The API runs with `--watch` for automatic restarts. The web server uses Vite HMR
 ## Running Tests
 
 ```bash
-# All unit tests: every workspace, then the repository's own script tests
+# All unit tests: workspaces, contained worker, then repository script tests
 bun run test:unit
 
 # Only the repository script tests (scripts/tests)
 bun run test:scripts
+
+# Only the contained template-render supervisor tests (no Docker required)
+bun run test:template-render
 
 # By workspace (the API has no bare `test` script)
 bun run --filter @snc/api test:unit
@@ -245,8 +248,9 @@ bun run --filter @snc/e2e test
 | Command | Description |
 |---------|-------------|
 | `bun run dev` | Start API + web dev servers |
-| `bun run test:unit` | Run every unit suite (all workspaces + script tests); fails if any failed |
+| `bun run test:unit` | Run every unit suite (workspaces + worker + script tests); fails if any failed |
 | `bun run test:scripts` | Run the repository script tests under `scripts/tests` |
+| `bun run test:template-render` | Run the template-render supervisor tests without Docker |
 | `bun run build` | Build all workspaces |
 | `bun run typecheck` | TypeScript type checking |
 | `bun run lint` | Lint all workspaces (via `tsc --noEmit`) |

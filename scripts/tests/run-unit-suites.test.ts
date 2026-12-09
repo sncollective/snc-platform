@@ -12,7 +12,7 @@ const TEST_UNIT: string = (JSON.parse(readFileSync(join(REPO_ROOT, "package.json
 
 const SH = findExecutable("sh");
 
-/** Every suite `test:unit` must run, in order: the three workspaces, then the repository's own script tests. */
+/** Every suite `test:unit` must run, in order: workspaces, worker, then repository script tests. */
 const SUITES: readonly {
   /** What `bun run` is asked to run. */
   readonly invocation: string;
@@ -24,6 +24,7 @@ const SUITES: readonly {
   { invocation: "bun run --filter @snc/shared test", failOn: "@snc/shared", label: "@snc/shared unit tests" },
   { invocation: "bun run --filter @snc/web test", failOn: "@snc/web", label: "@snc/web unit tests" },
   { invocation: "bun run --filter @snc/api test:unit", failOn: "@snc/api", label: "@snc/api unit tests" },
+  { invocation: "bun run test:template-render", failOn: "test:template-render", label: "template-render worker tests" },
   { invocation: "bun run test:scripts", failOn: "test:scripts", label: "repository script tests" },
 ];
 
