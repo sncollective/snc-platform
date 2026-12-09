@@ -2,10 +2,10 @@
 id: "dga4k419-seed-demo-ts-hardening-post-auto-seed-wiring"
 title: "seed-demo.ts hardening (post auto-seed wiring)"
 created: "2026-12-01T01:08:21Z"
-updated: "2026-12-09T19:28:56Z"
+updated: "2026-12-09T20:59:18Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 domain: ["ops"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
