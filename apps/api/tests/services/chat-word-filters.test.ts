@@ -130,6 +130,29 @@ describe("chat-word-filters service", () => {
       }
     });
 
+    it("rejects regex syntax unsupported by the linear-time engine", async () => {
+      mockCanModerateRoom.mockResolvedValue({ ok: true, value: true });
+      const filterRow = makeFilterRow({ pattern: "(a)\\1", isRegex: true });
+      mockDbSelect
+        .mockReturnValueOnce(buildSelectWhereChain([]))
+        .mockReturnValueOnce(buildSelectCountChain(0));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([filterRow]));
+
+      const { addWordFilter } = await setupService();
+      const result = await addWordFilter({
+        roomId: "room-1",
+        moderatorUserId: "mod-1",
+        pattern: "(a)\\1",
+        isRegex: true,
+      });
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("VALIDATION_ERROR");
+      }
+      expect(mockDbInsert).not.toHaveBeenCalled();
+    });
+
     it("rejects duplicate pattern", async () => {
       mockCanModerateRoom.mockResolvedValue({ ok: true, value: true });
 
@@ -272,6 +295,16 @@ describe("chat-word-filters service", () => {
 
       const { isMessageFiltered } = await setupService();
       const result = await isMessageFiltered("room-1", "this is not only");
+
+      expect(result).toBe(false);
+    });
+
+    it("evaluates a catastrophic-backtracking pattern in linear time", async () => {
+      const filter = makeFilterRow({ pattern: "(a+)+$", isRegex: true });
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereChain([filter]));
+
+      const { isMessageFiltered } = await setupService();
+      const result = await isMessageFiltered("room-1", `${"a".repeat(100_000)}!`);
 
       expect(result).toBe(false);
     });

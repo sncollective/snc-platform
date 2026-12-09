@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { and, eq, count } from "drizzle-orm";
+import RE2 from "re2";
 
 import { ok, err, NotFoundError, ConflictError, ValidationError } from "@snc/shared";
 import type { Result, WordFilter, AppError } from "@snc/shared";
@@ -28,7 +29,7 @@ const toWordFilterResponse = (
  * Add a word filter to a room. Enforces max 100 filters per room.
  *
  * @throws {ForbiddenError} If user lacks moderation authority.
- * @throws {ValidationError} If pattern is invalid regex (when isRegex=true).
+ * @throws {ValidationError} If pattern is invalid or unsupported by the linear-time regex engine.
  * @throws {ConflictError} If an identical pattern already exists for the room.
  */
 export const addWordFilter = async (opts: {
@@ -40,12 +41,12 @@ export const addWordFilter = async (opts: {
   const authResult = await canModerateRoom(opts.moderatorUserId, opts.roomId);
   if (!authResult.ok) return authResult;
 
-  // Validate regex pattern before storing
+  // RE2 rejects unsupported syntax and guarantees linear-time matching.
   if (opts.isRegex) {
     try {
-      new RegExp(opts.pattern, "i");
+      new RE2(opts.pattern, "i");
     } catch {
-      return err(new ValidationError(`Invalid regex pattern: ${opts.pattern}`));
+      return err(new ValidationError(`Invalid or unsupported regex pattern: ${opts.pattern}`));
     }
   }
 
@@ -139,7 +140,8 @@ export const getWordFilters = async (
  * Returns true if the message should be blocked.
  *
  * Plain-text patterns use case-insensitive substring matching.
- * Regex patterns are compiled with case-insensitive flag.
+ * Regex patterns use RE2 for case-insensitive, linear-time matching.
+ * Invalid or unsupported persisted patterns are skipped.
  */
 export const isMessageFiltered = async (
   roomId: string,
@@ -153,11 +155,11 @@ export const isMessageFiltered = async (
   for (const filter of rows) {
     if (filter.isRegex) {
       try {
-        if (new RegExp(filter.pattern, "i").test(content)) {
+        if (new RE2(filter.pattern, "i").test(content)) {
           return true;
         }
       } catch {
-        // Skip invalid regex — should not happen if validation is enforced at creation
+        // Skip legacy patterns that RE2 cannot compile.
       }
     } else {
       if (content.toLowerCase().includes(filter.pattern.toLowerCase())) {
