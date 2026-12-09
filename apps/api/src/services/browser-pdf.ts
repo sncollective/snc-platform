@@ -793,40 +793,35 @@ const renderOnPageWithReport = async (
     capturedLayout = measured.layout;
     capturedFit = measured.fit;
     const imageRaw = await withinDeadline(page.evaluate(() => {
-      const observations: Array<{
-        ref: string;
-        domBox: { x: number; y: number; width: number; height: number };
-        naturalPixels: { width: number; height: number } | null;
-        outcome: "ready" | "failed" | "fallback" | "omitted";
-        reason: string | null;
-      }> = [];
+      // Inline-only (no named helpers): page.evaluate serializes this callback for the
+      // browser; bundler keepNames helpers don't exist there.
       const observedImages = new Set<HTMLImageElement>();
-      const append = (ref: string, element: HTMLElement, image: HTMLImageElement | null): void => {
-        if (image) observedImages.add(image);
-        const rect = element.getBoundingClientRect();
-        const failed = image?.complete === true && image.naturalWidth === 0;
-        const omitted = image !== null && !image.complete;
-        observations.push({
-          ref,
-          domBox: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-          naturalPixels: image ? { width: image.naturalWidth, height: image.naturalHeight } : null,
-          outcome: image === null ? "fallback" : failed ? "failed" : omitted ? "omitted" : "ready",
-          reason: image === null ? "template fallback is rendered" : failed ? "image is not ready" : omitted ? "image readiness did not complete" : null,
-        });
-      };
+      const candidates: Array<{ ref: string; element: HTMLElement; image: HTMLImageElement | null }> = [];
       for (const element of document.querySelectorAll<HTMLElement>("[data-template-image]")) {
         const image = element.matches("img") ? element as HTMLImageElement : element.querySelector<HTMLImageElement>("img");
-        append(element.dataset.templateImage ?? "image", element, image);
+        if (image) observedImages.add(image);
+        candidates.push({ ref: element.dataset.templateImage ?? "image", element, image });
       }
       // Live pages do not carry template markers. Observe every actual page image
       // with a stable generated ref, while avoiding duplicate marked descendants.
       let liveIndex = 0;
       for (const image of document.images) {
         if (observedImages.has(image)) continue;
-        append(`live-image:${liveIndex}`, image, image);
+        candidates.push({ ref: `live-image:${liveIndex}`, element: image, image });
         liveIndex += 1;
       }
-      return observations;
+      return candidates.map(({ ref, element, image }) => {
+        const rect = element.getBoundingClientRect();
+        const failed = image?.complete === true && image.naturalWidth === 0;
+        const omitted = image !== null && !image.complete;
+        return {
+          ref,
+          domBox: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+          naturalPixels: image ? { width: image.naturalWidth, height: image.naturalHeight } : null,
+          outcome: image === null ? "fallback" : failed ? "failed" : omitted ? "omitted" : "ready",
+          reason: image === null ? "template fallback is rendered" : failed ? "image is not ready" : omitted ? "image readiness did not complete" : null,
+        };
+      });
     }), deadline);
     const parsedImages = Array.isArray(imageRaw) ? imageRaw.map(reportImage) : null;
     const imagesComplete = parsedImages !== null && parsedImages.every((image): image is TemplateImageObservation => image !== null);

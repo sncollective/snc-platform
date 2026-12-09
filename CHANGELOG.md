@@ -25,6 +25,14 @@ tracked as operator tasks in `.work/`, not here.
 
 ### Fixed
 
+- A press template render measures page images again and goes on to inspect its PDF. The image
+  measurement sent to the browser named a local helper, which tsx (the API's dev, start and
+  production command) compiles into a call to a name-preserving function that exists only in the
+  API's own module scope. The browser refused the measurement (`__name is not defined`), so every
+  render report failed after layout and fit, before image measurement. The measurement is
+  self-contained again, and its unit test compiles the adapter through tsx and runs the
+  browser-side callbacks as the browser does; Vitest does not preserve function names, so the
+  existing suites could not see the failure.
 - A simulcast destination can no longer be pointed at an internal address through an
   alternate spelling of it (`rtmp://127.1`, `rtmp://0177.0.0.1`, `rtmp://[::ffff:7f00:1]`)
   or through a hostname that resolves to one, such as a `nip.io` name. A destination's
