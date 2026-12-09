@@ -2,10 +2,10 @@
 id: "nsxq9b56-timeline-view-task-checkbox-doesn-t-update-live-needs-refresh"
 title: "Timeline view task checkbox doesn't update live (needs refresh)"
 created: "2026-12-01T01:08:52Z"
-updated: "2026-12-09T22:07:35Z"
+updated: "2026-12-09T23:11:57Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 domain: ["calendar","design-system"]
 kind: "feature"
 surfaces: ["ui", "code"]

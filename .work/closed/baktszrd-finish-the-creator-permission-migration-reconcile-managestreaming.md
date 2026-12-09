@@ -2,11 +2,11 @@
 id: "baktszrd-finish-the-creator-permission-migration-reconcile-managestreaming"
 title: "Finish the creator-permission migration + reconcile manageStreaming"
 created: "2026-12-01T01:06:38Z"
-updated: "2026-12-09T22:29:16Z"
+updated: "2026-12-09T23:12:10Z"
 workflow: "dev"
 tags: ["security", "bug", "design-review"]
 surfaces: ["api", "ui", "code"]
-stage: "implementing"
+stage: "done"
 kind: "feature"
 domain: ["identity","creators","streaming"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"

@@ -2,10 +2,10 @@
 id: "3paw7s27-s3-multipart-upload-missing-ownership-re-check-on-complete-abort"
 title: "S3 Multipart Upload: Missing Ownership Re-check on Complete/Abort"
 created: "2026-12-01T01:08:19Z"
-updated: "2026-12-09T22:24:00Z"
+updated: "2026-12-09T23:12:56Z"
 workflow: "dev"
 tags: ["security", "design-review"]
-stage: "implementing"
+stage: "done"
 domain: ["content"]
 surfaces: ["api", "code"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
