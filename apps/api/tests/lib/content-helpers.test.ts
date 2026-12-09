@@ -35,6 +35,9 @@ const setupContentHelpers = async (
     config: { IMGPROXY_URL: undefined, IMGPROXY_KEY: undefined, IMGPROXY_SALT: undefined, S3_BUCKET: "snc-storage" },
   }));
 
+  // content-helpers.ts loads imgproxy.ts, which warns at startup through the root logger.
+  vi.doMock("../../src/logging/logger.js", () => ({ rootLogger: { warn: vi.fn() } }));
+
   return await import("../../src/lib/content-helpers.js");
 };
 

@@ -4,6 +4,24 @@ import { ok, err, AppError } from "@snc/shared";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeTestConfig } from "../helpers/test-constants.js";
 
+// ── Constant-Time Comparison Spy ──
+// Passthrough: the real primitive still runs, so route behaviour is unchanged
+// while the pool callback route's comparisons become observable.
+vi.mock("node:crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:crypto")>();
+  return { ...actual, timingSafeEqual: vi.fn(actual.timingSafeEqual) };
+});
+
+/** (presented, expected) secret pairs the mounted route compared in constant time. */
+const constantTimeComparisons = async (): Promise<[string, string][]> => {
+  const { timingSafeEqual } = await import("node:crypto");
+  const decoder = new TextDecoder();
+  return vi.mocked(timingSafeEqual).mock.calls.map(([presented, expected]) => [
+    decoder.decode(presented),
+    decoder.decode(expected),
+  ]);
+};
+
 // ── Mock editorial-control service ──
 
 const mockSetMode = vi.fn();
@@ -422,6 +440,37 @@ describe("pool/next callback route", () => {
       );
 
       expect(res.status).toBe(401);
+    });
+
+    it("401 — rejects a legacy query secret without bearer authentication", async () => {
+      const res = await poolCtx.app.request(
+        `/api/playout/channels/ch-1/pool/next?secret=${VALID_SECRET}`,
+      );
+
+      expect(res.status).toBe(401);
+      expect(mockResolvePoolNextUri).not.toHaveBeenCalled();
+    });
+
+    it("compares the presented bearer secret in constant time", async () => {
+      // Same length as the secret, different content: a plain `===` would stop
+      // at the first differing character.
+      const wrong = "x".repeat(VALID_SECRET.length);
+
+      const accepted = await poolCtx.app.request(
+        "/api/playout/channels/ch-1/pool/next",
+        callbackOptions(),
+      );
+      const refused = await poolCtx.app.request(
+        "/api/playout/channels/ch-1/pool/next",
+        callbackOptions(wrong),
+      );
+
+      expect(accepted.status).toBe(200);
+      expect(refused.status).toBe(401);
+      expect(await constantTimeComparisons()).toEqual([
+        [VALID_SECRET, VALID_SECRET],
+        [wrong, VALID_SECRET],
+      ]);
     });
 
     it("calls poolContentScope and resolvePoolNextUri with resolved scope", async () => {

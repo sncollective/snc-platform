@@ -13,7 +13,7 @@
  *     --expect-event channel.live-state-changed \   # webhook→bus→SSE end-to-end
  *     --trigger-webhook /api/playout/broadcast/input-switch \
  *     --webhook-body '{"source":"live"}' \
- *     --secret <PLAYOUT_CALLBACK_SECRET>            # set from .env
+ *     --secret <PLAYOUT_CALLBACK_SECRET>            # sent as an Authorization: Bearer header
  *
  * Requires dev services running: pm2 status + Caddy on :3080.
  * Uses fetch (not curl — curl is a denied command in this project).
@@ -93,12 +93,17 @@ try {
     // expect-event mode: after spine.connected, fire the webhook once
     if (EXPECT_EVENT && gotConnected && !webhookFired && TRIGGER_WEBHOOK) {
       webhookFired = true;
-      const webhookUrl = `http://localhost:3080${TRIGGER_WEBHOOK}${WEBHOOK_SECRET ? `?secret=${encodeURIComponent(WEBHOOK_SECRET)}` : ""}`;
+      const webhookUrl = `http://localhost:3080${TRIGGER_WEBHOOK}`;
       console.log(`[smoke] Triggering webhook: POST ${TRIGGER_WEBHOOK}`);
       try {
         const webhookRes = await fetch(webhookUrl, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            // Callback routes authenticate a bearer token and refuse `?secret=`,
+            // which would also put the secret into request logs.
+            ...(WEBHOOK_SECRET ? { Authorization: `Bearer ${WEBHOOK_SECRET}` } : {}),
+          },
           body: WEBHOOK_BODY ?? "{}",
           signal: AbortSignal.timeout(3000),
         });

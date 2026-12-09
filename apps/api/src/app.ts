@@ -6,7 +6,6 @@ import { z } from "zod";
 
 import { config, features } from "./config.js";
 import { rootLogger } from "./logging/logger.js";
-import { logStartupWarnings } from "./lib/startup-warnings.js";
 import { corsMiddleware } from "./middleware/cors.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import {
@@ -63,8 +62,6 @@ import { getBrowserPdfHealth } from "./services/browser-pdf.js";
 import { initWebSocket } from "./ws.js";
 // federation.routes uses @fedify/fedify which may not be installed;
 // imported dynamically below so the server boots even without it.
-
-logStartupWarnings();
 
 // ── Schemas ──
 

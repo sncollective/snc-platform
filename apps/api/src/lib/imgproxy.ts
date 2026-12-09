@@ -7,6 +7,7 @@ import {
 } from "@snc/shared";
 
 import { config } from "../config.js";
+import { rootLogger } from "../logging/logger.js";
 
 // ── Public Types ──
 
@@ -80,13 +81,25 @@ const pressImageCandidateWidths = (width: number): number[] => {
 
 // ── Module-level Config Access ──
 
+/** Both values are needed to sign; either one alone leaves generated URLs unsigned. */
+const hasSigningValues = (): boolean =>
+  !!(config.IMGPROXY_KEY && config.IMGPROXY_SALT);
+
 const getConfig = (): ImgproxyConfig => ({
   baseUrl: config.IMGPROXY_URL ?? "",
   key: config.IMGPROXY_KEY ?? "",
   salt: config.IMGPROXY_SALT ?? "",
   bucket: config.S3_BUCKET ?? "snc-storage",
-  signingEnabled: !!(config.IMGPROXY_KEY && config.IMGPROXY_SALT),
+  signingEnabled: hasSigningValues(),
 });
+
+// Warn once at startup if the proxy is enabled without signing
+if (config.IMGPROXY_URL && !hasSigningValues()) {
+  rootLogger.warn(
+    { event: "imgproxy_signing_disabled" },
+    "IMGPROXY_URL is set without both signing values; generated URLs use unsigned paths outside production",
+  );
+}
 
 // ── Public API ──
 

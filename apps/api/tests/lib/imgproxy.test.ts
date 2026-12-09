@@ -16,6 +16,12 @@ vi.mock("../../src/config.js", () => ({
   },
 }));
 
+// imgproxy.ts loads the root logger for its startup warning; this file always
+// configures signing, so the stub only keeps pino from being built here.
+vi.mock("../../src/logging/logger.js", () => ({
+  rootLogger: { warn: vi.fn() },
+}));
+
 import {
   buildImgproxyUrl,
   buildPressImageUrl,

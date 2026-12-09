@@ -1,7 +1,26 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 
+import type { Config } from "../../src/config.js";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeTestConfig } from "../helpers/test-constants.js";
+
+// ── Constant-Time Comparison Spy ──
+// Passthrough: the real primitive still runs, so route behaviour is unchanged
+// while the callback routes' comparisons become observable.
+vi.mock("node:crypto", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:crypto")>();
+  return { ...actual, timingSafeEqual: vi.fn(actual.timingSafeEqual) };
+});
+
+/** (presented, expected) secret pairs the mounted route compared in constant time. */
+const constantTimeComparisons = async (): Promise<[string, string][]> => {
+  const { timingSafeEqual } = await import("node:crypto");
+  const decoder = new TextDecoder();
+  return vi.mocked(timingSafeEqual).mock.calls.map(([presented, expected]) => [
+    decoder.decode(presented),
+    decoder.decode(expected),
+  ]);
+};
 
 // ── Mock Orchestrator Methods ──
 
@@ -282,6 +301,29 @@ describe("playout channel routes", () => {
 
       expect(res.status).toBe(401);
       expect(mockOnTrackStarted).not.toHaveBeenCalled();
+    });
+
+    it("compares the presented bearer secret in constant time", async () => {
+      // Same length as the secret, different content: a plain `===` would stop
+      // at the first differing character.
+      const wrong = "x".repeat(VALID_SECRET.length);
+      const body = JSON.stringify({ uri: "s3://snc-storage/playout/item-1/1080p.mp4" });
+
+      const accepted = await ctx.app.request(
+        "/api/playout/channels/channel-1/track-event",
+        { method: "POST", headers: callbackHeaders(), body },
+      );
+      const refused = await ctx.app.request(
+        "/api/playout/channels/channel-1/track-event",
+        { method: "POST", headers: callbackHeaders(wrong), body },
+      );
+
+      expect(accepted.status).toBe(200);
+      expect(refused.status).toBe(401);
+      expect(await constantTimeComparisons()).toEqual([
+        [VALID_SECRET, VALID_SECRET],
+        [wrong, VALID_SECRET],
+      ]);
     });
   });
 
@@ -731,9 +773,12 @@ describe("POST /api/playout/broadcast/input-switch", () => {
   const mockSetAiringSource = vi.fn();
   const mockDbSelect = vi.fn();
 
-  const buildInputSwitchApp = async (broadcastChannel: { id: string } | null) => {
+  const buildInputSwitchApp = async (
+    broadcastChannel: { id: string } | null,
+    configOverrides: Partial<Config> = {},
+  ) => {
     vi.doMock("../../src/config.js", () => ({
-      config: makeTestConfig(),
+      config: makeTestConfig(configOverrides),
       parseOrigins: (raw: string) => raw.split(",").map((o: string) => o.trim()).filter(Boolean),
     }));
 
@@ -841,6 +886,66 @@ describe("POST /api/playout/broadcast/input-switch", () => {
       },
     );
     expect(res.status).toBe(401);
+  });
+
+  it("rejects a legacy query secret without bearer authentication", async () => {
+    const app = await buildInputSwitchApp({ id: "broadcast-1" });
+    const res = await app.request(
+      `/api/playout/broadcast/input-switch?secret=${VALID_SECRET}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: "live" }),
+      },
+    );
+
+    expect(res.status).toBe(401);
+    expect(mockSetAiringSource).not.toHaveBeenCalled();
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it("refuses callbacks when the callback secret is not configured", async () => {
+    const app = await buildInputSwitchApp(
+      { id: "broadcast-1" },
+      { PLAYOUT_CALLBACK_SECRET: undefined },
+    );
+
+    const res = await app.request("/api/playout/broadcast/input-switch", {
+      method: "POST",
+      headers: callbackHeaders(),
+      body: JSON.stringify({ source: "live" }),
+    });
+
+    expect(res.status).toBe(401);
+    expect(mockSetAiringSource).not.toHaveBeenCalled();
+    expect(mockPublish).not.toHaveBeenCalled();
+  });
+
+  it("compares the presented bearer secret in constant time", async () => {
+    const app = await buildInputSwitchApp({ id: "broadcast-1" });
+    // Same length as the secret, different content: a plain `===` would stop
+    // at the first differing character.
+    const wrong = "x".repeat(VALID_SECRET.length);
+    const body = JSON.stringify({ source: "live" });
+
+    const accepted = await app.request("/api/playout/broadcast/input-switch", {
+      method: "POST",
+      headers: callbackHeaders(),
+      body,
+    });
+    const refused = await app.request("/api/playout/broadcast/input-switch", {
+      method: "POST",
+      headers: callbackHeaders(wrong),
+      body,
+    });
+
+    expect(accepted.status).toBe(200);
+    expect(refused.status).toBe(401);
+    expect(mockPublish).toHaveBeenCalledTimes(1);
+    expect(await constantTimeComparisons()).toEqual([
+      [VALID_SECRET, VALID_SECRET],
+      [wrong, VALID_SECRET],
+    ]);
   });
 
   it("publishes channel.live-state-changed with live:true on source='live'", async () => {

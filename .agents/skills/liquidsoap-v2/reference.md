@@ -751,12 +751,17 @@ http.post(
 ) -> string
 ```
 
-**Example — JSON webhook:**
+**Example — JSON webhook with a bearer-authenticated secret:**
 ```liquidsoap
+# Shared secrets travel in a header, never in the URL: the API's callback routes
+# refuse a `?secret=` query parameter, and URLs reach request logs.
 ignore(http.post(
-  headers=[("Content-Type", "application/json")],
+  headers=[
+    ("Authorization", "Bearer #{secret}"),
+    ("Content-Type", "application/json")
+  ],
   data='{"uri":"#{current_uri()}","title":"#{current_title()}"}',
-  "http://api:3000/api/playout/track-event?secret=#{secret}"
+  "http://api:3000/api/playout/track-event"
 ))
 ```
 

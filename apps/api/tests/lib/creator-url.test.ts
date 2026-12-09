@@ -4,6 +4,9 @@ vi.doMock("../../src/config.js", () => ({
   config: { IMGPROXY_URL: undefined, IMGPROXY_KEY: undefined, IMGPROXY_SALT: undefined, S3_BUCKET: "snc-storage" },
 }));
 
+// creator-url.ts loads imgproxy.ts, which warns at startup through the root logger.
+vi.doMock("../../src/logging/logger.js", () => ({ rootLogger: { warn: vi.fn() } }));
+
 const { resolveCreatorUrls } = await import("../../src/lib/creator-url.js");
 
 // ── resolveCreatorUrls ──
