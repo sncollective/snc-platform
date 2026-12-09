@@ -2,11 +2,11 @@
 id: "baktszrd-finish-the-creator-permission-migration-reconcile-managestreaming"
 title: "Finish the creator-permission migration + reconcile manageStreaming"
 created: "2026-12-01T01:06:38Z"
-updated: "2026-12-01T07:42:53Z"
+updated: "2026-12-09T22:07:25Z"
 workflow: "dev"
-tags: ["security","bug"]
-surfaces: ["api","ui"]
-stage: "backlog"
+tags: ["security", "bug", "design-review"]
+surfaces: ["api", "ui", "code"]
+stage: "designing"
 kind: "feature"
 domain: ["identity","creators","streaming"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
@@ -96,3 +96,10 @@ practical set is unchanged — but if the matrix ever grants `manageStreaming` t
 both the Streaming AND Programming nav items must follow the matrix, not a hard-coded owner check).
 The creator-editorial routes are integration-tested for cross-tenant isolation with an owner role;
 add a non-owner-with-`manageStreaming` case here if/when the matrix changes.
+
+## Acceptance
+
+- A1. The blanket `requireRole("stakeholder")` dual-gate is removed from `apps/api/src/routes/project.routes.ts` only after every handler in that router has explicit per-handler authorization (with no data-leak regression on GET/list/detail/mutation endpoints), and unit tests prove a creator member with `manageScheduling` and `roles: []` (no org role) can create/manage their creator's projects while unauthorized callers are refused with 403.
+- A2. `apps/api/src/routes/streaming-connect.routes.ts` gates OAuth connect-callback and disconnect on `manageStreaming` rather than `manageMembers`, with unit tests asserting the `manageStreaming` permission string and refusing callers without it.
+- A3. `apps/web/src/routes/creators/$creatorId/manage.tsx` removes the hard-coded `memberRole !== "owner" && !isAdmin` Streaming special case and gates the Streaming nav item through `creatorPermission: "manageStreaming"` alongside Programming, with web unit tests proving both Streaming and Programming follow the permission matrix (including for admins and non-owner roles).
+- A4. The two optional sub-tasks (admin-bypass audit logging and role-lookup caching) are explicitly decided in `## Design` — either implemented with targeted unit tests (if small and low-risk) or explicitly deferred with rationale.
