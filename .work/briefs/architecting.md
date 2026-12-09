@@ -21,4 +21,3 @@ Acceptance, so changing either after it passes moves the item back for
 review. Raise what only an operator can decide—intent, acceptance or
 appetite—in the report. Keep the architecture, decisions and remaining
 uncertainty in the item, and report what was actually completed.
-

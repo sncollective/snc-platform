@@ -80,4 +80,3 @@ shows on that creator's public page.
 
 Caller: operator, 2026-12-01 (bundle 1). Acceptance written at promotion from the fix
 direction above.
-

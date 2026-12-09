@@ -135,6 +135,39 @@ def walk_md(root: Path, skip_dirs: frozenset[str], out: list[Path]) -> None:
         out.append(path)
 
 
+def in_walk_scope(filepath: Path) -> bool:
+    """True when filepath belongs to the same markdown scope that full-repo mode walks.
+
+    Keeps pre-commit ``--files`` mode aligned with ``collect_full_walk()``: transient
+    NextUp item/record files (.work/{backlog,open,closed,records}), historical
+    .memory/{sessions,scratchpad}, and raw .research/reference files are excluded.
+    """
+    try:
+        rel_path = filepath.resolve().relative_to(REPO_ROOT)
+    except ValueError:
+        return False
+    if rel_path.suffix != ".md":
+        return False
+    parts = rel_path.parts
+    if "node_modules" in parts[:-1]:
+        return False
+    rel = rel_path.as_posix()
+    if rel in ("AGENTS.md", "CLAUDE.md", "CHANGELOG.md", "README.md", "apps/e2e/README.md"):
+        return True
+    if parts[0] in ("docs", ".agents"):
+        return True
+    if parts[0] == ".memory":
+        return not any(part in MEMORY_SKIP_DIRS for part in parts[1:-1])
+    if parts[0] == ".research":
+        return not any(part in RESEARCH_SKIP_DIRS for part in parts[1:-1])
+    if parts[0] == ".work" and len(parts) >= 2:
+        if len(parts) == 2 and parts[1] in WORK_STATIC_DOCS:
+            return True
+        if len(parts) >= 3 and parts[1] in WORK_STATIC_DOCS and (REPO_ROOT / ".work" / parts[1]).is_dir():
+            return True
+    return False
+
+
 def collect_full_walk() -> list[Path]:
     """Every markdown file the full scan reads."""
     files: list[Path] = []
@@ -330,7 +363,7 @@ def main():
         staged = []
         for f in args.files:
             p = Path(f) if Path(f).is_absolute() else REPO_ROOT / f
-            if p.suffix == ".md" and p.exists():
+            if p.exists() and in_walk_scope(p):
                 staged.append(p.resolve())
         md_files = sorted(set(staged))
         if not md_files:

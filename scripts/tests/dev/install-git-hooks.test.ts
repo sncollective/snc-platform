@@ -26,8 +26,9 @@ case "$1" in
 esac
 `;
 
-/** Only the `git` and `python3` stubs: no `pre-commit` on PATH. */
+/** Only `dirname`, `git`, and `python3` on an isolated PATH: host `pre-commit` cannot leak in. */
 async function stubWithoutPreCommitOnPath(stubs: StubBin): Promise<void> {
+  await stubs.passthrough("dirname");
   await stubs.stub("git", GIT);
   await stubs.stub("python3", PYTHON3);
 }
@@ -58,6 +59,7 @@ describe("scripts/dev/install-git-hooks.sh", () => {
 
     const run = runWithStubs(BASH, [INSTALLER], {
       stubs,
+      isolatedPath: true,
       env: { STUB_PRE_COMMIT_IMPORTABLE: "0" },
     });
 
@@ -72,7 +74,7 @@ describe("scripts/dev/install-git-hooks.sh", () => {
   it("installs pre-commit for the user first when it is missing altogether", async () => {
     await stubWithoutPreCommitOnPath(stubs);
 
-    const run = runWithStubs(BASH, [INSTALLER], { stubs });
+    const run = runWithStubs(BASH, [INSTALLER], { stubs, isolatedPath: true });
 
     expect(run.calls).toEqual([
       "git rev-parse --git-dir",
@@ -86,7 +88,11 @@ describe("scripts/dev/install-git-hooks.sh", () => {
   it("says why and exits non-zero when pre-commit cannot be installed", async () => {
     await stubWithoutPreCommitOnPath(stubs);
 
-    const run = runWithStubs(BASH, [INSTALLER], { stubs, env: { STUB_PIP_EXIT: "1" } });
+    const run = runWithStubs(BASH, [INSTALLER], {
+      stubs,
+      isolatedPath: true,
+      env: { STUB_PIP_EXIT: "1" },
+    });
 
     expect(run.calls).not.toContain("python3 -m pre_commit install");
     expect(run.status).toBe(1);

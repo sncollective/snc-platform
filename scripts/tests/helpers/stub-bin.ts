@@ -1,6 +1,6 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { accessSync, constants, readFileSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
@@ -17,6 +17,8 @@ export interface StubBin {
   readonly log: string;
   /** Adds `command`: it logs its arguments, then runs `body` (default: exit 0). */
   stub(command: string, body?: string): Promise<void>;
+  /** Exposes the real `command` from the host `PATH` inside `dir` (for `isolatedPath` runs). */
+  passthrough(command: string): Promise<void>;
   /** Every logged invocation so far, oldest first. */
   calls(): string[];
   /** Removes the stub directory and its log. */
@@ -38,6 +40,8 @@ export interface RunWithStubsOptions {
   /** Environment for the command; `PATH` and `STUB_LOG` are set on top of it. */
   readonly env?: Readonly<Record<string, string>>;
   readonly cwd?: string;
+  /** When true, `PATH` contains only `stubs.dir` so host binaries cannot leak into tests. */
+  readonly isolatedPath?: boolean;
 }
 
 /** First executable called `name` on the current `PATH`; resolve it before a stub shadows it. */
@@ -75,6 +79,9 @@ export async function createStubBin(): Promise<StubBin> {
       await writeFile(file, `#!/bin/sh\necho "${command} $*" >> "$STUB_LOG"\n${body}\nexit 0\n`);
       await chmod(file, 0o755);
     },
+    async passthrough(command): Promise<void> {
+      await symlink(findExecutable(command), join(dir, command));
+    },
   };
 }
 
@@ -94,7 +101,7 @@ export function runWithStubs(
     encoding: "utf8",
     env: {
       ...options.env,
-      PATH: `${stubs.dir}${delimiter}${process.env.PATH ?? ""}`,
+      PATH: options.isolatedPath ? stubs.dir : `${stubs.dir}${delimiter}${process.env.PATH ?? ""}`,
       STUB_LOG: stubs.log,
     },
   });

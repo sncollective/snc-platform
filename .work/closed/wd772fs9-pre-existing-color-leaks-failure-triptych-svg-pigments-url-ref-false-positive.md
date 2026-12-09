@@ -50,4 +50,3 @@ Re-confirmed during NextUp v0.2.0 adoption verification: the triptych mask/gradi
   (`mask-type="alpha"`, which needs no colour at all) was considered and rejected here:
   no Chromium is installed on this machine, so the rendered seam blend could not be
   compared against the operator-approved output.
-

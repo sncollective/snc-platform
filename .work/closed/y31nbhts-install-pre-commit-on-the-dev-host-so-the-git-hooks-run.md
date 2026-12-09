@@ -2,10 +2,10 @@
 id: "y31nbhts-install-pre-commit-on-the-dev-host-so-the-git-hooks-run"
 title: "Install pre-commit on the dev host so the git hooks run"
 created: "2026-12-01T16:58:40Z"
-updated: "2026-12-01T16:58:42Z"
+updated: "2026-12-09T05:54:02Z"
 workflow: "operator"
 kind: "task"
-stage: "waiting"
+stage: "done"
 ---
 ## What
 
@@ -39,3 +39,12 @@ Two things to know before doing it:
 - `scripts/dev/install-git-hooks.sh` and its step in `scripts/dev/start-dev.sh`, added
   2026-12-01.
 - On 2026-12-01 the git directory's `hooks/` held only the sample files.
+
+## Resolution
+
+- Installed `pre-commit` 4.2.0 from Debian 13 (`apt`) on the dev host on 2026-12-08.
+- Ran `bash scripts/dev/install-git-hooks.sh` (installed `.git/hooks/pre-commit`) and warmed
+  `~/.cache/pre-commit` (including `gitleaks`) with `pre-commit run --all-files`.
+- Aligned `scripts/check-doc-links.py --files` with full-repo walk scope so `pre-commit run
+  --all-files` passes all 6 hooks (`trailing-whitespace`, `end-of-file-fixer`, `check-yaml`,
+  `check-json`, `gitleaks`, `check-doc-links`).
