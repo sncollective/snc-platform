@@ -2,12 +2,13 @@
 id: "d45m8yq3-accessibility-fixes-from-the-refactor-scan"
 title: "Accessibility fixes from the refactor scan"
 created: "2026-12-01T07:41:37Z"
-updated: "2026-12-01T07:41:37Z"
+updated: "2026-12-09T07:09:54Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["design-system"]
+surfaces: ["ui"]
 ---
 ## Intent
 
@@ -30,3 +31,12 @@ Source: the April 2026 refactor-scan findings batch (`n7d9caav`) and the 0.4.0 k
 - A2. Nothing listed is closed on the strength of the original scan alone; re-check each location first, since the code has moved since the references were taken.
 
 Caller: operator, 2026-12-01 (approved unpacking the findings batches into real items).
+
+## Re-check
+
+Each finding was checked against the current source on 2026-12-09 rather than accepted from the original scan.
+
+- Repaired: chat room controls now expose tab semantics and keyboard navigation; the unauthenticated follow action remains focusable with `aria-disabled`; playout channels use roving tabs with Arrow, Home, and End navigation; all admin creator buttons have explicit types; and the manage calendar route starts with an `h1`.
+- Declined: the two landing scroll containers already have a visible keyboard focus style from the global `:focus-visible` rule in `apps/web/src/styles/global.css` (a 2px `var(--color-focus)` outline with a 2px offset). Both focusable regions match that rule, so duplicate component-level focus CSS is unnecessary.
+
+The five repaired findings have regression assertions that failed against the unrepaired implementation and passed after the fixes.

@@ -2,11 +2,12 @@
 id: "f35eskjr-streaming-connect-a-failed-auto-created-simulcast-destination-is-silently-ignored"
 title: "Streaming connect: a failed auto-created simulcast destination is silently ignored"
 created: "2026-12-01T15:17:04Z"
-updated: "2026-12-01T15:17:04Z"
+updated: "2026-12-09T06:53:58Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 kind: "story"
 domain: ["streaming"]
+surfaces: ["api","ui"]
 ---
 ## Intent
 
