@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 
 import {
@@ -6,6 +6,9 @@ import {
   ForbiddenError,
   NotFoundError,
   ValidationError,
+  isAllowedSimulcastRtmpUrl,
+  isSimulcastPlatform,
+  SIMULCAST_URL_MESSAGES,
   MAX_CREATOR_SIMULCAST_DESTINATIONS,
   ok,
   err,
@@ -26,6 +29,7 @@ import { checkCreatorPermission } from "./creator-team.js";
 import { config } from "../config.js";
 import { toISO } from "../lib/response-helpers.js";
 import { rootLogger } from "../logging/logger.js";
+import { assertRtmpHostResolvesPublicly } from "./simulcast-host.js";
 
 const logger = rootLogger.child({ service: "simulcast" });
 
@@ -67,6 +71,79 @@ async function requireSimulcastAccess(
   return ok(undefined);
 }
 
+/**
+ * Syntactic half of the address guard, applied to the platform / RTMP URL pair a
+ * destination will hold: refuses a URL that is not RTMP(S) on its default port, 1935 or
+ * 443, or whose host is an internal or non-canonical address, and refuses a built-in
+ * platform on a URL outside its ingest domain. The stored platform is accepted as an
+ * arbitrary string; one outside the registry gets no domain restriction.
+ */
+function checkDestinationPair(platform: string, rtmpUrl: string): Result<void> {
+  const knownPlatform = isSimulcastPlatform(platform) ? platform : undefined;
+  if (!isAllowedSimulcastRtmpUrl(rtmpUrl)) {
+    return err(new ValidationError(SIMULCAST_URL_MESSAGES.publicHost));
+  }
+  if (!isAllowedSimulcastRtmpUrl(rtmpUrl, knownPlatform)) {
+    return err(new ValidationError(SIMULCAST_URL_MESSAGES.ingestDomain));
+  }
+  return ok(undefined);
+}
+
+/**
+ * Apply a patch to the simulcast destination matching `scope` and return the updated row.
+ *
+ * A patch that moves `platform` or `rtmpUrl` is checked against the pair the row will
+ * hold — the patched field joined with the stored one — so a patch that moves only one
+ * of the two cannot leave a built-in platform pointing off its ingest domain. Both
+ * values are then written in the same statement as the rest of the patch, so two
+ * overlapping single-field patches cannot interleave into an unguarded pair. A patch
+ * that moves neither is written without a lookup and is not re-checked.
+ *
+ * Returns `NotFoundError` when no destination matches `scope`, and the `ValidationError`
+ * of the address guard when the resulting pair fails it. No side effects beyond the row.
+ */
+async function patchDestination(
+  scope: SQL | undefined,
+  input: UpdateSimulcastDestination,
+): Promise<Result<typeof simulcastDestinations.$inferSelect>> {
+  const updates: Record<string, unknown> = { updatedAt: new Date() };
+  if (input.label !== undefined) updates.label = input.label;
+  if (input.streamKey !== undefined) updates.streamKey = input.streamKey;
+  if (input.isActive !== undefined) updates.isActive = input.isActive;
+
+  if (input.platform !== undefined || input.rtmpUrl !== undefined) {
+    const [stored] = await db
+      .select({
+        platform: simulcastDestinations.platform,
+        rtmpUrl: simulcastDestinations.rtmpUrl,
+      })
+      .from(simulcastDestinations)
+      .where(scope);
+    if (!stored) return err(new NotFoundError("Simulcast destination not found"));
+
+    const platform = input.platform ?? stored.platform;
+    const rtmpUrl = input.rtmpUrl ?? stored.rtmpUrl;
+    // When only the platform moves, this re-checks the stored URL.
+    const pair = checkDestinationPair(platform, rtmpUrl);
+    if (!pair.ok) return pair;
+    if (input.rtmpUrl !== undefined) {
+      const host = await assertRtmpHostResolvesPublicly(rtmpUrl);
+      if (!host.ok) return host;
+    }
+
+    updates.platform = platform;
+    updates.rtmpUrl = rtmpUrl;
+  }
+
+  const [updated] = await db
+    .update(simulcastDestinations)
+    .set(updates)
+    .where(scope)
+    .returning();
+  if (!updated) return err(new NotFoundError("Simulcast destination not found"));
+  return ok(updated);
+}
+
 // ── Admin CRUD ──
 
 /** List platform-level simulcast destinations (admin). */
@@ -80,10 +157,20 @@ export async function listSimulcastDestinations(): Promise<
   return ok(rows.map(toDestinationResponse));
 }
 
-/** Create a platform simulcast destination. Restarts playout forward. */
+/**
+ * Create a platform simulcast destination. The address guard runs on the platform /
+ * RTMP URL pair whatever the caller validated: it refuses, without writing, a URL the
+ * syntactic guard rejects and a host that does not resolve to public addresses only.
+ * Restarts playout forward after the row is written.
+ */
 export async function createSimulcastDestination(
   input: CreateSimulcastDestination,
 ): Promise<Result<SimulcastDestination>> {
+  const pair = checkDestinationPair(input.platform, input.rtmpUrl);
+  if (!pair.ok) return pair;
+  const host = await assertRtmpHostResolvesPublicly(input.rtmpUrl);
+  if (!host.ok) return host;
+
   const id = randomUUID();
   const [inserted] = await db
     .insert(simulcastDestinations)
@@ -102,28 +189,20 @@ export async function createSimulcastDestination(
   return ok(toDestinationResponse(inserted));
 }
 
-/** Update a platform simulcast destination. Restarts playout forward. */
+/**
+ * Update a platform simulcast destination. The platform / RTMP URL pair is checked
+ * against the address guard as the row will hold it (see `patchDestination`). Restarts
+ * playout forward only after a successful update.
+ */
 export async function updateSimulcastDestination(
   id: string,
   input: UpdateSimulcastDestination,
 ): Promise<Result<SimulcastDestination>> {
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
-  if (input.platform !== undefined) updates.platform = input.platform;
-  if (input.label !== undefined) updates.label = input.label;
-  if (input.rtmpUrl !== undefined) updates.rtmpUrl = input.rtmpUrl;
-  if (input.streamKey !== undefined) updates.streamKey = input.streamKey;
-  if (input.isActive !== undefined) updates.isActive = input.isActive;
-
-  const [updated] = await db
-    .update(simulcastDestinations)
-    .set(updates)
-    .where(eq(simulcastDestinations.id, id))
-    .returning();
-
-  if (!updated) return err(new NotFoundError("Simulcast destination not found"));
+  const patched = await patchDestination(eq(simulcastDestinations.id, id), input);
+  if (!patched.ok) return patched;
 
   await restartPlayoutForward();
-  return ok(toDestinationResponse(updated));
+  return ok(toDestinationResponse(patched.value));
 }
 
 /** Delete a platform simulcast destination. Restarts playout forward. */
@@ -159,7 +238,13 @@ export async function listCreatorSimulcastDestinations(
   return ok(rows.map(toDestinationResponse));
 }
 
-/** Create a simulcast destination for a creator (owner or platform admin, max 5). */
+/**
+ * Create a simulcast destination for a creator, for a caller holding `manageStreaming`
+ * (platform admins included). The address guard runs on the platform / RTMP URL pair
+ * whatever the caller validated: it refuses, without writing, a URL the syntactic guard
+ * rejects and a host that does not resolve to public addresses only, or a creator
+ * already at the per-creator cap. Never restarts playout forward.
+ */
 export async function createCreatorSimulcastDestination(
   userId: string,
   creatorId: string,
@@ -169,11 +254,19 @@ export async function createCreatorSimulcastDestination(
   const access = await requireSimulcastAccess(userId, creatorId, userRoles);
   if (!access.ok) return access;
 
-  // Enforce per-creator cap
-  const countRows = await db
-    .select({ count: sql<number>`count(*)::int` })
-    .from(simulcastDestinations)
-    .where(eq(simulcastDestinations.creatorId, creatorId));
+  const pair = checkDestinationPair(input.platform, input.rtmpUrl);
+  if (!pair.ok) return pair;
+
+  // The per-creator cap and the host check are independent of each other.
+  const [countRows, host] = await Promise.all([
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(simulcastDestinations)
+      .where(eq(simulcastDestinations.creatorId, creatorId)),
+    assertRtmpHostResolvesPublicly(input.rtmpUrl),
+  ]);
+  if (!host.ok) return host;
+
   const count = countRows[0]?.count ?? 0;
 
   if (count >= MAX_CREATOR_SIMULCAST_DESTINATIONS) {
@@ -205,7 +298,12 @@ export async function createCreatorSimulcastDestination(
   return ok(toDestinationResponse(inserted));
 }
 
-/** Update a creator's simulcast destination (owner or platform admin). */
+/**
+ * Update a creator's simulcast destination, for a caller holding `manageStreaming`
+ * (platform admins included). The platform / RTMP URL pair is checked against the
+ * address guard as the row will hold it (see `patchDestination`). A destination outside
+ * `creatorId` reads as not found.
+ */
 export async function updateCreatorSimulcastDestination(
   userId: string,
   creatorId: string,
@@ -216,27 +314,16 @@ export async function updateCreatorSimulcastDestination(
   const access = await requireSimulcastAccess(userId, creatorId, userRoles);
   if (!access.ok) return access;
 
-  const updates: Record<string, unknown> = { updatedAt: new Date() };
-  if (input.platform !== undefined) updates.platform = input.platform;
-  if (input.label !== undefined) updates.label = input.label;
-  if (input.rtmpUrl !== undefined) updates.rtmpUrl = input.rtmpUrl;
-  if (input.streamKey !== undefined) updates.streamKey = input.streamKey;
-  if (input.isActive !== undefined) updates.isActive = input.isActive;
+  const patched = await patchDestination(
+    and(
+      eq(simulcastDestinations.id, destId),
+      eq(simulcastDestinations.creatorId, creatorId),
+    ),
+    input,
+  );
+  if (!patched.ok) return patched;
 
-  const [updated] = await db
-    .update(simulcastDestinations)
-    .set(updates)
-    .where(
-      and(
-        eq(simulcastDestinations.id, destId),
-        eq(simulcastDestinations.creatorId, creatorId),
-      ),
-    )
-    .returning();
-
-  if (!updated) return err(new NotFoundError("Simulcast destination not found"));
-
-  return ok(toDestinationResponse(updated));
+  return ok(toDestinationResponse(patched.value));
 }
 
 /** Delete a creator's simulcast destination (owner or platform admin). */
@@ -267,9 +354,14 @@ export async function deleteCreatorSimulcastDestination(
 // ── on_forward Query ──
 
 /**
- * Return composed RTMP URLs for active simulcast destinations.
+ * Return composed RTMP URLs for the active simulcast destinations that pass the
+ * syntactic address guard.
  * No creatorId = platform destinations (playout on_forward).
  * With creatorId = creator destinations (creator on_forward).
+ *
+ * A stored destination that fails the guard — a row saved before the guard covered
+ * its spelling, or written outside the service — is left out with a warning, so SRS is
+ * never handed it. Hosts are not resolved here.
  */
 export async function getActiveSimulcastUrls(
   creatorId?: string,
@@ -284,13 +376,31 @@ export async function getActiveSimulcastUrls(
 
   const rows = await db
     .select({
+      id: simulcastDestinations.id,
+      creatorId: simulcastDestinations.creatorId,
+      platform: simulcastDestinations.platform,
       rtmpUrl: simulcastDestinations.rtmpUrl,
       streamKey: simulcastDestinations.streamKey,
     })
     .from(simulcastDestinations)
     .where(and(...conditions));
 
-  return rows.map((r) => `${r.rtmpUrl}/${r.streamKey}`);
+  const forwardable = rows.filter((row) => {
+    const platform = isSimulcastPlatform(row.platform) ? row.platform : undefined;
+    if (isAllowedSimulcastRtmpUrl(row.rtmpUrl, platform)) return true;
+    logger.warn(
+      {
+        event: "simulcast_destination_refused",
+        at: "forward",
+        destinationId: row.id,
+        creatorId: row.creatorId,
+      },
+      "Skipped an active simulcast destination that fails the address guard",
+    );
+    return false;
+  });
+
+  return forwardable.map((r) => `${r.rtmpUrl}/${r.streamKey}`);
 }
 
 // ── SRS Forward Restart ──

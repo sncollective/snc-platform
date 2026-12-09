@@ -65,6 +65,14 @@ Simulcast sits on the playout output, not on individual creator streams. Whateve
 
 Destinations are managed by admins at `/admin/simulcast`. Adding or removing a destination while the stream is live triggers an SRS config reload so changes take effect immediately without restarting the stream.
 
+**Where a destination may point.** Every destination is an `rtmp://` or `rtmps://` URL on port 1935 or 443, and it is refused unless its host is safe for SRS to connect to:
+
+- An address literal must be a canonical public address. Loopback, private, link-local, shared (`100.64.0.0/10`), multicast and reserved blocks are refused however they are spelled: `127.1`, `0x7f.1` and `0177.0.0.1` reach the same place as `127.0.0.1` once resolved. IPv6 forms of those blocks are refused too, including IPv4-mapped ones such as `[::ffff:7f00:1]`.
+- A hostname is resolved when the destination is saved, and refused unless every address it resolves to is public. A name that does not resolve is refused as well.
+- A Twitch or YouTube destination stays on its platform's ingest domain whichever field a patch changes: a patch that moves only the URL is checked against the stored platform, and one that moves only the platform against the stored URL.
+
+The check runs again when SRS asks for forward URLs, so a destination stored before these rules existed is skipped rather than forwarded to. The name check has a limit in time: SRS resolves the hostname again when it connects, so a name whose answer changes between the two lookups is not caught by the API.
+
 ## Playout Administration
 
 Admins manage playout content at `/admin/playout`. Two concepts:

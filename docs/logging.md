@@ -74,7 +74,7 @@ logger.info({
 }, "Admin role assigned");
 ```
 
-Current audit events: `auth_failure`, `authz_denial`, `role_assigned`, `role_revoked`, `user_signup`.
+Current audit events: `auth_failure`, `authz_denial`, `role_assigned`, `role_revoked`, `user_signup`, and `simulcast_destination_refused` (a simulcast destination refused for its host, with `at` set to `save` or `forward`).
 
 ## Structured context
 

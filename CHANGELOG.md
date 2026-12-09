@@ -20,6 +20,14 @@ tracked as operator tasks in `.work/`, not here.
 
 ### Fixed
 
+- A simulcast destination can no longer be pointed at an internal address through an
+  alternate spelling of it (`rtmp://127.1`, `rtmp://0177.0.0.1`, `rtmp://[::ffff:7f00:1]`)
+  or through a hostname that resolves to one, such as a `nip.io` name. A destination's
+  host must now be a canonical public address, or a name that resolves only to public
+  addresses when the destination is saved. A patch that changes only the RTMP URL, or
+  only the platform, is checked against the stored value it leaves alone, so a Twitch or
+  YouTube destination cannot be moved off its ingest domain one field at a time. SRS is
+  no longer handed a stored destination that fails the check.
 - Slug generation reserves space for numeric suffixes at the length limit and throws a typed
   conflict after 100 candidates instead of looping forever when the base slug is taken.
 - A creator team's last owner can no longer be demoted. `PATCH /api/creators/:creatorId/members/:memberId`
