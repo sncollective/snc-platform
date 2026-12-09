@@ -2,12 +2,13 @@
 id: "t8ee041g-browser-pdf-reporting-callback-fails-under-tsx-serialization"
 title: "Browser PDF reporting callback fails under tsx serialization"
 created: "2026-12-01T01:07:57Z"
-updated: "2026-12-01T07:43:19Z"
+updated: "2026-12-09T18:31:11Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 domain: ["press"]
 tags: ["bug"]
 kind: "story"
+surfaces: ["api","press"]
 ---
 During real-PDF verification for per-release EPK photo placement,
 `renderBrowserPdfWithReport` failed reproducibly when invoked by a Node 24
@@ -27,3 +28,8 @@ This failure belongs to the internal reporting path, not the new photo-side
 schema/order behavior. Do not silently fix it inside the placement story or
 call a different-runtime verification a tsx qualification. The placement work
 will try the native Bun runner and retain the runtime distinction in evidence.
+
+## Acceptance
+
+- A1. `renderBrowserPdfWithReport` in `apps/api/src/services/browser-pdf.ts` removes nested named helpers inside `page.evaluate` callbacks so it does not fail with `ReferenceError: __name is not defined` under `node --import tsx` serialization.
+- A2. A regression test verifies the `page.evaluate` image-measurement callback works without `__name` helper references and preserves reported image/fit measurements.

@@ -2,13 +2,14 @@
 id: "vnzf5709-idea-poolcontentscope-null-creator-fallthrough"
 title: "Idea poolcontentscope null creator fallthrough"
 created: "2026-12-01T01:07:55Z"
-updated: "2026-12-01T07:43:22Z"
+updated: "2026-12-09T18:31:05Z"
 workflow: "dev"
 tags: ["security"]
-stage: "backlog"
+stage: "implementing"
 domain: ["streaming"]
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
+surfaces: ["api"]
 ---
 `poolContentScope` (`apps/api/src/services/editorial-config.ts:58-66`) resolves a channel with
 `ownership === "creator"` but `creatorId === null` to `{ allCreators: true }` — i.e. that channel's
@@ -34,3 +35,8 @@ the malformed shape — a `creator`-ownership channel with `creatorId === null` 
 empty/deny scope (or raise), never `{ allCreators: true }`. Consider whether the `ON DELETE SET NULL`
 on `channels.creatorId` is the right cascade for a creator channel at all (a creator channel without
 a creator is arguably an invalid row that should cascade-delete or be cleaned up).
+
+## Acceptance
+
+- A1. `poolContentScope` in `apps/api/src/services/editorial-config.ts` fails closed when `ownership === "creator"` and `creatorId === null` — it never resolves to `{ allCreators: true }` or serves other creators' content.
+- A2. Unit tests cover `poolContentScope` and its direct callers (`autoFill`, `resolvePoolNextUri`) on the malformed null-`creatorId` creator channel shape, failing on the unrepaired code and passing after repair. Database schema / FK cascade changes are out of scope.

@@ -2,11 +2,12 @@
 id: "3669caps-optionalimage-unit-tests"
 title: "OptionalImage unit tests"
 created: "2026-12-01T01:08:01Z"
-updated: "2026-12-01T07:42:38Z"
+updated: "2026-12-09T18:31:16Z"
 workflow: "dev"
-stage: "backlog"
+stage: "implementing"
 domain: ["design-system"]
 kind: "story"
+surfaces: ["ui"]
 ---
 The `responsive-images` feature upgraded [apps/web/src/components/ui/optional-image.tsx](../../apps/web/src/components/ui/optional-image.tsx) with `srcSet`/`sizes` props without the accompanying unit test file. Spec AC called for `apps/web/tests/components/ui/optional-image.test.tsx` covering:
 
@@ -23,3 +24,7 @@ Deferred during review (2026-04-20) because the user verified the rendered DOM b
 - [ ] Test file created at `apps/web/tests/components/ui/optional-image.test.tsx`
 - [ ] All three test cases pass
 - [ ] `bun run --filter @snc/web test` count increases by the expected number
+
+## Acceptance
+
+- A1. `apps/web/tests/unit/components/ui/optional-image.test.tsx` covers: rendering `<img>` with `srcSet` and `sizes` when provided, omitting `srcSet` and `sizes` when null (no empty-string attributes), and rendering the placeholder `<div>` when `src` is null.
