@@ -241,6 +241,7 @@ pressRoutes.get(
           "application/pdf": { schema: { type: "string", format: "binary" } },
         },
       },
+      400: ERROR_400,
       404: ERROR_404,
     },
   }),

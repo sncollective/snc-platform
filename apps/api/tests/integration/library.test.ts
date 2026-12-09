@@ -1,18 +1,21 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { chromium } from "playwright";
 import QRCode from "qrcode";
+import { Hono } from "hono";
 
 import { DEFAULT_PRESS_CONTENT, ReleaseOneSheetSchema } from "@snc/shared";
+import type { ReleaseOneSheet } from "@snc/shared";
 
+import { auth } from "../../src/auth/auth.js";
 import { db } from "../../src/db/connection.js";
 import {
   contentAssets,
   contentBlobs,
 } from "../../src/db/schema/library.schema.js";
 import { creatorProfiles } from "../../src/db/schema/creator.schema.js";
-import { users } from "../../src/db/schema/user.schema.js";
+import { userRoles, users } from "../../src/db/schema/user.schema.js";
 import {
   canUseAsset,
   deleteLibraryAsset,
@@ -29,19 +32,28 @@ import { validateOwnedPressKeys } from "../../src/services/press-images.js";
 import { inspectTemplatePdf } from "../../src/services/template-pdf-inspection.js";
 import {
   buildPdfExportStyle,
+  prepareCreatorOneSheet,
+  prepareReleaseEpk,
+  prepareReleaseSheet,
   renderCreatorOneSheetPdf,
   renderOnePagerPdf,
   renderReleaseOneSheetPdf,
-  prepareReleaseEpk,
 } from "../../src/services/press-pdf.js";
 import { publishPressConfig, upsertPressConfig } from "../../src/services/press.js";
+import { errorHandler } from "../../src/middleware/error-handler.js";
+import { pressRoutes } from "../../src/routes/press.routes.js";
 
 let baseBytes: Uint8Array;
 const imageBytes = (suffix: number): Uint8Array =>
   Uint8Array.from([...baseBytes, suffix]);
 
 const creatorIds = [randomUUID(), randomUUID(), randomUUID()];
+// The public press PDF routes over real sessions, storage and Chromium; only the session lookup is replaced.
+const pressApp = new Hono();
+pressApp.onError(errorHandler);
+pressApp.route("/api/creators", pressRoutes);
 const grantorUserId = randomUUID();
+const adminUserId = randomUUID();
 const uploadedKeys = new Set<string>();
 const blobHashes = new Set<string>();
 
@@ -83,20 +95,22 @@ beforeAll(async () => {
     creatorIds.map((id) => ({ id, displayName: `Library test ${id}` })),
   );
   const now = new Date();
-  await db.insert(users).values({
-    id: grantorUserId,
-    name: "Library grantor",
-    email: `library-${grantorUserId}@example.test`,
+  await db.insert(users).values([grantorUserId, adminUserId].map((id) => ({
+    id,
+    name: "Library test user",
+    email: `library-${id}@example.test`,
     emailVerified: true,
     createdAt: now,
     updatedAt: now,
-  });
+  })));
+  await db.insert(userRoles).values({ userId: adminUserId, role: "admin" });
 });
 
 afterAll(async () => {
   for (const key of uploadedKeys) await storage.delete(key);
   await db.delete(creatorProfiles).where(inArray(creatorProfiles.id, creatorIds));
-  await db.delete(users).where(eq(users.id, grantorUserId));
+  // Role rows cascade from the user.
+  await db.delete(users).where(inArray(users.id, [grantorUserId, adminUserId]));
   if (blobHashes.size > 0) {
     await db.delete(contentBlobs).where(inArray(contentBlobs.sha256, [...blobHashes]));
   }
@@ -143,59 +157,210 @@ describe("content library integration", () => {
     }, granteeActor)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
   });
 
-  it("enforces release-photo authorization on save and render for each actor role", async () => {
+  it("authorizes every save and render image position per role against live registrations", async () => {
     const privateAsset = await upload(creatorIds[0]!, 80, "private");
     const openAsset = await upload(creatorIds[0]!, 81, "open");
     const requestableAsset = await upload(creatorIds[0]!, 82, "requestable");
     expect([privateAsset, openAsset, requestableAsset].every((result) => result.ok)).toBe(true);
     if (!privateAsset.ok || !openAsset.ok || !requestableAsset.ok) return;
 
-    const releaseWithPhoto = (key: string) => ReleaseOneSheetSchema.parse({
-      slug: "photo-authorization",
-      title: "Photo authorization",
+    const image = (key: string) => ({ key, alt: "Authorization probe" });
+    const release = (fields: Partial<ReleaseOneSheet>): ReleaseOneSheet => ReleaseOneSheetSchema.parse({
+      slug: "image-authorization",
+      title: "Image authorization",
       fcc: null,
-      photos: [{ key, alt: "Release photo" }],
+      ...fields,
     });
-    const save = (key: string, actor: typeof ownerActor) => validateOwnedPressKeys(
-      { releases: [releaseWithPhoto(key)] },
-      actor,
-    );
-    const render = (key: string, actor: typeof ownerActor) => prepareReleaseEpk({
-      release: releaseWithPhoto(key),
-      creatorId: actor.creatorId,
-      isAdmin: actor.isAdmin,
-      pressPageUrl: `http://localhost:3080/creators/${actor.creatorId}/press`,
-      exportIdentity: {
-        producingUnit: "records",
-        federationHandle: null,
-        creatorBrandColor: null,
-      },
-    });
-    const expectAllowed = async (key: string, actor: typeof ownerActor): Promise<void> => {
-      await expect(save(key, actor)).resolves.toBeUndefined();
-      await expect(render(key, actor)).resolves.toMatchObject({ variantId: "solo" });
+    const exportIdentity = {
+      producingUnit: "records",
+      federationHandle: null,
+      creatorBrandColor: null,
     };
-    const expectRefused = async (key: string, actor: typeof ownerActor): Promise<void> => {
-      await expect(save(key, actor)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-      await expect(render(key, actor)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    type Actor = typeof ownerActor;
+    const creator = (actor: Actor) => ({
+      id: actor.creatorId,
+      displayName: "Authorization creator",
+      handle: null,
+      socialLinks: [],
+    });
+    const pressPageUrl = (actor: Actor) =>
+      `http://localhost:3080/creators/${actor.creatorId}/press`;
+
+    // Each key-bearing position of each curated PDF product at the preparation step that
+    // authorizes it, plus the save walk for both release positions.
+    const saves: ReadonlyArray<readonly [string, (key: string, actor: Actor) => Promise<void>]> = [
+      ["save releases[0].photos[0].key", (key, actor) => validateOwnedPressKeys(
+        { releases: [release({ photos: [image(key)] })] },
+        actor,
+      )],
+      ["save releases[0].artKey", (key, actor) => validateOwnedPressKeys(
+        { releases: [release({ artKey: key })] },
+        actor,
+      )],
+    ];
+    const preparations: ReadonlyArray<readonly [string, (key: string, actor: Actor) => Promise<unknown>]> = [
+      ["creator one-sheet banner.key", (key, actor) => prepareCreatorOneSheet({
+        creator: creator(actor),
+        content: { ...DEFAULT_PRESS_CONTENT, banner: image(key) },
+        isAdmin: actor.isAdmin,
+        pressPageUrl: pressPageUrl(actor),
+        exportIdentity,
+        orientation: "horizontal",
+      })],
+      ["creator one-sheet releases[0].photos[0].key", (key, actor) => prepareCreatorOneSheet({
+        creator: creator(actor),
+        content: { ...DEFAULT_PRESS_CONTENT, releases: [release({ photos: [image(key)] })] },
+        isAdmin: actor.isAdmin,
+        pressPageUrl: pressPageUrl(actor),
+        exportIdentity,
+        orientation: "horizontal",
+      })],
+      ["release one-sheet artKey", (key, actor) => prepareReleaseSheet({
+        release: release({ artKey: key }),
+        creatorId: actor.creatorId,
+        isAdmin: actor.isAdmin,
+        pressPageUrl: pressPageUrl(actor),
+        exportIdentity,
+      })],
+      ["release one-sheet photos[0].key", (key, actor) => prepareReleaseSheet({
+        release: release({ photos: [image(key)] }),
+        creatorId: actor.creatorId,
+        isAdmin: actor.isAdmin,
+        pressPageUrl: pressPageUrl(actor),
+        exportIdentity,
+      })],
+      ["release EPK artKey", (key, actor) => prepareReleaseEpk({
+        release: release({ artKey: key }),
+        creatorId: actor.creatorId,
+        isAdmin: actor.isAdmin,
+        pressPageUrl: pressPageUrl(actor),
+        exportIdentity,
+      })],
+      ["release EPK photos[0].key", (key, actor) => prepareReleaseEpk({
+        release: release({ photos: [image(key)] }),
+        creatorId: actor.creatorId,
+        isAdmin: actor.isAdmin,
+        pressPageUrl: pressPageUrl(actor),
+        exportIdentity,
+      })],
+    ];
+    const expectAllowed = async (label: string, key: string, actor: Actor): Promise<void> => {
+      for (const [position, save] of saves) {
+        await expect(save(key, actor), `${label}: ${position}`).resolves.toBeUndefined();
+      }
+      for (const [position, prepare] of preparations) {
+        await expect(prepare(key, actor), `${label}: ${position}`).resolves.toMatchObject({
+          variantId: expect.any(String),
+        });
+      }
+    };
+    const expectRefused = async (label: string, key: string, actor: Actor): Promise<void> => {
+      for (const [position, save] of saves) {
+        await expect(save(key, actor), `${label}: ${position}`).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+      }
+      for (const [position, prepare] of preparations) {
+        await expect(prepare(key, actor), `${label}: ${position}`).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+      }
     };
 
     const privateKey = privateAsset.value.asset.storageKey;
-    const requestableKey = requestableAsset.value.asset.storageKey;
-    await expectAllowed(privateKey, ownerActor);
-    await expectRefused(privateKey, granteeActor);
-    await expectRefused(privateKey, otherActor);
-    await expectAllowed(privateKey, adminActor);
-    await expectAllowed(openAsset.value.asset.storageKey, otherActor);
+    await expectAllowed("owner of a private asset", privateKey, ownerActor);
+    await expectRefused("creator without a grant", privateKey, granteeActor);
+    await expectRefused("unrelated creator", privateKey, otherActor);
+    await expectAllowed("admin", privateKey, adminActor);
+    await expectAllowed("unrelated creator of an open asset", openAsset.value.asset.storageKey, otherActor);
 
-    await expectRefused(requestableKey, granteeActor);
+    const requestableKey = requestableAsset.value.asset.storageKey;
+    await expectRefused("grantee before the grant", requestableKey, granteeActor);
     expect(await grantLibraryAssetUse(
       ownerActor,
       requestableAsset.value.asset.id,
       granteeActor.creatorId,
       grantorUserId,
     )).toEqual({ ok: true, value: undefined });
-    await expectAllowed(requestableKey, granteeActor);
+    await expectAllowed("grantee after the grant", requestableKey, granteeActor);
+  });
+
+  it("stops public PDF exports of a persisted reference when its grant is revoked, while an admin still renders it", async () => {
+    const pageOwner = granteeActor;
+    const granted = await upload(ownerActor.creatorId, 83, "requestable");
+    expect(granted.ok).toBe(true);
+    if (!granted.ok) return;
+    const key = granted.value.asset.storageKey;
+    expect(await grantLibraryAssetUse(
+      ownerActor,
+      granted.value.asset.id,
+      pageOwner.creatorId,
+      grantorUserId,
+    )).toEqual({ ok: true, value: undefined });
+    // Saved while the grant held, so every image reference is a legitimately persisted one.
+    expect(await upsertPressConfig(pageOwner.creatorId, {
+      ...DEFAULT_PRESS_CONTENT,
+      enabled: true,
+      template: "A",
+      shortBio: "A press page built on a granted library image.",
+      banner: { key, alt: "Granted banner" },
+      releases: [ReleaseOneSheetSchema.parse({
+        slug: "granted-release",
+        title: "Granted release",
+        fcc: null,
+        artKey: key,
+        photos: [{ key, alt: "Granted photo" }],
+      })],
+    })).toMatchObject({ ok: true });
+    expect(await publishPressConfig(pageOwner.creatorId)).toMatchObject({ ok: true });
+
+    let client = 0;
+    const get = async (path: string): Promise<Response> => pressApp.request(path, {
+      headers: { "x-forwarded-for": `198.51.100.${++client}` },
+    });
+    const exportPaths = [
+      `/api/creators/${pageOwner.creatorId}/press/one-sheet.pdf`,
+      `/api/creators/${pageOwner.creatorId}/press/releases/granted-release/one-sheet.pdf`,
+      `/api/creators/${pageOwner.creatorId}/press/releases/granted-release/epk.pdf`,
+    ];
+    const expectPdf = async (label: string, path: string): Promise<void> => {
+      const res = await get(path);
+      expect(res.status, `${label}: ${path}`).toBe(200);
+      const body = Buffer.from(await res.arrayBuffer());
+      expect(body.subarray(0, 4).toString("ascii"), label).toBe("%PDF");
+    };
+
+    for (const path of exportPaths) await expectPdf("granted reference", path);
+
+    expect(await revokeLibraryAssetUse(
+      ownerActor,
+      granted.value.asset.id,
+      pageOwner.creatorId,
+    )).toMatchObject({ ok: true });
+    for (const path of exportPaths) {
+      const res = await get(path);
+      expect(res.status, `revoked reference: ${path}`).toBe(400);
+      expect(res.headers.get("Content-Type")).toContain("application/json");
+      expect(await res.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    }
+
+    const now = new Date();
+    vi.spyOn(auth.api, "getSession").mockResolvedValue({
+      user: {
+        id: adminUserId,
+        name: "Library test user",
+        email: `library-${adminUserId}@example.test`,
+        emailVerified: true,
+        image: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+      session: {
+        id: randomUUID(),
+        userId: adminUserId,
+        token: randomUUID(),
+        expiresAt: new Date(now.getTime() + 60_000),
+        createdAt: now,
+        updatedAt: now,
+      },
+    } as unknown as Awaited<ReturnType<typeof auth.api.getSession>>);
+    for (const path of exportPaths) await expectPdf("admin after revocation", path);
   });
 
   it("lets a Studio export override conflicting Records route aliases in real Chromium", async () => {

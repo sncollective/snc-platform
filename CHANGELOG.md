@@ -78,6 +78,11 @@ tracked as operator tasks in `.work/`, not here.
   return fixed-copy errors and log the cause server-side, a Mastodon login failure no longer
   echoes the caller-supplied instance domain, and the web error boundaries render fixed copy
   instead of the exception message.
+- A press page's release photos are ownership-checked when the page is saved, like its other
+  images. The creator one-sheet, release one-sheet and release EPK PDF exports refuse an image
+  the creator may not use, such as a library image that was deleted or whose grant was revoked
+  after the page was saved, with a 400 `VALIDATION_ERROR` instead of embedding it. A platform
+  admin who is signed in can still export those PDFs.
 
 ### Substrate
 

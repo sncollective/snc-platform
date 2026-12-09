@@ -311,6 +311,48 @@ describe("GET /api/creators/:creatorId/press/releases/:releaseSlug", () => {
   });
 });
 
+describe("press PDF image authorization", () => {
+  // Every public PDF route whose product reads storage keys; the one-pager prints the live page.
+  const routes = [
+    ["creator one-sheet", "/api/creators/test-creator/press/one-sheet.pdf", mockRenderCreatorOneSheetPdf],
+    ["release one-sheet", "/api/creators/test-creator/press/releases/the-illusionist/one-sheet.pdf", mockRenderReleaseOneSheetPdf],
+    ["release EPK", "/api/creators/test-creator/press/releases/the-illusionist/epk.pdf", mockRenderReleaseEpkPdf],
+  ] as const;
+
+  it.each(routes)("passes the admin role to %s image authorization", async (_product, path, render) => {
+    ctx.auth.roles = ["admin"];
+
+    const res = await json("GET", path);
+
+    expect(res.status).toBe(200);
+    expect(render).toHaveBeenCalledWith(expect.objectContaining({ isAdmin: true }));
+  });
+
+  it.each(routes)("withholds admin image authorization from the %s for other org roles", async (_product, path, render) => {
+    ctx.auth.roles = ["stakeholder"];
+
+    const res = await json("GET", path);
+
+    expect(res.status).toBe(200);
+    expect(render).toHaveBeenCalledWith(expect.objectContaining({ isAdmin: false }));
+  });
+
+  it.each(routes)("surfaces a render-time image refusal from the %s as a 400 without a PDF", async (_product, path, render) => {
+    const { ValidationError } = await import("@snc/shared");
+    render.mockRejectedValueOnce(
+      new ValidationError("Release image at /artKey is not available to this creator"),
+    );
+
+    const res = await json("GET", path);
+
+    expect(res.status).toBe(400);
+    expect(res.headers.get("Content-Type")).toContain("application/json");
+    expect(await res.json()).toMatchObject({
+      error: { code: "VALIDATION_ERROR" },
+    });
+  });
+});
+
 describe("GET /api/creators/:creatorId/press/one-pager.pdf", () => {
   it("prints the live template with an explicit Records export identity", async () => {
     ctx.auth.user = null;
@@ -447,20 +489,6 @@ describe("GET /api/creators/:creatorId/press/releases/:releaseSlug/epk.pdf", () 
       },
       destinationUrl: "https://example.com/listen",
     });
-  });
-
-  it("passes the admin role to release EPK authorization", async () => {
-    ctx.auth.roles = ["admin"];
-
-    const res = await json(
-      "GET",
-      "/api/creators/test-creator/press/releases/the-illusionist/epk.pdf",
-    );
-
-    expect(res.status).toBe(200);
-    expect(mockRenderReleaseEpkPdf).toHaveBeenCalledWith(expect.objectContaining({
-      isAdmin: true,
-    }));
   });
 
   it("keeps the EPK fit mapping at the route boundary", async () => {

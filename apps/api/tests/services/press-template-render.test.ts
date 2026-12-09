@@ -49,6 +49,36 @@ const descriptor = {
   ],
 } as const;
 
+// A source-bound package for a release product: one declared variant carrying the four
+// capacity fixtures its admission requires, plus the image assets its slots name.
+const releasePackage = (
+  adapterId: string,
+  variant: { readonly id: string; readonly imageSlots: readonly string[] },
+) => ({
+  ...descriptor,
+  source: { kind: "adapter", adapterId, revision: "fixture" },
+  content: { schemaId: "press-release", bindings: [{ name: "release", pointer: "", required: true }] },
+  assets: [
+    ...descriptor.assets,
+    { id: "gallery", path: "gallery.png", kind: "image", sha256: digest, byteLength: 1, provenance },
+  ],
+  variants: [{ ...variant, pagination: "single-page", outputs: ["layout", "pdf"] }],
+  fixtures: (["normal", "equal-wrap", "equal-wrap", "overflow"] as const).map((kind, index) => ({
+    id: `${variant.id}-${index}`,
+    kind,
+    variantId: variant.id,
+    inputAssetId: "data",
+    previewAssetIds: [],
+    guidance: "fixture",
+  })),
+});
+const releaseInput = (fields: Record<string, unknown>): Record<string, unknown> => ({
+  slug: "admin-forwarding",
+  title: "Admin forwarding",
+  fcc: null,
+  ...fields,
+});
+
 const context = {
   actor: { creatorId: "creator-1", isAdmin: false },
   creator: { id: "creator-1", displayName: "Fixture", handle: null, socialLinks: [] },
@@ -117,6 +147,40 @@ describe("source-bound press template reporting", () => {
     expect(mockDbSelect).not.toHaveBeenCalled();
     expect(mockStorageDownload).not.toHaveBeenCalled();
     expect(mockCapture).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["band-sheet", "releases[0].photos[0].key", descriptor, (key: string) => ({
+      ...DEFAULT_PRESS_CONTENT,
+      releases: [releaseInput({ photos: [{ key, alt: "Private release photo" }] })],
+    })],
+    ["release-sheet", "artKey", releasePackage("release-sheet", { id: "standard", imageSlots: ["cover"] }), (key: string) => releaseInput({ artKey: key })],
+    ["release-epk", "artKey", releasePackage("release-epk", { id: "solo", imageSlots: ["banner", "gallery", "cover"] }), (key: string) => releaseInput({ artKey: key })],
+  ] as const)("carries the admin role through %s preparation into library authorization at %s", async (_product, _position, productDescriptor, inputWith) => {
+    // Another creator's private asset: the library answers true for the admin flag alone, so a
+    // dropped role fails inside preparation after the admission walk has already passed.
+    const foreignPrivateKey = `library/aa/${"d".repeat(64)}.png`;
+    mockCanUseAsset.mockImplementation((actor: { isAdmin: boolean }) => actor.isAdmin);
+    mockDbSelect.mockReturnValue({
+      from: () => ({ where: () => ({ limit: () => Promise.resolve([]) }) }),
+    });
+
+    const result = await renderPressTemplate({
+      package: { descriptor: productDescriptor, digest, approval: {} as never, assetSnapshot: {} as never, readAsset: vi.fn() } as never,
+      inputJson: new TextEncoder().encode(JSON.stringify(inputWith(foreignPrivateKey))),
+      mode: "layout",
+      requirements: { observations: [], guarantees: [] },
+      parameters: {},
+    }, { ...context, actor: { creatorId: "creator-1", isAdmin: true } });
+
+    expect(result.ok).toBe(true);
+    expect(mockCanUseAsset).toHaveBeenCalledTimes(2);
+    for (const [actor, key] of mockCanUseAsset.mock.calls) {
+      expect(actor).toEqual({ creatorId: "creator-1", isAdmin: true });
+      expect(key).toBe(foreignPrivateKey);
+    }
+    expect(mockCapture).toHaveBeenCalledOnce();
+    expect(mockStorageDownload).not.toHaveBeenCalled();
   });
 
   it("rejects unavailable image observations unconditionally instead of treating them as empty", async () => {

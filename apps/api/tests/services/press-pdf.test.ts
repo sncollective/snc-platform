@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ok } from "@snc/shared";
-import type { CreatorBrandColor, PressContent, ReleaseOneSheet } from "@snc/shared";
+import type { CreatorBrandColor, PressContent, PressImage, ReleaseOneSheet } from "@snc/shared";
 
 const {
   mockBuildPressImageUrl,
@@ -695,42 +695,6 @@ describe("press PDF rendering", () => {
     expect(call.replaceBodyHtml).not.toContain("Photography:");
   });
 
-  it("refuses a denied release library photo before metadata, storage, or browser work", async () => {
-    mockCanUseAsset.mockResolvedValue(false);
-    const photo = { key: libraryKey, alt: "Private release photo" };
-
-    await expect(renderReleaseEpkPdf({
-      release: { ...releaseFixture, photos: [photo, photo, photo] },
-      creatorId: creator.id,
-      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
-      exportIdentity: recordsIdentity,
-    })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-
-    expect(mockCanUseAsset).toHaveBeenCalledOnce();
-    expect(mockCanUseAsset).toHaveBeenCalledWith(
-      { creatorId: creator.id, isAdmin: false },
-      libraryKey,
-    );
-    expect(mockDbSelect).not.toHaveBeenCalled();
-    expect(mockStorageDownload).not.toHaveBeenCalled();
-    expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
-  });
-
-  it("uses the admin role when authorizing release library photos", async () => {
-    await prepareReleaseEpk({
-      release: { ...releaseFixture, photos: [{ key: libraryKey, alt: "Admin release photo" }] },
-      creatorId: creator.id,
-      isAdmin: true,
-      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
-      exportIdentity: recordsIdentity,
-    });
-
-    expect(mockCanUseAsset).toHaveBeenCalledWith(
-      { creatorId: creator.id, isAdmin: true },
-      libraryKey,
-    );
-  });
-
   it("shares EPK planned targets with its rendered imgproxy inputs", async () => {
     const release = {
       ...releaseFixture,
@@ -922,19 +886,109 @@ describe("press PDF rendering", () => {
     expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
   });
 
-  it("refuses a foreign image key without reading storage or rendering", async () => {
-    await expect(renderCreatorOneSheetPdf({
-      creator,
-      content: {
+  describe("render-time press image authorization", () => {
+    const pressPageUrl = "https://s-nc.org/creators/animalfuture/press";
+    const privateLibraryKey = `library/aa/${"c".repeat(64)}.png`;
+    const foreignPressKey = "creators/other/press/private.jpg";
+    const image = (key: string): PressImage => ({ key, alt: "Probe image", credit: null });
+    const role = (isAdmin: boolean | undefined): { readonly isAdmin?: boolean } =>
+      isAdmin === undefined ? {} : { isAdmin };
+
+    // Every key-bearing position of each curated PDF product that reads storage keys.
+    const oneSheetPositions = [
+      ["banner.key", (key: string): PressContent => ({ ...contentFixture, banner: image(key) })],
+      ["aboutPhoto.key", (key: string): PressContent => ({ ...contentFixture, aboutPhoto: image(key) })],
+      ["members[0].photo.key", (key: string): PressContent => ({
         ...contentFixture,
-        banner: { key: "creators/other/press/private.jpg", alt: "Private" },
+        members: [{ name: "LeAnna Warren", role: "Vocals", photo: image(key) }],
+      })],
+      ["highlights[0].coverArt.key", (key: string): PressContent => ({
+        ...contentFixture,
+        highlights: [{ eyebrow: "Standout track", title: "Get to You", coverArt: image(key) }],
+      })],
+      ["gallery[0].key", (key: string): PressContent => ({ ...contentFixture, gallery: [image(key)] })],
+      ["photos[0]", (key: string): PressContent => ({ ...contentFixture, photos: [key] })],
+      ["releases[0].artKey", (key: string): PressContent => ({
+        ...contentFixture,
+        releases: [{ ...releaseFixture, artKey: key }],
+      })],
+      ["releases[0].photos[0].key", (key: string): PressContent => ({
+        ...contentFixture,
+        releases: [{ ...releaseFixture, photos: [image(key)] }],
+      })],
+    ] as const;
+    const releasePositions = [
+      ["artKey", (key: string): ReleaseOneSheet => ({ ...releaseFixture, artKey: key })],
+      ["photos[0].key", (key: string): ReleaseOneSheet => ({ ...releaseFixture, photos: [image(key)] })],
+    ] as const;
+    const renderings = [
+      ...oneSheetPositions.map(([position, contentWith]) => ({
+        product: "creator one-sheet",
+        position,
+        render: (key: string, isAdmin?: boolean): Promise<Buffer> => renderCreatorOneSheetPdf({
+          creator,
+          content: contentWith(key),
+          pressPageUrl,
+          exportIdentity: recordsIdentity,
+          orientation: "horizontal",
+          ...role(isAdmin),
+        }),
+      })),
+      ...([
+        ["release one-sheet", renderReleaseOneSheetPdf],
+        ["release EPK", renderReleaseEpkPdf],
+      ] as const).map(([product, renderPdf]) => releasePositions.map(([position, releaseWith]) => ({
+        product,
+        position,
+        render: (key: string, isAdmin?: boolean): Promise<Buffer> => renderPdf({
+          release: releaseWith(key),
+          creatorId: creator.id,
+          pressPageUrl,
+          exportIdentity: recordsIdentity,
+          ...role(isAdmin),
+        }),
+      }))),
+    ].flat();
+    const unauthorizedKeys = [
+      { kind: "a private library asset", key: privateLibraryKey, consultsLibrary: true },
+      { kind: "a foreign press key", key: foreignPressKey, consultsLibrary: false },
+    ] as const;
+    const refusals = renderings.flatMap((rendering) =>
+      unauthorizedKeys.map((unauthorized) => ({ ...rendering, ...unauthorized })));
+
+    it.each(refusals)(
+      "refuses $kind at $position of the $product before metadata, storage or browser work",
+      async ({ render, key, consultsLibrary }) => {
+        mockCanUseAsset.mockResolvedValue(false);
+
+        await expect(render(key)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+
+        expect(mockCanUseAsset).toHaveBeenCalledTimes(consultsLibrary ? 1 : 0);
+        if (consultsLibrary) {
+          expect(mockCanUseAsset).toHaveBeenCalledWith({ creatorId: creator.id, isAdmin: false }, key);
+        }
+        expect(mockDbSelect).not.toHaveBeenCalled();
+        expect(mockStorageDownload).not.toHaveBeenCalled();
+        expect(mockBuildPressImageUrl).not.toHaveBeenCalled();
+        expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
       },
-      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
-      exportIdentity: recordsIdentity,
-      orientation: "horizontal",
-    })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-    expect(mockCanUseAsset).not.toHaveBeenCalled();
-    expect(mockStorageDownload).not.toHaveBeenCalled();
-    expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
+    );
+
+    it.each(renderings)(
+      "lets an admin past a private library asset at $position of the $product, never past a foreign press key",
+      async ({ render }) => {
+        // The asset is registered to another creator, so only the admin flag answers true.
+        mockCanUseAsset.mockImplementation((actor: { isAdmin: boolean }) => actor.isAdmin);
+
+        await expect(render(privateLibraryKey, true)).resolves.toEqual(pdf);
+        expect(mockCanUseAsset).toHaveBeenCalledWith({ creatorId: creator.id, isAdmin: true }, privateLibraryKey);
+        expect(mockRenderBrowserPdf).toHaveBeenCalledTimes(1);
+
+        mockCanUseAsset.mockClear();
+        await expect(render(foreignPressKey, true)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+        expect(mockCanUseAsset).not.toHaveBeenCalled();
+        expect(mockRenderBrowserPdf).toHaveBeenCalledTimes(1);
+      },
+    );
   });
 });
