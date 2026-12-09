@@ -44,8 +44,17 @@ const handleCheckoutCompleted = async (
   const stripeCustomerId = typeof cust === "string" ? cust : (cust as Stripe.Customer | Stripe.DeletedCustomer | null)?.id;
 
   if (!userId || !planId || !stripeSubscriptionId || !stripeCustomerId) {
+    const missingFields = [
+      ...(!userId ? ["userId"] : []),
+      ...(!planId ? ["planId"] : []),
+      ...(!stripeSubscriptionId ? ["stripeSubscriptionId"] : []),
+      ...(!stripeCustomerId ? ["stripeCustomerId"] : []),
+    ];
     rootLogger.error(
-      { userId, planId, stripeSubscriptionId, stripeCustomerId },
+      {
+        event: "stripe_checkout_required_fields_missing",
+        missingFields,
+      },
       "checkout.session.completed missing required fields",
     );
     return;

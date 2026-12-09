@@ -93,8 +93,9 @@ const setupModule = async (overrides?: {
     generateUniqueSlug: mockGenerateUniqueSlug,
   }));
 
+  const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   vi.doMock("../../src/logging/logger.js", () => ({
-    rootLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    rootLogger: mockLogger,
   }));
 
   const module = await import("../../src/services/invites.js");
@@ -113,6 +114,7 @@ const setupModule = async (overrides?: {
     mockUpdateSetWhere,
     mockSendEmail,
     mockGenerateUniqueSlug,
+    mockLogger,
   };
 };
 
@@ -140,7 +142,7 @@ describe("createInvite", () => {
   });
 
   it("inserts hashed token and sends email for creator_owner invite", async () => {
-    const { createInvite, mockInsert, mockInsertValues, mockSendEmail } =
+    const { createInvite, mockInsert, mockInsertValues, mockSendEmail, mockLogger } =
       await setupModule({ emailConfigured: true });
 
     const result = await createInvite(
@@ -163,6 +165,15 @@ describe("createInvite", () => {
     );
     expect(mockSendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "invitee@example.com" }),
+    );
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      {
+        event: "invite_created",
+        actorId: "admin-user",
+        inviteId: expect.any(String),
+        inviteType: "creator_owner",
+      },
+      "Invite created and sent",
     );
   });
 
@@ -286,8 +297,9 @@ describe("acceptInvite", () => {
     vi.doMock("../../src/services/slug.js", () => ({
       generateUniqueSlug: vi.fn().mockResolvedValue("slug"),
     }));
+    const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      rootLogger: mockLogger,
     }));
 
     const { acceptInvite: accept } = await import("../../src/services/invites.js");
@@ -298,6 +310,15 @@ describe("acceptInvite", () => {
       expect(result.error.code).toBe("INVITE_EMAIL_MISMATCH");
       expect(result.error.statusCode).toBe(403);
     }
+    expect(mockLogger.warn).toHaveBeenCalledWith(
+      {
+        event: "invite_email_mismatch",
+        actorId: "user-1",
+        inviteId: "inv-1",
+        inviteType: "creator_owner",
+      },
+      "Invite email mismatch",
+    );
   });
 
   it("creates creator profile and membership for creator_owner invite", async () => {
@@ -353,8 +374,9 @@ describe("acceptInvite", () => {
     vi.doMock("../../src/services/slug.js", () => ({
       generateUniqueSlug: vi.fn().mockResolvedValue("my-creator"),
     }));
+    const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      rootLogger: mockLogger,
     }));
 
     const { acceptInvite: accept } = await import("../../src/services/invites.js");
@@ -364,6 +386,17 @@ describe("acceptInvite", () => {
     if (result.ok) {
       expect(result.value.type).toBe("creator_owner");
       expect(typeof result.value.creatorId).toBe("string");
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        {
+          event: "invite_accepted",
+          actorId: "user-1",
+          inviteId: "inv-1",
+          inviteType: "creator_owner",
+          creatorId: result.value.creatorId,
+          role: "owner",
+        },
+        "Invite accepted",
+      );
     }
     // insert called for creatorProfiles and creatorMembers and inviteTokens update
     expect(mockInsert).toHaveBeenCalledTimes(2);
@@ -424,8 +457,9 @@ describe("acceptInvite", () => {
     vi.doMock("../../src/services/slug.js", () => ({
       generateUniqueSlug: vi.fn().mockResolvedValue("slug"),
     }));
+    const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
     vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      rootLogger: mockLogger,
     }));
 
     const { acceptInvite: accept } = await import("../../src/services/invites.js");
@@ -436,6 +470,17 @@ describe("acceptInvite", () => {
       expect(result.value.type).toBe("team_member");
       expect(result.value.creatorId).toBe("creator-1");
     }
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      {
+        event: "invite_accepted",
+        actorId: "user-2",
+        inviteId: "inv-2",
+        inviteType: "team_member",
+        creatorId: "creator-1",
+        role: "editor",
+      },
+      "Invite accepted",
+    );
     expect(mockInsert).toHaveBeenCalledOnce(); // only creatorMembers insert
     expect(mockInsertOnConflict).toHaveBeenCalled();
     expect(mockUpdate).toHaveBeenCalled(); // invite marked as accepted

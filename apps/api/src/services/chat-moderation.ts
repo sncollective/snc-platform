@@ -9,6 +9,7 @@ import { db } from "../db/connection.js";
 import { chatRooms, chatModerationActions } from "../db/schema/chat.schema.js";
 import { users } from "../db/schema/user.schema.js";
 import { canModerateRoom, isUserBanned } from "./chat-moderation-auth.js";
+import { rootLogger } from "../logging/logger.js";
 
 // ── Constants ──
 
@@ -83,6 +84,17 @@ export const timeoutUser = async (opts: {
     })
     .returning();
 
+  rootLogger.info(
+    {
+      event: "chat_user_timed_out",
+      roomId: opts.roomId,
+      moderatorUserId: opts.moderatorUserId,
+      targetUserId: opts.targetUserId,
+      durationSeconds: opts.durationSeconds,
+    },
+    "Chat user timed out",
+  );
+
   return ok(toModerationActionResponse(created!));
 };
 
@@ -153,6 +165,16 @@ export const banUser = async (opts: {
     })
     .returning();
 
+  rootLogger.info(
+    {
+      event: "chat_user_banned",
+      roomId: opts.roomId,
+      moderatorUserId: opts.moderatorUserId,
+      targetUserId: opts.targetUserId,
+    },
+    "Chat user banned",
+  );
+
   return ok(toModerationActionResponse(created!));
 };
 
@@ -202,6 +224,16 @@ export const unbanUser = async (opts: {
     })
     .returning();
 
+  rootLogger.info(
+    {
+      event: "chat_user_unbanned",
+      roomId: opts.roomId,
+      moderatorUserId: opts.moderatorUserId,
+      targetUserId: opts.targetUserId,
+    },
+    "Chat user unbanned",
+  );
+
   return ok(toModerationActionResponse(created!));
 };
 
@@ -223,6 +255,16 @@ export const setSlowMode = async (opts: {
     .update(chatRooms)
     .set({ slowModeSeconds: opts.seconds })
     .where(eq(chatRooms.id, opts.roomId));
+
+  rootLogger.info(
+    {
+      event: "chat_slow_mode_updated",
+      roomId: opts.roomId,
+      moderatorUserId: opts.moderatorUserId,
+      seconds: opts.seconds,
+    },
+    "Chat slow mode updated",
+  );
 
   return ok({ seconds: opts.seconds });
 };

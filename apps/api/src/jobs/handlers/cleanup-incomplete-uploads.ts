@@ -58,10 +58,17 @@ export async function handleCleanupIncompleteUploads(
       return;
     }
 
-    logger.warn(
-      { status: response.status, statusText: response.statusText },
-      "Garage Admin API cleanup failed, falling back to S3 API",
-    );
+    if (response.status === 401 || response.status === 403) {
+      logger.warn(
+        { event: "garage_admin_auth_failure", status: response.status },
+        "Garage Admin API authentication failed, falling back to S3 API",
+      );
+    } else {
+      logger.warn(
+        { status: response.status, statusText: response.statusText },
+        "Garage Admin API cleanup failed, falling back to S3 API",
+      );
+    }
   } catch (err) {
     logger.warn(
       { error: err instanceof Error ? err.message : String(err) },

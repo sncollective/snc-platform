@@ -31,6 +31,8 @@ import { requireCreatorPermission } from "../services/creator-team.js";
 import { toISO } from "../lib/response-helpers.js";
 import { findCreatorProfile } from "../lib/creator-helpers.js";
 import { CreatorIdParam, CreatorMemberParams } from "./route-params.js";
+import { rootLogger } from "../logging/logger.js";
+import { getClientIp } from "../lib/request-helpers.js";
 
 // ── Private Helpers ──
 
@@ -200,6 +202,19 @@ creatorMemberRoutes.post(
       createdAt: new Date(),
     });
 
+    const logger = c.var?.logger ?? rootLogger;
+    logger.info(
+      {
+        event: "creator_member_added",
+        actorId: user.id,
+        targetUserId: body.userId,
+        creatorId: profile.id,
+        role: body.role,
+        ip: getClientIp(c),
+      },
+      "Creator member added",
+    );
+
     // Return updated members list
     return c.json(await getMembersResponse(profile.id), 201);
   },
@@ -270,6 +285,20 @@ creatorMemberRoutes.patch(
         ),
       );
 
+    const logger = c.var?.logger ?? rootLogger;
+    logger.info(
+      {
+        event: "creator_member_role_updated",
+        actorId: user.id,
+        targetUserId: memberId,
+        creatorId: profile.id,
+        previousRole: existing[0]!.role,
+        role: body.role,
+        ip: getClientIp(c),
+      },
+      "Creator member role updated",
+    );
+
     return c.json(await getMembersResponse(profile.id));
   },
 );
@@ -334,6 +363,19 @@ creatorMemberRoutes.delete(
           eq(creatorMembers.userId, memberId),
         ),
       );
+
+    const logger = c.var?.logger ?? rootLogger;
+    logger.info(
+      {
+        event: "creator_member_removed",
+        actorId: user.id,
+        targetUserId: memberId,
+        creatorId: profile.id,
+        previousRole: existing[0]!.role,
+        ip: getClientIp(c),
+      },
+      "Creator member removed",
+    );
 
     return c.json(await getMembersResponse(profile.id));
   },

@@ -50,6 +50,23 @@ afterEach(() => {
 });
 
 describe("handleCleanupIncompleteUploads", () => {
+  it.each([401, 403])(
+    "tags Garage Admin API %s responses as authentication failures",
+    async (status) => {
+      mockFetch.mockResolvedValue({ ok: false, status, statusText: "Denied" });
+      mockSend.mockResolvedValue({ Uploads: [] });
+      const { handleCleanupIncompleteUploads } = await setupModule("test-admin-token");
+
+      await handleCleanupIncompleteUploads(jobs);
+
+      expect(mockWarn).toHaveBeenCalledWith(
+        { event: "garage_admin_auth_failure", status },
+        "Garage Admin API authentication failed, falling back to S3 API",
+      );
+      expect(mockSend).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("uses the S3 fallback without sending a placeholder admin credential", async () => {
     mockSend.mockResolvedValue({ Uploads: [] });
     const { handleCleanupIncompleteUploads } = await setupModule();

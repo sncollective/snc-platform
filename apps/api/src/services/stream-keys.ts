@@ -78,6 +78,16 @@ export const createStreamKey = async (
     })
     .returning();
 
+  rootLogger.info(
+    {
+      event: "stream_key_created",
+      actorId: userId,
+      creatorId,
+      keyId: inserted!.id,
+    },
+    "Stream key created",
+  );
+
   // Lazily provision the creator's persistent live-ingest channel.
   // Idempotent — safe to call on every key creation.
   try {
@@ -159,6 +169,16 @@ export const revokeStreamKey = async (
     .set({ revokedAt: new Date() })
     .where(eq(streamKeys.id, keyId))
     .returning();
+
+  rootLogger.info(
+    {
+      event: "stream_key_revoked",
+      actorId: userId,
+      creatorId,
+      keyId,
+    },
+    "Stream key revoked",
+  );
 
   return ok(toKeyResponse(updated!));
 };

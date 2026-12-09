@@ -58,7 +58,7 @@ export const handleNotificationSend = async (
   jobs: [Job<NotificationSendJobData>],
 ): Promise<void> => {
   const [job] = jobs;
-  const { jobId, email, eventType, payload } = job.data;
+  const { jobId, userId, email, eventType, payload } = job.data;
 
   if (!isEmailConfigured()) {
     rootLogger.warn({ jobId }, "Email not configured, skipping notification");
@@ -89,7 +89,10 @@ export const handleNotificationSend = async (
       })
       .where(eq(notificationJobs.id, jobId));
 
-    rootLogger.error({ jobId, email, eventType, error: message }, "Notification send failed");
+    rootLogger.error(
+      { jobId, userId, eventType, error: message },
+      "Notification send failed",
+    );
     throw err;
   }
 
@@ -103,11 +106,11 @@ export const handleNotificationSend = async (
       })
       .where(eq(notificationJobs.id, jobId));
 
-    rootLogger.info({ jobId, email, eventType }, "Notification sent");
+    rootLogger.info({ jobId, userId, eventType }, "Notification sent");
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     rootLogger.error(
-      { jobId, email, eventType, error: message },
+      { jobId, userId, eventType, error: message },
       "Notification sent but status update failed",
     );
   }

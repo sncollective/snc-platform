@@ -74,7 +74,16 @@ logger.info({
 }, "Admin role assigned");
 ```
 
-Current audit events: `auth_failure`, `authz_denial`, `role_assigned`, `role_revoked`, `user_signup`, and `simulcast_destination_refused` (a simulcast destination refused for its host, with `at` set to `save` or `forward`).
+Current audit events:
+
+- Access and identity: `auth_failure`, `authz_denial`, `role_assigned`, `role_revoked`, and `user_signup`.
+- Invites: `invite_created`, `invite_accepted`, and `invite_email_mismatch`.
+- Creator teams: `creator_member_added`, `creator_member_role_updated`, and `creator_member_removed`.
+- Streaming: `stream_key_created`, `stream_key_revoked`, and `simulcast_destination_refused` (a simulcast destination refused for its host, with `at` set to `save` or `forward`).
+- Chat: `chat_user_timed_out`, `chat_user_banned`, `chat_user_unbanned`, and `chat_slow_mode_updated`.
+- External-service security failures: `garage_admin_auth_failure` and `stripe_checkout_required_fields_missing`.
+
+The invite, creator-team, stream-key, chat, and external-service events above use actor, target, and resource IDs rather than email addresses, display names, credentials, or free-form moderation reasons. Webhook missing-field logs contain only the field names, never their values.
 
 ## Structured context
 

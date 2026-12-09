@@ -36,6 +36,7 @@ const mockDb = {
 const mockRequireCreatorPermission = vi.fn();
 const mockGetCreatorMemberships = vi.fn();
 const mockCheckCreatorPermission = vi.fn();
+const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
 // ── Test Setup ──
 
@@ -57,6 +58,10 @@ const ctx = setupRouteTest({
       requireCreatorPermission: mockRequireCreatorPermission,
       getCreatorMemberships: mockGetCreatorMemberships,
       checkCreatorPermission: mockCheckCreatorPermission,
+    }));
+
+    vi.doMock("../../src/logging/logger.js", () => ({
+      rootLogger: mockLogger,
     }));
   },
   mountRoute: async (app) => {
@@ -181,6 +186,17 @@ describe("creator member routes", () => {
       });
 
       expect(res.status).toBe(201);
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        {
+          event: "creator_member_added",
+          actorId: "user_test123",
+          targetUserId: "user_new",
+          creatorId: profile.id,
+          role: "editor",
+          ip: null,
+        },
+        "Creator member added",
+      );
     });
 
     it("returns 403 for editor trying to add members", async () => {
@@ -243,6 +259,18 @@ describe("creator member routes", () => {
       );
 
       expect(res.status).toBe(200);
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        {
+          event: "creator_member_role_updated",
+          actorId: "user_test123",
+          targetUserId: "user_editor",
+          creatorId: profile.id,
+          previousRole: "editor",
+          role: "viewer",
+          ip: null,
+        },
+        "Creator member role updated",
+      );
     });
 
     it("returns 403 for editor trying to update roles", async () => {
@@ -480,6 +508,17 @@ describe("creator member routes", () => {
       );
 
       expect(res.status).toBe(200);
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        {
+          event: "creator_member_removed",
+          actorId: "user_test123",
+          targetUserId: "user_editor",
+          creatorId: profile.id,
+          previousRole: "editor",
+          ip: null,
+        },
+        "Creator member removed",
+      );
     });
 
     it("returns 400 when removing last owner", async () => {

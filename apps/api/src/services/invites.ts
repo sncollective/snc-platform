@@ -92,7 +92,12 @@ export const createInvite = async (
   });
 
   rootLogger.info(
-    { inviteId: id, type: input.type, email: input.email },
+    {
+      event: "invite_created",
+      actorId: createdBy,
+      inviteId: id,
+      inviteType: input.type,
+    },
     "Invite created and sent",
   );
 
@@ -157,16 +162,27 @@ export const acceptInvite = async (
     .where(eq(users.id, userId));
 
   if (!user || user.email !== invite.email) {
+    rootLogger.warn(
+      {
+        event: "invite_email_mismatch",
+        actorId: userId,
+        inviteId: invite.id,
+        inviteType: invite.type,
+      },
+      "Invite email mismatch",
+    );
     return err(
       new AppError("INVITE_EMAIL_MISMATCH", "This invite was sent to a different email address", 403),
     );
   }
 
   let creatorId: string;
+  let role: "owner" | "editor" | "viewer";
 
   if (invite.type === "creator_owner") {
     const payload = invite.payload as { displayName: string };
     creatorId = randomUUID();
+    role = "owner";
     const handle = await generateUniqueSlug(payload.displayName, {
       table: creatorProfiles,
       slugColumn: creatorProfiles.handle,
@@ -186,28 +202,19 @@ export const acceptInvite = async (
       userId,
       role: "owner",
     });
-
-    rootLogger.info(
-      { inviteId: invite.id, creatorId, userId },
-      "Creator profile created via invite",
-    );
   } else {
     const payload = invite.payload as { creatorId: string; role: string };
     creatorId = payload.creatorId;
+    role = payload.role as "owner" | "editor" | "viewer";
 
     await db
       .insert(creatorMembers)
       .values({
         creatorId: payload.creatorId,
         userId,
-        role: payload.role as "owner" | "editor" | "viewer",
+        role,
       })
       .onConflictDoNothing(); // Already a member — no-op
-
-    rootLogger.info(
-      { inviteId: invite.id, creatorId, userId, role: payload.role },
-      "Team member added via invite",
-    );
   }
 
   // Mark invite as accepted
@@ -215,6 +222,18 @@ export const acceptInvite = async (
     .update(inviteTokens)
     .set({ acceptedAt: new Date() })
     .where(eq(inviteTokens.id, invite.id));
+
+  rootLogger.info(
+    {
+      event: "invite_accepted",
+      actorId: userId,
+      inviteId: invite.id,
+      inviteType: invite.type,
+      creatorId,
+      role,
+    },
+    "Invite accepted",
+  );
 
   return ok({ type: invite.type, creatorId });
 };

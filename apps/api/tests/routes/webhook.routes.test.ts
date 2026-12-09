@@ -12,6 +12,7 @@ import {
 // ── Mock State ──
 
 const mockVerifyWebhookSignature = vi.fn();
+const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 // ── Mock DB Chains ──
 
@@ -71,6 +72,10 @@ const ctx = setupRouteTest({
 
     vi.doMock("../../src/services/stripe.js", () => ({
       verifyWebhookSignature: mockVerifyWebhookSignature,
+    }));
+
+    vi.doMock("../../src/logging/logger.js", () => ({
+      rootLogger: mockLogger,
     }));
   },
   mountRoute: async (app) => {
@@ -246,6 +251,13 @@ describe("webhook routes", () => {
         expect(body.received).toBe(true);
         // Only paymentEvents insert was called, not userSubscriptions
         expect(mockInsert).toHaveBeenCalledTimes(1);
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          {
+            event: "stripe_checkout_required_fields_missing",
+            missingFields: ["userId", "planId"],
+          },
+          "checkout.session.completed missing required fields",
+        );
       });
     });
 

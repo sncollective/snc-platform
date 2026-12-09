@@ -9,6 +9,7 @@ const mockDbInsert = vi.fn();
 const mockDbUpdate = vi.fn();
 const mockCheckCreatorPermission = vi.fn();
 const mockEnsureCreatorChannel = vi.fn();
+const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
 // ── Setup Factory ──
 
@@ -42,7 +43,7 @@ const setupService = async () => {
     ensureCreatorChannel: mockEnsureCreatorChannel,
   }));
   vi.doMock("../../src/logging/logger.js", () => ({
-    rootLogger: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+    rootLogger: mockLogger,
   }));
   return await import("../../src/services/stream-keys.js");
 };
@@ -126,6 +127,15 @@ describe("stream key service", () => {
       if (result.ok) {
         expect(result.value.rawKey).toMatch(/^sk_/);
         expect(result.value.rawKey).not.toBe(result.value.id);
+        expect(mockLogger.info).toHaveBeenCalledWith(
+          {
+            event: "stream_key_created",
+            actorId: "user-1",
+            creatorId: "creator-1",
+            keyId: result.value.id,
+          },
+          "Stream key created",
+        );
       }
     });
 
@@ -227,6 +237,15 @@ describe("stream key service", () => {
       if (result.ok) {
         expect(result.value.revokedAt).not.toBeNull();
       }
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        {
+          event: "stream_key_revoked",
+          actorId: "user-1",
+          creatorId: "creator-1",
+          keyId: "key-1",
+        },
+        "Stream key revoked",
+      );
     });
 
     it("returns 404 for unknown key", async () => {

@@ -84,7 +84,7 @@ afterEach(() => {
 
 describe("handleNotificationSend", () => {
   it("sends email and marks job as sent on success", async () => {
-    const { handleNotificationSend, mockSendEmail, mockUpdateSet } = await setupModule();
+    const { handleNotificationSend, mockSendEmail, mockUpdateSet, mockLogger } = await setupModule();
     const job = makeJob();
 
     await handleNotificationSend([job as any]);
@@ -94,6 +94,10 @@ describe("handleNotificationSend", () => {
     );
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: "sent" }),
+    );
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      { jobId: "notif-job-1", userId: "user-1", eventType: "go_live" },
+      "Notification sent",
     );
   });
 
@@ -108,7 +112,12 @@ describe("handleNotificationSend", () => {
     expect(mockUpdateSet).toHaveBeenCalledTimes(1);
     expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ status: "sent" }));
     expect(mockLogger.error).toHaveBeenCalledWith(
-      expect.objectContaining({ error: "Database unavailable" }),
+      {
+        jobId: "notif-job-1",
+        userId: "user-1",
+        eventType: "go_live",
+        error: "Database unavailable",
+      },
       "Notification sent but status update failed",
     );
   });
@@ -127,13 +136,22 @@ describe("handleNotificationSend", () => {
   });
 
   it("marks job as failed and rethrows on send error", async () => {
-    const { handleNotificationSend, mockSendEmail, mockUpdateSet } = await setupModule();
+    const { handleNotificationSend, mockSendEmail, mockUpdateSet, mockLogger } = await setupModule();
     mockSendEmail.mockRejectedValueOnce(new Error("SMTP error"));
 
     await expect(handleNotificationSend([makeJob() as any])).rejects.toThrow("SMTP error");
 
     expect(mockUpdateSet).toHaveBeenCalledWith(
       expect.objectContaining({ status: "failed", lastError: "SMTP error" }),
+    );
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      {
+        jobId: "notif-job-1",
+        userId: "user-1",
+        eventType: "go_live",
+        error: "SMTP error",
+      },
+      "Notification send failed",
     );
   });
 
