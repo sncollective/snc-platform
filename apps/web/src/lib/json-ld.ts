@@ -49,6 +49,23 @@ export interface PersonJsonLd {
   sameAs: string[] | undefined;
 }
 
+/** Schema.org ListItem pointing at one creator's profile page. */
+export interface CreatorListItemJsonLd {
+  "@type": "ListItem";
+  position: number;
+  name: string;
+  url: string;
+}
+
+/** Schema.org ItemList for a page that lists creators. */
+export interface CreatorListJsonLd {
+  "@context": "https://schema.org";
+  "@type": "ItemList";
+  name: string;
+  numberOfItems: number;
+  itemListElement: CreatorListItemJsonLd[];
+}
+
 /** Schema.org Product structured data for a merch item. */
 export interface ProductJsonLd {
   "@context": "https://schema.org";
@@ -148,6 +165,30 @@ export function buildCreatorJsonLd(creator: CreatorProfileResponse, siteUrl: str
     url: `${siteUrl}/creators/${canonicalSlug}`,
     sameAs: creator.socialLinks.length > 0 ? creator.socialLinks.map((l) => l.url) : undefined,
   } satisfies PersonJsonLd;
+}
+
+/**
+ * Build Schema.org ItemList structured data for a page that lists creators: a summary page of
+ * quick pointers (position, name, url) to each profile page, which carries the creator's own
+ * Person structured data. Returns `undefined` for an empty list, which has nothing to describe.
+ */
+export function buildCreatorListJsonLd(
+  creators: readonly CreatorProfileResponse[],
+  siteUrl: string,
+): CreatorListJsonLd | undefined {
+  if (creators.length === 0) return undefined;
+  return {
+    "@context": "https://schema.org",
+    "@type": "ItemList",
+    name: "Creators",
+    numberOfItems: creators.length,
+    itemListElement: creators.map((creator, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name: creator.displayName,
+      url: `${siteUrl}/creators/${creator.handle ?? creator.id}`,
+    })),
+  } satisfies CreatorListJsonLd;
 }
 
 /** Build Schema.org Product structured data for a merch product. */

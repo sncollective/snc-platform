@@ -8,12 +8,20 @@ import { getValidReturnTo } from "../lib/return-to.js";
 import { getOidcAuthorizeUrl, navigateExternal } from "../lib/url.js";
 import styles from "../components/auth/auth-form.module.css";
 
+const DESCRIPTION = "Log in to your S/NC account with your email and password.";
+
 export const Route = createFileRoute("/login")({
   validateSearch: z.object({
     returnTo: z.optional(z.string()),
   }),
   head: () => ({
-    meta: [{ title: "Log In — S/NC" }],
+    meta: [
+      { title: "Log In — S/NC" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Log In — S/NC" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+    ],
   }),
   component: LoginPage,
 });

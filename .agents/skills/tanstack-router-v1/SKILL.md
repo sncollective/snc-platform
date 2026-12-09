@@ -360,6 +360,21 @@ execute before `loaderData` is available during certain navigation scenarios
 (e.g., browser back button after auth state changes). Guard with
 `if (!loaderData?.field) return {}`.
 
+**A parent's loader data is not readable through `matches`.** On a first load the
+`matches` handed to `head()` are the objects created when the location was matched. The router
+writes resolved data into its match stores and refreshes only the current route's own
+`loaderData`, so `matches[i].loaderData` is still empty during SSR and would only fill in
+after hydration. A child route that needs a parent's data for its title loads the field itself,
+with `loader` before `head`:
+
+```typescript
+loader: async ({ parentMatchPromise }) => {
+  const parent = await parentMatchPromise
+  return { title: parent.loaderData?.title }
+},
+head: ({ loaderData }) => ({ meta: [{ title: loaderData?.title ?? 'Fallback — S/NC' }] }),
+```
+
 **head() broadens SSR module loading.** Adding `head()` to child routes causes
 TanStack Start to evaluate more route modules during SSR. This can surface
 latent import errors that were previously masked by client-only loading. If SSR

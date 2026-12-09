@@ -73,6 +73,11 @@ tracked as operator tasks in `.work/`, not here.
   database returned first, so with two channels a skip or a queued item could land on either. The
   queue controls are `/api/playout/channels/:channelId/queue`, `/skip` and `/queue/items`, which act
   only on the channel in their path.
+- The log-in, sign-up, password-reset, checkout and invite pages carry a description and
+  Open Graph tags to go with their page titles. So do the admin pages and the creator manage
+  overview, calendar and projects pages, which name the creator in the page title, and a
+  governance project page takes its title and description from the project. The creators page
+  also carries `ItemList` structured data that lists its creators.
 
 ### Security
 

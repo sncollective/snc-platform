@@ -9,7 +9,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { makeMockAdminUser } from "../../helpers/admin-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute, extractRouteComponent } from "../../helpers/route-test-utils.js";
 
 // ── Helpers ──
 
@@ -49,6 +49,10 @@ vi.mock("../../../src/lib/admin.js", () => ({
 // ── Component Under Test ──
 
 const AdminPage = extractRouteComponent(() => import("../../../src/routes/admin/index.js"));
+
+// ── Layout Route Under Test ──
+
+const { route: adminLayoutRoute } = extractRoute(() => import("../../../src/routes/admin.js"));
 
 // ── Lifecycle ──
 
@@ -211,5 +215,25 @@ describe("AdminPage", () => {
     await waitFor(() => {
       expect(screen.getByText("No users found")).toBeInTheDocument();
     });
+  });
+});
+
+// ── Admin Layout ──
+
+describe("AdminLayout metadata", () => {
+  it("gives every admin section an admin title and description", () => {
+    const head = adminLayoutRoute.head as () => { meta: Array<Record<string, string>> };
+    const description =
+      "Platform administration on S/NC: users and their roles, creators, playout channels and simulcast destinations.";
+
+    expect(head().meta).toEqual(
+      expect.arrayContaining([
+        { title: "Admin — S/NC" },
+        { property: "og:title", content: "Admin — S/NC" },
+        { name: "description", content: description },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "website" },
+      ]),
+    );
   });
 });

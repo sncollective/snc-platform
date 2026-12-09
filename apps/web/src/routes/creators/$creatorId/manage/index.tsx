@@ -3,6 +3,7 @@ import type React from "react";
 
 import { CREATOR_ROLE_PERMISSIONS } from "@snc/shared";
 
+import { manageSectionHead, manageSectionLoader } from "./-section-head.js";
 import styles from "./overview.module.css";
 
 // ── Parent Route Reference ──
@@ -12,6 +13,12 @@ const parentRoute = getRouteApi("/creators/$creatorId/manage");
 // ── Route ──
 
 export const Route = createFileRoute("/creators/$creatorId/manage/")({
+  loader: manageSectionLoader,
+  head: manageSectionHead({
+    section: "Overview",
+    description: (creator) =>
+      `Manage ${creator} on S/NC: quick links to profile settings, team management and the public page.`,
+  }),
   component: OverviewPage,
 });
 

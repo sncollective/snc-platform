@@ -4,9 +4,17 @@ import { useGuestRedirect } from "../hooks/use-guest-redirect.js";
 import { RegisterForm } from "../components/auth/register-form.js";
 import styles from "../components/auth/auth-form.module.css";
 
+const DESCRIPTION = "Create your S/NC account with your name, email and a password.";
+
 export const Route = createFileRoute("/register")({
   head: () => ({
-    meta: [{ title: "Sign Up — S/NC" }],
+    meta: [
+      { title: "Sign Up — S/NC" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Sign Up — S/NC" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+    ],
   }),
   component: RegisterPage,
 });

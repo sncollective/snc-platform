@@ -1,10 +1,10 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { makeMockCreatorListItem, makeMockCreatorProfileResponse } from "../../helpers/creator-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
@@ -43,7 +43,9 @@ vi.mock("../../../src/lib/auth.js", () => ({
 
 // ── Component Under Test ──
 
-const CreatorsPage = extractRouteComponent(() => import("../../../src/routes/creators/index.js"));
+const { component: CreatorsPage, route: creatorsRoute } = extractRoute(
+  () => import("../../../src/routes/creators/index.js"),
+);
 
 // ── Private Constants (mirrored from route) ──
 
@@ -317,5 +319,47 @@ describe("CreatorsPage", () => {
         params: { creatorId: "creator-new-123" },
       });
     });
+  });
+});
+
+// ── Metadata ──
+
+type CreatorsHead = (ctx: { loaderData?: { items: unknown[] } }) => {
+  scripts?: Array<{ type: string; children: string }>;
+};
+
+describe("CreatorsPage metadata", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("lists the loaded creators as ItemList structured data pointing at their pages", () => {
+    vi.stubEnv("VITE_SITE_URL", "https://snc.example");
+    const head = creatorsRoute.head as CreatorsHead;
+
+    const { scripts } = head({
+      loaderData: {
+        items: [
+          makeMockCreatorListItem({ id: "c1", handle: "alice", displayName: "Alice Music" }),
+          makeMockCreatorListItem({ id: "c2", handle: null, displayName: "Bob Beats" }),
+        ],
+      },
+    });
+
+    expect(scripts).toHaveLength(1);
+    expect(scripts?.[0]?.type).toBe("application/ld+json");
+    const itemList = JSON.parse(scripts?.[0]?.children ?? "null");
+    expect(itemList).toMatchObject({ "@context": "https://schema.org", "@type": "ItemList" });
+    expect(itemList.itemListElement.map((entry: { url: string }) => entry.url)).toEqual([
+      "https://snc.example/creators/alice",
+      "https://snc.example/creators/c2",
+    ]);
+  });
+
+  it("emits no structured data when there is no loaded list to describe", () => {
+    const head = creatorsRoute.head as CreatorsHead;
+
+    expect(head({ loaderData: { items: [] } })).not.toHaveProperty("scripts");
+    expect(head({})).not.toHaveProperty("scripts");
   });
 });

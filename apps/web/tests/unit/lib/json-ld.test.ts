@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildContentJsonLd,
   buildCreatorJsonLd,
+  buildCreatorListJsonLd,
   buildProductJsonLd,
 } from "../../../src/lib/json-ld.js";
 import type {
@@ -10,6 +11,7 @@ import type {
   AudioObjectJsonLd,
   ArticleJsonLd,
   PersonJsonLd,
+  CreatorListJsonLd,
   ProductJsonLd,
 } from "../../../src/lib/json-ld.js";
 import { makeMockFeedItem } from "../../helpers/content-fixtures.js";
@@ -194,6 +196,35 @@ describe("buildCreatorJsonLd", () => {
     const creator = makeMockCreatorProfileResponse({ bio: null });
     const result: PersonJsonLd = buildCreatorJsonLd(creator, SITE_URL);
     expect(result.description).toBeUndefined();
+  });
+});
+
+// ── buildCreatorListJsonLd ──
+
+describe("buildCreatorListJsonLd", () => {
+  it("returns an ItemList of positioned pointers to each creator's profile page", () => {
+    const result = buildCreatorListJsonLd(
+      [
+        makeMockCreatorProfileResponse({ displayName: "Alice", handle: "alice" }),
+        makeMockCreatorProfileResponse({ displayName: "Bob", handle: null, id: "bob-id" }),
+      ],
+      SITE_URL,
+    ) as CreatorListJsonLd;
+
+    expect(result).toEqual({
+      "@context": "https://schema.org",
+      "@type": "ItemList",
+      name: "Creators",
+      numberOfItems: 2,
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "Alice", url: `${SITE_URL}/creators/alice` },
+        { "@type": "ListItem", position: 2, name: "Bob", url: `${SITE_URL}/creators/bob-id` },
+      ],
+    });
+  });
+
+  it("returns undefined for an empty list, which has nothing to describe", () => {
+    expect(buildCreatorListJsonLd([], SITE_URL)).toBeUndefined();
   });
 });
 

@@ -8,6 +8,7 @@ import { RouteErrorBoundary } from "../../components/error/route-error-boundary.
 import { CreatorCard } from "../../components/creator/creator-card.js";
 import { CreateCreatorForm } from "../../components/creator/create-creator-form.js";
 import { fetchApiServer } from "../../lib/api-server.js";
+import { buildCreatorListJsonLd } from "../../lib/json-ld.js";
 import { useCursorPagination } from "../../hooks/use-cursor-pagination.js";
 import { fetchAuthState } from "../../lib/auth.js";
 import { clsx } from "clsx/lite";
@@ -27,16 +28,23 @@ export const Route = createFileRoute("/creators/")({
       return { items: [], nextCursor: null };
     }
   },
-  head: () => ({
-    meta: [
-      { title: "Creators — S/NC" },
-      { name: "description", content: "Discover creators on the S/NC platform." },
-      { property: "og:title", content: "Creators — S/NC" },
-      { property: "og:description", content: "Discover creators on the S/NC platform." },
-      { property: "og:type", content: "website" },
-    ],
-    links: [{ rel: "canonical", href: "https://snc.coop/creators" }],
-  }),
+  head: ({ loaderData }) => {
+    const siteUrl = import.meta.env.VITE_SITE_URL ?? "";
+    const itemList = buildCreatorListJsonLd(loaderData?.items ?? [], siteUrl);
+    return {
+      meta: [
+        { title: "Creators — S/NC" },
+        { name: "description", content: "Discover creators on the S/NC platform." },
+        { property: "og:title", content: "Creators — S/NC" },
+        { property: "og:description", content: "Discover creators on the S/NC platform." },
+        { property: "og:type", content: "website" },
+      ],
+      links: [{ rel: "canonical", href: "https://snc.coop/creators" }],
+      ...(itemList && {
+        scripts: [{ type: "application/ld+json", children: JSON.stringify(itemList) }],
+      }),
+    };
+  },
   component: CreatorsPage,
 });
 

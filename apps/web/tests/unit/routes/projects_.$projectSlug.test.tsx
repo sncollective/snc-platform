@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import type { Project } from "@snc/shared";
+
 import { makeMockProject } from "../../helpers/project-fixtures.js";
 import { makeMockCalendarEvent } from "../../helpers/calendar-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
@@ -126,7 +128,7 @@ vi.mock("../../../src/components/calendar/event-form.js", () => ({
 
 // ── Component Under Test ──
 
-const ProjectDetailPage = extractRouteComponent(
+const { component: ProjectDetailPage, route: projectRoute } = extractRoute(
   () => import("../../../src/routes/governance/projects_.$projectSlug.js"),
 );
 
@@ -217,5 +219,53 @@ describe("ProjectDetailPage", () => {
     await user.click(screen.getByRole("button", { name: /add event/i }));
 
     expect(screen.getByTestId("event-form")).toBeInTheDocument();
+  });
+});
+
+// ── Metadata ──
+
+type ProjectHead = (ctx: { loaderData?: { project: Project } }) => {
+  meta: Array<Record<string, string>>;
+};
+
+describe("ProjectDetailPage metadata", () => {
+  it("takes its title and description from the loaded project", () => {
+    const head = projectRoute.head as ProjectHead;
+    const { meta } = head({ loaderData: { project: defaultProject } });
+    const title = `${defaultProject.name} — S/NC`;
+
+    expect(meta).toEqual(
+      expect.arrayContaining([
+        { title },
+        { property: "og:title", content: title },
+        { name: "description", content: defaultProject.description },
+        { property: "og:description", content: defaultProject.description },
+      ]),
+    );
+  });
+
+  it("describes the timeline when the project has no description", () => {
+    const head = projectRoute.head as ProjectHead;
+    const project = makeMockProject({ description: "" });
+    const { meta } = head({ loaderData: { project } });
+
+    expect(meta).toContainEqual({
+      name: "description",
+      content: `Timeline and tasks for ${project.name} on S/NC.`,
+    });
+  });
+
+  it("keeps the generic title and description until the project has loaded", () => {
+    const head = projectRoute.head as ProjectHead;
+    const { meta } = head({});
+
+    expect(meta).toEqual(
+      expect.arrayContaining([
+        { title: "Project — S/NC" },
+        { property: "og:title", content: "Project — S/NC" },
+        { name: "description", content: "A project on S/NC." },
+        { property: "og:description", content: "A project on S/NC." },
+      ]),
+    );
   });
 });

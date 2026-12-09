@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { makeMockProject } from "../../helpers/project-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
@@ -96,7 +96,7 @@ vi.mock(
 
 // ── Component Under Test ──
 
-const ManageProjectsPage = extractRouteComponent(
+const { component: ManageProjectsPage, route: projectsRoute } = extractRoute(
   () =>
     import(
       "../../../src/routes/creators/$creatorId/manage/projects/index.js"
@@ -202,5 +202,35 @@ describe("ManageProjectsPage", () => {
 
     const link = screen.getByRole("link", { name: "Animal Future LP" });
     expect(link).toHaveAttribute("href", expect.stringContaining("/creators/creator-uuid-123/manage/projects/"));
+  });
+});
+
+// ── Metadata ──
+
+type SectionLoader = (ctx: {
+  parentMatchPromise: Promise<{ loaderData?: unknown }>;
+}) => Promise<{ creatorName: string }>;
+type SectionHead = (ctx: { loaderData?: { creatorName: string } }) => {
+  meta: Array<Record<string, string>>;
+};
+
+describe("ManageProjectsPage metadata", () => {
+  it("names the section and the loaded creator in the title and description", async () => {
+    const loader = projectsRoute.loader as SectionLoader;
+    const head = projectsRoute.head as SectionHead;
+
+    const loaderData = await loader({
+      parentMatchPromise: Promise.resolve({ loaderData: mockUseLoaderData() }),
+    });
+    const { meta } = head({ loaderData });
+
+    expect(meta).toEqual(
+      expect.arrayContaining([
+        { title: "Projects — Test Creator — S/NC" },
+        { property: "og:title", content: "Projects — Test Creator — S/NC" },
+        { name: "description", content: "Track projects and timelines for Test Creator on S/NC." },
+        { property: "og:description", content: "Track projects and timelines for Test Creator on S/NC." },
+      ]),
+    );
   });
 });

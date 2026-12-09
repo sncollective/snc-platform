@@ -14,6 +14,8 @@ import styles from "./success.module.css";
 
 const MAX_POLL_ATTEMPTS = 5;
 const POLL_INTERVAL_MS = 2000;
+const DESCRIPTION =
+  "Your S/NC subscription checkout. This page confirms your payment and shows the plan you have access to.";
 
 export const Route = createFileRoute("/checkout/success")({
   beforeLoad: async ({ location }) => {
@@ -25,7 +27,15 @@ export const Route = createFileRoute("/checkout/success")({
     }
   },
   errorComponent: RouteErrorBoundary,
-  head: () => ({ meta: [{ title: "Checkout — S/NC" }] }),
+  head: () => ({
+    meta: [
+      { title: "Checkout — S/NC" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Checkout — S/NC" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+    ],
+  }),
   component: CheckoutSuccessPage,
 });
 

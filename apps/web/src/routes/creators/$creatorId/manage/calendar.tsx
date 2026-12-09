@@ -6,6 +6,7 @@ import { CalendarGrid } from "../../../../components/calendar/calendar-grid.js";
 import { TimelineView } from "../../../../components/calendar/timeline-view.js";
 import { ViewToggle } from "../../../../components/calendar/view-toggle.js";
 import { useCalendarState } from "../../../../hooks/use-calendar-state.js";
+import { manageSectionHead, manageSectionLoader } from "./-section-head.js";
 import sectionStyles from "../../../../styles/detail-section.module.css";
 import styles from "./calendar-manage.module.css";
 
@@ -14,6 +15,11 @@ import styles from "./calendar-manage.module.css";
 const manageRoute = getRouteApi("/creators/$creatorId/manage");
 
 export const Route = createFileRoute("/creators/$creatorId/manage/calendar")({
+  loader: manageSectionLoader,
+  head: manageSectionHead({
+    section: "Calendar",
+    description: (creator) => `Schedule events and tasks for ${creator} on S/NC.`,
+  }),
   component: ManageCalendarPage,
 });
 

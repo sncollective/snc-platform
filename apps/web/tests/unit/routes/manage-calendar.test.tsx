@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { makeMockCalendarEvent } from "../../helpers/calendar-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
@@ -123,7 +123,7 @@ vi.mock(
 
 // ── Component Under Test ──
 
-const ManageEventsPage = extractRouteComponent(
+const { component: ManageEventsPage, route: calendarRoute } = extractRoute(
   () =>
     import(
       "../../../src/routes/creators/$creatorId/manage/calendar.js"
@@ -243,5 +243,55 @@ describe("ManageEventsPage", () => {
         "evt-task-1",
       );
     });
+  });
+});
+
+// ── Metadata ──
+
+type SectionLoader = (ctx: {
+  parentMatchPromise: Promise<{ loaderData?: unknown }>;
+}) => Promise<{ creatorName: string }>;
+type SectionHead = (ctx: { loaderData?: { creatorName: string } }) => {
+  meta: Array<Record<string, string>>;
+};
+
+describe("ManageCalendarPage metadata", () => {
+  it("names the section and the loaded creator in the title and description", async () => {
+    const loader = calendarRoute.loader as SectionLoader;
+    const head = calendarRoute.head as SectionHead;
+
+    const loaderData = await loader({
+      parentMatchPromise: Promise.resolve({ loaderData: mockUseLoaderData() }),
+    });
+    const { meta } = head({ loaderData });
+
+    expect(meta).toEqual(
+      expect.arrayContaining([
+        { title: "Calendar — Test Creator — S/NC" },
+        { property: "og:title", content: "Calendar — Test Creator — S/NC" },
+        { name: "description", content: "Schedule events and tasks for Test Creator on S/NC." },
+        { property: "og:description", content: "Schedule events and tasks for Test Creator on S/NC." },
+        // The public profile route above the console types its pages `profile`.
+        { property: "og:type", content: "website" },
+      ]),
+    );
+  });
+
+  it("keeps a section-only title when no creator name has loaded", async () => {
+    const loader = calendarRoute.loader as SectionLoader;
+    const head = calendarRoute.head as SectionHead;
+
+    const unresolved = await loader({ parentMatchPromise: Promise.resolve({}) });
+
+    expect(unresolved).toEqual({ creatorName: "" });
+    expect(head({ loaderData: unresolved }).meta).toEqual(
+      expect.arrayContaining([
+        { title: "Calendar — S/NC" },
+        { property: "og:title", content: "Calendar — S/NC" },
+        { name: "description", content: "Schedule events and tasks for the creator on S/NC." },
+        { property: "og:description", content: "Schedule events and tasks for the creator on S/NC." },
+      ]),
+    );
+    expect(head({}).meta).toContainEqual({ title: "Calendar — S/NC" });
   });
 });

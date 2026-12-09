@@ -11,6 +11,7 @@ import {
 } from "../../../../../lib/project.js";
 import { ManageProjectForm } from "../../../../../components/project/manage-project-form.js";
 import { ManageProjectItem } from "../../../../../components/project/manage-project-item.js";
+import { manageSectionHead, manageSectionLoader } from "../-section-head.js";
 import sectionStyles from "../../../../../styles/detail-section.module.css";
 import listingStyles from "../../../../../styles/listing-page.module.css";
 import styles from "./projects-manage.module.css";
@@ -20,6 +21,11 @@ import styles from "./projects-manage.module.css";
 const manageRoute = getRouteApi("/creators/$creatorId/manage");
 
 export const Route = createFileRoute("/creators/$creatorId/manage/projects/")({
+  loader: manageSectionLoader,
+  head: manageSectionHead({
+    section: "Projects",
+    description: (creator) => `Track projects and timelines for ${creator} on S/NC.`,
+  }),
   component: ManageProjectsPage,
 });
 

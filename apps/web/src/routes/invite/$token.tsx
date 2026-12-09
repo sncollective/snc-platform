@@ -11,6 +11,9 @@ import { buildLoginRedirect } from "../../lib/return-to.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./invite.module.css";
 
+const DESCRIPTION =
+  "Accept your invite to set up a creator profile or join a creator team on S/NC.";
+
 // ── Route ──
 
 export const Route = createFileRoute("/invite/$token")({
@@ -21,7 +24,15 @@ export const Route = createFileRoute("/invite/$token")({
     }
   },
   errorComponent: RouteErrorBoundary,
-  head: () => ({ meta: [{ title: "Accept Invite — S/NC" }] }),
+  head: () => ({
+    meta: [
+      { title: "Accept Invite — S/NC" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Accept Invite — S/NC" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+    ],
+  }),
   loader: async ({ params }) => {
     const invite = await fetchApiServer({
       data: `/api/invites/${encodeURIComponent(params.token)}`,

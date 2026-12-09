@@ -6,11 +6,22 @@ import buttonStyles from "../../styles/button.module.css";
 import pageHeadingStyles from "../../styles/page-heading.module.css";
 import styles from "./cancel.module.css";
 
+const DESCRIPTION =
+  "Your S/NC subscription checkout was canceled. Your subscription was not created and no charges were made.";
+
 export const Route = createFileRoute("/checkout/cancel")({
   beforeLoad: () => {
     if (!isFeatureEnabled("subscription")) throw redirect({ to: "/" });
   },
-  head: () => ({ meta: [{ title: "Checkout Canceled — S/NC" }] }),
+  head: () => ({
+    meta: [
+      { title: "Checkout Canceled — S/NC" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Checkout Canceled — S/NC" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+    ],
+  }),
   component: CheckoutCancelPage,
 });
 
