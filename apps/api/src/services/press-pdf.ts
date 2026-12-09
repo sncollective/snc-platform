@@ -29,6 +29,7 @@ import { rootLogger } from "../logging/logger.js";
 import { storage } from "../storage/index.js";
 import { BrowserPdfSinglePageFitError, renderBrowserPdf } from "./browser-pdf.js";
 import type { BrowserPdfOptions } from "./browser-pdf.js";
+import { validateOwnedPressKeys } from "./press-images.js";
 import type { PressGravity } from "../lib/imgproxy.js";
 
 export const EXPORT_VOICES = ["parent", "studio", "tv", "records"] as const;
@@ -63,6 +64,8 @@ export type RenderCreatorOneSheetInput = {
   readonly pressPageUrl: string;
   readonly exportIdentity: PdfExportIdentity;
   readonly destinationUrl?: string;
+  /** Admin authorization is derived from the authenticated session by the caller. */
+  readonly isAdmin?: boolean;
   readonly orientation: OneSheetOrientation;
 };
 
@@ -71,6 +74,8 @@ export type RenderReleaseOneSheetInput = {
   readonly creatorId: string;
   readonly pressPageUrl: string;
   readonly exportIdentity: PdfExportIdentity;
+  /** Admin authorization is derived from the authenticated session by the caller. */
+  readonly isAdmin?: boolean;
 };
 
 export type RenderReleaseEpkInput = {
@@ -79,6 +84,8 @@ export type RenderReleaseEpkInput = {
   readonly pressPageUrl: string;
   readonly exportIdentity: PdfExportIdentity;
   readonly destinationUrl?: string;
+  /** Admin authorization is derived from the authenticated session by the caller. */
+  readonly isAdmin?: boolean;
 };
 
 export type PreparedPressTemplate = {
@@ -847,6 +854,10 @@ export const resolveCreatorOneSheetOrientation = (
 
 /** Prepare the curated single-page creator press sheet at its pinned policy branch. */
 export const prepareCreatorOneSheet = async (input: RenderCreatorOneSheetInput): Promise<PreparedPressTemplate> => {
+  await validateOwnedPressKeys(input.content, {
+    creatorId: input.creator.id,
+    isAdmin: input.isAdmin ?? false,
+  });
   const capture: PreparationCapture = { decisions: [], images: [], memberDimensionMemo: new Map() };
   const destinationUrl = input.destinationUrl ?? defaultDestinationUrl(input.creator, input.content, input.pressPageUrl);
   const orientation = resolveCreatorOneSheetOrientation(input.orientation, input.content);
@@ -1122,6 +1133,10 @@ ${bodyPhotoSide === "right" ? bodyPhotoHtml : ""}
 
 /** Prepare the half-Letter single-release EPK companion at its actual mode branch. */
 export const prepareReleaseEpk = async (input: RenderReleaseEpkInput): Promise<PreparedPressTemplate> => {
+  await validateOwnedPressKeys({ releases: [input.release] }, {
+    creatorId: input.creatorId,
+    isAdmin: input.isAdmin ?? false,
+  });
   const capture: PreparationCapture = { decisions: [], images: [], memberDimensionMemo: new Map() };
   const destinationUrl = input.destinationUrl ?? input.release.preSaveUrl ?? input.pressPageUrl ?? "";
   const sheet = await releaseEpkSheet(input.release, input.creatorId, destinationUrl, capture);
@@ -1150,6 +1165,10 @@ export const renderReleaseEpkPdf = async (input: RenderReleaseEpkInput): Promise
 
 /** Prepare a release one-sheet through the retained-head browser export contract. */
 export const prepareReleaseSheet = async (input: RenderReleaseOneSheetInput): Promise<PreparedPressTemplate> => {
+  await validateOwnedPressKeys({ releases: [input.release] }, {
+    creatorId: input.creatorId,
+    isAdmin: input.isAdmin ?? false,
+  });
   const capture: PreparationCapture = { decisions: [], images: [], memberDimensionMemo: new Map() };
   const sheet = await releaseSheet(input.release, input.creatorId, capture);
   return {

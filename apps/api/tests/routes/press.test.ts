@@ -281,6 +281,7 @@ describe("GET /api/creators/:creatorId/press/releases/:releaseSlug", () => {
     expect(mockRenderReleaseOneSheetPdf).toHaveBeenCalledWith({
       release,
       creatorId: profile.id,
+      isAdmin: false,
       pressPageUrl: "http://localhost:3080/creators/test-creator/press",
       exportIdentity: {
         producingUnit: "records",
@@ -367,6 +368,7 @@ describe("GET /api/creators/:creatorId/press/one-sheet.pdf", () => {
         theme: "light",
       },
       destinationUrl,
+      isAdmin: false,
       orientation: "vertical",
     }));
   });
@@ -435,6 +437,7 @@ describe("GET /api/creators/:creatorId/press/releases/:releaseSlug/epk.pdf", () 
     expect(mockRenderReleaseEpkPdf).toHaveBeenCalledWith({
       release,
       creatorId: profile.id,
+      isAdmin: false,
       pressPageUrl: "http://localhost:3080/creators/test-creator/press",
       exportIdentity: {
         producingUnit: "records",
@@ -444,6 +447,20 @@ describe("GET /api/creators/:creatorId/press/releases/:releaseSlug/epk.pdf", () 
       },
       destinationUrl: "https://example.com/listen",
     });
+  });
+
+  it("passes the admin role to release EPK authorization", async () => {
+    ctx.auth.roles = ["admin"];
+
+    const res = await json(
+      "GET",
+      "/api/creators/test-creator/press/releases/the-illusionist/epk.pdf",
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockRenderReleaseEpkPdf).toHaveBeenCalledWith(expect.objectContaining({
+      isAdmin: true,
+    }));
   });
 
   it("keeps the EPK fit mapping at the route boundary", async () => {
@@ -632,6 +649,33 @@ describe("PATCH /api/creators/:creatorId/press-config", () => {
     expect(mockUpsertPressConfig).not.toHaveBeenCalled();
   });
 
+  it("returns 400 when a release photo contains a foreign object key", async () => {
+    const res = await json("PATCH", "/api/creators/test-creator/press-config", {
+      releases: [{
+        ...release,
+        photos: [{ key: "creators/another-creator/press/private.jpg", alt: "Private" }],
+      }],
+    });
+
+    expect(res.status).toBe(400);
+    expect(mockUpsertPressConfig).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when a release photo library asset cannot be used", async () => {
+    mockCanUseAsset.mockResolvedValueOnce(false);
+
+    const res = await json("PATCH", "/api/creators/test-creator/press-config", {
+      releases: [{ ...release, photos: [{ key: libraryKey, alt: "Private" }] }],
+    });
+
+    expect(res.status).toBe(400);
+    expect(mockCanUseAsset).toHaveBeenCalledWith(
+      { creatorId: profile.id, isAdmin: false },
+      libraryKey,
+    );
+    expect(mockUpsertPressConfig).not.toHaveBeenCalled();
+  });
+
   it("authorizes every image-bearing field and de-duplicates library checks", async () => {
     const ownedLegacyKey = `creators/${profile.id}/press/legacy.jpg`;
     const patch = {
@@ -641,7 +685,7 @@ describe("PATCH /api/creators/:creatorId/press-config", () => {
       highlights: [{ eyebrow: "Review", title: "Highlight", coverArt: { key: libraryKey, alt: "Cover" } }],
       gallery: [{ key: libraryKey, alt: "Gallery" }],
       photos: [libraryKey, ownedLegacyKey],
-      releases: [{ ...release, artKey: secondLibraryKey }],
+      releases: [{ ...release, artKey: secondLibraryKey, photos: [{ key: libraryKey, alt: "Release photo" }] }],
     };
 
     const res = await json("PATCH", "/api/creators/test-creator/press-config", patch);

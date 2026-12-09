@@ -101,6 +101,8 @@ const getCreatorProfileForManage = async (identifier: string) => {
   return profile;
 };
 
+const hasAdminRole = (c: Context<AuthEnv>): boolean =>
+  (c.get("roles") ?? []).includes("admin");
 
 const handlePressPhotoStream = async (c: Context<AuthEnv>): Promise<Response> => {
   const { profile, content } = await getEnabledPressContent(
@@ -200,6 +202,7 @@ pressRoutes.get(
           socialLinks: profile.socialLinks,
         },
         content,
+        isAdmin: hasAdminRole(c),
         pressPageUrl: pressPageUrl(creatorPath),
         exportIdentity: {
           producingUnit: "records",
@@ -258,6 +261,7 @@ pressRoutes.get(
     const buffer = await PRESS_TEMPLATE_REGISTRY.releaseSheet.render({
       release,
       creatorId: profile.id,
+      isAdmin: hasAdminRole(c),
       pressPageUrl: pressPageUrl(creatorPath),
       exportIdentity: {
         producingUnit: "records",
@@ -305,6 +309,7 @@ pressRoutes.get(
       const buffer = await PRESS_TEMPLATE_REGISTRY.releaseEpk.render({
         release,
         creatorId: profile.id,
+        isAdmin: hasAdminRole(c),
         pressPageUrl: pressPageUrl(creatorPath),
         exportIdentity: {
           producingUnit: "records",

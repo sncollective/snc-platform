@@ -330,16 +330,18 @@ const preparedInput = (
     return {
       creator: context.creator,
       content,
+      isAdmin: context.actor.isAdmin,
       pressPageUrl: context.pressPageUrl,
       exportIdentity,
       orientation: request.parameters.orientation ?? "auto",
       ...(destinationUrl === undefined ? {} : { destinationUrl }),
     };
   }
-  if (product === "release-sheet") return { release: release!, creatorId: context.creator.id, pressPageUrl: context.pressPageUrl, exportIdentity };
+  if (product === "release-sheet") return { release: release!, creatorId: context.creator.id, isAdmin: context.actor.isAdmin, pressPageUrl: context.pressPageUrl, exportIdentity };
   if (product === "release-epk") return {
     release: release!,
     creatorId: context.creator.id,
+    isAdmin: context.actor.isAdmin,
     pressPageUrl: context.pressPageUrl,
     exportIdentity,
     ...(destinationUrl === undefined ? {} : { destinationUrl }),

@@ -4,7 +4,7 @@ import { eq, inArray } from "drizzle-orm";
 import { chromium } from "playwright";
 import QRCode from "qrcode";
 
-import { DEFAULT_PRESS_CONTENT } from "@snc/shared";
+import { DEFAULT_PRESS_CONTENT, ReleaseOneSheetSchema } from "@snc/shared";
 
 import { db } from "../../src/db/connection.js";
 import {
@@ -32,6 +32,7 @@ import {
   renderCreatorOneSheetPdf,
   renderOnePagerPdf,
   renderReleaseOneSheetPdf,
+  prepareReleaseEpk,
 } from "../../src/services/press-pdf.js";
 import { publishPressConfig, upsertPressConfig } from "../../src/services/press.js";
 
@@ -140,6 +141,61 @@ describe("content library integration", () => {
     await expect(validateOwnedPressKeys({
       gallery: [{ key: own.value.asset.storageKey, alt: "Tombstoned" }],
     }, granteeActor)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  });
+
+  it("enforces release-photo authorization on save and render for each actor role", async () => {
+    const privateAsset = await upload(creatorIds[0]!, 80, "private");
+    const openAsset = await upload(creatorIds[0]!, 81, "open");
+    const requestableAsset = await upload(creatorIds[0]!, 82, "requestable");
+    expect([privateAsset, openAsset, requestableAsset].every((result) => result.ok)).toBe(true);
+    if (!privateAsset.ok || !openAsset.ok || !requestableAsset.ok) return;
+
+    const releaseWithPhoto = (key: string) => ReleaseOneSheetSchema.parse({
+      slug: "photo-authorization",
+      title: "Photo authorization",
+      fcc: null,
+      photos: [{ key, alt: "Release photo" }],
+    });
+    const save = (key: string, actor: typeof ownerActor) => validateOwnedPressKeys(
+      { releases: [releaseWithPhoto(key)] },
+      actor,
+    );
+    const render = (key: string, actor: typeof ownerActor) => prepareReleaseEpk({
+      release: releaseWithPhoto(key),
+      creatorId: actor.creatorId,
+      isAdmin: actor.isAdmin,
+      pressPageUrl: `http://localhost:3080/creators/${actor.creatorId}/press`,
+      exportIdentity: {
+        producingUnit: "records",
+        federationHandle: null,
+        creatorBrandColor: null,
+      },
+    });
+    const expectAllowed = async (key: string, actor: typeof ownerActor): Promise<void> => {
+      await expect(save(key, actor)).resolves.toBeUndefined();
+      await expect(render(key, actor)).resolves.toMatchObject({ variantId: "solo" });
+    };
+    const expectRefused = async (key: string, actor: typeof ownerActor): Promise<void> => {
+      await expect(save(key, actor)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+      await expect(render(key, actor)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    };
+
+    const privateKey = privateAsset.value.asset.storageKey;
+    const requestableKey = requestableAsset.value.asset.storageKey;
+    await expectAllowed(privateKey, ownerActor);
+    await expectRefused(privateKey, granteeActor);
+    await expectRefused(privateKey, otherActor);
+    await expectAllowed(privateKey, adminActor);
+    await expectAllowed(openAsset.value.asset.storageKey, otherActor);
+
+    await expectRefused(requestableKey, granteeActor);
+    expect(await grantLibraryAssetUse(
+      ownerActor,
+      requestableAsset.value.asset.id,
+      granteeActor.creatorId,
+      grantorUserId,
+    )).toEqual({ ok: true, value: undefined });
+    await expectAllowed(requestableKey, granteeActor);
   });
 
   it("lets a Studio export override conflicting Records route aliases in real Chromium", async () => {

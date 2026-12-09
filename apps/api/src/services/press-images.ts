@@ -27,8 +27,11 @@ const collectPressKeyReferences = (
     add(`highlights[${index}].coverArt.key`, highlight.coverArt?.key));
   patch.gallery?.forEach((image, index) => add(`gallery[${index}].key`, image.key));
   patch.photos?.forEach((key, index) => add(`photos[${index}]`, key));
-  patch.releases?.forEach((release, index) =>
-    add(`releases[${index}].artKey`, release.artKey));
+  patch.releases?.forEach((release, index) => {
+    add(`releases[${index}].artKey`, release.artKey);
+    release.photos.forEach((photo, photoIndex) =>
+      add(`releases[${index}].photos[${photoIndex}].key`, photo.key));
+  });
 
   return references;
 };

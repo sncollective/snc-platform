@@ -5,6 +5,7 @@ import type { CreatorBrandColor, PressContent, ReleaseOneSheet } from "@snc/shar
 
 const {
   mockBuildPressImageUrl,
+  mockCanUseAsset,
   mockDbSelect,
   mockRenderBrowserPdf,
   mockStorageDownload,
@@ -18,6 +19,7 @@ const {
   }
   return {
     mockBuildPressImageUrl: vi.fn(),
+    mockCanUseAsset: vi.fn(),
     mockDbSelect: vi.fn(),
     mockRenderBrowserPdf: vi.fn(),
     mockStorageDownload: vi.fn(),
@@ -31,6 +33,9 @@ vi.mock("../../src/services/browser-pdf.js", () => ({
 }));
 vi.mock("../../src/db/connection.js", () => ({
   db: { select: mockDbSelect },
+}));
+vi.mock("../../src/services/library.js", () => ({
+  canUseAsset: mockCanUseAsset,
 }));
 vi.mock("../../src/storage/index.js", () => ({
   storage: { download: mockStorageDownload },
@@ -129,6 +134,7 @@ const downloadResult = () => ok({
 
 describe("press PDF rendering", () => {
   beforeEach(() => {
+    mockCanUseAsset.mockReset().mockResolvedValue(true);
     mockDbSelect.mockReset().mockReturnValue({
       from: () => ({
         where: () => ({ limit: () => Promise.resolve([]) }),
@@ -689,6 +695,42 @@ describe("press PDF rendering", () => {
     expect(call.replaceBodyHtml).not.toContain("Photography:");
   });
 
+  it("refuses a denied release library photo before metadata, storage, or browser work", async () => {
+    mockCanUseAsset.mockResolvedValue(false);
+    const photo = { key: libraryKey, alt: "Private release photo" };
+
+    await expect(renderReleaseEpkPdf({
+      release: { ...releaseFixture, photos: [photo, photo, photo] },
+      creatorId: creator.id,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+
+    expect(mockCanUseAsset).toHaveBeenCalledOnce();
+    expect(mockCanUseAsset).toHaveBeenCalledWith(
+      { creatorId: creator.id, isAdmin: false },
+      libraryKey,
+    );
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockStorageDownload).not.toHaveBeenCalled();
+    expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
+  });
+
+  it("uses the admin role when authorizing release library photos", async () => {
+    await prepareReleaseEpk({
+      release: { ...releaseFixture, photos: [{ key: libraryKey, alt: "Admin release photo" }] },
+      creatorId: creator.id,
+      isAdmin: true,
+      pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
+      exportIdentity: recordsIdentity,
+    });
+
+    expect(mockCanUseAsset).toHaveBeenCalledWith(
+      { creatorId: creator.id, isAdmin: true },
+      libraryKey,
+    );
+  });
+
   it("shares EPK planned targets with its rendered imgproxy inputs", async () => {
     const release = {
       ...releaseFixture,
@@ -880,8 +922,8 @@ describe("press PDF rendering", () => {
     expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
   });
 
-  it("omits a foreign image key without reading storage", async () => {
-    await renderCreatorOneSheetPdf({
+  it("refuses a foreign image key without reading storage or rendering", async () => {
+    await expect(renderCreatorOneSheetPdf({
       creator,
       content: {
         ...contentFixture,
@@ -890,7 +932,9 @@ describe("press PDF rendering", () => {
       pressPageUrl: "https://s-nc.org/creators/animalfuture/press",
       exportIdentity: recordsIdentity,
       orientation: "horizontal",
-    });
+    })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(mockCanUseAsset).not.toHaveBeenCalled();
     expect(mockStorageDownload).not.toHaveBeenCalled();
+    expect(mockRenderBrowserPdf).not.toHaveBeenCalled();
   });
 });
