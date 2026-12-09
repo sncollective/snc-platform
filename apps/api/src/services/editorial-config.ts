@@ -39,18 +39,23 @@ const logger = rootLogger.child({ service: "editorial-config" });
  *   restricted to that creator's content.
  * - `{ allCreators: true }` — the channel is platform-owned; pool spans all
  *   creators' content.
+ * - `{ empty: true }` — a creator-owned channel has no creator; the malformed
+ *   ownership row denies all pool access rather than widening to all creators.
  *
  * The actual content query is the render/topology's job. This descriptor is
  * pure derivation from a channel row and carries no DB access of its own.
  */
 export type PoolScope =
   | { readonly creatorId: string }
-  | { readonly allCreators: true };
+  | { readonly allCreators: true }
+  | { readonly empty: true };
 
 /**
  * Resolve the pool content scope for a channel by ownership.
  *
- * Creator-owned channels scope their pool to that creator's content.
+ * Creator-owned channels scope their pool to that creator's content. A creator
+ * channel whose creator has been deleted resolves to an empty scope: treating
+ * the missing creator as platform ownership would expose every creator's pool.
  * Platform-owned (admin) channels draw from all creators' content.
  *
  * @param channel - A partial channel row carrying `ownership` and `creatorId`.
@@ -59,7 +64,8 @@ export const poolContentScope = (channel: {
   ownership: string;
   creatorId: string | null;
 }): PoolScope => {
-  if (channel.ownership === "creator" && channel.creatorId != null) {
+  if (channel.ownership === "creator") {
+    if (channel.creatorId === null) return { empty: true };
     return { creatorId: channel.creatorId };
   }
   return { allCreators: true };

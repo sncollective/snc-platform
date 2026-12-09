@@ -11,7 +11,8 @@ import type { PoolScope } from "../editorial-config.js";
  * channel's ownership row — never from caller input.
  *
  * Creator-owned channels resolve to `{ creatorId }`; platform/admin channels
- * resolve to `{ allCreators: true }`. Missing channels fail closed.
+ * resolve to `{ allCreators: true }`. Missing channels and creator channels
+ * without a creator fail closed with NotFoundError.
  */
 export const resolvePoolScope = async (
   channelId: string,
@@ -26,5 +27,9 @@ export const resolvePoolScope = async (
   if (!row) {
     return err(new NotFoundError("Channel not found"));
   }
-  return ok(poolContentScope(row));
+  const scope = poolContentScope(row);
+  if ("empty" in scope) {
+    return err(new NotFoundError("Channel not found"));
+  }
+  return ok(scope);
 };

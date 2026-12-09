@@ -212,11 +212,10 @@ describe("poolContentScope", () => {
     expect(scope).toEqual({ creatorId: "creator-42" });
   });
 
-  it("falls back to allCreators when ownership is 'creator' but creatorId is null", async () => {
+  it("returns an empty scope when ownership is 'creator' but creatorId is null", async () => {
     const { poolContentScope } = await setupModule();
-    // Edge case: ownership='creator' but no creatorId (data inconsistency) → allCreators
     const scope = poolContentScope({ ownership: "creator", creatorId: null });
-    expect(scope).toEqual({ allCreators: true });
+    expect(scope).toEqual({ empty: true });
   });
 });
 

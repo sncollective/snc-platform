@@ -412,6 +412,16 @@ describe("editorial-control service", () => {
       expect(uri).toBeNull();
     });
 
+    it("returns null for a denied creator scope without querying content", async () => {
+      const { resolvePoolNextUri } = await setupModule();
+
+      const uri = await resolvePoolNextUri("ch-1", { empty: true });
+
+      expect(uri).toBeNull();
+      expect(mockExecute).not.toHaveBeenCalled();
+      expect(mockSelect).not.toHaveBeenCalled();
+    });
+
     it("batch-loads playout items and skips items with no playable URI", async () => {
       const rows = [
         makeChannelContentRow({ id: "cc-1", playoutItemId: "item-no-uri" }),

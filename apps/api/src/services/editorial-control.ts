@@ -221,7 +221,8 @@ export const setManualTier = async (
  * least-recently-played order (lastPlayedAt ASC, nulls first), picks the next
  * item, resolves its S3 URI, updates lastPlayedAt + playCount, and returns the URI.
  *
- * Returns null when the pool is empty or no playable URI is found.
+ * Returns null when the pool is empty, no playable URI is found, or scope
+ * resolution denied a malformed creator-owned channel.
  *
  * This is the backing logic for the `GET /channels/:id/pool/next` callback endpoint
  * the rendered `.liq` calls via `request.dynamic`. The LRP update is the rotation
@@ -234,6 +235,8 @@ export const resolvePoolNextUri = async (
   channelId: string,
   scope: PoolScope,
 ): Promise<string | null> => {
+  if ("empty" in scope) return null;
+
   // Query channel_content for this channel in LRP order (lastPlayedAt ASC, nulls first),
   // applying the ownership scope at READ time — NOT trusting that every channel_content
   // write was perfectly scoped. This is the playback-path analogue of the listContent /

@@ -1313,6 +1313,24 @@ describe("playout orchestrator", () => {
       expect(mockDbInsert).not.toHaveBeenCalled();
     });
 
+    it("does not query the content pool for a creator channel with no creator id", async () => {
+      const orchestrator = await setupModule();
+
+      mockDbSelect.mockReturnValueOnce({
+        from: vi.fn().mockReturnValue({
+          where: vi.fn().mockResolvedValue([{ count: 0 }]),
+        }),
+      });
+      mockDbExecute
+        .mockResolvedValueOnce([{ ownership: "creator", creatorId: null }])
+        .mockResolvedValueOnce([]);
+
+      await orchestrator.autoFill("channel-1");
+
+      expect(mockDbExecute).toHaveBeenCalledTimes(1);
+      expect(mockDbInsert).not.toHaveBeenCalled();
+    });
+
     it("does nothing when queue is above threshold", async () => {
       const orchestrator = await setupModule();
 
