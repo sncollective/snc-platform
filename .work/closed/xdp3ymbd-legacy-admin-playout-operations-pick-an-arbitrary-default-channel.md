@@ -2,10 +2,10 @@
 id: "xdp3ymbd-legacy-admin-playout-operations-pick-an-arbitrary-default-channel"
 title: "Legacy admin playout operations pick an arbitrary \"default\" channel"
 created: "2026-12-01T15:17:05Z"
-updated: "2026-12-09T16:40:16Z"
+updated: "2026-12-09T17:26:50Z"
 workflow: "dev"
 tags: ["bug"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["playout"]
 surfaces: ["api"]

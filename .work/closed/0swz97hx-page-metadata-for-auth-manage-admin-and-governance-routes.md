@@ -2,9 +2,9 @@
 id: "0swz97hx-page-metadata-for-auth-manage-admin-and-governance-routes"
 title: "Page metadata for auth, manage, admin and governance routes"
 created: "2026-12-01T07:41:38Z"
-updated: "2026-12-09T16:40:02Z"
+updated: "2026-12-09T17:26:52Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["design-system"]
 surfaces: ["ui"]

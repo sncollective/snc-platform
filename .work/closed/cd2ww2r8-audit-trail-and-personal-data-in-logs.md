@@ -2,10 +2,10 @@
 id: "cd2ww2r8-audit-trail-and-personal-data-in-logs"
 title: "Audit trail and personal data in logs"
 created: "2026-12-01T07:41:33Z"
-updated: "2026-12-09T16:39:56Z"
+updated: "2026-12-09T17:35:24Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 domain: ["identity","community"]

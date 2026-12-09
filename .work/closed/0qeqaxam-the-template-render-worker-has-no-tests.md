@@ -2,9 +2,9 @@
 id: "0qeqaxam-the-template-render-worker-has-no-tests"
 title: "The template-render worker has no tests"
 created: "2026-12-01T15:17:13Z"
-updated: "2026-12-09T16:40:09Z"
+updated: "2026-12-09T17:26:49Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["press"]
 surfaces: ["press"]

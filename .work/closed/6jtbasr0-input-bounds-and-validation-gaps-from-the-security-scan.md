@@ -2,10 +2,10 @@
 id: "6jtbasr0-input-bounds-and-validation-gaps-from-the-security-scan"
 title: "Input bounds and validation gaps from the security scan"
 created: "2026-12-01T07:41:32Z"
-updated: "2026-12-09T16:39:50Z"
+updated: "2026-12-09T17:35:26Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "story"
 domain: ["content","streaming"]
