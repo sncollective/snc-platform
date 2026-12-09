@@ -1,32 +1,42 @@
 import { createHmac } from "node:crypto";
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { TEST_KEY, TEST_SALT } = vi.hoisted(() => ({
-  TEST_KEY: "11".repeat(32),
-  TEST_SALT: "22".repeat(32),
-}));
+const { TEST_KEY, TEST_SALT, imgproxyConfig } = vi.hoisted(() => {
+  const key = "11".repeat(32);
+  const salt = "22".repeat(32);
 
-vi.mock("../../src/config.js", () => ({
-  config: {
-    IMGPROXY_URL: "https://images.example.test",
-    IMGPROXY_KEY: TEST_KEY,
-    IMGPROXY_SALT: TEST_SALT,
-    S3_BUCKET: "snc-media",
-  },
-}));
+  return {
+    TEST_KEY: key,
+    TEST_SALT: salt,
+    imgproxyConfig: {
+      IMGPROXY_URL: "https://images.example.test",
+      IMGPROXY_KEY: key as string | undefined,
+      IMGPROXY_SALT: salt as string | undefined,
+      S3_BUCKET: "snc-media",
+    },
+  };
+});
 
-// imgproxy.ts loads the root logger for its startup warning; this file always
-// configures signing, so the stub only keeps pino from being built here.
+vi.mock("../../src/config.js", () => ({ config: imgproxyConfig }));
+
+// The stub keeps pino from being built when imgproxy.ts loads its root logger.
 vi.mock("../../src/logging/logger.js", () => ({
   rootLogger: { warn: vi.fn() },
 }));
 
 import {
+  buildDprSrcSet,
   buildImgproxyUrl,
   buildPressImageUrl,
   buildSrcSet,
+  THUMBNAIL_WIDTHS,
 } from "../../src/lib/imgproxy.js";
+
+beforeEach(() => {
+  imgproxyConfig.IMGPROXY_KEY = TEST_KEY;
+  imgproxyConfig.IMGPROXY_SALT = TEST_SALT;
+});
 
 const IMAGE = {
   key: "library/sha256/example.jpg",
@@ -173,21 +183,63 @@ describe("buildPressImageUrl", () => {
   );
 });
 
-describe("existing imgproxy builders", () => {
-  it("keeps buildImgproxyUrl's width-only path and whole-path signature", () => {
+describe("responsive imgproxy builders", () => {
+  it("uses the unsafe prefix when signing values are absent", () => {
+    imgproxyConfig.IMGPROXY_KEY = undefined;
+    imgproxyConfig.IMGPROXY_SALT = undefined;
+
+    expect(buildImgproxyUrl("content/example.jpg", 640)).toBe(
+      "https://images.example.test/unsafe/rs:fill:640:0/g:ce/plain/s3://snc-media/content/example.jpg",
+    );
+  });
+
+  it("signs the complete width-only path when signing values are present", () => {
     const url = buildImgproxyUrl("content/example.jpg", 640);
     const { signature, path } = splitSignedUrl(url);
 
     expect(path).toBe("/rs:fill:640:0/g:ce/plain/s3://snc-media/content/example.jpg");
     expect(signature).toBe(expectedSignature(path));
+    expect(signature).not.toBe("unsafe");
   });
 
-  it("keeps buildSrcSet's caller-supplied width descriptors", () => {
-    const srcSet = buildSrcSet("content/example.jpg", [320, 640]);
+  it("applies custom resize type and gravity options", () => {
+    const url = buildImgproxyUrl("content/example.jpg", 640, {
+      resizeType: "fit",
+      gravity: "no",
+    });
 
-    expect(srcSet.split(", ").map((candidate) => candidate.slice(candidate.lastIndexOf(" ") + 1)))
-      .toEqual(["320w", "640w"]);
-    expect(srcSet).toContain("/rs:fill:320:0/g:ce/");
-    expect(srcSet).toContain("/rs:fill:640:0/g:ce/");
+    expect(splitSignedUrl(url).path).toBe(
+      "/rs:fit:640:0/g:no/plain/s3://snc-media/content/example.jpg",
+    );
+  });
+
+  it("includes quality when specified", () => {
+    const url = buildImgproxyUrl("content/example.jpg", 640, { quality: 82 });
+
+    expect(splitSignedUrl(url).path).toContain("/rs:fill:640:0/g:ce/q:82/");
+  });
+
+  it("builds one width-descriptor srcSet entry per thumbnail width", () => {
+    const candidates = buildSrcSet("content/example.jpg", THUMBNAIL_WIDTHS).split(", ");
+
+    expect(candidates).toHaveLength(4);
+    expect(candidates.map((candidate) => candidate.slice(candidate.lastIndexOf(" ") + 1)))
+      .toEqual(THUMBNAIL_WIDTHS.map((width) => `${width}w`));
+    expect(candidates.map((candidate) => splitSignedUrl(candidate.slice(0, candidate.lastIndexOf(" "))).path))
+      .toEqual(THUMBNAIL_WIDTHS.map((width) =>
+        `/rs:fill:${width}:0/g:ce/plain/s3://snc-media/content/example.jpg`
+      ));
+  });
+
+  it("builds 1x, 2x, and 3x DPR entries with logical width and height", () => {
+    const candidates = buildDprSrcSet("avatars/example.jpg", 96, 96).split(", ");
+
+    expect(candidates).toHaveLength(3);
+    expect(candidates.map((candidate) => candidate.slice(candidate.lastIndexOf(" ") + 1)))
+      .toEqual(["1x", "2x", "3x"]);
+    expect(candidates.map((candidate) => splitSignedUrl(candidate.slice(0, candidate.lastIndexOf(" "))).path))
+      .toEqual([1, 2, 3].map((dpr) =>
+        `/rs:fill:96:96/g:ce/dpr:${dpr}/plain/s3://snc-media/avatars/example.jpg`
+      ));
   });
 });
