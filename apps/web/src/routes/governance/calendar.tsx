@@ -161,8 +161,8 @@ function CalendarPage(): React.ReactElement {
           creatorFilter={cal.creatorFilter}
           projectFilter={cal.projectFilter}
           onEdit={cal.handleEdit}
-          onDelete={(id) => { void cal.handleDelete(id); }}
-          onToggleComplete={(id) => { void cal.handleToggleComplete(id); }}
+          onDelete={cal.handleDelete}
+          onToggleComplete={cal.handleToggleComplete}
         />
       )}
 

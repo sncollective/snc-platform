@@ -29,8 +29,8 @@ export interface UseCalendarEventsReturn {
   readonly events: CalendarEvent[];
   readonly error: string | null;
   readonly isDeleting: boolean;
-  readonly handleDelete: (id: string) => Promise<void>;
-  readonly handleToggleComplete: (id: string) => Promise<void>;
+  readonly handleDelete: (id: string) => Promise<boolean>;
+  readonly handleToggleComplete: (id: string) => Promise<CalendarEvent | null>;
   readonly reloadKey: number;
   readonly setEvents: React.Dispatch<React.SetStateAction<CalendarEvent[]>>;
   readonly setError: React.Dispatch<React.SetStateAction<string | null>>;
@@ -117,8 +117,10 @@ export function useCalendarEvents(options: UseCalendarEventsOptions): UseCalenda
         await deleteCalendarEvent(id);
       }
       setEvents((prev) => prev.filter((e) => e.id !== id));
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to delete event");
+      return false;
     } finally {
       setIsDeleting(false);
     }
@@ -133,8 +135,10 @@ export function useCalendarEvents(options: UseCalendarEventsOptions): UseCalenda
       setEvents((prev) =>
         prev.map((e) => (e.id === id ? updated : e)),
       );
+      return updated;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to update task");
+      return null;
     }
   }, [creatorId]);
 

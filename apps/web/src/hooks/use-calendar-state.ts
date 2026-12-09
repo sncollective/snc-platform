@@ -59,8 +59,8 @@ export interface UseCalendarStateReturn {
   readonly handleFormDeleted: () => void;
 
   // CRUD actions
-  readonly handleDelete: (id: string) => Promise<void>;
-  readonly handleToggleComplete: (id: string) => Promise<void>;
+  readonly handleDelete: (id: string) => Promise<boolean>;
+  readonly handleToggleComplete: (id: string) => Promise<CalendarEvent | null>;
 }
 
 // ── Public API ──

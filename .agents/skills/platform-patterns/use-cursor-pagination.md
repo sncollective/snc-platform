@@ -26,6 +26,7 @@ export function useCursorPagination<T>({
   isLoading: boolean;
   error: string | null;
   loadMore: () => void;
+  setItems: React.Dispatch<React.SetStateAction<T[]>>;
 } {
   const [items, setItems] = useState<T[]>(initialData?.items ?? []);
   const [nextCursor, setNextCursor] = useState<string | null>(
@@ -95,7 +96,7 @@ export function useCursorPagination<T>({
     }
   }, [fetchPage, nextCursor]);
 
-  return { items, nextCursor, isLoading, error, loadMore };
+  return { items, nextCursor, isLoading, error, loadMore, setItems };
 }
 ```
 
@@ -182,6 +183,7 @@ function FeedPage() {
 - The API endpoint must return `{ items: T[]; nextCursor: string | null }`
 - Pass `fetchOptions: { credentials: "include" }` when the endpoint requires authentication (e.g., `/api/bookings/mine`, `/api/subscriptions/mine`) — omitting this causes silent 401 failures on auth-gated routes
 - Pass `initialData` when the route loader already fetched the first page server-side — this pre-seeds the hook and eliminates the initial client-side loading spinner
+- Use the exposed `setItems` functional updater to merge a successful item mutation or remove a deleted item in place without resetting pagination or refetching
 
 ## When NOT to Use
 - Fixed-size lists with no pagination (just fetch directly in a loader or effect)

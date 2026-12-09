@@ -15,8 +15,8 @@ export interface TimelineViewProps {
   readonly projectFilter: string;
   readonly creatorId?: string | undefined;
   readonly onEdit?: (id: string) => void;
-  readonly onDelete?: (id: string) => void;
-  readonly onToggleComplete?: (id: string) => void;
+  readonly onDelete?: (id: string) => Promise<boolean> | void;
+  readonly onToggleComplete?: (id: string) => Promise<CalendarEvent | null> | void;
 }
 
 // ── Public API ──
@@ -33,7 +33,7 @@ export function TimelineView({
 }: TimelineViewProps): React.ReactElement {
   const fromDateRef = useRef(new Date().toISOString());
 
-  const { items, nextCursor, isLoading, error, loadMore } =
+  const { items, nextCursor, isLoading, error, loadMore, setItems } =
     useCursorPagination<CalendarEvent>({
       buildUrl: (cursor) => {
         const params = new URLSearchParams({ from: fromDateRef.current, limit: "50" });
@@ -51,6 +51,20 @@ export function TimelineView({
       fetchOptions: { credentials: "include" },
     });
 
+  const handleDelete = async (id: string): Promise<void> => {
+    const deleted = await onDelete?.(id);
+    if (deleted === true) {
+      setItems((prev) => prev.filter((event) => event.id !== id));
+    }
+  };
+
+  const handleToggleComplete = async (id: string): Promise<void> => {
+    const updated = await onToggleComplete?.(id);
+    if (updated && typeof updated === "object") {
+      setItems((prev) => prev.map((event) => (event.id === id ? updated : event)));
+    }
+  };
+
   return (
     <div className={styles.timeline}>
       {error && (
@@ -60,8 +74,8 @@ export function TimelineView({
       <EventList
         events={items}
         onEdit={onEdit}
-        onDelete={onDelete}
-        onToggleComplete={onToggleComplete}
+        onDelete={onDelete ? handleDelete : undefined}
+        onToggleComplete={onToggleComplete ? handleToggleComplete : undefined}
       />
 
       {isLoading && <p className={listingStyles.status}>Loading...</p>}

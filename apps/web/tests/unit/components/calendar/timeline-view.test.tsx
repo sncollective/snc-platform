@@ -244,4 +244,136 @@ describe("TimelineView", () => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
   });
+
+  it("updates a task checkbox on and off without refetching", async () => {
+    const task = makeMockCalendarEvent({
+      id: "task-1",
+      title: "Publish episode",
+      eventType: "task",
+      completedAt: null,
+    });
+    const completed = { ...task, completedAt: "2026-06-20T12:00:00.000Z" };
+    const mockFetch = vi.fn().mockResolvedValue(
+      makeResponse({ items: [task], nextCursor: null }),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    const onToggleComplete = vi.fn()
+      .mockResolvedValueOnce(completed)
+      .mockResolvedValueOnce(task);
+    const user = userEvent.setup();
+
+    render(
+      <TimelineView
+        eventTypeFilter=""
+        creatorFilter=""
+        projectFilter=""
+        onToggleComplete={onToggleComplete}
+      />,
+    );
+
+    const incompleteCheckbox = await screen.findByRole("checkbox", {
+      name: 'Complete "Publish episode"',
+    });
+    await user.click(incompleteCheckbox);
+
+    const completeCheckbox = await screen.findByRole("checkbox", {
+      name: 'Mark "Publish episode" incomplete',
+    });
+    await waitFor(() => expect(completeCheckbox).toBeChecked());
+    await user.click(completeCheckbox);
+
+    await waitFor(() => {
+      expect(screen.getByRole("checkbox", { name: 'Complete "Publish episode"' })).not.toBeChecked();
+    });
+    expect(onToggleComplete).toHaveBeenCalledTimes(2);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a task unchanged when its toggle fails", async () => {
+    const task = makeMockCalendarEvent({
+      id: "task-1",
+      title: "Publish episode",
+      eventType: "task",
+      completedAt: null,
+    });
+    const mockFetch = vi.fn().mockResolvedValue(
+      makeResponse({ items: [task], nextCursor: null }),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    const onToggleComplete = vi.fn().mockResolvedValue(null);
+    const user = userEvent.setup();
+
+    render(
+      <TimelineView
+        eventTypeFilter=""
+        creatorFilter=""
+        projectFilter=""
+        onToggleComplete={onToggleComplete}
+      />,
+    );
+
+    const checkbox = await screen.findByRole("checkbox", {
+      name: 'Complete "Publish episode"',
+    });
+    await user.click(checkbox);
+    await waitFor(() => expect(onToggleComplete).toHaveBeenCalledWith("task-1"));
+    await act(async () => {});
+
+    expect(screen.getByRole("checkbox", { name: 'Complete "Publish episode"' })).not.toBeChecked();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes an event after a successful delete without refetching", async () => {
+    const event = makeMockCalendarEvent({ id: "evt-1", title: "Studio Session" });
+    const mockFetch = vi.fn().mockResolvedValue(
+      makeResponse({ items: [event], nextCursor: null }),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    const onDelete = vi.fn().mockResolvedValue(true);
+    const user = userEvent.setup();
+
+    render(
+      <TimelineView
+        eventTypeFilter=""
+        creatorFilter=""
+        projectFilter=""
+        onDelete={onDelete}
+      />,
+    );
+
+    await screen.findByText("Studio Session");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+
+    await waitFor(() => expect(screen.queryByText("Studio Session")).not.toBeInTheDocument());
+    expect(screen.getByText("No events found.")).toBeInTheDocument();
+    expect(onDelete).toHaveBeenCalledWith("evt-1");
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an event when its delete fails", async () => {
+    const event = makeMockCalendarEvent({ id: "evt-1", title: "Studio Session" });
+    const mockFetch = vi.fn().mockResolvedValue(
+      makeResponse({ items: [event], nextCursor: null }),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+    const onDelete = vi.fn().mockResolvedValue(false);
+    const user = userEvent.setup();
+
+    render(
+      <TimelineView
+        eventTypeFilter=""
+        creatorFilter=""
+        projectFilter=""
+        onDelete={onDelete}
+      />,
+    );
+
+    await screen.findByText("Studio Session");
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith("evt-1"));
+    await act(async () => {});
+
+    expect(screen.getByText("Studio Session")).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
 });

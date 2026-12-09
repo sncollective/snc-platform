@@ -21,6 +21,7 @@ export function useCursorPagination<T>({
   isLoading: boolean;
   error: string | null;
   loadMore: () => void;
+  setItems: React.Dispatch<React.SetStateAction<T[]>>;
 } {
   const [items, setItems] = useState<T[]>(initialData?.items ?? []);
   const [nextCursor, setNextCursor] = useState<string | null>(
@@ -103,5 +104,5 @@ export function useCursorPagination<T>({
     }
   }, [fetchPage, nextCursor]);
 
-  return { items, nextCursor, isLoading, error, loadMore };
+  return { items, nextCursor, isLoading, error, loadMore, setItems };
 }

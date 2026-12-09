@@ -133,8 +133,8 @@ function ManageCalendarPage(): React.ReactElement {
             projectFilter={cal.projectFilter}
             creatorId={creator.id}
             onEdit={cal.handleEdit}
-            onDelete={(id) => { void cal.handleDelete(id); }}
-            onToggleComplete={(id) => { void cal.handleToggleComplete(id); }}
+            onDelete={cal.handleDelete}
+            onToggleComplete={cal.handleToggleComplete}
           />
         )}
       </section>
