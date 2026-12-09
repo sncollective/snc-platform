@@ -20,7 +20,7 @@ Built as an alternative to extractive platforms.
 | **Streaming** | [SRS](https://ossrs.io) (RTMP ingest, HLS delivery, multi-channel) + [Liquidsoap](https://www.liquidsoap.info) (playout engine, scheduled programming) — see [docs/streaming.md](docs/streaming.md) |
 | **Media** | [imgproxy](https://imgproxy.net) (on-the-fly image derivatives) · FFmpeg (transcode, thumbnails via pg-boss jobs) · [Vidstack](https://vidstack.io) (web player) · [Uppy](https://uppy.io) + tus (resumable uploads) |
 | **PDF** | Playwright Chromium (server-rendered press PDFs — `browser-pdf` service) |
-| **UI Primitives** | [Ark UI](https://ark-ui.com) (headless, accessible) wrapped by ~18 shared primitives in `apps/web/src/components/ui/` (dialog, select, menu, tabs, toast, field, …) |
+| **UI Primitives** | [Ark UI](https://ark-ui.com) (headless, accessible) wrapped by ~20 shared primitives in `apps/web/src/components/ui/` (dialog, select, menu, tabs, toast, field, …) |
 | **Validation** | [Zod 4](https://zod.dev) (API + shared), [zod/mini](https://zod.dev) (frontend) |
 | **Testing** | [Vitest](https://vitest.dev), [Testing Library](https://testing-library.com), [Playwright](https://playwright.dev) (e2e) |
 | **Object Storage** | [Garage](https://garagehq.deuxfleurs.fr) (S3-compatible, production) |
@@ -48,9 +48,9 @@ snc/
 │   │   │   ├── middleware/    # Auth, CORS, error handling, rate limiting, request logging
 │   │   │   ├── routes/       # Domain-grouped route handlers
 │   │   │   ├── scripts/      # Seed scripts (admin, demo data)
-│   │   │   ├── services/     # Business logic (59 modules: Stripe, Shopify, SRS/Liquidsoap playout,
+│   │   │   ├── services/     # Business logic by domain (Stripe, Shopify, SRS/Liquidsoap playout,
 │   │   │                 #   pg-boss media jobs, browser-pdf press exports, chat moderation,
-│   │   │                 #   emissions, creators, editorial, channels)
+│   │   │                 #   emissions, creators, editorial, channels; playout/ for queues)
 │   │   │   └── storage/      # Pluggable StorageProvider (local or S3)
 │   │   ├── tests/            # API tests
 │   │   └── drizzle/          # SQL migrations
@@ -71,7 +71,7 @@ snc/
 │       └── tests/
 ├── deploy/                   # Example production configs (Caddy, systemd)
 ├── docs/                     # Platform documentation
-├── docker-compose.yml        # PostgreSQL 16
+├── docker-compose.yml        # Dev service stack: PostgreSQL, Garage S3, SRS, Liquidsoap, Mailpit, imgproxy, tusd, Caddy
 ├── ecosystem.config.cjs      # PM2 process config
 ├── tsconfig.json             # Root TypeScript config
 ├── Caddyfile.dev             # Dev reverse proxy (localhost ports)
@@ -86,8 +86,8 @@ CI workflows live at `.forgejo/workflows/`. `test-and-build.yml` runs on pushes 
 
 - **Node.js** >= 24.0.0
 - **Bun** >= 1.3.0
-- **Docker** (PostgreSQL + the dev service stack: Garage S3, SRS, Liquidsoap, imgproxy, Mailpit)
-- **Caddy** (optional — reverse proxy for unified `:3080` entry point; without it, access API on `:3000` and web on `:3001` directly)
+- **Docker** (the dev service stack: PostgreSQL, Garage S3, SRS, Liquidsoap, imgproxy, Mailpit, tusd and Caddy)
+- **Caddy** needs no host install: it runs as a compose service and is the unified `:3080` entry point (without it, the API is on `:3000` and web on `:3001`)
 
 Dev services run under **PM2** (`pm2 status` / `pm2 logs api|web`); `bash scripts/dev/start-dev.sh` boots everything idempotently (pre-commit hooks + Caddy + docker stack + Garage init + PM2 servers). Dev email is captured by Mailpit at `http://localhost:8025` — nothing real is delivered.
 
@@ -119,13 +119,13 @@ secrets, the doc-link check for Markdown, and whitespace and file hygiene. The s
 runs it for you. If your Python refuses `pip --user` installs, install pre-commit yourself first
 (`pipx install pre-commit`, `brew install pre-commit` or your package manager).
 
-### 2. Start PostgreSQL
+### 2. Start the dev service stack
 
 ```bash
 docker compose up -d
 ```
 
-This starts a PostgreSQL 16 container (`snc-postgres`) on port 5432 with user `snc`, password `snc`, database `snc`.
+This starts the whole dev stack, not only PostgreSQL: PostgreSQL 16 (`snc-postgres` on port 5432 with user `snc`, password `snc`, database `snc`), Garage S3, SRS, Liquidsoap, Mailpit, imgproxy, tusd and the Caddy reverse proxy.
 
 ### 3. Configure environment
 
@@ -133,28 +133,14 @@ This starts a PostgreSQL 16 container (`snc-postgres`) on port 5432 with user `s
 cp .env.example .env
 ```
 
-Edit `.env` and add the required secrets:
+`.env.example` is a complete dev configuration — it already carries the Garage S3, Mailpit and
+streaming settings the compose stack provides — so the only value left to fill in is the auth
+secret. `DATABASE_URL` and `BETTER_AUTH_SECRET` are the only required variables; every other key
+defaults in `apps/api/src/config.ts`.
 
 ```bash
-# Required — copy these and fill in real values
-DATABASE_URL=postgres://snc:snc@localhost:5432/snc
-PORT=3000
-CORS_ORIGIN=http://localhost:3080
-
 # Auth — generate a secret with: openssl rand -base64 32
 BETTER_AUTH_SECRET=<your-32+-char-secret>
-BETTER_AUTH_URL=http://localhost:3080
-
-# Storage (local for dev, s3 for production)
-STORAGE_TYPE=local
-STORAGE_LOCAL_DIR=./uploads
-
-# S3-compatible storage (required when STORAGE_TYPE=s3)
-# S3_ENDPOINT=https://your-s3-endpoint
-# S3_REGION=garage
-# S3_BUCKET=your-bucket
-# S3_ACCESS_KEY_ID=your-access-key
-# S3_SECRET_ACCESS_KEY=your-secret-key
 
 # Stripe (optional) — get from https://dashboard.stripe.com/apikeys
 # Subscription/billing features return 503 when not set. The rest of the app works.
@@ -174,6 +160,14 @@ The frontend reads `VITE_API_URL` from `apps/web/.env.local` (defaults to `http:
 VITE_API_URL=http://localhost:3000
 ```
 
+### 3b. Bootstrap Garage
+
+```bash
+bash scripts/dev/init-garage.sh
+```
+
+Garage needs a one-time bootstrap — cluster layout, the `snc-storage` bucket and the API keys that `.env.example` refers to — before the API can store anything. The script reads the S3 credentials from `.env` and is safe to re-run. `bash scripts/dev/start-dev.sh` runs it for you.
+
 ### 4. Run database migrations
 
 ```bash
@@ -188,11 +182,11 @@ To populate the database with demo creators, content, users, and subscription pl
 bun run --filter @snc/api seed:demo
 ```
 
-This creates three demo users (admin, stakeholder, subscriber) with sample content — useful for seeing the full app working. Skip this if you prefer to start with an empty database and seed manually (see [Seeding Data](#seeding-data) below).
+This creates five demo users — `admin@snc.demo` (admin), `maya@snc.demo` (admin and stakeholder), `jordan@snc.demo` and `sam@snc.demo` (stakeholders), and `pat@snc.demo` (a registered user with no platform role) — all with the password `password123`, plus sample creators, content, subscription plans, services, bookings, emissions and notifications. It is useful for seeing the full app working. Skip this if you prefer to start with an empty database and seed manually (see [Seeding Data](#seeding-data) below).
 
 ### 5. Start development servers
 
-Start all three processes — API, web, and Caddy reverse proxy:
+Caddy already runs as part of the compose stack (step 2), so only the two dev servers are left:
 
 ```bash
 # Terminal 1: API server (port 3000)
@@ -200,14 +194,11 @@ bun run --filter @snc/api dev
 
 # Terminal 2: Web server (port 3001)
 bun run --filter @snc/web dev
-
-# Terminal 3: Caddy reverse proxy (port 3080)
-caddy run --config Caddyfile.dev
 ```
 
-Or start API + web together with `bun run dev`, plus Caddy in a separate terminal. There's also `bun run start` which runs Docker, installs dependencies, migrates, and starts dev servers in one command (still needs `.env` configured first, and doesn't start Caddy).
+Or start API + web together with `bun run dev`. `bash scripts/dev/start-dev.sh` is the all-in-one alternative: it installs the git hooks, brings the docker stack up, bootstraps Garage and starts the PM2-managed dev servers. `bun run start` brings the compose stack up, installs dependencies, migrates, and starts the dev servers in one command (it still needs `.env` configured first, and it does not bootstrap Garage — run `bash scripts/dev/init-garage.sh` once afterwards).
 
-The API runs with `--watch` for automatic restarts. The web server uses Vite HMR. Caddy routes `/api`, `/health`, and `/uploads` to the API and everything else to the web server.
+The API runs with `--watch` for automatic restarts. The web server uses Vite HMR. Caddy routes `/api/*` and `/health` to the API, `/uploads/*` to tusd (resumable uploads) and `/live/*.m3u8` / `/live/*.ts` to SRS; everything else goes to the web server. The same proxy fronts the PM2 `web-staging` server on `:3082`, the local target of the e2e suite.
 
 ### 6. Verify it's working
 
@@ -276,7 +267,7 @@ bun run --filter @snc/e2e test
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PORT` | `3000` | API server port |
-| `LOG_LEVEL` | `info` | pino log level (`debug`, `info`, `warn`, `error`) |
+| `LOG_LEVEL` | `info` | pino log level (`fatal`, `error`, `warn`, `info`, `debug`, `trace`) |
 | `CORS_ORIGIN` | `http://localhost:3080` | Allowed CORS origin(s), comma-separated |
 | `BETTER_AUTH_URL` | `http://localhost:3080` | Auth service base URL |
 | `STORAGE_TYPE` | `local` | Storage backend (`local` or `s3`) |
@@ -308,16 +299,17 @@ bun run --filter @snc/e2e test
 | `SMTP_PASS` | — | SMTP password |
 | `EMAIL_FROM` | `S/NC <noreply@s-nc.org>` | Sender address for outbound email |
 | `STUDIO_INQUIRY_EMAIL` | — | Email address for studio booking inquiries |
-| `FEATURE_*` | `true` | Feature flags — see [Feature Flags](docs/feature-flags.md) |
+| `FEATURE_SUBSCRIPTION`, `FEATURE_MERCH`, `FEATURE_BOOKING`, `FEATURE_EMISSIONS` | `true` | Feature flags for unshipped domains; the web reads the matching `VITE_FEATURE_*` variables — see [Feature Flags](docs/feature-flags.md) |
+| `FEATURE_FEDERATION` | `false` | ActivityPub federation flag, off until configured |
 | `VITE_API_URL` | `http://localhost:3000` | API URL for the frontend (in `apps/web/.env.local`) |
 
 ## API Endpoints
 
-The API serves OpenAPI 3.1 documentation at `/api/openapi`. Key endpoint groups:
+Outside production the API serves an OpenAPI 3.1 document at `/api/openapi.json` and renders it with Scalar at `/api/docs`. Key endpoint groups:
 
 | Group | Base Path | Auth | Description |
 |-------|-----------|------|-------------|
-| Health | `GET /api/health` | Public | Health check |
+| Health | `GET /health` | Public | Health check |
 | Auth | `/api/auth/*` | Public | Sign up, sign in, sign out (Better Auth) |
 | Me | `GET /api/me` | Authenticated | Current user + session + roles |
 | Admin | `/api/admin/*` | Admin | User management, role assignment |
@@ -330,12 +322,15 @@ The API serves OpenAPI 3.1 documentation at `/api/openapi`. Key endpoint groups:
 | Merch | `/api/merch/*` | Public | Product listing, detail, checkout |
 | Bookings | `/api/bookings/*` | Mixed | Services, booking requests, review |
 | Dashboard | `/api/dashboard/*` | Stakeholder | Revenue, subscribers, bookings KPIs |
-| Studio | `/api/studio/*` | Stakeholder | Studio dashboard |
+| Studio | `POST /api/studio/inquiry` | Public | Studio inquiry form, sent by email (rate-limited) |
 | Emissions | `/api/emissions/*` | Stakeholder | Carbon tracking and reporting |
-| Streaming | `/api/streaming/*` | Mixed | SRS streaming, channels, playout, chat |
+| Streaming | `/api/streaming/*` | Mixed | Stream status, SRS callbacks, stream keys, simulcast targets |
+| Playout | `/api/playout/*` | Admin | Scheduled programming: channels, queues, editorial control (channel callbacks use a shared secret; creator routes live under `/api/creator/playout/*`) |
 | Chat | `/api/chat/*` | Mixed | WebSocket live chat for streams |
-| Federation | `/api/federation/*` | Public | ActivityPub federation endpoints |
-| Upload | `/api/upload/*` | Authenticated | Multipart/presigned upload handling |
+| Federation | `/` (`/ap/*`, `/.well-known/*`) | Public | ActivityPub federation endpoints |
+| Upload | `/api/uploads/*` | Authenticated | Presigned and multipart upload handling |
+
+Subscriptions and webhooks, merch, bookings and studio, emissions and federation are feature-flagged: their routes are mounted only while the flag is on and return 404 otherwise. See [Feature Flags](docs/feature-flags.md).
 
 ## User Roles
 
@@ -403,7 +398,7 @@ Without Shopify credentials, the merch endpoints return 503 "MERCH_NOT_CONFIGURE
 - **File naming** — `kebab-case.ts` (e.g., `booking-form.tsx`, `content.routes.ts`)
 - **Error handling** — Typed `AppError` subclasses, `Result<T, E>` for service functions
 - **CSS** — CSS Modules with the one-owner design-token system (`apps/web/src/styles/tokens/`, composed via `tokens/index.css`; spine + per-unit voice tokens, light/dark modes)
-- **Validation** — Zod schemas on every route handler via `zValidator`; `zod/mini` on the frontend
+- **Validation** — Zod schemas on every route handler via `validator` (`apps/api/src/lib/validator.ts`, which wraps hono-openapi's validator so failures raise a typed `ValidationError`); `zod/mini` on the frontend
 - **Testing** — Vitest with fixture factories (`makeMock*` pattern), mocked external services
 
 See [AGENTS.md](./AGENTS.md) for the full coding conventions reference.

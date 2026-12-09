@@ -89,15 +89,23 @@ def strip_location(raw: str) -> str:
 
 
 def is_gitignored(path: Path) -> bool:
-    """True when git ignores the path (generated or runtime artifacts may legitimately be absent)."""
-    try:
-        result = subprocess.run(
-            ["git", "check-ignore", "-q", "--", str(path)],
-            cwd=REPO_ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        return result.returncode == 0
-    except OSError:
-        return False
+    """True when git ignores the path (generated or runtime artifacts may legitimately be absent).
+
+    A directory-only pattern such as ``apps/e2e/test-results/`` matches only a path git can
+    classify as a directory. Before the first run creates that directory, git needs the trailing
+    slash to do so, and ``Path`` has already dropped it, so the directory form is probed too.
+    """
+    for candidate in (str(path), f"{path}/"):
+        try:
+            result = subprocess.run(
+                ["git", "check-ignore", "-q", "--", candidate],
+                cwd=REPO_ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            return False
+        if result.returncode == 0:
+            return True
+    return False
 
 
 def strict_rooted(filepath: Path) -> bool:

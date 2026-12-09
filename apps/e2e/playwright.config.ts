@@ -5,25 +5,19 @@ const DEFAULT_TEST_CONTROL_SECRET = "dev-e2e-test-control-secret-minimum-32-char
 const TEST_CONTROL_SECRET = process.env.TEST_CONTROL_SECRET ?? DEFAULT_TEST_CONTROL_SECRET;
 
 /**
- * Locally: use the staging environment (port 3082 via Caddy) which mirrors
- * production feature flags (creator, admin, calendar, content ON).
+ * Locally: use the staging environment (port 3082 via Caddy); its flag posture
+ * is set by the PM2 processes and .env, not here.
  *
  * CI: start fresh servers with explicit feature flag env vars.
  */
 
-/** Feature flags matching production defaults. */
+/** Feature flags for the CI servers: every gated domain off. */
 const PROD_FLAGS = {
-  FEATURE_CONTENT: "true",
-  FEATURE_CREATOR: "true",
-  FEATURE_ADMIN: "true",
-  FEATURE_CALENDAR: "true",
   FEATURE_SUBSCRIPTION: "false",
   FEATURE_MERCH: "false",
   FEATURE_BOOKING: "false",
-  FEATURE_DASHBOARD: "false",
   FEATURE_EMISSIONS: "false",
   FEATURE_FEDERATION: "false",
-  FEATURE_STREAMING: "true",
 };
 
 /** Vite-prefixed flags for the web server. */

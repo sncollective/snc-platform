@@ -202,6 +202,6 @@ Creators generate stream keys from their manage page. The raw key is shown once 
 
 Playout uses a separate dedicated key (`PLAYOUT_STREAM_KEY` env var) that Liquidsoap includes when pushing to SRS.
 
-### Feature Flag
+### Availability
 
-Streaming is gated behind the `FEATURE_STREAMING` flag. When disabled, streaming API routes are not mounted and the `/live` page redirects away. See [feature-flags.md](feature-flags.md).
+Streaming has no feature flag: it is a shipped domain, so `/api/streaming/*` mounts unconditionally and `/live` is always reachable. Its availability depends on configuration instead — when `SRS_API_URL` is absent, streaming calls fail with `STREAMING_NOT_CONFIGURED` (503) rather than the routes being absent.

@@ -180,7 +180,6 @@ Upload routes handle both content files and creator profile images. The `purpose
 | `S3_BUCKET` | -- | Bucket name (required when `STORAGE_TYPE=s3`) |
 | `S3_ACCESS_KEY_ID` | -- | Access key (required when `STORAGE_TYPE=s3`) |
 | `S3_SECRET_ACCESS_KEY` | -- | Secret key (required when `STORAGE_TYPE=s3`) |
-| `FEATURE_CONTENT` | `"true"` | Feature flag to enable/disable the content domain |
 
 The S3 client uses `forcePathStyle: true` for Garage compatibility. A single `S3Client` instance is shared between the `StorageProvider` and `S3MultipartService` singletons.
 

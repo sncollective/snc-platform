@@ -23,7 +23,7 @@
  *     search and cannot be assigned.
  *
  * Requires: real dev DB (PostgreSQL) accessible via DATABASE_URL in .env.
- * Run with: bash scripts/dev/sandbox-test-integration.sh
+ * Run with: bun run --filter @snc/api test:integration
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";

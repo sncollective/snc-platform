@@ -1,6 +1,6 @@
 # Platform Administration
 
-The admin domain provides user management and role assignment for platform operators. Admin endpoints live behind the `admin` feature flag and require authenticated users with the `admin` role. The frontend exposes a single `/admin` page where admins can browse all registered users and manage their platform roles. There is no user search endpoint — the user list is cursor-paginated and fetched in order of registration (newest first).
+The admin domain provides user management and role assignment for platform operators. Admin endpoints are always mounted and require authenticated users with the `admin` role. The frontend exposes a single `/admin` page where admins can browse all registered users and manage their platform roles. There is no user search endpoint — the user list is cursor-paginated and fetched in order of registration (newest first).
 
 ## How It Works
 
@@ -12,13 +12,13 @@ Platform roles use an **additive model**. Users start with no roles. An admin as
 
 Both assign and revoke operations are **audit-logged** via structured logging. Each log entry includes the event type (`role_assigned` or `role_revoked`), the acting admin's ID, the target user's ID, the role, and the client IP address.
 
-**Feature flags** control which route groups are mounted at startup. The `admin` flag gates the entire `/api/admin` route tree. Flags are resolved from environment variables at boot time via `getFeatureFlags()` in `apps/api/src/config.ts` — they are not runtime-toggleable through an API endpoint. See [feature-flags.md](feature-flags.md) for flag definitions and the `PRODUCTION_DEFAULTS` preset.
+**No feature flag.** Admin is a shipped domain: the `/api/admin` route tree is mounted unconditionally at startup in `apps/api/src/app.ts`. Feature flags exist only for unshipped domains and are documented in [feature-flags.md](feature-flags.md).
 
-On the frontend, the `/admin` page checks the `admin` feature flag client-side via `isFeatureEnabled("admin")` and redirects to `/` if disabled. It then verifies the user is authenticated and holds the `admin` role before rendering.
+On the frontend, the `/admin` route checks access in `beforeLoad`: a signed-out visitor is redirected to login with a return path back to `/admin`, and a signed-in user who does not hold the `admin` role gets `AccessDeniedError` instead of the page.
 
 ## Routes
 
-All routes are mounted at `/api/admin` when the `admin` feature flag is enabled (`apps/api/src/app.ts`).
+All routes are mounted at `/api/admin` (`apps/api/src/app.ts`).
 
 | Method | Path | Auth | Description | Request Body | Response |
 |--------|------|------|-------------|-------------|----------|
@@ -56,13 +56,7 @@ The `Role` type is derived from the `ROLES` constant: `["stakeholder", "admin"] 
 
 ## Configuration
 
-The admin routes are gated by the `admin` feature flag. In `PRODUCTION_DEFAULTS` (`packages/shared/src/features.ts`), the `admin` flag is **enabled by default**.
-
-The `FEATURE_LABELS` entry for `admin`:
-- **Name:** Admin
-- **Description:** Platform administration and feature management.
-
-No additional configuration (API keys, secrets) is required for the admin domain.
+No configuration gates the admin domain: there is no feature flag, API key or secret to set. Access is decided per request from the requesting user's roles.
 
 ## Key Decisions
 
@@ -71,11 +65,10 @@ No additional configuration (API keys, secrets) is required for the admin domain
 - **Idempotent assignment.** `ON CONFLICT DO NOTHING` means repeated `POST` calls are safe. Clients do not need to check current roles before assigning.
 - **Self-revocation blocked.** Admins cannot revoke their own `admin` role. This is enforced server-side with a `ForbiddenError`.
 - **Structured audit logging.** Role changes are logged with actor, target, role, and IP — not stored in a database audit table, but emitted via the structured logger (pino).
-- **Feature flags are boot-time, not runtime.** Flags are resolved from environment variables when the server starts. There is no admin endpoint to toggle flags at runtime.
 
 ## Gotchas
 
-- **The `admin` feature flag gates route mounting, not authorization.** If the flag is off, the `/api/admin` routes do not exist (404). If the flag is on, authorization is enforced per-request via `requireRole("admin")`. These are two separate gates.
+- **Authorization is enforced per request only.** The `/api/admin` routes are always mounted; each request is checked by `requireRole("admin")`. No feature flag stands in front of the route tree.
 - **Roles in the response are fetched separately.** The user list endpoint calls `batchGetUserRoles()` after fetching user rows — roles are not joined in the initial query. This means the `user_roles` table could be queried once per page load.
 - **The `AdminUser` type includes `email`.** The admin user list exposes email addresses. This is intentional for user management but means the endpoint must stay admin-only.
 - **No role exists for "patron" or "registered user."** The user tier model (Guest, Registered, Patron, Stakeholder, Admin) does not map 1:1 to the `user_roles` table. Only `admin` and `stakeholder` are stored as roles. Patron status comes from an active subscription, and registered user status comes from having an account. See [auth.md](auth.md).

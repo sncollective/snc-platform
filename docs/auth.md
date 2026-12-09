@@ -129,8 +129,6 @@ Better Auth's `oidcProvider` plugin manages its own tables (defined in `db/schem
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | No | SMTP credentials for sending verification, password reset OTP, and sign-in OTP emails. Email features degrade gracefully when absent. |
 | `EMAIL_FROM` | No | Sender address. Defaults to `S/NC <noreply@s-nc.org>`. |
 
-Feature flags that gate auth-adjacent behavior (e.g. `FEATURE_ADMIN`, `FEATURE_DASHBOARD`) are documented in [feature-flags.md](feature-flags.md).
-
 ## Key Decisions
 
 - **Better Auth over custom auth** — provides session management, email verification, OIDC provider, and JWKS out of the box. The Drizzle adapter integrates directly with the existing ORM.
