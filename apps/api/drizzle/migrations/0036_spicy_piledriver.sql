@@ -1,0 +1,2 @@
+ALTER TABLE "creator_press_configs" ALTER COLUMN "content" SET DEFAULT '{"enabled":false,"template":"A","tagline":null,"shortBio":null,"longBio":null,"forFansOf":[],"banner":null,"aboutPhoto":null,"members":[],"streamingLinks":[],"liveDatesUrl":null,"standoutTrack":null,"highlights":[],"pressContactEmail":null,"bookingContactEmail":null,"pressQuotes":[],"photographyCredits":null,"location":null,"photos":[],"gallery":[],"releases":[]}'::jsonb;--> statement-breakpoint
+ALTER TABLE "consent_log" ADD COLUMN "consent_text_version" text;

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { PRIVACY_POLICY_VERSION } from "@snc/shared";
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION, PRIVACY_POLICY_VERSION } from "@snc/shared";
 
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser } from "../helpers/auth-fixtures.js";
@@ -76,12 +76,14 @@ describe("POST /api/join/:creatorId/complete", () => {
     const res = await json("POST", "/api/join/c1/complete", {
       consent: true,
       policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
     });
     expect(res.status).toBe(200);
     expect(mockCompleteJoin).toHaveBeenCalledWith(
       ctx.auth.user!.id,
       "c1",
       PRIVACY_POLICY_VERSION,
+      CURRENT_JOIN_CONSENT_TEXT_VERSION,
     );
   });
 
@@ -93,7 +95,10 @@ describe("POST /api/join/:creatorId/complete", () => {
   });
 
   it("400 without policyVersion — never follows", async () => {
-    const res = await json("POST", "/api/join/c1/complete", { consent: true });
+    const res = await json("POST", "/api/join/c1/complete", {
+      consent: true,
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
+    });
     const body = await res.json();
 
     expect(res.status).toBe(400);
@@ -111,6 +116,7 @@ describe("POST /api/join/:creatorId/complete", () => {
     const res = await json("POST", "/api/join/c1/complete", {
       consent: true,
       policyVersion: "submitted-secret",
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
     });
     const body = await res.json();
 
@@ -126,10 +132,43 @@ describe("POST /api/join/:creatorId/complete", () => {
     expect(mockCompleteJoin).not.toHaveBeenCalled();
   });
 
+  it.each(["join-email-contact-v0", "unregistered-consent-copy"])(
+    "400 with stale or unknown consentTextVersion %s — never follows",
+    async (consentTextVersion) => {
+      const res = await json("POST", "/api/join/c1/complete", {
+        consent: true,
+        policyVersion: PRIVACY_POLICY_VERSION,
+        consentTextVersion,
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body).toStrictEqual({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Request validation failed",
+          details: [{ path: ["consentTextVersion"], message: "Invalid value" }],
+        },
+      });
+      expect(mockCompleteJoin).not.toHaveBeenCalled();
+    },
+  );
+
+  it("400 without consentTextVersion — never follows", async () => {
+    const res = await json("POST", "/api/join/c1/complete", {
+      consent: true,
+      policyVersion: PRIVACY_POLICY_VERSION,
+    });
+
+    expect(res.status).toBe(400);
+    expect(mockCompleteJoin).not.toHaveBeenCalled();
+  });
+
   it("422/400 without consent:true — never follows", async () => {
     const res = await json("POST", "/api/join/c1/complete", {
       consent: false,
       policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
     });
     expect(res.status).toBe(400);
     expect(mockCompleteJoin).not.toHaveBeenCalled();

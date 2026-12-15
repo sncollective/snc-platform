@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { DprImageSchema, ResponsiveImageSchema } from "./content.js";
-import { PRIVACY_POLICY_VERSION } from "./consent.js";
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION, PRIVACY_POLICY_VERSION } from "./consent.js";
 
 // ── Join Config ──
 
@@ -52,6 +52,7 @@ export type JoinPagePayload = z.infer<typeof JoinPagePayloadSchema>;
 export const CompleteJoinRequestSchema = z.object({
   consent: z.literal(true),
   policyVersion: z.literal(PRIVACY_POLICY_VERSION),
+  consentTextVersion: z.literal(CURRENT_JOIN_CONSENT_TEXT_VERSION),
 });
 export type CompleteJoinRequest = z.infer<typeof CompleteJoinRequestSchema>;
 

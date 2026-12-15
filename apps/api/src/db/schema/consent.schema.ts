@@ -7,7 +7,8 @@ import { users } from "./user.schema.js";
 /**
  * Append-only consent records (GDPR). One row per consent capture — never updated,
  * never deleted except by user-erasure cascade. `source` records where consent was
- * captured (e.g. `join:<creatorId>`, `notify:<channelId>`).
+ * captured (e.g. `join:<creatorId>`, `notify:<channelId>`). `consentTextVersion`
+ * is nullable only for captures that predate the shared consent-text registry.
  */
 export const consentLog = pgTable(
   "consent_log",
@@ -18,6 +19,7 @@ export const consentLog = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     consentType: text("consent_type").notNull(),
     policyVersion: text("policy_version").notNull(),
+    consentTextVersion: text("consent_text_version"),
     source: text("source").notNull(),
     capturedAt: timestamp("captured_at", { withTimezone: true }).notNull().defaultNow(),
   },

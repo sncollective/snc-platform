@@ -3,7 +3,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { PRIVACY_POLICY_VERSION } from "@snc/shared";
+import {
+  CONSENT_TEXT_REGISTRY,
+  CURRENT_JOIN_CONSENT_TEXT_VERSION,
+  PRIVACY_POLICY_VERSION,
+} from "@snc/shared";
 
 import { extractRoute } from "../../helpers/route-test-utils.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
@@ -154,6 +158,10 @@ describe("Join flow", () => {
   it("anonymous happy path: capture → code → welcome (one OTP email, no others)", async () => {
     render(<JoinPage />);
 
+    const consentText = CONSENT_TEXT_REGISTRY[CURRENT_JOIN_CONSENT_TEXT_VERSION];
+    expect(screen.getByRole("checkbox").closest("label")?.textContent).toBe(
+      `${consentText.beforePrivacyPolicyLink}${consentText.privacyPolicyLinkText}${consentText.afterPrivacyPolicyLink}`,
+    );
     await userEvent.type(screen.getByLabelText("Your name"), "Fan");
     await userEvent.type(screen.getByLabelText("Email"), "fan@example.com");
     await userEvent.click(screen.getByRole("checkbox"));
@@ -170,7 +178,13 @@ describe("Join flow", () => {
     expect(mockUpdateUser).toHaveBeenCalledWith({ name: "Fan" });
     expect(mockApiMutate).toHaveBeenCalledWith(
       "/api/join/c1/complete",
-      { body: { consent: true, policyVersion: PRIVACY_POLICY_VERSION } },
+      {
+        body: {
+          consent: true,
+          policyVersion: PRIVACY_POLICY_VERSION,
+          consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
+        },
+      },
     );
     expect(await screen.findByText(/You're in/)).toBeInTheDocument();
     // No outbound email other than the OTP send.
@@ -191,7 +205,11 @@ describe("Join flow", () => {
     await userEvent.click(screen.getByRole("button", { name: /Follow The Band/ }));
     await waitFor(() =>
       expect(mockApiMutate).toHaveBeenCalledWith("/api/join/c1/complete", {
-        body: { consent: true, policyVersion: PRIVACY_POLICY_VERSION },
+        body: {
+          consent: true,
+          policyVersion: PRIVACY_POLICY_VERSION,
+          consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
+        },
       }),
     );
     // No OTP for an already-authed visitor.

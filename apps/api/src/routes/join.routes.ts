@@ -74,9 +74,9 @@ joinRoutes.post(
   validator("json", CompleteJoinRequestSchema),
   async (c) => {
     const { creatorId } = c.req.valid("param");
-    const { policyVersion } = c.req.valid("json");
+    const { policyVersion, consentTextVersion } = c.req.valid("json");
     const user = c.get("user");
-    const result = await completeJoin(user.id, creatorId, policyVersion);
+    const result = await completeJoin(user.id, creatorId, policyVersion, consentTextVersion);
     if (!result.ok) throw result.error;
     return c.json({ ok: true } as const);
   },

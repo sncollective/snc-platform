@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION } from "@snc/shared";
+
 // ── Mock DB Chains ──
 
 const mockInsertValues = vi.fn();
@@ -59,7 +61,12 @@ describe("completeJoin", () => {
   it("follows the creator and appends an email-contact consent record", async () => {
     const { completeJoin } = await setupService();
 
-    const result = await completeJoin("user-123", "creator-123", "policy-2026-06-15");
+    const result = await completeJoin(
+      "user-123",
+      "creator-123",
+      "policy-2026-06-15",
+      CURRENT_JOIN_CONSENT_TEXT_VERSION,
+    );
 
     expect(result.ok).toBe(true);
     expect(mockFindCreatorProfile).toHaveBeenCalledWith("creator-123");
@@ -70,15 +77,41 @@ describe("completeJoin", () => {
       userId: "user-123",
       consentType: "email-contact",
       policyVersion: "policy-2026-06-15",
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
       source: "join:creator-123",
     });
+  });
+
+  it("returns 400 without following or appending consent for a stale consent text version", async () => {
+    const { completeJoin } = await setupService();
+
+    const result = await completeJoin(
+      "user-123",
+      "creator-123",
+      "policy-2026-06-15",
+      "join-email-contact-v0",
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("VALIDATION_ERROR");
+      expect(result.error.statusCode).toBe(400);
+    }
+    expect(mockFindCreatorProfile).not.toHaveBeenCalled();
+    expect(mockFollowCreator).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
   it("returns 403 and does not follow or append consent when the user's email is unverified", async () => {
     mockSelectLimit.mockResolvedValueOnce([{ emailVerified: false }]);
     const { completeJoin } = await setupService();
 
-    const result = await completeJoin("user-123", "creator-123", "policy-2026-06-15");
+    const result = await completeJoin(
+      "user-123",
+      "creator-123",
+      "policy-2026-06-15",
+      CURRENT_JOIN_CONSENT_TEXT_VERSION,
+    );
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -96,7 +129,12 @@ describe("completeJoin", () => {
     mockFollowCreator.mockResolvedValueOnce({ ok: false, error: followError });
     const { completeJoin } = await setupService();
 
-    const result = await completeJoin("user-123", "creator-123", "policy-2026-06-15");
+    const result = await completeJoin(
+      "user-123",
+      "creator-123",
+      "policy-2026-06-15",
+      CURRENT_JOIN_CONSENT_TEXT_VERSION,
+    );
 
     expect(result.ok).toBe(false);
     if (!result.ok) {

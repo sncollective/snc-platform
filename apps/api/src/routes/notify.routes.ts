@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
-import { PRIVACY_POLICY_VERSION } from "@snc/shared";
+import { CURRENT_NOTIFY_CONSENT_TEXT_VERSION, PRIVACY_POLICY_VERSION } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { requireAuth } from "../middleware/require-auth.js";
@@ -11,7 +11,7 @@ import {
   subscribeToChannel,
   unsubscribeFromChannel,
 } from "../services/notify-when-live.js";
-import { ERROR_401, ERROR_404 } from "../lib/openapi-errors.js";
+import { ERROR_400, ERROR_401, ERROR_404 } from "../lib/openapi-errors.js";
 
 // ── Schemas ──
 
@@ -19,6 +19,7 @@ const SubscribeRequest = z.object({
   channelId: z.string().min(1),
   /** Explicit consent — must be literal true; the checkbox never travels alone. */
   consent: z.literal(true),
+  consentTextVersion: z.literal(CURRENT_NOTIFY_CONSENT_TEXT_VERSION),
 });
 
 const ChannelIdParam = z.object({ channelId: z.string().min(1) });
@@ -44,6 +45,7 @@ notifyRoutes.post(
         description: "Subscribed",
         content: { "application/json": { schema: resolver(OkResponse) } },
       },
+      400: ERROR_400,
       401: ERROR_401,
       404: ERROR_404,
     },
@@ -51,10 +53,15 @@ notifyRoutes.post(
   requireAuth,
   validator("json", SubscribeRequest),
   async (c) => {
-    const { channelId } = c.req.valid("json");
+    const { channelId, consentTextVersion } = c.req.valid("json");
     const user = c.get("user");
 
-    const result = await subscribeToChannel(user.id, channelId, PRIVACY_POLICY_VERSION);
+    const result = await subscribeToChannel(
+      user.id,
+      channelId,
+      PRIVACY_POLICY_VERSION,
+      consentTextVersion,
+    );
     if (!result.ok) throw result.error;
 
     return c.json({ ok: true } as const);

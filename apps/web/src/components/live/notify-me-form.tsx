@@ -1,10 +1,14 @@
 import { useState } from "react";
 import type React from "react";
 
+import { CONSENT_TEXT_REGISTRY, CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
+
 import { authClient } from "../../lib/auth-client.js";
 import { useSession } from "../../lib/auth.js";
 import { apiMutate } from "../../lib/fetch-utils.js";
 import styles from "./notify-me-form.module.css";
+
+const NOTIFY_CONSENT_TEXT = CONSENT_TEXT_REGISTRY[CURRENT_NOTIFY_CONSENT_TEXT_VERSION].text;
 
 type Step = "form" | "otp" | "done";
 
@@ -31,10 +35,14 @@ export function NotifyMeForm({
   const [error, setError] = useState<string | null>(null);
 
   const subscribe = async (): Promise<void> => {
-    // policyVersion is recorded server-side from the canonical constant; the
-    // checkbox only conveys consent intent.
+    // policyVersion is recorded server-side from the canonical constant; the client
+    // submits the consent-copy version alongside the explicit consent intent.
     await apiMutate("/api/notify-when-live", {
-      body: { channelId, consent: true },
+      body: {
+        channelId,
+        consent: true,
+        consentTextVersion: CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+      },
     });
     setStep("done");
   };
@@ -163,7 +171,7 @@ export function NotifyMeForm({
           onChange={(e) => setConsent(e.target.checked)}
           required
         />
-        <span>I agree to receive an email when this channel goes live.</span>
+        <span>{NOTIFY_CONSENT_TEXT}</span>
       </label>
       <button type="submit" className={styles.submit} disabled={busy || !consent || email.length === 0}>
         {busy ? "…" : "Notify me"}

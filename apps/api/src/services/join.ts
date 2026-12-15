@@ -2,7 +2,15 @@ import { randomUUID } from "node:crypto";
 
 import { and, eq, isNull, sql } from "drizzle-orm";
 
-import { ok, err, NotFoundError, ForbiddenError, DEFAULT_JOIN_CONFIG } from "@snc/shared";
+import {
+  ok,
+  err,
+  NotFoundError,
+  ForbiddenError,
+  ValidationError,
+  CURRENT_JOIN_CONSENT_TEXT_VERSION,
+  DEFAULT_JOIN_CONFIG,
+} from "@snc/shared";
 import type { Result, AppError, JoinPagePayload, JoinConfig, JoinConfigPatch, PublicPlan } from "@snc/shared";
 
 import { db } from "../db/connection.js";
@@ -98,12 +106,19 @@ export const getJoinPagePayload = async (
 /**
  * Complete a join: follow the creator + record consent. Idempotent — re-follow is a
  * no-op, consent is append-only. Validates the creator exists.
+ * @returns ValidationError for an unknown or stale consent-text version,
+ * NotFoundError for a missing creator, or ForbiddenError for an unverified email.
  */
 export const completeJoin = async (
   userId: string,
   creatorId: string,
   policyVersion: string,
+  consentTextVersion: string,
 ): Promise<Result<void, AppError>> => {
+  if (consentTextVersion !== CURRENT_JOIN_CONSENT_TEXT_VERSION) {
+    return err(new ValidationError("Unknown or stale consent text version"));
+  }
+
   const profile = await findCreatorProfile(creatorId);
   if (!profile) return err(new NotFoundError("Creator not found"));
 
@@ -122,6 +137,7 @@ export const completeJoin = async (
     userId,
     consentType: "email-contact",
     policyVersion,
+    consentTextVersion,
     source: `join:${profile.id}`,
   });
 

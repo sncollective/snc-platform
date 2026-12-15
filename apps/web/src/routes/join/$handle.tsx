@@ -2,7 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import type React from "react";
 
-import { PRIVACY_POLICY_VERSION, type JoinPagePayload } from "@snc/shared";
+import {
+  CONSENT_TEXT_REGISTRY,
+  CURRENT_JOIN_CONSENT_TEXT_VERSION,
+  PRIVACY_POLICY_VERSION,
+  type JoinPagePayload,
+} from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { fetchApiServer } from "../../lib/api-server.js";
@@ -11,6 +16,8 @@ import { useSession } from "../../lib/auth.js";
 import { apiMutate } from "../../lib/fetch-utils.js";
 import { useCheckout } from "../../hooks/use-checkout.js";
 import styles from "./join.module.css";
+
+const JOIN_CONSENT_TEXT = CONSENT_TEXT_REGISTRY[CURRENT_JOIN_CONSENT_TEXT_VERSION];
 
 export const Route = createFileRoute("/join/$handle")({
   loader: async ({ params }): Promise<JoinPagePayload> => {
@@ -79,7 +86,11 @@ function JoinPage(): React.ReactElement {
   // The follow + consent server action.
   const completeJoin = async (): Promise<void> => {
     await apiMutate(`/api/join/${creator.id}/complete`, {
-      body: { consent: true, policyVersion: PRIVACY_POLICY_VERSION },
+      body: {
+        consent: true,
+        policyVersion: PRIVACY_POLICY_VERSION,
+        consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
+      },
     });
   };
 
@@ -245,8 +256,10 @@ function CaptureStep({
       <label className={styles.consent}>
         <input type="checkbox" checked={consent} onChange={(e) => onConsent(e.target.checked)} required />
         <span>
-          I agree to be contacted by email. See our{" "}
-          <a href="/privacy" target="_blank" rel="noreferrer">privacy policy</a>.
+          {JOIN_CONSENT_TEXT.beforePrivacyPolicyLink}
+          <a href="/privacy" target="_blank" rel="noreferrer">
+            {JOIN_CONSENT_TEXT.privacyPolicyLinkText}
+          </a>{JOIN_CONSENT_TEXT.afterPrivacyPolicyLink}
         </span>
       </label>
       <button type="submit" className={styles.submit} disabled={busy || !consent || !name || !email}>

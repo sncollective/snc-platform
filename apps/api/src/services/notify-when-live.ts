@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import { and, eq } from "drizzle-orm";
 
-import { ok, err, NotFoundError } from "@snc/shared";
+import {
+  ok,
+  err,
+  NotFoundError,
+  ValidationError,
+  CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+} from "@snc/shared";
 import type { Result, AppError } from "@snc/shared";
 
 import { db } from "../db/connection.js";
@@ -20,13 +26,19 @@ import { consentLog } from "../db/schema/consent.schema.js";
  * Idempotent: re-subscribing is a no-op on the subscription (PK conflict ignored), but
  * each capture appends a consent row (append-only log).
  *
- * @returns NotFoundError when the channel does not exist.
+ * @returns ValidationError for an unknown or stale consent-text version, or
+ * NotFoundError when the channel does not exist.
  */
 export const subscribeToChannel = async (
   userId: string,
   channelId: string,
   policyVersion: string,
+  consentTextVersion: string,
 ): Promise<Result<void, AppError>> => {
+  if (consentTextVersion !== CURRENT_NOTIFY_CONSENT_TEXT_VERSION) {
+    return err(new ValidationError("Unknown or stale consent text version"));
+  }
+
   const [channel] = await db
     .select({ id: channels.id })
     .from(channels)
@@ -44,6 +56,7 @@ export const subscribeToChannel = async (
     userId,
     consentType: "email-contact",
     policyVersion,
+    consentTextVersion,
     source: `notify:${channelId}`,
   });
 

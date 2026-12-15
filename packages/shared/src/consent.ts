@@ -4,3 +4,25 @@
  * one value (no drift between the consent checkbox and the server-recorded version).
  */
 export const PRIVACY_POLICY_VERSION = "2026-06-15";
+
+/** Current consent-checkbox copy versions accepted by each capture surface. */
+export const CURRENT_JOIN_CONSENT_TEXT_VERSION = "join-email-contact-v1";
+export const CURRENT_NOTIFY_CONSENT_TEXT_VERSION = "notify-email-contact-v1";
+
+/**
+ * Exact consent-checkbox copy keyed by the version persisted in the consent log.
+ * Keep superseded entries when copy changes so historical captures remain readable.
+ * The join entry is segmented only to preserve its privacy-policy link in the UI.
+ */
+export const CONSENT_TEXT_REGISTRY = {
+  [CURRENT_JOIN_CONSENT_TEXT_VERSION]: {
+    beforePrivacyPolicyLink: "I agree to be contacted by email. See our ",
+    privacyPolicyLinkText: "privacy policy",
+    afterPrivacyPolicyLink: ".",
+  },
+  [CURRENT_NOTIFY_CONSENT_TEXT_VERSION]: {
+    text: "I agree to receive an email when this channel goes live.",
+  },
+} as const;
+
+export type ConsentTextVersion = keyof typeof CONSENT_TEXT_REGISTRY;

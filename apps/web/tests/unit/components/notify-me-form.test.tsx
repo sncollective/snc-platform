@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { CONSENT_TEXT_REGISTRY, CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
+
 // ── Hoisted Mocks ──
 
 const {
@@ -50,7 +52,13 @@ describe("NotifyMeForm", () => {
     await waitFor(() =>
       expect(mockApiMutate).toHaveBeenCalledWith(
         "/api/notify-when-live",
-        expect.objectContaining({ body: expect.objectContaining({ channelId: "ch-1" }) }),
+        {
+          body: {
+            channelId: "ch-1",
+            consent: true,
+            consentTextVersion: CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+          },
+        },
       ),
     );
     expect(screen.getByText(/we'll email you/)).toBeInTheDocument();
@@ -60,6 +68,9 @@ describe("NotifyMeForm", () => {
     renderForm();
     const submit = screen.getByRole("button", { name: "Notify me" });
     expect(submit).toBeDisabled();
+    expect(screen.getByRole("checkbox")).toHaveAccessibleName(
+      CONSENT_TEXT_REGISTRY[CURRENT_NOTIFY_CONSENT_TEXT_VERSION].text,
+    );
 
     await userEvent.type(screen.getByLabelText(/Notify me when S\/NC TV is live/), "x@y.com");
     expect(submit).toBeDisabled(); // still — no consent
@@ -93,7 +104,15 @@ describe("NotifyMeForm", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
 
     await waitFor(() => expect(mockSignInEmailOtp).toHaveBeenCalled());
-    await waitFor(() => expect(mockApiMutate).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(mockApiMutate).toHaveBeenCalledWith("/api/notify-when-live", {
+        body: {
+          channelId: "ch-1",
+          consent: true,
+          consentTextVersion: CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+        },
+      }),
+    );
     expect(screen.getByText(/we'll email you/)).toBeInTheDocument();
   });
 });

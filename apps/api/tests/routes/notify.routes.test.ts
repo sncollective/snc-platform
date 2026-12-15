@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
+import { CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
+
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser } from "../helpers/auth-fixtures.js";
 
@@ -35,34 +37,69 @@ const post = (body: unknown) =>
     body: JSON.stringify(body),
   });
 
+const validSubscribeBody = (channelId = "ch-1") => ({
+  channelId,
+  consent: true,
+  consentTextVersion: CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+});
+
 // ── Tests ──
 
 describe("POST /api/notify-when-live", () => {
-  it("subscribes an authenticated user with consent", async () => {
-    const res = await post({ channelId: "ch-1", consent: true });
+  it("subscribes an authenticated user with the current consent text version", async () => {
+    const res = await post(validSubscribeBody());
     expect(res.status).toBe(200);
     expect(mockSubscribe).toHaveBeenCalledWith(
       ctx.auth.user!.id,
       "ch-1",
       expect.any(String),
+      CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
     );
   });
 
   it("returns 401 when unauthenticated", async () => {
     ctx.auth.user = null;
-    const res = await post({ channelId: "ch-1", consent: true });
+    const res = await post(validSubscribeBody());
     expect(res.status).toBe(401);
     expect(mockSubscribe).not.toHaveBeenCalled();
   });
 
   it("rejects without consent: true (validation)", async () => {
-    const res = await post({ channelId: "ch-1", consent: false });
+    const res = await post({ ...validSubscribeBody(), consent: false });
     expect(res.status).toBe(400);
     expect(mockSubscribe).not.toHaveBeenCalled();
   });
 
   it("rejects a missing channelId", async () => {
-    const res = await post({ consent: true });
+    const res = await post({
+      consent: true,
+      consentTextVersion: CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+    });
+    expect(res.status).toBe(400);
+    expect(mockSubscribe).not.toHaveBeenCalled();
+  });
+
+  it.each(["notify-email-contact-v0", "unregistered-consent-copy"])(
+    "rejects stale or unknown consent text version %s",
+    async (consentTextVersion) => {
+      const res = await post({ ...validSubscribeBody(), consentTextVersion });
+      const body = await res.json();
+
+      expect(res.status).toBe(400);
+      expect(body).toStrictEqual({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: "Request validation failed",
+          details: [{ path: ["consentTextVersion"], message: "Invalid value" }],
+        },
+      });
+      expect(mockSubscribe).not.toHaveBeenCalled();
+    },
+  );
+
+  it("rejects a missing consentTextVersion", async () => {
+    const res = await post({ channelId: "ch-1", consent: true });
+
     expect(res.status).toBe(400);
     expect(mockSubscribe).not.toHaveBeenCalled();
   });
@@ -70,7 +107,7 @@ describe("POST /api/notify-when-live", () => {
   it("surfaces a NotFoundError from the service as 404", async () => {
     const { NotFoundError } = await import("@snc/shared");
     mockSubscribe.mockResolvedValue({ ok: false, error: new NotFoundError("Channel not found") });
-    const res = await post({ channelId: "missing", consent: true });
+    const res = await post(validSubscribeBody("missing"));
     expect(res.status).toBe(404);
   });
 });
