@@ -2,13 +2,14 @@
 id: "v08xr6x7-simulcast-stream-keys-are-stored-and-shown-in-plaintext"
 title: "Simulcast stream keys are stored and shown in plaintext"
 created: "2026-12-01T07:41:30Z"
-updated: "2026-12-01T07:41:30Z"
+updated: "2026-12-15T21:59:13Z"
 workflow: "dev"
-tags: ["security"]
-stage: "backlog"
+tags: ["security", "design-review"]
+stage: "designing"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "feature"
 domain: ["streaming"]
+surfaces: ["api", "ui", "code"]
 ---
 ## Intent
 
@@ -24,7 +25,8 @@ Source: the April 2026 security-scan findings batch (`y32wdna7`) and the 0.4.0 k
 
 ## Acceptance
 
-- A1. Each finding listed is either repaired, with a test that fails on the unrepaired code, or explicitly declined in this item with the reason.
-- A2. Nothing listed is closed on the strength of the original scan alone; re-check each location first, since the code has moved since the references were taken.
+- A1. Third-party simulcast stream keys (`simulcast_destinations.stream_key`) are encrypted at rest with authenticated encryption (AES-256-GCM versioned envelope, zero plaintext persisted on create/update/OAuth-auto-create, decrypted only when constructing the `on_forward` target URLs, and safe migration/legacy-read handling decided explicitly in `## Design`), with unit tests failing on plaintext persistence and covering tampered/malformed ciphertext and prefix derivation without leaking the full key.
+- A2. `apps/web/src/routes/creators/$creatorId/manage/streaming.tsx` no longer embeds the creator's stream key plaintext inside the displayed RTMP URL (re-checked against live code: either keeps the base RTMP URL separate from the stream key or masks/hides the key behind explicit reveal/copy semantics decided in `## Design`), with web unit tests proving the displayed URL does not expose the raw stream key.
+- A3. Each finding listed above is re-checked against live code before designing; any required deploy/environment variable notes are documented cleanly in `docs/` and `.env.example` (and `CHANGELOG.md` Deploy notes if a new required env var is introduced).
 
 Caller: operator, 2026-12-01 (approved unpacking the findings batches into real items).

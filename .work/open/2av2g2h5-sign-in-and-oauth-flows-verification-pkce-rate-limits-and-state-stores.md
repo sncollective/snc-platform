@@ -2,13 +2,14 @@
 id: "2av2g2h5-sign-in-and-oauth-flows-verification-pkce-rate-limits-and-state-stores"
 title: "Sign-in and OAuth flows: verification, PKCE, rate limits and state stores"
 created: "2026-12-01T07:41:33Z"
-updated: "2026-12-01T07:41:33Z"
+updated: "2026-12-15T21:59:18Z"
 workflow: "dev"
-tags: ["security"]
-stage: "backlog"
+tags: ["security", "design-review"]
+stage: "designing"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "feature"
 domain: ["identity"]
+surfaces: ["api", "code", "docs"]
 ---
 ## Intent
 
@@ -27,7 +28,10 @@ Source: the April 2026 security-scan findings batch (`y32wdna7`) and the 0.4.0 k
 
 ## Acceptance
 
-- A1. Each finding listed is either repaired, with a test that fails on the unrepaired code, or explicitly declined in this item with the reason.
-- A2. Nothing listed is closed on the strength of the original scan alone; re-check each location first, since the code has moved since the references were taken.
+- A1. Every finding listed is re-checked against live code and explicitly resolved in `## Design`:
+  - Both OAuth state stores (`apps/api/src/services/streaming-connect.ts` and `apps/api/src/services/mastodon-auth.ts`) are bounded in size (max entries + expiry pruning, rejecting/evicting safely without unbounded memory growth).
+  - Twitch and YouTube OAuth start endpoints have explicit rate limits (matching Mastodon/auth protection), and any remaining unthrottled auth/abuse endpoints evaluated in `## Design` are either rate-limited or explicitly justified.
+  - `requireEmailVerification`, `requirePKCE`, and `getClientIp` / `X-Forwarded-For` proxy-trust keying are each explicitly decided against live deployment topology (`docs/auth.md` / Caddy) — either hardened with tests or explicitly retained/documented with exact rationale and revisit triggers.
+- A2. Every repaired finding carries unit tests that fail against the unrepaired code (state-store bounds + expiry, OAuth start rate limiting, and any `getClientIp`/auth changes), and `docs/auth.md` matches the settled decisions with zero doc-link drift.
 
 Caller: operator, 2026-12-01 (approved unpacking the findings batches into real items).
