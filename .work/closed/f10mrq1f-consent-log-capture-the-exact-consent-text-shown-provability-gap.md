@@ -2,10 +2,10 @@
 id: "f10mrq1f-consent-log-capture-the-exact-consent-text-shown-provability-gap"
 title: "Consent log: capture the exact consent text shown (provability gap)"
 created: "2026-12-01T01:08:13Z"
-updated: "2026-12-15T21:59:23Z"
+updated: "2026-12-15T23:45:42Z"
 workflow: "dev"
 tags: ["security"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["community"]
 surfaces: ["schema", "api", "ui", "code"]

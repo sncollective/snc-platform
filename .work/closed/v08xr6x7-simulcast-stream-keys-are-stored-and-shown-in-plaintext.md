@@ -2,10 +2,10 @@
 id: "v08xr6x7-simulcast-stream-keys-are-stored-and-shown-in-plaintext"
 title: "Simulcast stream keys are stored and shown in plaintext"
 created: "2026-12-01T07:41:30Z"
-updated: "2026-12-15T22:19:06Z"
+updated: "2026-12-15T23:45:28Z"
 workflow: "dev"
 tags: ["security", "design-review"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "feature"
 domain: ["streaming"]
