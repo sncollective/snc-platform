@@ -2,10 +2,10 @@
 id: "2av2g2h5-sign-in-and-oauth-flows-verification-pkce-rate-limits-and-state-stores"
 title: "Sign-in and OAuth flows: verification, PKCE, rate limits and state stores"
 created: "2026-12-01T07:41:33Z"
-updated: "2026-12-15T22:23:57Z"
+updated: "2026-12-15T23:30:32Z"
 workflow: "dev"
 tags: ["security", "design-review"]
-stage: "implementing"
+stage: "done"
 parent: "s9vwnmf1-security-hardening-work-the-scan-findings-that-were-filed-and-never-worked"
 kind: "feature"
 domain: ["identity"]
