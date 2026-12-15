@@ -18,6 +18,11 @@ export const STRICT_AUTH_RATE_LIMIT_MAX = 10;
 export const E2E_AUTH_RATE_LIMIT_MAX = 1_000;
 export const SRS_CALLBACK_RATE_LIMIT_MAX = 30;
 export const E2E_SRS_CALLBACK_RATE_LIMIT_MAX = 1_000;
+export const OAUTH_START_RATE_LIMIT_MAX = 10;
+export const OAUTH_CALLBACK_RATE_LIMIT_MAX = 60;
+export const UPLOAD_RATE_LIMIT_MAX = 300;
+export const CHAT_REST_RATE_LIMIT_MAX = 120;
+export const INVITE_MUTATION_RATE_LIMIT_MAX = 10;
 
 // ── Private State ──
 
@@ -36,6 +41,17 @@ export const getAuthStrictRateLimitMax = (
     return E2E_AUTH_RATE_LIMIT_MAX;
   }
   return STRICT_AUTH_RATE_LIMIT_MAX;
+};
+
+/** Resolve a scoped abuse limiter cap, relaxing it only for the explicit non-production e2e profile. */
+export const getScopedRateLimitMax = (
+  cfg: Pick<Config, "AUTH_RATE_LIMIT_PROFILE">,
+  max: number,
+): number => {
+  if (cfg.AUTH_RATE_LIMIT_PROFILE === "e2e") {
+    return E2E_AUTH_RATE_LIMIT_MAX;
+  }
+  return max;
 };
 
 /** Resolve the SRS callback limiter cap for the configured runtime profile. */

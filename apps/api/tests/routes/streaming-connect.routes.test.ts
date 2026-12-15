@@ -468,3 +468,84 @@ describe("GET /api/streaming/connect/youtube/callback", () => {
     expect(res.status).toBe(400);
   });
 });
+
+// ── Rate limiting ──
+
+const START_PATHS = {
+  twitch: "/api/streaming/connect/twitch/start",
+  youtube: "/api/streaming/connect/youtube/start",
+} as const;
+
+const CALLBACK_PATHS = {
+  twitch: "/api/streaming/connect/twitch/callback?code=code&state=state",
+  youtube: "/api/streaming/connect/youtube/callback?code=code&state=state",
+} as const;
+
+type Platform = keyof typeof START_PATHS;
+
+const otherPlatform = (platform: Platform): Platform =>
+  platform === "twitch" ? "youtube" : "twitch";
+
+const startRequest = async (platform: Platform): Promise<Response> =>
+  ctx.app.request(START_PATHS[platform], {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ creatorId: "creator-1" }),
+  });
+
+/** A limiter refusal keeps the shared error envelope and names a retry interval. */
+const expectRateLimited = async (res: Response): Promise<void> => {
+  expect(res.status).toBe(429);
+  expect(res.headers.get("Retry-After")).toMatch(/^\d+$/);
+  expect(await res.json()).toMatchObject({ error: { code: "RATE_LIMIT_EXCEEDED" } });
+};
+
+describe("streaming-connect rate limiting", () => {
+  it.each(["twitch", "youtube"] as const)(
+    "shares one start bucket: the eleventh %s start is refused",
+    async (refused) => {
+      const other = otherPlatform(refused);
+
+      // Five starts per platform fill the ten-request bucket they both draw on.
+      for (let i = 0; i < 5; i++) {
+        expect((await startRequest(other)).status).toBe(200);
+        expect((await startRequest(refused)).status).toBe(200);
+      }
+
+      await expectRateLimited(await startRequest(refused));
+      // The other platform's next start draws on the same exhausted bucket: the
+      // limiters are shared, not per platform.
+      await expectRateLimited(await startRequest(other));
+
+      expect(mockStartTwitchConnect).toHaveBeenCalledTimes(5);
+      expect(mockStartYouTubeConnect).toHaveBeenCalledTimes(5);
+    },
+  );
+
+  it("refuses a start before authentication once the bucket is exhausted", async () => {
+    for (let i = 0; i < 10; i++) {
+      expect((await startRequest("twitch")).status).toBe(200);
+    }
+
+    ctx.auth.user = null;
+    ctx.auth.session = null;
+
+    // 429 rather than 401: the limiter runs ahead of requireAuth.
+    await expectRateLimited(await startRequest("youtube"));
+    expect(mockStartYouTubeConnect).not.toHaveBeenCalled();
+  });
+
+  it("shares one callback bucket: the sixty-first callback is refused", async () => {
+    // Thirty callbacks per platform fill the sixty-request bucket they both draw on.
+    for (let i = 0; i < 30; i++) {
+      expect((await ctx.app.request(CALLBACK_PATHS.twitch)).status).toBe(302);
+      expect((await ctx.app.request(CALLBACK_PATHS.youtube)).status).toBe(302);
+    }
+
+    await expectRateLimited(await ctx.app.request(CALLBACK_PATHS.twitch));
+    await expectRateLimited(await ctx.app.request(CALLBACK_PATHS.youtube));
+
+    expect(mockHandleTwitchCallback).toHaveBeenCalledTimes(30);
+    expect(mockHandleYouTubeCallback).toHaveBeenCalledTimes(30);
+  });
+});

@@ -8,6 +8,12 @@ import type { CreateSimulcastDestination } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import {
+  getScopedRateLimitMax,
+  OAUTH_CALLBACK_RATE_LIMIT_MAX,
+  OAUTH_START_RATE_LIMIT_MAX,
+  rateLimiter,
+} from "../middleware/rate-limit.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { requireCreatorPermission } from "../services/creator-team.js";
 import {
@@ -23,6 +29,7 @@ import {
   ERROR_400,
   ERROR_401,
   ERROR_403,
+  ERROR_429,
   ERROR_503,
 } from "../lib/openapi-errors.js";
 
@@ -45,6 +52,7 @@ const REDIRECT_AFTER_CONNECT = {
       "Redirect to the creator's streaming page, carrying destinationNotCreated=<platform> when the simulcast destination was not auto-created",
   },
   400: ERROR_400,
+  429: ERROR_429,
 };
 
 // ── Private Helpers ──
@@ -96,6 +104,22 @@ async function completeConnect(
 /** Streaming account connect routes — OAuth flows for Twitch and YouTube. */
 export const streamingConnectRoutes = new Hono<AuthEnv>();
 
+const connectStartLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, OAUTH_START_RATE_LIMIT_MAX),
+});
+const connectCallbackLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, OAUTH_CALLBACK_RATE_LIMIT_MAX),
+});
+
+// Both platforms share each bucket. Start limiting precedes authentication, validation,
+// permission queries, and state allocation; callbacks are bounded before query validation.
+streamingConnectRoutes.use("/twitch/start", connectStartLimiter);
+streamingConnectRoutes.use("/youtube/start", connectStartLimiter);
+streamingConnectRoutes.use("/twitch/callback", connectCallbackLimiter);
+streamingConnectRoutes.use("/youtube/callback", connectCallbackLimiter);
+
 // ── POST /twitch/start ──
 
 streamingConnectRoutes.post(
@@ -108,6 +132,7 @@ streamingConnectRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),
@@ -181,6 +206,7 @@ streamingConnectRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),

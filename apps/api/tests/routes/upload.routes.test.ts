@@ -376,6 +376,53 @@ describe("upload routes", () => {
     });
   });
 
+  // ── Upload rate limiting ──
+
+  describe("upload rate limiting", () => {
+    const presignBody = {
+      purpose: "content-media",
+      resourceId: "content-test-1",
+      filename: "video.mp4",
+      contentType: "video/mp4",
+      size: 1024 * 1024,
+    };
+
+    const presign = async (): Promise<Response> =>
+      ctx.app.request("/api/uploads/presign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(presignBody),
+      });
+
+    it("refuses the 301st upload request with 429 without calling storage", async () => {
+      for (let i = 0; i < 300; i++) {
+        expect((await presign()).status).toBe(200);
+      }
+
+      const refused = await presign();
+
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get("Retry-After")).toMatch(/^\d+$/);
+      expect(await refused.json()).toMatchObject({ error: { code: "RATE_LIMIT_EXCEEDED" } });
+      expect(mockStorageGetPresignedUploadUrl).toHaveBeenCalledTimes(300);
+    });
+
+    it("answers an unauthenticated request with 429 rather than 401 once the bucket is exhausted", async () => {
+      for (let i = 0; i < 300; i++) {
+        expect((await presign()).status).toBe(200);
+      }
+
+      ctx.auth.user = null;
+      ctx.auth.session = null;
+
+      // 429 rather than 401: the router-wide limiter runs ahead of requireAuth.
+      const refused = await presign();
+
+      expect(refused.status).toBe(429);
+      expect(mockStorageGetPresignedUploadUrl).toHaveBeenCalledTimes(300);
+    });
+  });
+
   // ── POST /api/uploads/s3/multipart ──
 
   describe("POST /api/uploads/s3/multipart", () => {

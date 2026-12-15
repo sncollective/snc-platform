@@ -74,6 +74,8 @@ logger.info({
 }, "Admin role assigned");
 ```
 
+`ip` comes from `getClientIp(c)` in `apps/api/src/lib/request-helpers.ts`, which returns the address the reverse proxy observed: the rightmost non-empty `X-Forwarded-For` value when that header is present, otherwise a non-empty `X-Real-IP`. For a request with neither header it returns `null`, so these examples log `ip: null` for internal calls — the web server's direct `API_INTERNAL_URL` requests and machine callbacks — which is expected and not a proxy error. It is never the first `X-Forwarded-For` value, which a client can set itself; see [auth.md](auth.md) for the proxy and SSR rules.
+
 Current audit events:
 
 - Access and identity: `auth_failure`, `authz_denial`, `creator_authz_denial`, `creator_authz_admin_bypass`, `role_assigned`, `role_revoked`, `user_signup`, and `multipart_upload_ownership_refused` (a multipart follow-up whose `uploadId`, user, or key does not match a live session; logged because its response is a non-leaking 404, which `errorHandler` does not log).

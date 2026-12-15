@@ -17,7 +17,7 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 4. **Typed Hono env** (`middleware/auth-env.ts`) defines `AuthEnv` with `Variables: { user, session, roles, logger }` so route handlers get full type safety via `c.get("user")` etc. `OptionalAuthEnv` (in `optional-auth.ts`) makes `user` and `session` nullable.
 
-5. **OIDC provider** — S/NC acts as an identity provider. The `oidcProvider` plugin issues JWTs with `roles` in the user info claim (via `getAdditionalUserInfoClaim`). Trusted clients are declared in the Better Auth config and seeded into the database at startup by `seed-oidc-clients.ts` (upsert on `clientId`). PKCE is not required. Consent is skipped for trusted clients. A signed-out authorize request lands on the login page with the request's query string; after sign-in the page resumes it with only the authorization-request parameters (`client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`, `max_age`), forwarding the first value of each when it is non-empty and at most 2048 characters.
+5. **OIDC provider** — S/NC acts as an identity provider. The `oidcProvider` plugin issues JWTs with `roles` in the user info claim (via `getAdditionalUserInfoClaim`). Trusted clients are declared in the Better Auth config and seeded into the database at startup by `seed-oidc-clients.ts` (upsert on `clientId`). PKCE is optional, not disabled: a client that sends a challenge gets it verified (see Key Decisions). Consent is skipped for trusted clients. A signed-out authorize request lands on the login page with the request's query string; after sign-in the page resumes it with only the authorization-request parameters (`client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`, `max_age`), forwarding the first value of each when it is non-empty and at most 2048 characters.
 
 6. **Role lookup** (`auth/user-roles.ts`) provides `getUserRoles(userId)` and `batchGetUserRoles(userIds)` for single and batch role queries against the `user_roles` table.
 
@@ -45,13 +45,65 @@ All auth endpoints are handled by Better Auth's built-in handler via a catch-all
 | POST | `/api/auth/sign-in/email` | None | Authenticate with email and password. Sets session cookie. |
 | POST | `/api/auth/sign-out` | Session | Destroy the current session. |
 | GET | `/api/auth/get-session` | Optional | Return current session and user info, or null. |
-| ALL | `/api/auth/*` | Varies | Catch-all for other Better Auth endpoints (OIDC, email verification, OTP password reset, OTP sign-in, JWKS, etc.). |
+| ALL | `/api/auth/*` | Varies | Catch-all for other Better Auth endpoints (OIDC, email verification, verification resend, password reset and reset request, OTP sign-in, JWKS, etc.). |
 
 ### Session info endpoint
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/api/me` | Optional | Returns `{ user, session, roles, isPatron }` when authenticated; `{ user: null }` otherwise. Patron status is derived from an active platform-type subscription. |
+
+### OAuth connect and sign-in endpoints
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| POST | `/api/streaming/connect/twitch/start`, `/api/streaming/connect/youtube/start` | Creator `manageStreaming` | Start a streaming-account connect flow; returns the provider authorization URL. |
+| GET | `/api/streaming/connect/twitch/callback`, `/api/streaming/connect/youtube/callback` | None (state-bound) | Complete the connect flow, auto-create the simulcast destination, redirect to the creator's streaming page. |
+| POST | `/api/auth/mastodon/start` | None | Start a Mastodon sign-in for an instance domain; returns the authorization URL. |
+| GET | `/api/auth/mastodon/callback` | None (state-bound) | Complete the Mastodon sign-in, create or link the account, set the session cookie. |
+
+## Rate limiting
+
+Every API limiter is a fixed-window counter **per client IP, held in memory by each API process**. There is no shared store: a restart empties every bucket, and processes behind a load balancer each count for themselves. The limiters bound application-side abuse; connection-level volumetric defense belongs to the reverse proxy and firewall.
+
+Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message": "…" } }` and a `Retry-After` header giving the seconds left in the window.
+
+| Surface | Limit (per minute) | Scope |
+|---------|--------------------|-------|
+| Better Auth strict paths under `/api/auth/`: `sign-in/*`, `sign-up/*`, `email-otp/*`, `forget-password`, `reset-password`, `request-password-reset`, `send-verification-email`, `verify-email`, `change-password`, `change-email`, `delete-user`, `two-factor/*` | 10 | One shared bucket per client IP. The password-reset request and the verification-resend path are strict because both are active in Better Auth 1.6.23 and can trigger outbound email. |
+| Every other `/api/auth/*` path (session lookup, sign-out, social callback, OIDC authorize/token/JWKS, Mastodon callback) | 60 | General auth bucket; not relaxed by any profile. |
+| `POST /api/auth/mastodon/start` | 10 | Own start bucket **in addition to** the general auth bucket; applied before hostname validation, app lookup or registration, and state allocation. |
+| `POST /api/streaming/connect/twitch/start` and `/youtube/start` | 10 | One bucket shared by both platforms, ahead of `requireAuth`, validation, permission queries, and state allocation. |
+| `GET /api/streaming/connect/twitch/callback` and `/youtube/callback` | 60 | One bucket shared by both platforms, ahead of query validation, so invalid-state callbacks cannot force unlimited work. |
+| `/api/uploads/*` | 300 | Router-wide, ahead of authentication; generous enough for multipart signing while bounding storage operations. |
+| `/api/chat/*` | 120 | Router-wide; covers REST reads, moderation calls, and the WebSocket **upgrade request**, not individual WebSocket messages (message-rate limiting is not provided by this limiter). |
+| `POST /api/invites` and `POST /api/invites/:token/accept` | 10 | One bucket shared by both mutations, ahead of authentication, invite creation, email sending, and role/membership changes. |
+| `GET /api/invites/:token` | none | Deliberate — see below. |
+| `GET /api/join/:handleOrId` | 60 | Join-page payload; a fixed value that no profile relaxes. |
+| `/api/streaming/callbacks/*` (SRS) | 30 | `1_000` under `TEST_CONTROL_PROFILE=e2e`. |
+| `GET /api/sse` | 30 | Per subscription request; a reconnect counts again. |
+| `POST /api/studio/inquiry` | 5 | Public inquiry form. |
+| Press PDF renders (`one-pager.pdf`, `one-sheet.pdf`, release `one-sheet.pdf` and `epk.pdf` under `/api/creators/:creatorId/press/`) | 6 | Chromium PDF rendering is expensive. |
+
+The profile-aware caps resolve through `getAuthStrictRateLimitMax()` and `getScopedRateLimitMax()` in `apps/api/src/middleware/rate-limit.ts`:
+
+- `AUTH_RATE_LIMIT_PROFILE=strict` (default) applies the limits in the table.
+- `AUTH_RATE_LIMIT_PROFILE=e2e` raises the strict auth bucket and the OAuth start/callback, upload, chat, and invite-mutation caps to `1_000` per minute. It is set only for the PM2 development API (`ecosystem.config.cjs`) and the CI Playwright web server so browser/setup traffic is never throttled.
+- `NODE_ENV=production` together with `AUTH_RATE_LIMIT_PROFILE=e2e` is a startup configuration error: `apps/api/src/config.ts` refuses to load, so "production stays strict" is enforced rather than merely a deployment convention. The general auth and join-page limits are fixed values and are not relaxed by any profile.
+
+Two scoping decisions are deliberate:
+
+- **No global `/api/*` limiter.** One budget would mix unrelated browser, upload, SSE, WebSocket-upgrade, internal SSR, and machine-callback traffic, couple NAT-shared users and e2e runs, and still not stop volumetric attacks. Limits are scoped to the route groups above.
+- **Public invite lookup has no application limiter.** The invite route loader calls the API directly (see [Client IP, proxies and the SSR boundary](#client-ip-proxies-and-the-ssr-boundary)) without client-IP headers, so a per-IP limiter on `GET /api/invites/:token` would put every invite-page load into one shared bucket and let unrelated visitors lock each other out. The 256-bit token is the capability, and the route keeps its token hashing and non-enumerating 404. If lookup-specific abuse ever justifies a limiter, define an SSR-aware client identity or a separate internal-call policy first.
+
+## OAuth state stores
+
+The streaming-connect flow (`apps/api/src/services/streaming-connect.ts`) and the Mastodon sign-in flow (`apps/api/src/services/mastodon-auth.ts`) each keep their CSRF state in a separate instance of the bounded store in `apps/api/src/lib/oauth-state-store.ts`. Both are **process-local**:
+
+- **Ten-minute TTL, fixed at insertion.** A state expires exactly ten minutes after it was created; lookups and other activity never extend it.
+- **Cap of 10,000 entries per store, per process.** Each insertion first prunes the expired oldest prefix of the store, then — if the store is still at capacity — evicts insertion-oldest entries until the new state fits. Eviction is chosen over refusing a new flow: refusing would let anyone who fills the store deny every new sign-in. `cleanExpiredStates()` on each service runs a full explicit prune; nothing schedules it, and callbacks check their own state's expiry regardless.
+- **Single use, consumed first.** A callback consumes its state before any provider token, profile, key, or database request. An unknown or evicted state is `*_INVALID_STATE`, an expired one `*_STATE_EXPIRED`, and a streaming-connect state presented to the other platform's callback `*_WRONG_PLATFORM` — all 400 errors. The streaming-connect callback routes turn them into a login redirect carrying the code; the Mastodon callback returns the 400. A valid state cannot be replayed even when the provider exchange that follows fails.
+- **Eviction and restarts invalidate in-flight flows.** A user whose state was evicted, or whose callback lands on another process or after a restart, must start the flow again. `clearStreamingConnectStates()` and `clearMastodonAuthStates()` exist for test and process isolation only; they are not a production cleanup mechanism.
 
 ## Schema
 
@@ -128,6 +180,30 @@ Better Auth's `oidcProvider` plugin manages its own tables (defined in `db/schem
 | `SEAFILE_OIDC_CLIENT_SECRET` | No | Client secret for Seafile. Min 32 characters when provided. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | No | SMTP credentials for sending verification, password reset OTP, and sign-in OTP emails. Email features degrade gracefully when absent. |
 | `EMAIL_FROM` | No | Sender address. Defaults to `S/NC <noreply@s-nc.org>`. |
+| `AUTH_RATE_LIMIT_PROFILE` | No | `strict` (default) or `e2e`. `e2e` raises the strict auth and scoped abuse limits to 1,000/minute and is rejected when `NODE_ENV=production`. |
+
+## Client IP, proxies and the SSR boundary
+
+`getClientIp()` in `apps/api/src/lib/request-helpers.ts` is the single source of the client address for every limiter and audit log:
+
+1. It splits `X-Forwarded-For` on commas, trims each element, drops empty ones, and takes the **last** remaining value.
+2. If no usable forwarded value exists, it uses a trimmed, non-empty `X-Real-IP`.
+3. Otherwise it returns `null`.
+
+The first `X-Forwarded-For` value is never used: a client can prepend arbitrary addresses to that header, and keying on the first value would let it choose its own limiter bucket. The current topology is one proxy hop — Caddy appends the address of the peer it observed — so the rightmost value is the proxy-observed client. Every Caddy `/api/*` reverse-proxy block in `deploy/Caddyfile.prod.example` and `Caddyfile.dev` overwrites **both** headers with `{remote_host}`, making the Caddy-observed peer authoritative even when the client sent either header. Rightmost parsing is still required, because a deployment using Caddy's default append behaviour depends on it.
+
+Limiters key on `getClientIp(c) ?? "unknown"`: requests with neither header share **one bucket per limiter**, failing closed instead of receiving a fresh bucket per request. Where headerless requests come from matters:
+
+- **Through Caddy, a headerless browser request is a misconfiguration.** Caddy always sets both headers on `/api/*`. The API origin (`APP_IP:3000` in production) must not be publicly reachable: only Caddy and explicitly authorized internal machine callers — the web SSR server, the tusd hook callbacks, and the SRS HTTP callbacks — may connect to it. A client that can reach the origin directly can supply arbitrary forwarding headers, and no amount of header parsing closes that path. There is no `TRUST_PROXY` switch: it would neither authenticate the proxy nor protect a reachable origin.
+- **Direct internal calls are expected to be headerless.** In production the TanStack Start SSR server runs separately from the API and calls it at `API_INTERNAL_URL`, bypassing public Caddy. `forwardCookies()` in `apps/web/src/lib/api-server.ts` forwards only the incoming `cookie` header — never `X-Forwarded-For` or `X-Real-IP` — so `fetchApiServer()` and `fetchAuthStateServer()` requests arrive without a client address:
+  - `GET /api/invites/:token` from the invite route loader. This is why the lookup has no limiter.
+  - `GET /api/join/:handleOrId` from the join route loader. These calls share the join-page limiter's single `"unknown"` bucket at 60/minute: an internal budget shared by all join-page loads, not per-visitor protection.
+  - `GET /api/me` from `fetchAuthStateServer()`, which is unlimited.
+  - SRS posts its HTTP callbacks to the origin directly as well, so they share the SRS callback limiter's `"unknown"` bucket.
+
+  An `"unknown"` bucket is therefore not, by itself, evidence of a proxy error; treat it as one only for traffic that should have arrived through Caddy.
+
+If a CDN or another proxy is put in front of Caddy, revisit both Caddy's `trusted_proxies` and the trusted-hop parsing rule together — do not simply revert to the first forwarded value.
 
 ## Key Decisions
 
@@ -141,9 +217,22 @@ Better Auth's `oidcProvider` plugin manages its own tables (defined in `db/schem
 
 - **S/NC as identity provider** — the platform acts as an OIDC provider so that Seafile (files.s-nc.org) can use S/NC accounts for login. The Seafile client is configured as a trusted client with `skipConsent: true` and a redirect URL of `https://files.s-nc.org/oauth/callback/`. The client record is upserted into the database on every API server startup.
 
-- **PKCE not required** — the OIDC provider has `requirePKCE: false` because the Seafile client is a confidential (server-side) application that authenticates with a client secret.
+- **PKCE optional, and verified whenever supplied** — the OIDC provider runs with `requirePKCE: false`. The only trusted client is Seafile: a confidential `web` client with a client secret and a fixed server-side callback. With the setting off, Better Auth still stores a supplied S256 `code_challenge` at authorization and checks it against `code_verifier` at token exchange, and the client secret remains mandatory — so a client that sends a challenge gets full PKCE protection, and the login continuation in `apps/web/src/lib/url.ts` preserves `code_challenge` and `code_challenge_method`. Revisit only on one of these triggers:
+  1. A public, SPA, or mobile client is introduced: require PKCE and add authorization/token integration coverage before enabling that client.
+  2. Seafile's S256 support is verified in staging: prefer enabling mandatory PKCE as defense in depth.
+  3. Another confidential client is added: record its PKCE capability explicitly rather than assuming Seafile's behaviour generalizes.
 
-- **Email verification sent but not required** — `sendOnSignUp: true` sends a verification email, but `requireEmailVerification: false` allows users to use the platform before verifying. This is a deliberate onboarding choice.
+- **Email verification sent, globally optional, required only where it is load-bearing** — `sendOnSignUp: true` emails a verification link, while `emailAndPassword.requireEmailVerification: false` lets credential users sign in before clicking it. That property lives under `emailAndPassword` because it is the one the installed credential sign-in route reads; a `requireEmailVerification` key under `emailVerification` has no effect. The rules per flow are:
+
+  | Flow | Verified email |
+  |------|----------------|
+  | Credential sign-up and sign-in | Not required; the separate verification link stays available. |
+  | Sign-in OTP (`email-otp`) | Proves control of the mailbox: verifying the code marks the account `emailVerified` and signs it in. |
+  | Completing a creator join (`completeJoin()` in `apps/api/src/services/join.ts`) | **Required** — the service refuses unverified users before following or recording consent. |
+  | Accepting an invite (`acceptInvite()` in `apps/api/src/services/invites.ts`) | Not required beyond the 256-bit invite token; the signed-in user's email must match the invited address. |
+  | Mastodon sign-in | Creates the account with a placeholder `username@instance` address recorded as **not** verified; it is an external identity, not a verified email. |
+
+  Verification stays optional because the sign-in OTP paths already prove mailbox control, the join gate covers the one place that needs it, the invite and registration UI has no mandatory-verification step (the registration form goes straight into the app), and SMTP is optional with send failures logged rather than fatal — a global mandate without a delivery and recovery flow could lock credential users out. Revisit only with a product decision that verified credential identities are required before ordinary sign-in, or before adding further privileged actions; such a change needs verification/resend UX and targeted invite tests, not a one-line global flip.
 
 - **Password reset and capture-flow sign-in via OTP** — the `emailOTP` plugin handles the `forget-password` flow by sending a one-time reset code via email, avoiding magic-link infrastructure. The same plugin also sends `sign-in` codes; with `disableSignUp: false`, verifying a sign-in OTP signs in an existing account or creates a new account. That behavior is used by anonymous email-capture surfaces such as creator join pages and the live-page "notify me" flow before they record follow/notification consent.
 
@@ -151,7 +240,7 @@ Better Auth's `oidcProvider` plugin manages its own tables (defined in `db/schem
 
 - **`requireRole` must always follow `requireAuth`** — it reads `user` and `roles` from the Hono context, which are only set by `requireAuth`. Using `requireRole` alone will throw `UnauthorizedError` instead of `ForbiddenError`.
 
-- **The `usePlural: true` adapter option is load-bearing** — Better Auth expects singular table names by default. The Drizzle schema uses plural names (`users`, `sessions`, `accounts`, `verifications`), so the adapter must be told to match. Removing this flag silently breaks all auth queries.
+- **`usePlural: true` adapter option is load-bearing** — Better Auth expects singular table names by default. The Drizzle schema uses plural names (`users`, `sessions`, `accounts`, `verifications`), so the adapter must be told to match. Removing this flag silently breaks all auth queries.
 
 - **`hydrateAuthContext` converts Dates to ISO strings** — the raw Better Auth session has `Date` objects, but the shared `User` and `Session` types use ISO datetime strings. The hydration step in `auth-helpers.ts` performs this conversion. Client code that bypasses hydration will encounter type mismatches.
 
@@ -162,3 +251,5 @@ Better Auth's `oidcProvider` plugin manages its own tables (defined in `db/schem
 - **`useGuestRedirect` uses a ref to prevent flicker** — once a user is confirmed as a guest (no session, not pending), the hook locks to `true` so that session refetch events (e.g. window focus) do not unmount the login/register form.
 
 - **Creator is not a role** — there is no `"creator"` entry in the `ROLES` array. Users interact with creator functionality through creator team membership. See [creators.md](creators.md) for details.
+
+- **A second process is a different OAuth state store** — running two API instances behind a load balancer or restarting the API invalidates any connect or Mastodon sign-in that is mid-flight, because state lives only in the process that issued it. The same applies to every rate-limit bucket: counts are per process.

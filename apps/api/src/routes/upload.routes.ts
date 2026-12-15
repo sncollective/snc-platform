@@ -25,6 +25,12 @@ import {
 import { validator } from "../lib/validator.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import {
+  getScopedRateLimitMax,
+  rateLimiter,
+  UPLOAD_RATE_LIMIT_MAX,
+} from "../middleware/rate-limit.js";
+import { config } from "../config.js";
 import { storage, s3Multipart } from "../storage/index.js";
 import {
   completeUploadFlow,
@@ -39,6 +45,7 @@ import {
   ERROR_401,
   ERROR_403,
   ERROR_404,
+  ERROR_429,
   ERROR_503,
 } from "../lib/openapi-errors.js";
 import { UploadIdParam, UploadPartParams } from "./route-params.js";
@@ -154,6 +161,12 @@ const validateUpload = (
 /** Direct-to-storage and multipart upload lifecycle. */
 export const uploadRoutes = new Hono<AuthEnv>();
 
+const uploadLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, UPLOAD_RATE_LIMIT_MAX),
+});
+uploadRoutes.use("*", uploadLimiter);
+
 // POST /presign — Get presigned PUT URL for single-file upload
 
 uploadRoutes.post(
@@ -172,6 +185,7 @@ uploadRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),
@@ -217,6 +231,7 @@ uploadRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),
@@ -262,6 +277,7 @@ uploadRoutes.get(
       },
       401: ERROR_401,
       404: ERROR_404,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),
@@ -305,6 +321,7 @@ uploadRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       404: ERROR_404,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),
@@ -343,6 +360,7 @@ uploadRoutes.delete(
       200: { description: "Multipart upload aborted" },
       401: ERROR_401,
       404: ERROR_404,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),
@@ -382,6 +400,7 @@ uploadRoutes.get(
       },
       401: ERROR_401,
       404: ERROR_404,
+      429: ERROR_429,
       503: ERROR_503,
     },
   }),
@@ -415,6 +434,7 @@ uploadRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
+      429: ERROR_429,
     },
   }),
   validator("json", CompleteUploadRequestSchema),

@@ -9,7 +9,12 @@ import {
   handleMastodonCallback,
 } from "../services/mastodon-auth.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
-import { ERROR_400, ERROR_502 } from "../lib/openapi-errors.js";
+import {
+  getScopedRateLimitMax,
+  OAUTH_START_RATE_LIMIT_MAX,
+  rateLimiter,
+} from "../middleware/rate-limit.js";
+import { ERROR_400, ERROR_429, ERROR_502 } from "../lib/openapi-errors.js";
 
 // ── Schemas ──
 
@@ -56,6 +61,12 @@ const MastodonStartResponseSchema = z.object({
 /** Mastodon OAuth login routes — start flow and handle callback. */
 export const mastodonAuthRoutes = new Hono<AuthEnv>();
 
+const mastodonStartLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, OAUTH_START_RATE_LIMIT_MAX),
+});
+mastodonAuthRoutes.use("/start", mastodonStartLimiter);
+
 // ── POST /start ──
 
 mastodonAuthRoutes.post(
@@ -71,6 +82,7 @@ mastodonAuthRoutes.post(
         },
       },
       400: ERROR_400,
+      429: ERROR_429,
       502: ERROR_502,
     },
   }),

@@ -8,6 +8,7 @@ import { db } from "../db/connection.js";
 import { mastodonApps } from "../db/schema/mastodon.schema.js";
 import { users, accounts, sessions } from "../db/schema/user.schema.js";
 import { config } from "../config.js";
+import { createOAuthStateStore } from "../lib/oauth-state-store.js";
 import { rootLogger } from "../logging/logger.js";
 
 // ── Types ──
@@ -43,12 +44,9 @@ interface MastodonAuthResult {
 
 interface StateEntry {
   instanceDomain: string;
-  expiresAt: number;
 }
 
-const stateStore = new Map<string, StateEntry>();
-
-const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const stateStore = createOAuthStateStore<StateEntry>();
 
 // ── Private Helpers ──
 
@@ -135,10 +133,7 @@ export async function startMastodonAuth(
   if (!appResult.ok) return appResult;
 
   const state = randomBytes(32).toString("hex");
-  stateStore.set(state, {
-    instanceDomain,
-    expiresAt: Date.now() + STATE_TTL_MS,
-  });
+  stateStore.set(state, { instanceDomain });
 
   const params = new URLSearchParams({
     client_id: appResult.value.client_id,
@@ -160,18 +155,16 @@ export async function handleMastodonCallback(
   code: string,
   state: string,
 ): Promise<Result<MastodonAuthResult>> {
-  // Validate CSRF state
-  const stateEntry = stateStore.get(state);
-  if (!stateEntry) {
+  // Validate and consume CSRF state before app lookup, provider access, or account writes.
+  const consumed = stateStore.consume(state);
+  if (consumed.status === "invalid") {
     return err(new AppError("MASTODON_INVALID_STATE", "Invalid or expired OAuth state", 400));
   }
-  if (Date.now() > stateEntry.expiresAt) {
-    stateStore.delete(state);
+  if (consumed.status === "expired") {
     return err(new AppError("MASTODON_STATE_EXPIRED", "OAuth state has expired", 400));
   }
-  stateStore.delete(state);
 
-  const { instanceDomain } = stateEntry;
+  const { instanceDomain } = consumed.value;
   const redirectUri = getMastodonRedirectUri();
 
   const appResult = await getOrRegisterApp(instanceDomain, redirectUri);
@@ -312,14 +305,17 @@ export async function handleMastodonCallback(
 }
 
 /**
- * Remove expired CSRF states from the in-memory store.
- * Safe to call periodically — no-op if store is empty.
+ * Remove every expired Mastodon OAuth state with a full store scan. This is an explicit
+ * maintenance hook; insertion also prunes and callbacks independently enforce their own expiry.
  */
 export function cleanExpiredStates(): void {
-  const now = Date.now();
-  for (const [key, entry] of stateStore.entries()) {
-    if (now > entry.expiresAt) {
-      stateStore.delete(key);
-    }
-  }
+  stateStore.prune();
+}
+
+/**
+ * Clear every Mastodon OAuth state for deterministic test or process isolation. This is not a
+ * scheduled production cleanup mechanism; outstanding callbacks become invalid immediately.
+ */
+export function clearMastodonAuthStates(): void {
+  stateStore.clear();
 }

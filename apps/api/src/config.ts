@@ -112,6 +112,14 @@ export const ENV_SCHEMA = z.object({
 
   if (cfg.NODE_ENV !== "production") return;
 
+  if (cfg.AUTH_RATE_LIMIT_PROFILE === "e2e") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["AUTH_RATE_LIMIT_PROFILE"],
+      message: "AUTH_RATE_LIMIT_PROFILE=e2e is forbidden when NODE_ENV=production",
+    });
+  }
+
   for (const name of ["GARAGE_ADMIN_TOKEN", "PLAYOUT_CALLBACK_SECRET"] as const) {
     if (!cfg[name]) {
       ctx.addIssue({

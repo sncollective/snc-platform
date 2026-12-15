@@ -6,10 +6,16 @@ import { CreateInviteSchema } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import {
+  getScopedRateLimitMax,
+  INVITE_MUTATION_RATE_LIMIT_MAX,
+  rateLimiter,
+} from "../middleware/rate-limit.js";
+import { config } from "../config.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { requireCreatorPermission } from "../services/creator-team.js";
 import { createInvite, validateInvite, acceptInvite } from "../services/invites.js";
-import { ERROR_400, ERROR_401, ERROR_403, ERROR_404, ERROR_502, ERROR_503 } from "../lib/openapi-errors.js";
+import { ERROR_400, ERROR_401, ERROR_403, ERROR_404, ERROR_429, ERROR_502, ERROR_503 } from "../lib/openapi-errors.js";
 
 // ── Schemas ──
 
@@ -20,9 +26,15 @@ const TokenParam = z.object({ token: z.string().min(1) });
 /** Invite management endpoints — creation, validation, and acceptance. */
 export const inviteRoutes = new Hono<AuthEnv>();
 
+const inviteMutationLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, INVITE_MUTATION_RATE_LIMIT_MAX),
+});
+
 /** Create an invite. Admin-only for creator_owner, owner-only for team_member. */
 inviteRoutes.post(
   "/",
+  inviteMutationLimiter,
   requireAuth,
   describeRoute({
     tags: ["invites"],
@@ -32,6 +44,7 @@ inviteRoutes.post(
       400: ERROR_400,
       401: ERROR_401,
       403: ERROR_403,
+      429: ERROR_429,
       502: ERROR_502,
       503: ERROR_503,
     },
@@ -104,6 +117,7 @@ inviteRoutes.get(
 /** Accept an invite (authenticated — user must match invite email). */
 inviteRoutes.post(
   "/:token/accept",
+  inviteMutationLimiter,
   requireAuth,
   describeRoute({
     tags: ["invites"],
@@ -114,6 +128,7 @@ inviteRoutes.post(
       401: ERROR_401,
       403: ERROR_403,
       404: ERROR_404,
+      429: ERROR_429,
     },
   }),
   validator("param", TokenParam),

@@ -366,6 +366,23 @@ describe("chat routes", () => {
     });
   });
 
+  describe("chat REST rate limiting", () => {
+    it("refuses the 121st public read with 429 without calling the service", async () => {
+      for (let i = 0; i < 120; i++) {
+        expect((await ctx.app.request("/api/chat/rooms")).status).toBe(200);
+      }
+
+      const refused = await ctx.app.request("/api/chat/rooms");
+
+      expect(refused.status).toBe(429);
+      expect(refused.headers.get("Retry-After")).toMatch(/^\d+$/);
+      expect(await refused.json()).toMatchObject({
+        error: { code: "RATE_LIMIT_EXCEEDED" },
+      });
+      expect(mockGetActiveRooms).toHaveBeenCalledTimes(120);
+    });
+  });
+
   describe("WebSocket task failures", () => {
     const rejectionCases = [
       { name: "moderator status", event: { type: "join", roomId: "room-1" }, mock: () => mockCanModerateRoom },

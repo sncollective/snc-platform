@@ -113,6 +113,8 @@ app.use("/api/auth/*", (c, next) => {
     path.startsWith("/api/auth/email-otp") ||
     path.startsWith("/api/auth/forget-password") ||
     path.startsWith("/api/auth/reset-password") ||
+    path.startsWith("/api/auth/send-verification-email") ||
+    path.startsWith("/api/auth/request-password-reset") ||
     path.startsWith("/api/auth/verify-email") ||
     path.startsWith("/api/auth/change-password") ||
     path.startsWith("/api/auth/change-email") ||

@@ -4,6 +4,7 @@ import { AppError, ok, err } from "@snc/shared";
 import type { Result } from "@snc/shared";
 
 import { config } from "../config.js";
+import { createOAuthStateStore } from "../lib/oauth-state-store.js";
 import { rootLogger } from "../logging/logger.js";
 
 const logger = rootLogger.child({ service: "streaming-connect" });
@@ -30,12 +31,9 @@ interface StateEntry {
   userId: string;
   creatorId: string;
   platform: ConnectPlatform;
-  expiresAt: number;
 }
 
-const stateStore = new Map<string, StateEntry>();
-
-const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const stateStore = createOAuthStateStore<StateEntry>();
 
 // ── Private Helpers ──
 
@@ -57,19 +55,18 @@ const consumeConnectState = (state: string, platform: ConnectPlatform): Result<S
   const stateError = (suffix: string, message: string): AppError =>
     new AppError(`${platform.toUpperCase()}_${suffix}`, message, 400);
 
-  const entry = stateStore.get(state);
-  if (!entry) {
+  const consumed = stateStore.consume(state);
+  if (consumed.status === "invalid") {
     return err(stateError("INVALID_STATE", "Invalid or expired OAuth state"));
   }
-  if (Date.now() > entry.expiresAt) {
-    stateStore.delete(state);
+  if (consumed.status === "expired") {
     return err(stateError("STATE_EXPIRED", "OAuth state has expired"));
   }
+
+  const entry = consumed.value;
   if (entry.platform !== platform) {
-    stateStore.delete(state);
     return err(stateError("WRONG_PLATFORM", "State was issued for a different platform"));
   }
-  stateStore.delete(state);
   return ok(entry);
 };
 
@@ -92,7 +89,6 @@ export function startTwitchConnect(
     userId,
     creatorId,
     platform: "twitch",
-    expiresAt: Date.now() + STATE_TTL_MS,
   });
 
   const params = new URLSearchParams({
@@ -234,7 +230,6 @@ export function startYouTubeConnect(
     userId,
     creatorId,
     platform: "youtube",
-    expiresAt: Date.now() + STATE_TTL_MS,
   });
 
   const params = new URLSearchParams({
@@ -345,14 +340,17 @@ export async function handleYouTubeCallback(
 // ── Maintenance ──
 
 /**
- * Remove expired CSRF states from the in-memory store.
- * Safe to call periodically — no-op if store is empty.
+ * Remove every expired streaming-connect state with a full store scan. This is an explicit
+ * maintenance hook; insertion also prunes and callbacks independently enforce their own expiry.
  */
 export function cleanExpiredStates(): void {
-  const now = Date.now();
-  for (const [key, entry] of stateStore.entries()) {
-    if (now > entry.expiresAt) {
-      stateStore.delete(key);
-    }
-  }
+  stateStore.prune();
+}
+
+/**
+ * Clear every streaming-connect state for deterministic test or process isolation. This is not
+ * a scheduled production cleanup mechanism; outstanding callbacks become invalid immediately.
+ */
+export function clearStreamingConnectStates(): void {
+  stateStore.clear();
 }

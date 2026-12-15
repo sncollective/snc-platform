@@ -5,7 +5,14 @@ The e2e workspace runs Playwright against the local/staging app stack. It is the
 Local runs target the PM2-managed staging stack on `localhost:3082`. The dev API process is started
 from `ecosystem.config.cjs` with explicit e2e-only profiles (`AUTH_RATE_LIMIT_PROFILE=e2e` and
 `TEST_CONTROL_PROFILE=e2e`) so the default command has the same deterministic setup surface as CI.
-Those profiles are non-production only; production remains strict/fail-closed.
+`AUTH_RATE_LIMIT_PROFILE=e2e` relaxes the strict auth endpoints (sign-in, sign-up, email OTP,
+password reset and reset request, verification and its resend — `send-verification-email` and
+`request-password-reset` included) and the scoped API abuse limiters (OAuth start and callback,
+uploads, chat REST, invite mutations) to 1,000 requests per minute, so normal browser and setup
+traffic is never throttled; `TEST_CONTROL_PROFILE=e2e` relaxes the SRS callback limiter and mounts
+the test-control routes. The limiter table is in [docs/auth.md](../../docs/auth.md). Those profiles
+are non-production only: the API refuses to load with `AUTH_RATE_LIMIT_PROFILE=e2e` when
+`NODE_ENV=production`, and production remains strict/fail-closed.
 
 ## Deterministic fixtures and clocks
 

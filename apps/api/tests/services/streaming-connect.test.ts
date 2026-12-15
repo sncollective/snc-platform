@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+import { OAUTH_STATE_MAX_ENTRIES } from "../../src/lib/oauth-state-store.js";
+
 // ── Setup Factory ──
 
 const setupService = async (configOverrides?: Record<string, unknown>) => {
@@ -414,5 +416,96 @@ describe("cleanExpiredStates", () => {
     if (result.ok) return;
     // TWITCH_INVALID_STATE because the map entry was deleted
     expect(result.error.code).toBe("TWITCH_INVALID_STATE");
+  });
+});
+
+// ── Bounded state store ──
+
+describe("bounded state store", () => {
+  it("evicts the oldest state at the cap and keeps the newest flow usable", async () => {
+    const { startTwitchConnect, startYouTubeConnect, handleTwitchCallback, handleYouTubeCallback } =
+      await setupService();
+
+    const oldest = startTwitchConnect("user-1", "creator-1");
+    if (!oldest.ok) throw new Error("expected a started connect flow");
+
+    // Newer Twitch starts fill the shared store to its cap; the YouTube start after
+    // them is the insertion that evicts the oldest entry.
+    for (let i = 0; i < OAUTH_STATE_MAX_ENTRIES; i++) {
+      const fill = startTwitchConnect("user-1", "creator-1");
+      if (!fill.ok) throw new Error("expected a filler connect flow");
+    }
+    const newest = startYouTubeConnect("user-2", "creator-2");
+    if (!newest.ok) throw new Error("expected a started connect flow");
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: "yt-access-token" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              cdn: {
+                ingestionInfo: {
+                  ingestionAddress: "rtmp://a.rtmp.youtube.com/live2",
+                  streamName: "yt-stream-key-xyz",
+                },
+              },
+            },
+          ],
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // The evicted state is refused before any provider request.
+    const evicted = await handleTwitchCallback("auth-code", oldest.value.state);
+
+    expect(evicted.ok).toBe(false);
+    if (evicted.ok) return;
+    expect(evicted.error.code).toBe("TWITCH_INVALID_STATE");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    // Capacity handling evicts the oldest flow; it does not reject every newer one.
+    const fresh = await handleYouTubeCallback("yt-code", newest.value.state);
+
+    expect(fresh.ok).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.unstubAllGlobals();
+  });
+
+  it("clearStreamingConnectStates() invalidates live states without provider calls", async () => {
+    const {
+      startTwitchConnect,
+      startYouTubeConnect,
+      handleTwitchCallback,
+      handleYouTubeCallback,
+      clearStreamingConnectStates,
+    } = await setupService();
+
+    const twitch = startTwitchConnect("user-1", "creator-1");
+    const youtube = startYouTubeConnect("user-1", "creator-1");
+    if (!twitch.ok || !youtube.ok) throw new Error("expected started connect flows");
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    clearStreamingConnectStates();
+
+    const twitchResult = await handleTwitchCallback("auth-code", twitch.value.state);
+    const youtubeResult = await handleYouTubeCallback("yt-code", youtube.value.state);
+
+    expect(twitchResult.ok).toBe(false);
+    if (!twitchResult.ok) {
+      expect(twitchResult.error.code).toBe("TWITCH_INVALID_STATE");
+    }
+    expect(youtubeResult.ok).toBe(false);
+    if (!youtubeResult.ok) {
+      expect(youtubeResult.error.code).toBe("YOUTUBE_INVALID_STATE");
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });

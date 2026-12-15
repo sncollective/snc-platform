@@ -1,6 +1,12 @@
 :3080 {
+	# The API keys its rate limiters on the rightmost X-Forwarded-For value, falling
+	# back to X-Real-IP. Overwriting both with the peer Caddy observed keeps a client
+	# from choosing its own bucket by sending either header itself.
 	handle /api/* {
-		reverse_proxy localhost:3000
+		reverse_proxy localhost:3000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 	handle /health {
 		reverse_proxy localhost:3000
@@ -20,8 +26,12 @@
 }
 
 :3082 {
+	# Same client-IP canonicalization as the :3080 API block above.
 	handle /api/* {
-		reverse_proxy localhost:3000
+		reverse_proxy localhost:3000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 	handle /health {
 		reverse_proxy localhost:3000

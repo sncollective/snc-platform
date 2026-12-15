@@ -211,3 +211,75 @@ describe("POST /api/invites/:token/accept", () => {
     expect(res.status).toBe(404);
   });
 });
+
+// ── Rate limiting ──
+
+describe("invite rate limiting", () => {
+  const createOwnerInvite = async (): Promise<Response> =>
+    ctx.app.request("/api/invites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "creator_owner", email: "a@b.com", displayName: "Test" }),
+    });
+
+  const accept = async (): Promise<Response> =>
+    ctx.app.request("/api/invites/valid-token/accept", { method: "POST" });
+
+  /** A limiter refusal keeps the shared error envelope and names a retry interval. */
+  const expectRateLimited = async (res: Response): Promise<void> => {
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toMatch(/^\d+$/);
+    expect(await res.json()).toMatchObject({ error: { code: "RATE_LIMIT_EXCEEDED" } });
+  };
+
+  it.each(["create", "accept"] as const)(
+    "shares one mutation bucket: the eleventh %s is refused without its service call",
+    async (refused) => {
+      const other = refused === "create" ? "accept" : "create";
+      const successStatus = { create: 201, accept: 200 } as const;
+      const requests = { create: createOwnerInvite, accept };
+      ctx.auth.roles = ["admin"];
+
+      // Five of each fill the ten-request bucket both mutations draw on.
+      for (let i = 0; i < 5; i++) {
+        expect((await requests[other]()).status).toBe(successStatus[other]);
+        expect((await requests[refused]()).status).toBe(successStatus[refused]);
+      }
+
+      await expectRateLimited(await requests[refused]());
+      // The other mutation's next request draws on the same exhausted bucket.
+      await expectRateLimited(await requests[other]());
+
+      expect(mockCreateInvite).toHaveBeenCalledTimes(5);
+      expect(mockAcceptInvite).toHaveBeenCalledTimes(5);
+    },
+  );
+
+  it("answers an unauthenticated create or accept with 429 rather than 401 once the bucket is exhausted", async () => {
+    ctx.auth.roles = ["admin"];
+    for (let i = 0; i < 10; i++) {
+      expect((await createOwnerInvite()).status).toBe(201);
+    }
+
+    ctx.auth.user = null;
+
+    // 429 rather than 401: the limiter runs ahead of requireAuth on both mutations.
+    await expectRateLimited(await createOwnerInvite());
+    await expectRateLimited(await accept());
+
+    expect(mockCreateInvite).toHaveBeenCalledTimes(10);
+    expect(mockAcceptInvite).not.toHaveBeenCalled();
+  });
+
+  it("leaves the public token lookup unlimited so headerless SSR page loads are never refused", async () => {
+    // The invite route loader calls API_INTERNAL_URL directly and forwards cookies only,
+    // so every SSR lookup would share a single headerless bucket if this route were limited.
+    const lookups = 80;
+
+    for (let i = 0; i < lookups; i++) {
+      expect((await ctx.app.request("/api/invites/valid-token-123")).status).toBe(200);
+    }
+
+    expect(mockValidateInvite).toHaveBeenCalledTimes(lookups);
+  });
+});

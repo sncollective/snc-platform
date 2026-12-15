@@ -16,6 +16,12 @@ import type { ClientEvent, ServerEvent } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { optionalAuth } from "../middleware/optional-auth.js";
+import {
+  CHAT_REST_RATE_LIMIT_MAX,
+  getScopedRateLimitMax,
+  rateLimiter,
+} from "../middleware/rate-limit.js";
+import { config } from "../config.js";
 import type { OptionalAuthEnv } from "../middleware/optional-auth.js";
 import {
   createMessage,
@@ -56,7 +62,7 @@ import {
   getReactionsBatch,
 } from "../services/chat-reactions.js";
 import { upgradeWebSocket } from "../ws.js";
-import { ERROR_400 } from "../lib/openapi-errors.js";
+import { ERROR_400, ERROR_429 } from "../lib/openapi-errors.js";
 import { rootLogger } from "../logging/logger.js";
 
 // ── Param Schemas ──
@@ -85,6 +91,14 @@ const runChatTask = (ws: WSContext, task: Promise<unknown>): void => {
 /** WebSocket chat room management and history. */
 export const chatRoutes = new Hono<OptionalAuthEnv>();
 
+// Bounds REST reads, moderation calls and WebSocket upgrade attempts per client IP.
+// Individual WebSocket messages are not counted here.
+const chatRestLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, CHAT_REST_RATE_LIMIT_MAX),
+});
+chatRoutes.use("*", chatRestLimiter);
+
 // ── REST: Get Active Rooms ──
 
 chatRoutes.get(
@@ -99,6 +113,7 @@ chatRoutes.get(
           "application/json": { schema: resolver(ActiveRoomsResponseSchema) },
         },
       },
+      429: ERROR_429,
     },
   }),
   async (c) => {
@@ -122,6 +137,7 @@ chatRoutes.get(
         },
       },
       400: ERROR_400,
+      429: ERROR_429,
     },
   }),
   validator("param", RoomIdParam),
@@ -145,6 +161,11 @@ chatRoutes.get(
 
 chatRoutes.get(
   "/ws",
+  describeRoute({
+    description: "Chat room WebSocket (upgrade request)",
+    tags: ["chat"],
+    responses: { 200: { description: "WebSocket upgrade" }, 429: ERROR_429 },
+  }),
   optionalAuth,
   upgradeWebSocket((c) => {
     const user = c.get("user");
@@ -485,6 +506,7 @@ chatRoutes.get(
   describeRoute({
     description: "Get moderation action history for a room",
     tags: ["chat"],
+    responses: { 200: { description: "Moderation history" }, 429: ERROR_429 },
   }),
   optionalAuth,
   validator("param", RoomIdParam),
@@ -518,6 +540,7 @@ chatRoutes.get(
   describeRoute({
     description: "Get active bans and timeouts for a room",
     tags: ["chat"],
+    responses: { 200: { description: "Active sanctions" }, 429: ERROR_429 },
   }),
   optionalAuth,
   validator("param", RoomIdParam),
@@ -545,6 +568,7 @@ chatRoutes.get(
   describeRoute({
     description: "List word filters for a room",
     tags: ["chat"],
+    responses: { 200: { description: "Word filters" }, 429: ERROR_429 },
   }),
   optionalAuth,
   validator("param", RoomIdParam),
@@ -574,6 +598,7 @@ chatRoutes.post(
     tags: ["chat"],
     responses: {
       400: ERROR_400,
+      429: ERROR_429,
     },
   }),
   optionalAuth,
@@ -609,6 +634,7 @@ chatRoutes.delete(
   describeRoute({
     description: "Remove a word filter from a room",
     tags: ["chat"],
+    responses: { 204: { description: "Word filter removed" }, 429: ERROR_429 },
   }),
   optionalAuth,
   validator("param", z.object({ roomId: z.string().min(1), filterId: z.string().min(1) })),
@@ -649,6 +675,7 @@ chatRoutes.get(
         description: "Reactions by emoji",
         content: { "application/json": { schema: resolver(z.object({ reactions: z.array(z.object({})) })) } },
       },
+      429: ERROR_429,
     },
   }),
   optionalAuth,

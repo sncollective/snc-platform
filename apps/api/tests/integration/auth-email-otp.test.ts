@@ -81,15 +81,19 @@ describe("email OTP auth configuration", () => {
     expect(emailOtpOptions.disableSignUp).toBe(false);
   });
 
-  it("keeps email OTP sign-in on the verified-email auth path", async () => {
+  it("keeps email OTP sign-in on the optional-verification path", async () => {
     await setupAuthModule();
 
+    // Credential sign-in reads emailAndPassword.requireEmailVerification; the
+    // emailVerification block carries no such key.
     const authOptions = mockBetterAuth.mock.calls[0]![0] as {
-      emailVerification: { requireEmailVerification: boolean };
+      emailAndPassword: { requireEmailVerification: unknown };
+      emailVerification: Record<string, unknown>;
     };
     const emailOtpOptions = getCapturedEmailOtpOptions();
 
-    expect(authOptions.emailVerification.requireEmailVerification).toBe(false);
+    expect(authOptions.emailAndPassword.requireEmailVerification).toBe(false);
+    expect(authOptions.emailVerification).not.toHaveProperty("requireEmailVerification");
     await emailOtpOptions.sendVerificationOTP({
       email: "new-listener@example.com",
       otp: "123456",

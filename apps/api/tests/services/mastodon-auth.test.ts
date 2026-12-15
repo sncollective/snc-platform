@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+import { OAUTH_STATE_MAX_ENTRIES } from "../../src/lib/oauth-state-store.js";
+
 // ── Mock State ──
 
 const mockDbSelect = vi.fn();
@@ -75,6 +77,7 @@ const setupService = async () => {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.resetModules();
   vi.resetAllMocks();
 });
@@ -256,26 +259,33 @@ describe("handleMastodonCallback", () => {
     }
   });
 
-  it("returns MASTODON_STATE_EXPIRED for expired state", async () => {
+  it("returns MASTODON_STATE_EXPIRED for a real token older than ten minutes", async () => {
     const { startMastodonAuth, handleMastodonCallback } = await setupService();
 
-    mockDbSelect.mockReturnValue(
-      buildSelectChain([
-        { instanceDomain: "mastodon.social", clientId: "app-id", clientSecret: "app-secret" },
-      ]),
-    );
+    mockDbSelect.mockReturnValue(buildSelectChain([cachedApp]));
 
-    const startResult = await startMastodonAuth("mastodon.social");
-    expect(startResult.ok).toBe(true);
-    if (!startResult.ok) return;
+    const startResult = await startMastodonAuth(OFFLINE_INSTANCE);
+    if (!startResult.ok) throw new Error("startMastodonAuth did not succeed");
 
-    // Manually expire the state by manipulating time
-    // We'll use a fake state from a different time — just test the invalid state path
-    const result = await handleMastodonCallback("code", "definitely-expired-state-that-does-not-exist");
+    // The store reads the wall clock lazily, so fake timers age the real token.
+    vi.useFakeTimers();
+    vi.advanceTimersByTime(11 * 60 * 1000);
+
+    mockDbSelect.mockClear();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await handleMastodonCallback("auth-code", startResult.value.state);
+
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.code).toBe("MASTODON_INVALID_STATE");
+      expect(result.error.code).toBe("MASTODON_STATE_EXPIRED");
+      expect(result.error.statusCode).toBe(400);
     }
+    // An expired token is refused before the app lookup or the token exchange.
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("returns a fixed MASTODON_UNREACHABLE message when the token exchange fetch throws", async () => {
@@ -458,6 +468,64 @@ describe("handleMastodonCallback", () => {
       expect(result.value.userId).toBe("user-1");
     }
 
+    vi.unstubAllGlobals();
+  });
+});
+
+// ── Bounded state store ──
+
+describe("bounded state store", () => {
+  it("evicts the oldest state beyond the cap and refuses it before app lookup or token exchange", async () => {
+    const { startMastodonAuth, handleMastodonCallback } = await setupService();
+
+    // A cached app keeps every fill start off the network.
+    mockDbSelect.mockReturnValue(buildSelectChain([cachedApp]));
+
+    const oldest = await startMastodonAuth(OFFLINE_INSTANCE);
+    if (!oldest.ok) throw new Error("startMastodonAuth did not succeed");
+    for (let i = 0; i < OAUTH_STATE_MAX_ENTRIES; i++) {
+      const fill = await startMastodonAuth(OFFLINE_INSTANCE);
+      if (!fill.ok) throw new Error("fill startMastodonAuth did not succeed");
+    }
+
+    mockDbSelect.mockClear();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await handleMastodonCallback("auth-code", oldest.value.state);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("MASTODON_INVALID_STATE");
+    }
+    // The evicted state is refused outright; it never reaches the app lookup or the
+    // provider, so it cannot surface as a token-exchange error.
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("clearMastodonAuthStates() invalidates a live token without another database or network call", async () => {
+    const { startMastodonAuth, handleMastodonCallback, clearMastodonAuthStates } =
+      await setupService();
+
+    mockDbSelect.mockReturnValue(buildSelectChain([cachedApp]));
+    const startResult = await startMastodonAuth(OFFLINE_INSTANCE);
+    if (!startResult.ok) throw new Error("startMastodonAuth did not succeed");
+
+    mockDbSelect.mockClear();
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    clearMastodonAuthStates();
+
+    const result = await handleMastodonCallback("auth-code", startResult.value.state);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("MASTODON_INVALID_STATE");
+    }
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
   });
 });

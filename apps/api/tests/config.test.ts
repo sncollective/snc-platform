@@ -344,6 +344,18 @@ describe("parseConfig", () => {
     expect(result.AUTH_RATE_LIMIT_PROFILE).toBe("e2e");
   });
 
+  it("refuses the e2e auth limiter profile when NODE_ENV=production", () => {
+    // The profile relaxes the auth and scoped abuse limiters to 1,000 per minute;
+    // production must stay strict rather than rely on a deployment convention.
+    expect(() =>
+      parseConfig({ ...PRODUCTION_ENV, AUTH_RATE_LIMIT_PROFILE: "e2e" }),
+    ).toThrow("AUTH_RATE_LIMIT_PROFILE");
+  });
+
+  it("keeps the auth limiter profile strict in production by default", () => {
+    expect(parseConfig(PRODUCTION_ENV).AUTH_RATE_LIMIT_PROFILE).toBe("strict");
+  });
+
   it("does not relax auth limits from a broad staging environment alone", () => {
     const result = parseConfig({
       ...BASE_ENV,

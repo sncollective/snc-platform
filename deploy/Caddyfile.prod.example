@@ -18,6 +18,17 @@
 #
 # Internal services (Garage admin :3903, SRS API :1985, Grafana :3000)
 # are NOT proxied here — they are internal VLAN only.
+#
+# ⚠ APP_IP:3000 (the API origin) must NOT be reachable from the public internet. The
+# API identifies clients — for rate limiting and audit logs — from the rightmost
+# X-Forwarded-For value, falling back to X-Real-IP. Each /api/* block below
+# overwrites both headers with the peer Caddy observed, so a client cannot choose
+# its own rate-limit bucket by sending either header. A client that can connect to
+# the origin directly bypasses that canonicalization. Only Caddy and explicitly
+# authorized internal machine callers may reach APP_IP:3000: the web SSR server
+# (API_INTERNAL_URL, cookies only), the tusd hook callbacks and the SRS HTTP
+# callbacks. Header parsing cannot authenticate a proxy, so network exposure is
+# the boundary.
 
 # ── Global options ───────────────────────────────────────────────
 {
@@ -71,8 +82,14 @@ s-nc.org {
 	}
 
 	# API + health → API server
+	#
+	# X-Forwarded-For / X-Real-IP are overwritten with Caddy's observed peer so the
+	# API's rightmost-value client identification cannot be spoofed by the caller.
 	handle /api/* {
-		reverse_proxy APP_IP:3000
+		reverse_proxy APP_IP:3000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 	handle /health {
 		reverse_proxy APP_IP:3000
@@ -115,8 +132,12 @@ s-nc.tv {
 		max_size 10MB
 	}
 
+	# Same client-IP canonicalization as the s-nc.org /api/* block.
 	handle /api/* {
-		reverse_proxy APP_IP:3000
+		reverse_proxy APP_IP:3000 {
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
 	}
 	handle /health {
 		reverse_proxy APP_IP:3000

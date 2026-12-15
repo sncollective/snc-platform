@@ -2,13 +2,19 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 
 import {
+  CHAT_REST_RATE_LIMIT_MAX,
   E2E_AUTH_RATE_LIMIT_MAX,
   E2E_SRS_CALLBACK_RATE_LIMIT_MAX,
   getAuthStrictRateLimitMax,
+  getScopedRateLimitMax,
   getSrsCallbackRateLimitMax,
+  INVITE_MUTATION_RATE_LIMIT_MAX,
+  OAUTH_CALLBACK_RATE_LIMIT_MAX,
+  OAUTH_START_RATE_LIMIT_MAX,
   rateLimiter,
   SRS_CALLBACK_RATE_LIMIT_MAX,
   STRICT_AUTH_RATE_LIMIT_MAX,
+  UPLOAD_RATE_LIMIT_MAX,
 } from "../../src/middleware/rate-limit.js";
 import { errorHandler } from "../../src/middleware/error-handler.js";
 
@@ -51,6 +57,28 @@ describe("getSrsCallbackRateLimitMax", () => {
       getSrsCallbackRateLimitMax({ TEST_CONTROL_PROFILE: "e2e" }),
     ).toBe(E2E_SRS_CALLBACK_RATE_LIMIT_MAX);
     expect(E2E_SRS_CALLBACK_RATE_LIMIT_MAX).toBeGreaterThan(SRS_CALLBACK_RATE_LIMIT_MAX);
+  });
+});
+
+describe("getScopedRateLimitMax", () => {
+  const scopedCaps = [
+    ["OAuth start", OAUTH_START_RATE_LIMIT_MAX, 10],
+    ["OAuth callback", OAUTH_CALLBACK_RATE_LIMIT_MAX, 60],
+    ["upload", UPLOAD_RATE_LIMIT_MAX, 300],
+    ["chat REST", CHAT_REST_RATE_LIMIT_MAX, 120],
+    ["invite mutation", INVITE_MUTATION_RATE_LIMIT_MAX, 10],
+  ] as const;
+
+  it.each(scopedCaps)("keeps the %s limiter at its documented strict cap", (_name, cap, strict) => {
+    expect(cap).toBe(strict);
+    expect(getScopedRateLimitMax({ AUTH_RATE_LIMIT_PROFILE: "strict" }, cap)).toBe(strict);
+  });
+
+  it.each(scopedCaps)("relaxes the %s limiter only under the explicit e2e profile", (_name, cap) => {
+    expect(E2E_AUTH_RATE_LIMIT_MAX).toBe(1_000);
+    expect(getScopedRateLimitMax({ AUTH_RATE_LIMIT_PROFILE: "e2e" }, cap)).toBe(
+      E2E_AUTH_RATE_LIMIT_MAX,
+    );
   });
 });
 
@@ -202,17 +230,78 @@ describe("rateLimiter", () => {
     }
   });
 
-  it("uses first IP from x-forwarded-for chain", async () => {
+  it("keys the bucket on the rightmost x-forwarded-for value a caller cannot choose", async () => {
     const app = createTestApp({ windowMs: 60_000, max: 1 });
 
-    await app.request("/test", {
-      headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.1" },
+    // Both requests arrive through the same proxy hop. Keying on the first value
+    // would hand the caller a fresh bucket per request.
+    const first = await app.request("/test", {
+      headers: { "x-forwarded-for": "attacker-a, 203.0.113.10" },
+    });
+    const second = await app.request("/test", {
+      headers: { "x-forwarded-for": "attacker-b, 203.0.113.10" },
     });
 
-    const res = await app.request("/test", {
-      headers: { "x-forwarded-for": "1.2.3.4, 10.0.0.2" },
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
+  });
+
+  it("keeps independent buckets for distinct rightmost addresses", async () => {
+    const app = createTestApp({ windowMs: 60_000, max: 1 });
+
+    const first = await app.request("/test", {
+      headers: { "x-forwarded-for": "spoofed, 203.0.113.10" },
+    });
+    const second = await app.request("/test", {
+      headers: { "x-forwarded-for": "spoofed, 203.0.113.11" },
     });
 
-    expect(res.status).toBe(429);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+  });
+
+  it("ignores empty x-forwarded-for elements and trims the selected address", async () => {
+    const app = createTestApp({ windowMs: 60_000, max: 1 });
+
+    const first = await app.request("/test", {
+      headers: { "x-forwarded-for": " 203.0.113.10 , ," },
+    });
+    const second = await app.request("/test", {
+      headers: { "x-forwarded-for": " ,203.0.113.10" },
+    });
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
+  });
+
+  it("falls back to a trimmed x-real-ip only when x-forwarded-for has no usable value", async () => {
+    const app = createTestApp({ windowMs: 60_000, max: 1 });
+
+    const viaRealIp = await app.request("/test", {
+      headers: { "x-forwarded-for": " , ,", "x-real-ip": " 10.0.0.1 " },
+    });
+    const sameRealIp = await app.request("/test", {
+      headers: { "x-real-ip": "10.0.0.1" },
+    });
+
+    expect(viaRealIp.status).toBe(200);
+    expect(sameRealIp.status).toBe(429);
+
+    // A usable x-forwarded-for value takes precedence over x-real-ip.
+    const forwarded = await app.request("/test", {
+      headers: { "x-forwarded-for": "203.0.113.10", "x-real-ip": "10.0.0.1" },
+    });
+
+    expect(forwarded.status).toBe(200);
+  });
+
+  it("shares one fail-closed bucket between headerless requests", async () => {
+    const app = createTestApp({ windowMs: 60_000, max: 1 });
+
+    const first = await app.request("/test");
+    const second = await app.request("/test");
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(429);
   });
 });

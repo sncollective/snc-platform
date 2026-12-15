@@ -102,6 +102,7 @@ export const auth = betterAuth({
   basePath: "/api/auth",
   emailAndPassword: {
     enabled: true,
+    requireEmailVerification: false,
   },
   socialProviders: buildSocialProviders(),
   account: {
@@ -128,7 +129,6 @@ export const auth = betterAuth({
   },
   emailVerification: {
     sendOnSignUp: true,
-    requireEmailVerification: false,
     autoSignInAfterVerification: true,
     async sendVerificationEmail({ user, url }) {
       await sendEmail({

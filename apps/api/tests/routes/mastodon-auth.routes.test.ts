@@ -100,6 +100,46 @@ describe("Mastodon auth routes", () => {
     });
   });
 
+  describe("POST /api/auth/mastodon/start rate limiting", () => {
+    const validStart = async (): Promise<Response> =>
+      ctx.app.request("/api/auth/mastodon/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instanceDomain: "mastodon.social" }),
+      });
+
+    it("refuses the eleventh start with 429 before validation or service work", async () => {
+      for (let i = 0; i < 10; i++) {
+        expect((await validStart()).status).toBe(200);
+      }
+
+      // An invalid body would answer 400, and a bad hostname 400 as well: the
+      // limiter answers first.
+      const eleventh = await ctx.app.request("/api/auth/mastodon/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ instanceDomain: "localhost" }),
+      });
+
+      expect(eleventh.status).toBe(429);
+      expect(eleventh.headers.get("Retry-After")).toMatch(/^\d+$/);
+      expect(await eleventh.json()).toMatchObject({ error: { code: "RATE_LIMIT_EXCEEDED" } });
+      expect(mockStartMastodonAuth).toHaveBeenCalledTimes(10);
+    });
+
+    it("keeps the callback outside the start bucket", async () => {
+      for (let i = 0; i < 10; i++) {
+        expect((await validStart()).status).toBe(200);
+      }
+
+      const res = await ctx.app.request(
+        "/api/auth/mastodon/callback?code=auth-code&state=csrf-state",
+      );
+
+      expect(res.status).toBe(302);
+    });
+  });
+
   describe("GET /api/auth/mastodon/callback", () => {
     it("sets session cookie and redirects on success", async () => {
       const res = await ctx.app.request(
