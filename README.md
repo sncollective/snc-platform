@@ -285,7 +285,7 @@ bun run --filter @snc/e2e test
 | `bun run lint` | Lint all workspaces (via `tsc --noEmit`) |
 | `bun run --filter @snc/api db:generate` | Generate new Drizzle migration |
 | `bun run --filter @snc/api db:migrate` | Apply pending migrations |
-| `bun run --filter @snc/api db:encrypt-simulcast-keys -- [--apply | --check]` | Report, encrypt, or verify the third-party simulcast stream keys stored in the database (dry run by default; see [docs/streaming.md](docs/streaming.md)) |
+| `bun run --filter @snc/api db:encrypt-simulcast-keys -- [--apply \| --check]` | Report, encrypt, or verify the third-party simulcast stream keys stored in the database (dry run by default; see [docs/streaming.md](docs/streaming.md)) |
 
 ## Environment Variables Reference
 

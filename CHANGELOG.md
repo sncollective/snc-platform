@@ -22,6 +22,15 @@ tracked as operator tasks in `.work/`, not here.
   deploy workflows write it from the repository secret of the same name and skip it when that
   secret is empty, and the API then refuses to start. Development may leave it out, which logs a
   warning; an empty or shorter value is rejected in every environment.
+- Set `SIMULCAST_ENCRYPTION_KEY` (exactly 32 bytes, written as 64 hexadecimal characters or
+  canonical base64/base64url, for example from `openssl rand -hex 32`) in the Forgejo repository
+  secret and the target environment before deploying to production or demo: the API refuses to
+  start there without it. After the new code is deployed, run
+  `bun run --filter @snc/api db:encrypt-simulcast-keys -- --apply` and then
+  `bun run --filter @snc/api db:encrypt-simulcast-keys -- --check` (zero exit) with the same key
+  as the running API. An older binary cannot decrypt `enc:v1:` rows: it reads an envelope as if
+  it were the stream key, so do not run old and new workers side by side once encryption begins,
+  and a rollback to the old binary is not enough on its own. See [docs/streaming.md](docs/streaming.md).
 
 ### Fixed
 
@@ -97,6 +106,11 @@ tracked as operator tasks in `.work/`, not here.
 - The tusd hook endpoint authenticates tusd with a shared secret, and `post-finish` authorizes
   the uploading user against the target resource and validates the storage key before it copies
   or deletes anything in storage.
+- Third-party simulcast stream keys are encrypted at rest with AES-256-GCM, the short key
+  prefix shown for a key of 8 characters or fewer no longer discloses the complete key, and the
+  creator streaming page no longer embeds the creator's stream key in the RTMP URL it displays:
+  the key is masked behind an explicit reveal/copy control while the URL keeps its `?key=` form
+  for OBS and SRS.
 - The API refuses to start without `SRS_CALLBACK_SECRET` outside development. An unset secret
   used to disable SRS callback authentication with only a warning, and only `NODE_ENV=production`
   refused the callbacks when they arrived, so a staging or undeclared environment accepted
