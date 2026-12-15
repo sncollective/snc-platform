@@ -28,6 +28,12 @@ import {
 import { checkCreatorPermission } from "./creator-team.js";
 import { config } from "../config.js";
 import { toISO } from "../lib/response-helpers.js";
+import {
+  deriveSimulcastStreamKeyPrefix,
+  encryptSimulcastStreamKey,
+  readStoredSimulcastStreamKey,
+} from "../lib/simulcast-crypto.js";
+import type { SimulcastKeyUnreadableError } from "../lib/simulcast-crypto.js";
 import { rootLogger } from "../logging/logger.js";
 import { assertRtmpHostResolvesPublicly } from "./simulcast-host.js";
 
@@ -35,15 +41,50 @@ const logger = rootLogger.child({ service: "simulcast" });
 
 // ── Response Transformer ──
 
+type UnreadableOperation = "list" | "update" | "forward";
+
+type DestinationRow = typeof simulcastDestinations.$inferSelect;
+
+function logUnreadableKey(
+  row: Pick<DestinationRow, "id" | "creatorId">,
+  operation: UnreadableOperation,
+  error: SimulcastKeyUnreadableError,
+): void {
+  logger.warn(
+    {
+      event: "simulcast_key_unreadable",
+      destinationId: row.id,
+      creatorId: row.creatorId,
+      operation,
+      reason: error.reason,
+    },
+    "A stored simulcast stream key is unreadable; its credential was not used",
+  );
+}
+
 function toDestinationResponse(
-  row: typeof simulcastDestinations.$inferSelect,
+  row: DestinationRow,
+  operation: "list" | "update",
+  submittedPlaintext?: string,
 ): SimulcastDestination {
+  let streamKeyPrefix = "";
+  if (submittedPlaintext !== undefined) {
+    streamKeyPrefix = deriveSimulcastStreamKeyPrefix(submittedPlaintext);
+  } else {
+    const storedKey = readStoredSimulcastStreamKey(row.streamKey, row.id, config);
+    if (storedKey.ok) {
+      streamKeyPrefix = deriveSimulcastStreamKeyPrefix(storedKey.value);
+    } else {
+      logUnreadableKey(row, operation, storedKey.error);
+    }
+  }
+
   return {
     id: row.id,
     platform: row.platform as SimulcastDestination["platform"],
     label: row.label,
     rtmpUrl: row.rtmpUrl,
-    streamKeyPrefix: row.streamKey.slice(0, 8),
+    streamKeyPrefix,
     isActive: row.isActive,
     creatorId: row.creatorId ?? null,
     createdAt: toISO(row.createdAt),
@@ -101,14 +142,21 @@ function checkDestinationPair(platform: string, rtmpUrl: string): Result<void> {
  *
  * Returns `NotFoundError` when no destination matches `scope`, and the `ValidationError`
  * of the address guard when the resulting pair fails it. No side effects beyond the row.
+ *
+ * A submitted `streamKey` is encrypted with `destinationId` as associated data before
+ * the statement runs, so a patch never stores plaintext and an encryption failure writes
+ * nothing. Without one, the stored key is neither selected nor rewritten.
  */
 async function patchDestination(
+  destinationId: string,
   scope: SQL | undefined,
   input: UpdateSimulcastDestination,
-): Promise<Result<typeof simulcastDestinations.$inferSelect>> {
+): Promise<Result<DestinationRow>> {
   const updates: Record<string, unknown> = { updatedAt: new Date() };
   if (input.label !== undefined) updates.label = input.label;
-  if (input.streamKey !== undefined) updates.streamKey = input.streamKey;
+  if (input.streamKey !== undefined) {
+    updates.streamKey = encryptSimulcastStreamKey(input.streamKey, destinationId, config);
+  }
   if (input.isActive !== undefined) updates.isActive = input.isActive;
 
   if (input.platform !== undefined || input.rtmpUrl !== undefined) {
@@ -146,7 +194,10 @@ async function patchDestination(
 
 // ── Admin CRUD ──
 
-/** List platform-level simulcast destinations (admin). */
+/**
+ * List platform-level simulcast destinations. Each row exposes at most the policy-derived
+ * key prefix; an unreadable stored key yields an empty prefix for that row alone.
+ */
 export async function listSimulcastDestinations(): Promise<
   Result<SimulcastDestination[]>
 > {
@@ -154,14 +205,16 @@ export async function listSimulcastDestinations(): Promise<
     .select()
     .from(simulcastDestinations)
     .where(isNull(simulcastDestinations.creatorId));
-  return ok(rows.map(toDestinationResponse));
+  return ok(rows.map((row) => toDestinationResponse(row, "list")));
 }
 
 /**
  * Create a platform simulcast destination. The address guard runs on the platform /
  * RTMP URL pair whatever the caller validated: it refuses, without writing, a URL the
  * syntactic guard rejects and a host that does not resolve to public addresses only.
- * Restarts playout forward after the row is written.
+ * The stream key is stored as an authenticated envelope. The success response is formed
+ * before playout forward restarts, so an unreadable stored key cannot fail after that
+ * side effect.
  */
 export async function createSimulcastDestination(
   input: CreateSimulcastDestination,
@@ -172,6 +225,7 @@ export async function createSimulcastDestination(
   if (!host.ok) return host;
 
   const id = randomUUID();
+  const streamKey = encryptSimulcastStreamKey(input.streamKey, id, config);
   const [inserted] = await db
     .insert(simulcastDestinations)
     .values({
@@ -179,30 +233,34 @@ export async function createSimulcastDestination(
       platform: input.platform,
       label: input.label,
       rtmpUrl: input.rtmpUrl,
-      streamKey: input.streamKey,
+      streamKey,
     })
     .returning();
 
   if (!inserted) return err(new AppError("INSERT_FAILED", "Failed to create destination", 500));
 
+  const response = toDestinationResponse(inserted, "update", input.streamKey);
   await restartPlayoutForward();
-  return ok(toDestinationResponse(inserted));
+  return ok(response);
 }
 
 /**
  * Update a platform simulcast destination. The platform / RTMP URL pair is checked
- * against the address guard as the row will hold it (see `patchDestination`). Restarts
- * playout forward only after a successful update.
+ * against the address guard as the row will hold it (see `patchDestination`). The
+ * response exposes at most the policy-derived key prefix: an unreadable stored key
+ * yields an empty prefix and a logged event rather than an error. Restarts playout
+ * forward only after the response is formed.
  */
 export async function updateSimulcastDestination(
   id: string,
   input: UpdateSimulcastDestination,
 ): Promise<Result<SimulcastDestination>> {
-  const patched = await patchDestination(eq(simulcastDestinations.id, id), input);
+  const patched = await patchDestination(id, eq(simulcastDestinations.id, id), input);
   if (!patched.ok) return patched;
 
+  const response = toDestinationResponse(patched.value, "update", input.streamKey);
   await restartPlayoutForward();
-  return ok(toDestinationResponse(patched.value));
+  return ok(response);
 }
 
 /** Delete a platform simulcast destination. Restarts playout forward. */
@@ -222,7 +280,11 @@ export async function deleteSimulcastDestination(
 
 // ── Creator-Scoped CRUD ──
 
-/** List simulcast destinations for a creator (owner or platform admin). */
+/**
+ * List simulcast destinations for a creator (owner or platform admin). Each row exposes at
+ * most the policy-derived key prefix; an unreadable stored key yields an empty prefix for
+ * that row alone and leaves the rest of the list intact.
+ */
 export async function listCreatorSimulcastDestinations(
   userId: string,
   creatorId: string,
@@ -235,7 +297,7 @@ export async function listCreatorSimulcastDestinations(
     .select()
     .from(simulcastDestinations)
     .where(eq(simulcastDestinations.creatorId, creatorId));
-  return ok(rows.map(toDestinationResponse));
+  return ok(rows.map((row) => toDestinationResponse(row, "list")));
 }
 
 /**
@@ -243,7 +305,8 @@ export async function listCreatorSimulcastDestinations(
  * (platform admins included). The address guard runs on the platform / RTMP URL pair
  * whatever the caller validated: it refuses, without writing, a URL the syntactic guard
  * rejects and a host that does not resolve to public addresses only, or a creator
- * already at the per-creator cap. Never restarts playout forward.
+ * already at the per-creator cap. The stream key is stored as an authenticated envelope
+ * and the response carries at most its policy-derived prefix. Never restarts playout forward.
  */
 export async function createCreatorSimulcastDestination(
   userId: string,
@@ -278,6 +341,7 @@ export async function createCreatorSimulcastDestination(
   }
 
   const id = randomUUID();
+  const streamKey = encryptSimulcastStreamKey(input.streamKey, id, config);
   const [inserted] = await db
     .insert(simulcastDestinations)
     .values({
@@ -285,7 +349,7 @@ export async function createCreatorSimulcastDestination(
       platform: input.platform,
       label: input.label,
       rtmpUrl: input.rtmpUrl,
-      streamKey: input.streamKey,
+      streamKey,
       creatorId,
     })
     .returning();
@@ -295,14 +359,15 @@ export async function createCreatorSimulcastDestination(
 
   // Creator forward changes apply on next stream — no SRS restart needed.
   // SRS on_forward fires per-publish, and kicking a creator's OBS would be disruptive.
-  return ok(toDestinationResponse(inserted));
+  return ok(toDestinationResponse(inserted, "update", input.streamKey));
 }
 
 /**
  * Update a creator's simulcast destination, for a caller holding `manageStreaming`
  * (platform admins included). The platform / RTMP URL pair is checked against the
  * address guard as the row will hold it (see `patchDestination`). A destination outside
- * `creatorId` reads as not found.
+ * `creatorId` reads as not found. The response exposes at most the policy-derived key
+ * prefix: an unreadable stored key yields an empty prefix and a logged event, never an error.
  */
 export async function updateCreatorSimulcastDestination(
   userId: string,
@@ -315,6 +380,7 @@ export async function updateCreatorSimulcastDestination(
   if (!access.ok) return access;
 
   const patched = await patchDestination(
+    destId,
     and(
       eq(simulcastDestinations.id, destId),
       eq(simulcastDestinations.creatorId, creatorId),
@@ -323,7 +389,7 @@ export async function updateCreatorSimulcastDestination(
   );
   if (!patched.ok) return patched;
 
-  return ok(toDestinationResponse(patched.value));
+  return ok(toDestinationResponse(patched.value, "update", input.streamKey));
 }
 
 /** Delete a creator's simulcast destination (owner or platform admin). */
@@ -362,6 +428,10 @@ export async function deleteCreatorSimulcastDestination(
  * A stored destination that fails the guard — a row saved before the guard covered
  * its spelling, or written outside the service — is left out with a warning, so SRS is
  * never handed it. Hosts are not resolved here.
+ *
+ * Each accepted row's key is read through its authenticated envelope, or through the
+ * controlled legacy read. A row whose key cannot be read is skipped with a logged event
+ * naming ids and the reason only; its valid siblings are still returned.
  */
 export async function getActiveSimulcastUrls(
   creatorId?: string,
@@ -400,7 +470,16 @@ export async function getActiveSimulcastUrls(
     return false;
   });
 
-  return forwardable.map((r) => `${r.rtmpUrl}/${r.streamKey}`);
+  const urls: string[] = [];
+  for (const row of forwardable) {
+    const storedKey = readStoredSimulcastStreamKey(row.streamKey, row.id, config);
+    if (!storedKey.ok) {
+      logUnreadableKey(row, "forward", storedKey.error);
+      continue;
+    }
+    urls.push(`${row.rtmpUrl}/${storedKey.value}`);
+  }
+  return urls;
 }
 
 // ── SRS Forward Restart ──

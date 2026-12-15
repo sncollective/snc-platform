@@ -88,6 +88,14 @@ afterEach(() => {
 
 // ── Helpers ──
 
+/** The fake keys the create endpoint hands back in these tests. */
+const CREATED_KEY = { name: "New Key", rawKey: "sk_test_stream_key" };
+const SECOND_KEY = { name: "Second Key", rawKey: "sk_second_raw_key_value" };
+const RAW_KEY = CREATED_KEY.rawKey;
+const SERVER_URL = "rtmp://stream.s-nc.tv/live";
+const OBS_STREAM_KEY = `livestream?key=${RAW_KEY}`;
+const MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+
 function makeKey(overrides: Record<string, unknown> = {}) {
   return {
     id: "key-1",
@@ -97,6 +105,31 @@ function makeKey(overrides: Record<string, unknown> = {}) {
     revokedAt: null,
     ...overrides,
   };
+}
+
+/** The text of every `<code>` element on the page, in document order. */
+function codeTexts(): string[] {
+  return Array.from(document.querySelectorAll("code")).map((node) => node.textContent ?? "");
+}
+
+/** A clipboard whose writes the test can read. */
+function mockClipboard() {
+  const mockWriteText = vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined);
+  Object.assign(navigator, { clipboard: { writeText: mockWriteText } });
+  return mockWriteText;
+}
+
+/** Create a key as the owner and wait for the one-time banner. */
+async function createKey(name: string, rawKey: string): Promise<void> {
+  mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+  mockCreateStreamKey.mockResolvedValue({ ...makeKey({ name }), rawKey });
+  mockFetchStreamKeys.mockResolvedValue({ keys: [] });
+
+  render(<StreamingPage />);
+
+  fireEvent.change(await screen.findByRole("textbox", { name: "Stream key name" }), { target: { value: name } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Key" }));
+  await screen.findByRole("button", { name: "Copy raw key" });
 }
 
 // ── Tests ──
@@ -177,32 +210,123 @@ describe("StreamingPage", () => {
     expect(screen.getByRole("button", { name: "Revoke key OBS Home" })).toBeInTheDocument();
   });
 
-  it("creates key and shows raw key banner", async () => {
-    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
-    mockCreateStreamKey.mockResolvedValue({
-      ...makeKey({ name: "New Key" }),
-      rawKey: "sk_abc123rawkey",
-    });
-    mockFetchStreamKeys.mockResolvedValue({ keys: [] });
+  it("masks a new key by default: neither the raw key nor `?key=` reaches the DOM", async () => {
+    await createKey("New Key", RAW_KEY);
 
-    render(<StreamingPage />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("textbox", { name: "Stream key name" })).toBeInTheDocument();
-    });
-
-    const input = screen.getByRole("textbox", { name: "Stream key name" });
-    fireEvent.change(input, { target: { value: "New Key" } });
-
-    const createBtn = screen.getByRole("button", { name: "Create Key" });
-    fireEvent.click(createBtn);
-
-    await waitFor(() => {
-      expect(screen.getByText("sk_abc123rawkey")).toBeInTheDocument();
-    });
-
-    expect(screen.getByText("New stream key (copy now):")).toBeInTheDocument();
+    // The banner is up, with the Server value visible and the OBS field masked.
+    expect(screen.getByText(SERVER_URL)).toBeInTheDocument();
+    expect(screen.getByText(MASK)).toBeInTheDocument();
+    for (const label of ["Copy Server URL", "Copy OBS Stream Key", "Copy raw key", "Reveal OBS stream key"]) {
+      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+    }
+    // Text, markup, and every attribute (title, aria-label included): a screenshot or
+    // screen share of the banner shows no credential.
+    expect(document.body.textContent).not.toContain(RAW_KEY);
+    expect(document.body.textContent).not.toContain("?key=");
+    expect(document.body.innerHTML).not.toContain(RAW_KEY);
+    expect(document.body.innerHTML).not.toContain("?key=");
     expect(mockCreateStreamKey).toHaveBeenCalledWith("creator-123", "New Key");
+  });
+
+  it("shows the Server value and copies exactly it, with no stream name or key", async () => {
+    const mockWriteText = mockClipboard();
+    await createKey("New Key", RAW_KEY);
+
+    expect(screen.getByText(SERVER_URL)).toHaveTextContent(/^rtmp:\/\/stream\.s-nc\.tv\/live$/);
+    fireEvent.click(screen.getByRole("button", { name: "Copy Server URL" }));
+
+    await waitFor(() => {
+      expect(mockWriteText).toHaveBeenCalledTimes(1);
+    });
+    expect(mockWriteText).toHaveBeenCalledWith(SERVER_URL);
+    expect(document.body.innerHTML).not.toContain(RAW_KEY);
+    expect(screen.getByText("Copied!")).toBeInTheDocument();
+  });
+
+  it("copies an OBS-compatible stream key while masked, without revealing it", async () => {
+    const mockWriteText = mockClipboard();
+    await createKey("New Key", RAW_KEY);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy OBS Stream Key" }));
+
+    await waitFor(() => {
+      expect(mockWriteText).toHaveBeenCalledWith(OBS_STREAM_KEY);
+    });
+    // The credential stays out of the DOM, and the value OBS publishes from it is the
+    // URL the on_publish callback parses the key from.
+    expect(document.body.textContent).not.toContain(RAW_KEY);
+    expect(document.body.innerHTML).not.toContain("?key=");
+    expect(screen.getByText(MASK)).toBeInTheDocument();
+    const copiedObsStreamKey = mockWriteText.mock.calls[0]?.[0] as string;
+    expect(`${SERVER_URL}/${copiedObsStreamKey}`).toBe(
+      `rtmp://stream.s-nc.tv/live/livestream?key=${RAW_KEY}`,
+    );
+  });
+
+  it("copies only the raw key on request, without revealing it", async () => {
+    const mockWriteText = mockClipboard();
+    await createKey("New Key", RAW_KEY);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy raw key" }));
+
+    await waitFor(() => {
+      expect(mockWriteText).toHaveBeenCalledWith(RAW_KEY);
+    });
+    expect(document.body.innerHTML).not.toContain(RAW_KEY);
+    expect(screen.getByText(MASK)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reveal OBS stream key" })).toBeInTheDocument();
+  });
+
+  it("reveals the OBS stream key only on request, and hides it again", async () => {
+    await createKey("New Key", RAW_KEY);
+
+    fireEvent.click(screen.getByRole("button", { name: "Reveal OBS stream key" }));
+
+    // The only place the key appears is the OBS stream-key field; Server never changes.
+    expect(codeTexts()).toEqual([SERVER_URL, OBS_STREAM_KEY]);
+    expect(screen.getByRole("button", { name: "Hide OBS stream key" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide OBS stream key" }));
+
+    expect(screen.queryByText(OBS_STREAM_KEY)).not.toBeInTheDocument();
+    expect(screen.getByText(MASK)).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain(RAW_KEY);
+    expect(document.body.innerHTML).not.toContain("?key=");
+  });
+
+  it("does not reveal the key when the clipboard is unavailable", async () => {
+    const mockWriteText = mockClipboard();
+    mockWriteText.mockRejectedValue(new Error("Clipboard access denied"));
+    await createKey("New Key", RAW_KEY);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy OBS Stream Key" }));
+
+    await waitFor(() => {
+      expect(mockWriteText).toHaveBeenCalledWith(OBS_STREAM_KEY);
+    });
+    // Masked as before; the explicit reveal remains the user's call.
+    expect(screen.getByText(MASK)).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain(RAW_KEY);
+    expect(document.body.innerHTML).not.toContain("?key=");
+    expect(screen.getByRole("button", { name: "Reveal OBS stream key" })).toBeInTheDocument();
+    expect(screen.queryByText("Copied!")).not.toBeInTheDocument();
+  });
+
+  it("resets the reveal state and clears the previous key when another key is created", async () => {
+    await createKey("First Key", RAW_KEY);
+    fireEvent.click(screen.getByRole("button", { name: "Reveal OBS stream key" }));
+    expect(screen.getByText(OBS_STREAM_KEY)).toBeInTheDocument();
+
+    mockCreateStreamKey.mockResolvedValue({ ...makeKey({ id: "key-2", name: SECOND_KEY.name }), rawKey: SECOND_KEY.rawKey });
+    fireEvent.change(screen.getByRole("textbox", { name: "Stream key name" }), { target: { value: SECOND_KEY.name } });
+    fireEvent.click(screen.getByRole("button", { name: "Create Key" }));
+
+    await screen.findByText(new RegExp(`Key "${SECOND_KEY.name}" created`));
+    expect(document.body.innerHTML).not.toContain(RAW_KEY);
+    expect(document.body.innerHTML).not.toContain(OBS_STREAM_KEY);
+    expect(screen.queryByText(`livestream?key=${SECOND_KEY.rawKey}`)).not.toBeInTheDocument();
+    expect(screen.getByText(MASK)).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("?key=");
   });
 
   it("renders next-publish semantics copy in simulcast section", async () => {
@@ -217,42 +341,6 @@ describe("StreamingPage", () => {
     expect(
       screen.getByText(/Changes apply the next time you start streaming/),
     ).toBeInTheDocument();
-  });
-
-  it("copies stream key to clipboard when copy button is clicked", async () => {
-    const mockWriteText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText: mockWriteText } });
-
-    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
-    mockCreateStreamKey.mockResolvedValue({
-      ...makeKey({ name: "OBS Home" }),
-      rawKey: "sk_rawkey_secret",
-    });
-    mockFetchStreamKeys.mockResolvedValue({ keys: [] });
-
-    render(<StreamingPage />);
-
-    await waitFor(() => {
-      expect(screen.getByRole("textbox", { name: "Stream key name" })).toBeInTheDocument();
-    });
-
-    const input = screen.getByRole("textbox", { name: "Stream key name" });
-    fireEvent.change(input, { target: { value: "OBS Home" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create Key" }));
-
-    // Banner appears with copy button
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Copy stream key to clipboard" })).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Copy stream key to clipboard" }));
-
-    await waitFor(() => {
-      expect(mockWriteText).toHaveBeenCalledWith("sk_rawkey_secret");
-    });
-
-    // Copied feedback state
-    expect(screen.getByRole("button", { name: "Copy stream key to clipboard" })).toHaveTextContent("Copied!");
   });
 
   it("confirm path: revoke confirmation dialog confirms revoke and shows success", async () => {

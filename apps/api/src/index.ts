@@ -11,6 +11,11 @@ import { sql } from "./db/connection.js";
 import { rootLogger } from "./logging/logger.js";
 import { eventBus } from "./services/event-bus.js";
 import { closeBrowserPdf } from "./services/browser-pdf.js";
+import { warnOnSimulcastKeyFallback } from "./lib/simulcast-crypto.js";
+
+// Once per process, before anything serves: says when a deployed environment is
+// encrypting simulcast stream keys with the key derived from BETTER_AUTH_SECRET.
+warnOnSimulcastKeyFallback(config, rootLogger);
 
 // ── Server ──
 

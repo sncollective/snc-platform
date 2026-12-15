@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { FeatureFlags } from "@snc/shared";
 
+import { decodeSimulcastEncryptionKey } from "./lib/simulcast-crypto.js";
+
 // ── Private Helpers ──
 
 const booleanFlag = z
@@ -80,6 +82,17 @@ export const ENV_SCHEMA = z.object({
   PLAYOUT_STREAM_KEY: z.string().min(1).optional(),
   SRS_CALLBACK_SECRET: z.string().min(32).optional(),
   PLAYOUT_CALLBACK_SECRET: z.string().min(32).optional(),
+  // Third-party simulcast credentials: dedicated AES-256 key, required in production.
+  SIMULCAST_ENCRYPTION_KEY: z.string().superRefine((value, ctx) => {
+    try {
+      decodeSimulcastEncryptionKey(value);
+    } catch {
+      ctx.addIssue({
+        code: "custom",
+        message: "SIMULCAST_ENCRYPTION_KEY must encode exactly 32 bytes as hex or canonical base64/base64url",
+      });
+    }
+  }).optional(),
   // Shared secret tusd appends to its hook URL (`?secret=`); required in production.
   TUSD_HOOK_SECRET: z.string().min(32).optional(),
   LIQUIDSOAP_API_URL: z.string().url().optional(),
@@ -120,7 +133,11 @@ export const ENV_SCHEMA = z.object({
     });
   }
 
-  for (const name of ["GARAGE_ADMIN_TOKEN", "PLAYOUT_CALLBACK_SECRET"] as const) {
+  for (const name of [
+    "GARAGE_ADMIN_TOKEN",
+    "PLAYOUT_CALLBACK_SECRET",
+    "SIMULCAST_ENCRYPTION_KEY",
+  ] as const) {
     if (!cfg[name]) {
       ctx.addIssue({
         code: "custom",

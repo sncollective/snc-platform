@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { Mock } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type {
@@ -363,5 +363,71 @@ describe("SimulcastDestinationManager – toggle active feedback", () => {
     });
 
     expect(mockToasterSuccess).not.toHaveBeenCalled();
+  });
+});
+
+describe("SimulcastDestinationManager – stream key display", () => {
+  // The manager never receives a third-party key, only the prefix the API derives.
+  // What it must get right is showing that prefix after a fixed mask, and treating
+  // an empty prefix (a short key, or one the API could not read) as an ordinary row.
+
+  const FIXED_MASK = "\u2022".repeat(8);
+
+  const renderCards = async (destinations: SimulcastDestination[]) => {
+    mockFetchDestinations.mockResolvedValue({ destinations });
+    render(
+      <SimulcastDestinationManager
+        fetchDestinations={mockFetchDestinations}
+        createDestination={mockCreateDestination}
+        updateDestination={mockUpdateDestination}
+        deleteDestination={mockDeleteDestination}
+        variant="list"
+      />,
+    );
+    return within(await screen.findByRole("list", { name: "Simulcast destinations" }));
+  };
+
+  it("renders a supplied prefix after the fixed mask, and nothing else", async () => {
+    const cards = await renderCards([makeDest({ streamKeyPrefix: "live_sk_r" })]);
+
+    const card = within(cards.getByRole("listitem", { name: "My Twitch" }));
+    expect(card.getByText("Stream Key")).toBeInTheDocument();
+    expect(card.getByText(`${FIXED_MASK}live_sk_r`)).toBeInTheDocument();
+  });
+
+  it("renders an empty prefix as the fixed mask alone, with no `undefined`", async () => {
+    const cards = await renderCards([makeDest({ streamKeyPrefix: "" })]);
+
+    const card = within(cards.getByRole("listitem", { name: "My Twitch" }));
+    expect(card.getByText(FIXED_MASK)).toBeInTheDocument();
+    expect(document.body.innerHTML).not.toContain("undefined");
+  });
+
+  it("keeps a row with an empty prefix rendered beside a healthy row, with every action usable", async () => {
+    const user = userEvent.setup();
+    const cards = await renderCards([
+      makeDest({ id: "dest-broken", label: "Broken", streamKeyPrefix: "" }),
+      makeDest({ id: "dest-healthy", label: "Healthy", streamKeyPrefix: "live_sk_r" }),
+    ]);
+    const broken = within(cards.getByRole("listitem", { name: "Broken" }));
+    const healthy = within(cards.getByRole("listitem", { name: "Healthy" }));
+    expect(broken.getByText(FIXED_MASK)).toBeInTheDocument();
+    expect(healthy.getByText(`${FIXED_MASK}live_sk_r`)).toBeInTheDocument();
+
+    await user.click(broken.getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => {
+      expect(mockUpdateDestination).toHaveBeenCalledWith("dest-broken", { isActive: false });
+    });
+
+    await user.click(broken.getByRole("button", { name: "Edit" }));
+    const form = within(screen.getByRole("form", { name: "Edit Destination" }));
+    // Edit stays write-only: the stored key is never placed in the form.
+    expect(form.getByLabelText("Stream Key (leave blank to keep existing)")).toHaveValue("");
+
+    await user.click(broken.getByRole("button", { name: "Delete" }));
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete destination" }));
+    await waitFor(() => {
+      expect(mockDeleteDestination).toHaveBeenCalledWith("dest-broken");
+    });
   });
 });

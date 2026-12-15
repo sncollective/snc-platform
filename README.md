@@ -285,6 +285,7 @@ bun run --filter @snc/e2e test
 | `bun run lint` | Lint all workspaces (via `tsc --noEmit`) |
 | `bun run --filter @snc/api db:generate` | Generate new Drizzle migration |
 | `bun run --filter @snc/api db:migrate` | Apply pending migrations |
+| `bun run --filter @snc/api db:encrypt-simulcast-keys -- [--apply | --check]` | Report, encrypt, or verify the third-party simulcast stream keys stored in the database (dry run by default; see [docs/streaming.md](docs/streaming.md)) |
 
 ## Environment Variables Reference
 
@@ -322,6 +323,7 @@ bun run --filter @snc/e2e test
 | `SRS_HLS_URL` | — | SRS HLS base URL (e.g., `https://stream.s-nc.tv/live`) |
 | `PLAYOUT_STREAM_KEY` | — | Stream key for Liquidsoap playout (validated by `on_publish` callback) |
 | `PLAYOUT_CALLBACK_SECRET` | — | Bearer secret for Liquidsoap callbacks and control calls; min 32 characters and required at startup in production |
+| `SIMULCAST_ENCRYPTION_KEY` | — | AES-256 key that encrypts third-party simulcast stream keys at rest: exactly 32 bytes as 64 hex characters or canonical base64/base64url (`openssl rand -hex 32`); required at startup in production. Development and test fall back to a key derived from `BETTER_AUTH_SECRET`; any other environment logs a startup warning without it. See [docs/streaming.md](docs/streaming.md) |
 | `LIQUIDSOAP_API_URL` | — | Liquidsoap control API URL |
 | `LIQUIDSOAP_RTMP_URL` | `rtmp://snc-liquidsoap:1936/live/stream` | Liquidsoap RTMP ingest URL |
 | `SRS_CALLBACK_SECRET` | — | Shared secret for SRS HTTP callback authentication; min 32 characters and required at startup unless `NODE_ENV=development` |

@@ -223,10 +223,11 @@ describe("GET /api/streaming/connect/twitch/callback", () => {
     );
 
     const location = res.headers.get("location");
-    expect(location).toContain("/creators/creator-1/manage/streaming");
-    expect(location).not.toContain(DESTINATION_NOT_CREATED_SEARCH_PARAM);
+    expect(location).toBe(STREAMING_PAGE);
+    expect(location).not.toContain("live_test_key");
     expect(mockRequestLogger.warn).not.toHaveBeenCalled();
     expect(mockRequestLogger.error).not.toHaveBeenCalled();
+    expect(loggedText()).not.toContain("live_test_key");
   });
 
   it("lands with the not-created flag and logs ids only when the destination is refused", async () => {
@@ -417,8 +418,11 @@ describe("GET /api/streaming/connect/youtube/callback", () => {
     );
 
     const location = res.headers.get("location");
-    expect(location).toContain("/creators/creator-1/manage/streaming");
-    expect(location).not.toContain(DESTINATION_NOT_CREATED_SEARCH_PARAM);
+    expect(location).toBe(STREAMING_PAGE);
+    expect(location).not.toContain("yt-stream-key");
+    expect(mockRequestLogger.warn).not.toHaveBeenCalled();
+    expect(mockRequestLogger.error).not.toHaveBeenCalled();
+    expect(loggedText()).not.toContain("yt-stream-key");
   });
 
   it("lands with the not-created flag when permission fails", async () => {

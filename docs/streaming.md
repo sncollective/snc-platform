@@ -44,7 +44,7 @@ SRS serves this as HLS at `/live`. Viewers connect, see whatever's playing. No i
 
 ### Creator goes live
 
-1. A creator points OBS at `rtmp://<server>/live/<stream-name>?key=<stream-key>`
+1. A creator fills in two OBS fields: **Server** `rtmp://<server>/live` and **Stream Key** `<stream-name>?key=<stream-key>`. OBS joins them and publishes to `rtmp://<server>/live/<stream-name>?key=<stream-key>`
 2. SRS receives the stream and fires `on_publish` → the API validates the stream key (SHA256 hash lookup), opens a session, and creates a live channel
 3. SRS fires `on_forward` → the API returns Liquidsoap's RTMP input URL
 4. SRS forwards the creator's stream to Liquidsoap
@@ -72,6 +72,34 @@ Destinations are managed by admins at `/admin/simulcast`. Adding or removing a d
 - A Twitch or YouTube destination stays on its platform's ingest domain whichever field a patch changes: a patch that moves only the URL is checked against the stored platform, and one that moves only the platform against the stored URL.
 
 The check runs again when SRS asks for forward URLs, so a destination stored before these rules existed is skipped rather than forwarded to. The name check has a limit in time: SRS resolves the hostname again when it connects, so a name whose answer changes between the two lookups is not caught by the API.
+
+**Stream keys at rest.** A destination's stream key is a credential for someone else's channel, so the platform treats it as write-only. The `stream_key` column never holds plaintext: every create, update, and Twitch or YouTube OAuth auto-create stores an authenticated envelope, `enc:v1:<iv>:<tag>:<ciphertext>` (base64url, 12-byte random IV, 16-byte tag), sealed with AES-256-GCM and bound to the destination's row id, so an envelope copied to another row does not authenticate.
+
+- **What management shows.** At most a prefix of the key: nothing at all for a key of eight characters or less, otherwise its first eight characters. There is no endpoint, reveal, or copy interface that returns a complete third-party key. The management page's edit form stays write-only: it starts blank and sends a key only when one is typed.
+- **Where plaintext is used.** In memory, in two places only: deriving that prefix for a management response, and composing the RTMP targets that the authenticated `on_forward` callback returns to SRS. Neither is logged; the `on_forward` log line carries ids and a count.
+- **An unreadable row degrades on its own.** A row whose stored value cannot be read — a tampered or malformed envelope, an unsupported version, or one sealed with a key that is no longer configured — never fails a whole operation. Each such event is logged as `simulcast_key_unreadable` with the destination id, creator id, operation, and a fixed reason; never a key, ciphertext, or URL.
+
+| Operation | Stored key unreadable |
+|---|---|
+| Admin or creator list | The list succeeds; that row shows an empty prefix and the rest keep theirs |
+| `PATCH` without a new key | Applied as requested; the response shows an empty prefix |
+| `PATCH` with a new key | Overwrites the stored value; this is the recovery path — re-enter the credential |
+| `DELETE` | Available, no key needed |
+| SRS `on_forward` | That destination is skipped; valid siblings, and the Liquidsoap target, are still returned |
+
+- **Key management.** `SIMULCAST_ENCRYPTION_KEY` is the encryption key: exactly 32 bytes, written as 64 hexadecimal characters or canonical base64/base64url, generated with `openssl rand -hex 32`. Any other value is refused at startup in every environment. Production refuses to start without it. Development and test derive a key from `BETTER_AUTH_SECRET` (HKDF-SHA256) and stay quiet; any other environment that runs on that derived fallback — including one with `NODE_ENV` unset, the default under node and bun — logs one `simulcast_key_fallback` warning at startup. Set the dedicated key on every deployed environment: it is not coupled to the auth secret, so the two can be rotated independently.
+- **Rotation and loss.** The format has one key and no key ring. Replacing `SIMULCAST_ENCRYPTION_KEY` makes every stored destination unreadable until a deliberate decrypt-with-old, re-encrypt-with-new procedure has run; changing the variable is not rotation. Back the key up with the same care as the database: without it, each destination must have its credential re-entered by hand, and until then it shows an empty prefix and is not forwarded.
+- **Legacy plaintext and the backfill.** Rows written before encryption existed hold legacy plaintext. They are still read for their prefix and still forwarded, so nothing stops at deployment, and reads never rewrite them. A key-changing update replaces one with an envelope. To convert the rest, run the maintenance command:
+
+```sh
+bun run --filter @snc/api db:encrypt-simulcast-keys            # dry run: counts only, writes nothing
+bun run --filter @snc/api db:encrypt-simulcast-keys -- --apply # encrypt each legacy row in place
+bun run --filter @snc/api db:encrypt-simulcast-keys -- --check # exit 1 while any legacy or unreadable row remains
+```
+
+It takes no other arguments. Each legacy row is encrypted under its own id in bounded batches, with a predicate on the value that was read, so a credential edited while the command runs is re-read rather than overwritten, up to three retries before the row is reported as a conflict. Valid envelopes are authenticated and left alone, so `--apply` is idempotent. Output is counts and ids, never stored values; the command exits non-zero when any row is unreadable or in conflict, and `--check` also fails while a legacy row remains. Run it with the same `SIMULCAST_ENCRYPTION_KEY` as the running API.
+
+Roll out in this order: store the key in the Forgejo repository secret and the target environment; deploy the code that reads legacy rows and writes envelopes; run `--apply`; run `--check` and require a zero exit. Old and new application workers must not run side by side once encrypted writes begin — the previous release reads an envelope as if it were the key — and rolling back to it after that point means restoring compatibility first, not just restarting the old binary.
 
 ## Playout Administration
 
@@ -211,6 +239,14 @@ Each callback URL in `srs.conf` carries `?secret=<SRS_CALLBACK_SECRET>`. The API
 ### Stream Keys
 
 Creators generate stream keys from their manage page. The raw key is shown once at creation and never stored. The database keeps a SHA256 hash and a short prefix for identification. When a stream connects, `on_publish` hashes the incoming key and looks up the match.
+
+The one-time banner after creation never puts the key inside a URL. It shows the OBS **Server** value, `rtmp://stream.s-nc.tv/live`, on its own, and the OBS **Stream Key** field as a fixed mask with three buttons:
+
+- **Copy Server URL** copies exactly `rtmp://stream.s-nc.tv/live`.
+- **Copy OBS Stream Key** copies `livestream?key=<key>` — the value OBS needs in its Stream Key field. A bare key there does not work: SRS passes the query string to the API, whose `on_publish` reads the key from `?key=`.
+- **Copy raw key** copies only the key, for other software.
+
+A **Reveal** / **Hide** toggle shows the OBS stream key on request; copying never reveals anything, and a failed clipboard copy leaves the mask in place. A screenshot or screen share right after creating a key therefore shows no credential. The active and revoked key lists show only each key's stored prefix.
 
 Playout uses a separate dedicated key (`PLAYOUT_STREAM_KEY` env var) that Liquidsoap includes when pushing to SRS.
 

@@ -625,6 +625,37 @@ describe("streaming routes", () => {
       expect(body.data.urls).toStrictEqual(["rtmp://live.twitch.tv/app/live_sk_test"]);
     });
 
+    it("logs the forward branch with a count only, never a URL or key", async () => {
+      // Same registry as the mounted routes: after the per-test module reset, the
+      // service logs through this instance.
+      const { rootLogger } = await import("../../src/logging/logger.js");
+      const info = vi.spyOn(rootLogger, "info");
+      mockDbSelectWhere
+        .mockReturnValueOnce([])
+        .mockReturnValueOnce([{ id: "channel-snctv" }]);
+      mockGetActiveSimulcastUrls.mockResolvedValue([
+        "rtmp://live.twitch.tv/app/live_sk_test",
+      ]);
+
+      const res = await ctx.app.request(
+        "/api/streaming/callbacks/on-forward",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(makeForwardBody("snc-tv")),
+        },
+      );
+
+      expect(res.status).toBe(200);
+      expect(info).toHaveBeenCalledWith(
+        { event: "on_forward_playout", clientId: "client-123", stream: "snc-tv", urlCount: 1 },
+        "on_forward playout branch",
+      );
+      const logged = JSON.stringify(info.mock.calls);
+      expect(logged).not.toContain("rtmp://");
+      expect(logged).not.toContain("live_sk_test");
+    });
+
     it("returns empty array for snc-tv when no active destinations", async () => {
       mockDbSelectWhere
         .mockReturnValueOnce([])
@@ -1042,6 +1073,37 @@ describe("streaming routes", () => {
         );
       });
 
+      it("returns 200 with a healthy row and a placeholder for a destination whose stored key is unreadable", async () => {
+        const healthy = {
+          id: "dest-1",
+          platform: "twitch",
+          label: "My Twitch",
+          rtmpUrl: "rtmp://live.twitch.tv/app",
+          streamKeyPrefix: "sk_test1",
+          isActive: true,
+          creatorId: CREATOR_ID,
+          createdAt: "2026-01-01T00:00:00.000Z",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        };
+        mockListCreatorSimulcastDestinations.mockResolvedValue({
+          ok: true,
+          value: [healthy, { ...healthy, id: "dest-2", label: "Broken", streamKeyPrefix: "" }],
+        });
+
+        const res = await ctx.app.request(
+          `/api/streaming/simulcast/${CREATOR_ID}`,
+        );
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.destinations.map((destination: { id: string; streamKeyPrefix: string }) => [destination.id, destination.streamKeyPrefix]))
+          .toEqual([["dest-1", "sk_test1"], ["dest-2", ""]]);
+        for (const destination of body.destinations) {
+          expect(destination).not.toHaveProperty("streamKey");
+          expect(destination).not.toHaveProperty("rawKey");
+        }
+      });
+
       it("returns 401 when unauthenticated", async () => {
         ctx.auth.user = null;
         ctx.auth.session = null;
@@ -1074,6 +1136,41 @@ describe("streaming routes", () => {
           validDestBody,
           expect.any(Array),
         );
+      });
+
+      it("returns only the key prefix and never echoes the submitted key", async () => {
+        const submittedKey = "live_sk_creator_secret_key";
+        mockCreateCreatorSimulcastDestination.mockResolvedValue({
+          ok: true,
+          value: {
+            id: DEST_ID,
+            platform: "twitch",
+            label: "My Twitch",
+            rtmpUrl: "rtmp://live.twitch.tv/app",
+            streamKeyPrefix: "live_sk_c",
+            isActive: true,
+            creatorId: CREATOR_ID,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+        });
+
+        const res = await ctx.app.request(
+          `/api/streaming/simulcast/${CREATOR_ID}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...validDestBody, streamKey: submittedKey }),
+          },
+        );
+
+        expect(res.status).toBe(201);
+        const text = await res.text();
+        expect(text).not.toContain(submittedKey);
+        const body = JSON.parse(text);
+        expect(body.destination.streamKeyPrefix).toBe("live_sk_c");
+        expect(body.destination).not.toHaveProperty("streamKey");
+        expect(body.destination).not.toHaveProperty("rawKey");
       });
 
       it("returns 401 when unauthenticated", async () => {
@@ -1110,6 +1207,77 @@ describe("streaming routes", () => {
           CREATOR_ID,
           DEST_ID,
           { isActive: false },
+          expect.any(Array),
+        );
+      });
+
+      it("returns 200 with an empty prefix for a non-key patch whose stored key is unreadable", async () => {
+        mockUpdateCreatorSimulcastDestination.mockResolvedValue({
+          ok: true,
+          value: {
+            id: DEST_ID,
+            platform: "twitch",
+            label: "My Twitch",
+            rtmpUrl: "rtmp://live.twitch.tv/app",
+            streamKeyPrefix: "",
+            isActive: false,
+            creatorId: CREATOR_ID,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+        });
+
+        const res = await ctx.app.request(
+          `/api/streaming/simulcast/${CREATOR_ID}/${DEST_ID}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ isActive: false }),
+          },
+        );
+
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.destination).toMatchObject({ id: DEST_ID, isActive: false, streamKeyPrefix: "" });
+      });
+
+      it("returns the replacement prefix for a key-changing patch and never echoes the new key", async () => {
+        const replacementKey = "live_sk_replacement_key";
+        mockUpdateCreatorSimulcastDestination.mockResolvedValue({
+          ok: true,
+          value: {
+            id: DEST_ID,
+            platform: "twitch",
+            label: "My Twitch",
+            rtmpUrl: "rtmp://live.twitch.tv/app",
+            streamKeyPrefix: "live_sk_r",
+            isActive: true,
+            creatorId: CREATOR_ID,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z",
+          },
+        });
+
+        const res = await ctx.app.request(
+          `/api/streaming/simulcast/${CREATOR_ID}/${DEST_ID}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ streamKey: replacementKey }),
+          },
+        );
+
+        expect(res.status).toBe(200);
+        const text = await res.text();
+        expect(text).not.toContain(replacementKey);
+        const body = JSON.parse(text);
+        expect(body.destination.streamKeyPrefix).toBe("live_sk_r");
+        expect(body.destination).not.toHaveProperty("streamKey");
+        expect(mockUpdateCreatorSimulcastDestination).toHaveBeenCalledWith(
+          expect.any(String),
+          CREATOR_ID,
+          DEST_ID,
+          { streamKey: replacementKey },
           expect.any(Array),
         );
       });

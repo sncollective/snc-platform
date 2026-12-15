@@ -1,9 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mockDispatchNotification = vi.fn();
+const mockGetActiveSimulcastUrls = vi.fn();
 const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
-const setupModule = async () => {
+/**
+ * Register the module's standing mocks, then any `overrides`, then import it fresh.
+ */
+const setupModule = async (overrides?: () => void) => {
   vi.doMock("../../src/config.js", () => ({
     config: {
       PLAYOUT_STREAM_KEY: undefined,
@@ -31,7 +35,7 @@ const setupModule = async () => {
     dispatchNotification: mockDispatchNotification,
   }));
   vi.doMock("../../src/services/simulcast.js", () => ({
-    getActiveSimulcastUrls: vi.fn().mockResolvedValue([]),
+    getActiveSimulcastUrls: mockGetActiveSimulcastUrls.mockResolvedValue([]),
   }));
   vi.doMock("../../src/services/stream-keys.js", () => ({
     lookupCreatorByKeyHash: vi.fn().mockResolvedValue({ creatorId: "creator-1", keyId: "key-1" }),
@@ -45,6 +49,7 @@ const setupModule = async () => {
     openSession: vi.fn().mockResolvedValue({ ok: true, value: { sessionId: "session-1" } }),
     closeSession: vi.fn().mockResolvedValue(undefined),
   }));
+  overrides?.();
 
   return await import("../../src/services/streaming-callbacks.js");
 };
@@ -52,6 +57,65 @@ const setupModule = async () => {
 afterEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
+});
+
+describe("handleSrsOnForward", () => {
+  const forwardBody = {
+    action: "on_forward" as const,
+    server_id: "srs-1",
+    client_id: "client-1",
+    ip: "127.0.0.1",
+    vhost: "__defaultVhost__",
+    app: "live",
+    tcUrl: "rtmp://stream.s-nc.tv/live",
+    stream: "livestream",
+    param: "?key=creator-raw-key",
+  };
+
+  it("returns the full forward targets SRS needs and logs a count only", async () => {
+    // on_forward is the authenticated exception to write-only keys: SRS needs the
+    // complete RTMP target to publish. What it logs is ids and how many targets, never
+    // a target (which carries the third-party key) or the publish key in `param`.
+    const creatorTarget = "rtmp://live.twitch.tv/app/live_sk_third_party_key";
+    const { handleSrsOnForward } = await setupModule(() => {
+      vi.doMock("../../src/config.js", () => ({
+        config: { LIQUIDSOAP_RTMP_URL: "rtmp://snc-liquidsoap:1936/live/stream" },
+      }));
+      vi.doMock("../../src/db/connection.js", () => ({
+        db: {
+          select: vi.fn().mockReturnValue({
+            from: vi.fn().mockReturnValue({
+              where: vi.fn().mockResolvedValue([{ creatorId: "creator-1" }]),
+            }),
+          }),
+        },
+      }));
+    });
+    // The module's standing mock resolves to no destinations; this publish has one.
+    mockGetActiveSimulcastUrls.mockResolvedValue([creatorTarget]);
+
+    const result = await handleSrsOnForward(forwardBody);
+
+    expect(mockGetActiveSimulcastUrls).toHaveBeenCalledWith("creator-1");
+    expect(result).toEqual({
+      status: 200,
+      body: { code: 0, data: { urls: ["rtmp://snc-liquidsoap:1936/live/stream", creatorTarget] } },
+    });
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      {
+        event: "on_forward_creator",
+        clientId: "client-1",
+        stream: "livestream",
+        creatorId: "creator-1",
+        urlCount: 2,
+      },
+      "on_forward creator branch",
+    );
+    const logged = JSON.stringify([mockLogger.info.mock.calls, mockLogger.warn.mock.calls]);
+    expect(logged).not.toContain("rtmp://");
+    expect(logged).not.toContain("live_sk_third_party_key");
+    expect(logged).not.toContain("creator-raw-key");
+  });
 });
 
 describe("handleSrsOnPublish", () => {

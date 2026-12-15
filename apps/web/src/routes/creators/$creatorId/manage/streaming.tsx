@@ -60,6 +60,19 @@ export const Route = createFileRoute(
   component: StreamingPage,
 });
 
+// ── OBS credentials ──
+
+/** The RTMP address OBS publishes to; the API's `SRS_RTMP_HOST` counterpart for creators. */
+const OBS_SERVER_URL = "rtmp://stream.s-nc.tv/live";
+/** What the one-time banner shows in place of the OBS stream key until the creator reveals it. */
+const OBS_STREAM_KEY_MASK = "••••••••••••";
+
+/**
+ * The value for OBS's Stream Key field: the stream name and the key as a query string.
+ * OBS sends them after the Server URL, and SRS hands the `?key=` part to `on_publish`.
+ */
+const obsStreamKeyOf = (rawKey: string): string => `livestream?key=${rawKey}`;
+
 // ── ConnectButton ──
 
 function ConnectButton({ platform, creatorId, label }: {
@@ -109,6 +122,7 @@ function StreamingPage(): React.ReactElement {
   const [newlyCreatedKey, setNewlyCreatedKey] = useState<StreamKeyCreatedResponse | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [keyCopied, setKeyCopied] = useState(false);
+  const [isNewKeyRevealed, setIsNewKeyRevealed] = useState(false);
   const [keyPendingRevoke, setKeyPendingRevoke] = useState<{ id: string; name: string } | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -136,6 +150,7 @@ function StreamingPage(): React.ReactElement {
     setSuccess("");
     setNewlyCreatedKey(null);
     setKeyCopied(false);
+    setIsNewKeyRevealed(false);
 
     try {
       const created = await createStreamKey(creatorId, newKeyName.trim());
@@ -150,14 +165,13 @@ function StreamingPage(): React.ReactElement {
     }
   };
 
-  const handleCopyKey = async (): Promise<void> => {
-    if (!newlyCreatedKey) return;
+  const handleCopyCredential = async (value: string): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(newlyCreatedKey.rawKey);
+      await navigator.clipboard.writeText(value);
       setKeyCopied(true);
       setTimeout(() => setKeyCopied(false), 2000);
     } catch {
-      // Clipboard unavailable — user can still select-all from the code element
+      // Clipboard failure never reveals the credential; explicit reveal remains available.
     }
   };
 
@@ -165,6 +179,7 @@ function StreamingPage(): React.ReactElement {
     setError("");
     setSuccess("");
     setNewlyCreatedKey(null);
+    setIsNewKeyRevealed(false);
 
     try {
       await revokeStreamKey(creatorId, keyId);
@@ -232,20 +247,63 @@ function StreamingPage(): React.ReactElement {
 
       {newlyCreatedKey && (
         <div className={styles.newKeyBanner} role="alert">
-          <p className={styles.newKeyLabel}>New stream key (copy now):</p>
-          <div className={styles.newKeyRow}>
-            <code className={styles.newKeyValue}>{newlyCreatedKey.rawKey}</code>
-            <button
-              type="button"
-              className={styles.copyKeyButton}
-              onClick={() => { void handleCopyKey(); }}
-              aria-label="Copy stream key to clipboard"
-            >
-              {keyCopied ? "Copied!" : "Copy"}
-            </button>
+          <p className={styles.newKeyLabel}>
+            New stream key — copy it now; it will not be available again.
+            {keyCopied && <span role="status"> Copied!</span>}
+          </p>
+
+          <div className={styles.credentialGroup}>
+            <span className={styles.credentialLabel} id="new-key-server-label">Server</span>
+            <div className={styles.newKeyRow}>
+              <code className={styles.newKeyValue}>{OBS_SERVER_URL}</code>
+              <button
+                type="button"
+                className={styles.copyKeyButton}
+                onClick={() => { void handleCopyCredential(OBS_SERVER_URL); }}
+              >
+                Copy Server URL
+              </button>
+            </div>
           </div>
+
+          <div className={styles.credentialGroup}>
+            <span className={styles.credentialLabel} id="new-key-obs-label">
+              Stream Key (OBS field)
+            </span>
+            <div className={styles.newKeyRow}>
+              {/* Masked until an explicit reveal; the key lives only in state and handlers. */}
+              <code className={styles.newKeyValue} aria-labelledby="new-key-obs-label">
+                {isNewKeyRevealed ? obsStreamKeyOf(newlyCreatedKey.rawKey) : OBS_STREAM_KEY_MASK}
+              </code>
+              <button
+                type="button"
+                className={styles.copyKeyButton}
+                onClick={() => { void handleCopyCredential(obsStreamKeyOf(newlyCreatedKey.rawKey)); }}
+              >
+                Copy OBS Stream Key
+              </button>
+            </div>
+            <div className={styles.credentialActions}>
+              <button
+                type="button"
+                className={styles.copyKeyButton}
+                onClick={() => { setIsNewKeyRevealed((revealed) => !revealed); }}
+              >
+                {isNewKeyRevealed ? "Hide OBS stream key" : "Reveal OBS stream key"}
+              </button>
+              <button
+                type="button"
+                className={styles.copyKeyButton}
+                onClick={() => { void handleCopyCredential(newlyCreatedKey.rawKey); }}
+              >
+                Copy raw key
+              </button>
+            </div>
+          </div>
+
           <p className={styles.newKeyHint}>
-            RTMP URL: <code>rtmp://stream.s-nc.tv/live/livestream?key={newlyCreatedKey.rawKey}</code>
+            Keep the Server and Stream Key as separate OBS fields. Use reveal only when you need
+            to inspect or manually select the credential; copying never reveals it.
           </p>
         </div>
       )}

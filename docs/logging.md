@@ -81,7 +81,7 @@ Current audit events:
 - Access and identity: `auth_failure`, `authz_denial`, `creator_authz_denial`, `creator_authz_admin_bypass`, `role_assigned`, `role_revoked`, `user_signup`, and `multipart_upload_ownership_refused` (a multipart follow-up whose `uploadId`, user, or key does not match a live session; logged because its response is a non-leaking 404, which `errorHandler` does not log).
 - Invites: `invite_created`, `invite_accepted`, and `invite_email_mismatch`.
 - Creator teams: `creator_member_added`, `creator_member_role_updated`, and `creator_member_removed`.
-- Streaming: `stream_key_created`, `stream_key_revoked`, and `simulcast_destination_refused` (a simulcast destination refused for its host, with `at` set to `save` or `forward`).
+- Streaming: `stream_key_created`, `stream_key_revoked`, `simulcast_destination_refused` (a simulcast destination refused for its host, with `at` set to `save` or `forward`), `simulcast_key_unreadable` (a stored simulcast stream key that could not be decrypted, with the destination id, creator id, `operation` of `list`, `update`, or `forward`, and a fixed `reason`), and `simulcast_key_fallback` (once at startup, when simulcast keys are encrypted with the key derived from `BETTER_AUTH_SECRET` outside development and test).
 - Chat: `chat_user_timed_out`, `chat_user_banned`, `chat_user_unbanned`, and `chat_slow_mode_updated`.
 - External-service security failures: `garage_admin_auth_failure` and `stripe_checkout_required_fields_missing`.
 

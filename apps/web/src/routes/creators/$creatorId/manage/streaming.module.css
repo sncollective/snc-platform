@@ -123,6 +123,24 @@
   margin-bottom: var(--space-sm);
 }
 
+.credentialGroup + .credentialGroup {
+  margin-top: var(--space-md);
+}
+
+.credentialLabel {
+  display: block;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  margin-bottom: var(--space-xs);
+}
+
+.credentialActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
 .newKeyValue {
   flex: 1;
   display: block;

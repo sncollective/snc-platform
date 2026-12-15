@@ -9,6 +9,7 @@ import { parseConfig, ENV_SCHEMA } from "../src/config.js";
 import {
   TEST_DATABASE_URL,
   TEST_BETTER_AUTH_SECRET,
+  TEST_SIMULCAST_ENCRYPTION_KEY,
 } from "./helpers/test-constants.js";
 
 const TEST_STRIPE_SECRET_KEY = "sk_test_mock_key_for_testing_only";
@@ -39,6 +40,7 @@ const PRODUCTION_ENV = {
   GARAGE_ADMIN_TOKEN: TEST_GARAGE_ADMIN_TOKEN,
   PLAYOUT_CALLBACK_SECRET: TEST_PLAYOUT_CALLBACK_SECRET,
   SRS_CALLBACK_SECRET: TEST_SRS_CALLBACK_SECRET,
+  SIMULCAST_ENCRYPTION_KEY: TEST_SIMULCAST_ENCRYPTION_KEY,
 };
 
 describe("parseConfig", () => {
@@ -124,6 +126,63 @@ describe("parseConfig", () => {
       vi.unstubAllEnvs();
       vi.resetModules();
     }
+  });
+
+  it("requires SIMULCAST_ENCRYPTION_KEY at startup in production", () => {
+    expect(() => parseConfig({
+      ...PRODUCTION_ENV,
+      SIMULCAST_ENCRYPTION_KEY: undefined,
+    })).toThrow("SIMULCAST_ENCRYPTION_KEY is required when NODE_ENV=production");
+  });
+
+  it("allows the non-production simulcast HKDF fallback when the key is absent", () => {
+    for (const NODE_ENV of ["development", "test", "staging", undefined]) {
+      expect(parseConfig({
+        ...BASE_ENV,
+        NODE_ENV,
+        SRS_CALLBACK_SECRET: TEST_SRS_CALLBACK_SECRET,
+      }).SIMULCAST_ENCRYPTION_KEY).toBeUndefined();
+    }
+  });
+
+  // Empty, malformed, non-canonical, and wrong-length values: an unset key falls back
+  // to HKDF outside production, but a set key that is not exactly 32 bytes never does.
+  const INVALID_SIMULCAST_KEYS = [
+    "",
+    "not-a-key",
+    "00".repeat(31),
+    "00".repeat(33),
+    `${"A".repeat(43)}==`,
+    `${"A".repeat(42)}B=`,
+    `${"A".repeat(42)}B`, // non-canonical trailing bits in the final base64url character
+    "g".repeat(64),
+  ];
+
+  it.each(INVALID_SIMULCAST_KEYS)(
+    "rejects a malformed simulcast key outside production instead of falling back: %j",
+    (value) => {
+      expect(() => parseConfig({ ...BASE_ENV, SIMULCAST_ENCRYPTION_KEY: value })).toThrow(
+        "SIMULCAST_ENCRYPTION_KEY must encode exactly 32 bytes",
+      );
+    },
+  );
+
+  it.each(INVALID_SIMULCAST_KEYS)(
+    "rejects a malformed simulcast key in production: %j",
+    (value) => {
+      expect(() => parseConfig({ ...PRODUCTION_ENV, SIMULCAST_ENCRYPTION_KEY: value })).toThrow(
+        "SIMULCAST_ENCRYPTION_KEY",
+      );
+    },
+  );
+
+  it.each([
+    TEST_SIMULCAST_ENCRYPTION_KEY,
+    Buffer.alloc(32, 7).toString("base64"),
+    Buffer.alloc(32, 7).toString("base64url"),
+  ])("accepts 32-byte simulcast keys in supported encodings", (value) => {
+    expect(parseConfig({ ...BASE_ENV, SIMULCAST_ENCRYPTION_KEY: value }).SIMULCAST_ENCRYPTION_KEY)
+      .toBe(value);
   });
 
   it("accepts the explicitly configured production service secrets", () => {
@@ -425,5 +484,7 @@ describe("committed env template", () => {
     expect(result.IMGPROXY_URL).toBe("http://localhost:8081");
     expect(result.IMGPROXY_KEY).toBeUndefined();
     expect(result.IMGPROXY_SALT).toBeUndefined();
+    // The simulcast key stays commented out: development runs on the HKDF fallback.
+    expect(result.SIMULCAST_ENCRYPTION_KEY).toBeUndefined();
   });
 });

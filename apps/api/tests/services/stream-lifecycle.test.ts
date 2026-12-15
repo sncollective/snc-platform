@@ -136,4 +136,19 @@ describe("extractStreamKey", () => {
     // distinct from a missing key (null). The route layer rejects empty keys downstream.
     expect(extractStreamKey("?key=")).toBe("");
   });
+
+  it("recovers the creator's key from the publish OBS produces from separate Server and Stream Key fields", () => {
+    // The streaming page gives OBS `rtmp://stream.s-nc.tv/live` as Server and
+    // `livestream?key=<rawKey>` as Stream Key. OBS joins them with a slash, SRS splits
+    // the result into `stream` and `param`, and this lookup must return the raw key.
+    const rawKey = "sk_creator_raw_key_value";
+    const publishUrl = new URL(`rtmp://stream.s-nc.tv/live/livestream?key=${rawKey}`);
+
+    const stream = publishUrl.pathname.split("/").at(-1);
+    expect(stream).toBe("livestream");
+    expect(extractStreamKey(publishUrl.search)).toBe(rawKey);
+
+    // A bare key in the Stream Key field reaches this lookup as no key at all.
+    expect(extractStreamKey("")).toBeNull();
+  });
 });

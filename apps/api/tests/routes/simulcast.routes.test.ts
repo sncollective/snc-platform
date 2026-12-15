@@ -3,6 +3,11 @@ import { describe, it, expect, vi } from "vitest";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser, makeMockSession } from "../helpers/auth-fixtures.js";
 
+// The service decides what a stored key exposes; the route decides what reaches the
+// client. These tests pin the second half: only `streamKeyPrefix` is serialized, the
+// submitted key is never echoed, and a row whose key cannot be read is returned as a
+// placeholder rather than failing the request.
+
 // ── Mock Fns ──
 
 const mockListSimulcastDestinations = vi.fn();
@@ -93,6 +98,28 @@ describe("simulcast routes", () => {
       expect(body.destinations).toStrictEqual([]);
     });
 
+    it("returns 200 and only prefixes when one destination's stored key is unreadable", async () => {
+      // The service isolates the unreadable row: healthy rows keep their policy-derived
+      // prefix and the broken one comes back with an empty prefix, in the same response.
+      mockListSimulcastDestinations.mockResolvedValue({
+        ok: true,
+        value: [makeDestination({ id: "dest-healthy" }), makeDestination({ id: "dest-broken", streamKeyPrefix: "" })],
+      });
+
+      const res = await ctx.app.request("/api/simulcast");
+
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      const body = JSON.parse(text);
+      expect(body.destinations).toHaveLength(2);
+      expect(body.destinations.map((destination: { id: string; streamKeyPrefix: string }) => [destination.id, destination.streamKeyPrefix]))
+        .toEqual([["dest-healthy", "sk_test1"], ["dest-broken", ""]]);
+      for (const destination of body.destinations) {
+        expect(destination).not.toHaveProperty("streamKey");
+        expect(destination).not.toHaveProperty("rawKey");
+      }
+    });
+
     it("returns 401 for unauthenticated requests", async () => {
       ctx.auth.user = null;
       ctx.auth.session = null;
@@ -130,6 +157,27 @@ describe("simulcast routes", () => {
       const body = await res.json();
       expect(body.destination.id).toBe("dest-1");
       expect(mockCreateSimulcastDestination).toHaveBeenCalledWith(validBody);
+    });
+
+    it("returns only the key prefix and never echoes the submitted key", async () => {
+      mockCreateSimulcastDestination.mockResolvedValue({
+        ok: true,
+        value: makeDestination({ streamKeyPrefix: "" }),
+      });
+
+      const res = await ctx.app.request("/api/simulcast", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(validBody),
+      });
+
+      expect(res.status).toBe(201);
+      const text = await res.text();
+      expect(text).not.toContain(validBody.streamKey);
+      const body = JSON.parse(text);
+      expect(body.destination.streamKeyPrefix).toBe("");
+      expect(body.destination).not.toHaveProperty("streamKey");
+      expect(body.destination).not.toHaveProperty("rawKey");
     });
 
     it("returns 400 on invalid input (missing streamKey)", async () => {
@@ -193,6 +241,45 @@ describe("simulcast routes", () => {
       const body = await res.json();
       expect(body.destination.label).toBe("Updated Label");
       expect(mockUpdateSimulcastDestination).toHaveBeenCalledWith("dest-1", { label: "Updated Label", isActive: false });
+    });
+
+    it("returns 200 with an empty prefix for a non-key patch whose stored key is unreadable", async () => {
+      mockUpdateSimulcastDestination.mockResolvedValue({
+        ok: true,
+        value: makeDestination({ label: "Renamed", streamKeyPrefix: "" }),
+      });
+
+      const res = await ctx.app.request("/api/simulcast/dest-1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ label: "Renamed" }),
+      });
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.destination).toMatchObject({ id: "dest-1", label: "Renamed", streamKeyPrefix: "" });
+    });
+
+    it("returns the replacement prefix for a key-changing patch and never echoes the new key", async () => {
+      const replacementKey = "live_sk_replacement_key";
+      mockUpdateSimulcastDestination.mockResolvedValue({
+        ok: true,
+        value: makeDestination({ streamKeyPrefix: "live_sk_r" }),
+      });
+
+      const res = await ctx.app.request("/api/simulcast/dest-1", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ streamKey: replacementKey }),
+      });
+
+      expect(res.status).toBe(200);
+      const text = await res.text();
+      expect(text).not.toContain(replacementKey);
+      const body = JSON.parse(text);
+      expect(body.destination.streamKeyPrefix).toBe("live_sk_r");
+      expect(body.destination).not.toHaveProperty("streamKey");
+      expect(mockUpdateSimulcastDestination).toHaveBeenCalledWith("dest-1", { streamKey: replacementKey });
     });
 
     it("returns 400 and does not update when a built-in destination is patched to a private RTMP URL", async () => {

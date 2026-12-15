@@ -9,6 +9,15 @@ export const TEST_DATABASE_URL = "postgres://test:test@localhost:5432/test";
 export const TEST_BETTER_AUTH_SECRET =
   "test-secret-that-is-at-least-thirty-two-characters";
 
+/**
+ * Fixed 32-byte key for deterministic simulcast envelope tests: the 32-character
+ * fixture text below, as 64 hexadecimal characters.
+ */
+export const TEST_SIMULCAST_ENCRYPTION_KEY = Buffer.from(
+  "snc simulcast unit-test key 32b!",
+  "utf8",
+).toString("hex");
+
 /** SRS API URL for unit test config mocks. */
 export const TEST_SRS_API_URL = "http://srs.test:1985";
 
@@ -36,6 +45,7 @@ export const makeTestConfig = (overrides?: Partial<Config>): Config => (({
   CORS_ORIGIN: "http://localhost:3080",
   BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
   BETTER_AUTH_URL: "http://localhost:3080",
+  SIMULCAST_ENCRYPTION_KEY: TEST_SIMULCAST_ENCRYPTION_KEY,
   AUTH_RATE_LIMIT_PROFILE: "strict",
   TEST_CONTROL_PROFILE: "disabled",
   TEST_CONTROL_SECRET: "test-control-secret-minimum-32-chars",

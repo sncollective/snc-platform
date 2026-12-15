@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { creatorProfiles } from "../../src/db/schema/creator.schema.js";
 import { users, userRoles } from "../../src/db/schema/user.schema.js";
 import { runDemoSeedCheck } from "../../src/scripts/seed-demo-check.js";
+import { TEST_SIMULCAST_ENCRYPTION_KEY } from "../helpers/test-constants.js";
 
 type CheckDatabase = Parameters<typeof runDemoSeedCheck>[0];
 type QueryCondition = Parameters<PgDialect["sqlToQuery"]>[0];
@@ -236,6 +237,9 @@ describe("seed-demo production guard", () => {
       SRS_CALLBACK_SECRET: "test-srs-callback-secret-minimum-32-chars",
       GARAGE_ADMIN_TOKEN: "test-garage-admin-token",
       PLAYOUT_CALLBACK_SECRET: "test-playout-callback-secret-minimum-32-chars",
+      // A complete production configuration, so the script reaches its own guard
+      // instead of failing at config validation one required variable earlier.
+      SIMULCAST_ENCRYPTION_KEY: TEST_SIMULCAST_ENCRYPTION_KEY,
       IMGPROXY_KEY: "test-imgproxy-key",
       IMGPROXY_SALT: "test-imgproxy-salt",
     };
