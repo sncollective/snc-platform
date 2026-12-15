@@ -96,13 +96,13 @@ Join-page config routes are creator-management routes under `/api/creators`. Pub
 | `GET` | `/api/creators/:creatorId/join-config` | required | `editProfile` | Read the creator's join-page config. Returns defaults when no `creator_join_configs` row exists. |
 | `PATCH` | `/api/creators/:creatorId/join-config` | required | `editProfile` | Upsert join-page config fields: `incentiveText`, `showSncExplainer`, `showSubscribeCta`. |
 | `GET` | `/api/join/:handleOrId` | none | -- | Public join-page payload for an active creator by handle or ID. Includes creator identity/images, join config, follower count, creator plans, and S/NC plans. |
-| `POST` | `/api/join/:creatorId/complete` | required | -- | Complete a join action for the authenticated user. Requires explicit consent and the current privacy-policy version; follows the creator and records consent. |
+| `POST` | `/api/join/:creatorId/complete` | required | -- | Complete a join action for the authenticated user. Requires `consent: true`, the current privacy-policy version and the current join `consentTextVersion`; anything else is a 400. Follows the creator and records consent. |
 
 **Manage QR/link flow.** Creators manage the join page at `/creators/:creatorId/manage/join`. The page builds a public URL at `/join/<creatorId-or-handle-route-param>`, renders a QR code as SVG, offers copy/print actions, and lets the creator edit the incentive line plus the S/NC explainer and subscription CTA toggles. Saving calls `PATCH /api/creators/:creatorId/join-config`; reading calls `GET /api/creators/:creatorId/join-config`.
 
-**Public join flow.** `/join/$handle` loads `GET /api/join/:handleOrId`. Logged-in users can one-tap follow. Logged-out users enter name, email, and email-contact consent, receive an email OTP through the auth client, verify the OTP, then the client updates their display name and posts `POST /api/join/:creatorId/complete`. After joining, the page offers notification preferences for `go_live` and `new_content`, then optionally shows the S/NC explainer and creator subscription plans according to the join config.
+**Public join flow.** `/join/$handle` loads `GET /api/join/:handleOrId`. Logged-in users can one-tap follow. Logged-out users enter name, email, and email-contact consent, receive an email OTP through the auth client, verify the OTP, then the client updates their display name and posts `POST /api/join/:creatorId/complete`. The consent checkbox renders its copy from the shared `CONSENT_TEXT_REGISTRY` (`packages/shared/src/consent.ts`), and the completion post names that entry by its key as `consentTextVersion`. After joining, the page offers notification preferences for `go_live` and `new_content`, then optionally shows the S/NC explainer and creator subscription plans according to the join config.
 
-**Follower and consent effects.** `completeJoin()` validates the creator, calls `followCreator()` for the authenticated user, then appends a `consent_log` row with `consent_type = "email-contact"`, the submitted `policy_version`, and `source = "join:<creatorId>"`. Follow is idempotent through the follow service; consent capture is append-only.
+**Follower and consent effects.** `completeJoin()` first refuses any `consentTextVersion` other than the current join version with a 400 `VALIDATION_ERROR`, before it reads or writes anything. It then validates the creator, requires a verified email, calls `followCreator()` for the authenticated user, and appends a `consent_log` row with `consent_type = "email-contact"`, the submitted `policy_version`, the accepted `consent_text_version`, and `source = "join:<creatorId>"`. Follow is idempotent through the follow service; consent capture is append-only.
 
 **Permission model.** Join config editing uses `requireCreatorPermission(..., "editProfile", roles)`: owners and editors can edit; viewers cannot. Platform admins bypass creator permission checks through the standard creator-team permission service.
 
@@ -152,10 +152,13 @@ Primary key: `(creator_id, user_id)`. Indexes: `(user_id, role)` and `(creator_i
 | `user_id` | `text` NOT NULL FK | References `users.id` ON DELETE CASCADE |
 | `consent_type` | `text` NOT NULL | Join-page completion writes `email-contact`. |
 | `policy_version` | `text` NOT NULL | Must match the submitted privacy-policy version. |
+| `consent_text_version` | `text` | Nullable. Key of the exact consent-checkbox copy the user was shown, resolved through `CONSENT_TEXT_REGISTRY`. Null only for captures recorded before the registry existed. |
 | `source` | `text` NOT NULL | Join-page completion writes `join:<creatorId>`. |
 | `captured_at` | `timestamptz` NOT NULL | |
 
 Index: `consent_log_user_idx` on `user_id`.
+
+`CONSENT_TEXT_REGISTRY` (`packages/shared/src/consent.ts`) maps each version key to the copy the consent checkbox renders, so the web UIs and the log share one source and a row can be reconstructed as the text that was shown. Join-page completion writes `CURRENT_JOIN_CONSENT_TEXT_VERSION` with `source = "join:<creatorId>"`; the live-page notify-me flow (`POST /api/notify-when-live`) writes `CURRENT_NOTIFY_CONSENT_TEXT_VERSION` with `source = "notify:<channelId>"`. Each surface accepts only its own current key: a registered key that belongs to the other surface is refused with a 400 `VALIDATION_ERROR` by the route schema and again by the service, before anything is read or written. Validating registry membership alone is rejected because it would record consent to copy that surface never showed.
 
 Schema sources: `apps/api/src/db/schema/creator.schema.ts`, `apps/api/src/db/schema/consent.schema.ts`
 

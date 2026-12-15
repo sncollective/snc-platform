@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
-import { CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION, CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
 
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser } from "../helpers/auth-fixtures.js";
@@ -96,6 +96,24 @@ describe("POST /api/notify-when-live", () => {
       expect(mockSubscribe).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects the registered join-surface consent text version", async () => {
+    const res = await post({
+      ...validSubscribeBody(),
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
+    });
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body).toStrictEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Request validation failed",
+        details: [{ path: ["consentTextVersion"], message: "Invalid value" }],
+      },
+    });
+    expect(mockSubscribe).not.toHaveBeenCalled();
+  });
 
   it("rejects a missing consentTextVersion", async () => {
     const res = await post({ channelId: "ch-1", consent: true });

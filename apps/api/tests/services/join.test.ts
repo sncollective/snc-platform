@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-import { CURRENT_JOIN_CONSENT_TEXT_VERSION } from "@snc/shared";
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION, CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
 
 // ── Mock DB Chains ──
 
@@ -98,6 +98,26 @@ describe("completeJoin", () => {
       expect(result.error.statusCode).toBe(400);
     }
     expect(mockFindCreatorProfile).not.toHaveBeenCalled();
+    expect(mockFollowCreator).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 without touching the database for the notify-when-live surface's registered consent text version", async () => {
+    const { completeJoin } = await setupService();
+
+    const result = await completeJoin(
+      "user-123",
+      "creator-123",
+      "policy-2026-06-15",
+      CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("VALIDATION_ERROR");
+    expect(result.error.statusCode).toBe(400);
+    expect(mockFindCreatorProfile).not.toHaveBeenCalled();
+    expect(mockSelect).not.toHaveBeenCalled();
     expect(mockFollowCreator).not.toHaveBeenCalled();
     expect(mockInsert).not.toHaveBeenCalled();
   });

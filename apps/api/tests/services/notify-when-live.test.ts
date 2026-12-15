@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION, CURRENT_NOTIFY_CONSENT_TEXT_VERSION } from "@snc/shared";
 
 const mockSubscriptionValues = vi.fn();
 const mockSubscriptionConflict = vi.fn();
@@ -93,6 +93,24 @@ describe("subscribeToChannel", () => {
       expect(result.error.code).toBe("VALIDATION_ERROR");
       expect(result.error.statusCode).toBe(400);
     }
+    expect(mockSelect).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 without touching the database for the join surface's registered consent text version", async () => {
+    const { subscribeToChannel } = await setupService();
+
+    const result = await subscribeToChannel(
+      "user-123",
+      "channel-123",
+      "policy-2026-06-15",
+      CURRENT_JOIN_CONSENT_TEXT_VERSION,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error.code).toBe("VALIDATION_ERROR");
+    expect(result.error.statusCode).toBe(400);
     expect(mockSelect).not.toHaveBeenCalled();
     expect(mockInsert).not.toHaveBeenCalled();
   });
