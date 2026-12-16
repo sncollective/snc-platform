@@ -208,10 +208,14 @@ class Worker:
     ) -> dict[str, Any]:
         """Read a no-follow staged request and always atomically write a report."""
         started = time.monotonic()
+        raw_job: Mapping[str, Any] = {}
         try:
-            job = self._validate_job(read_json_regular(work_dir / "job.json", MAX_STAGED_JSON_BYTES))
+            loaded = read_json_regular(work_dir / "job.json", MAX_STAGED_JSON_BYTES)
+            if isinstance(loaded, dict):
+                raw_job = loaded
+            job = self._validate_job(loaded)
         except PhotoTreatmentError as error:
-            report = _failure_report({}, error, started)
+            report = _failure_report(raw_job, error, started)
             atomic_write_json(output_dir / "report.json", report)
             return report
         return self.execute_job(job, work_dir, output_dir, fail_fast=fail_fast, lock_timeout_s=lock_timeout_s)
@@ -333,7 +337,7 @@ class Worker:
         )
         rgb = np.asarray(image, dtype=np.uint8)
         mask = self._mask_override(job, work_dir, rgb.shape[:2])
-        if mask is None:
+        if mask is None and recipe["cut_profile"] != "frame":
             mask = self._cached_mask(job, work_dir, rgb.shape[:2])
         if mask is None:
             staged_provider = (
@@ -354,7 +358,7 @@ class Worker:
             mask_source = "mask-override"
         engine = MediumEngine(recipe["palette"], strict_native_engines=self._strict(job))
         composed = compose_photo(
-            rgb, mask, recipe, output_dir=output_dir / "artifacts", engine=engine,
+            rgb, mask, {**recipe, "cut_profile": cut_profile}, output_dir=output_dir / "artifacts", engine=engine,
             seed=derive_seed_u31({**recipe["seed_input"], "source_sha256": source_hash}),
             stem="subject-cutout", overwrite=True,
         )
@@ -410,7 +414,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         report = Worker().execute_paths(args.work_dir, args.output_dir, fail_fast=args.wait_lock <= 0, lock_timeout_s=args.wait_lock)
     except WorkerBusyError as error:
-        report = _failure_report({}, error, time.monotonic())
+        try:
+            loaded = read_json_regular(args.work_dir / "job.json", MAX_STAGED_JSON_BYTES)
+            job = loaded if isinstance(loaded, dict) else {}
+        except PhotoTreatmentError:
+            job = {}
+        report = _failure_report(job, error, time.monotonic())
         atomic_write_json(args.output_dir / "report.json", report)
     return 0 if report["status"] == "ok" else 1
 

@@ -179,10 +179,19 @@ class MediumEngine:
         if selected in ("didder", "gimp-console", "gmic"):
             if selected != native:
                 raise EngineSubprocessError("ENGINE_FAILED", "The selected native engine does not back this medium", {"medium": medium, "engine": selected})
-            image = self._render_native(selected, medium, rgb, merged, medium_color, seed)
-            return MediumResult(image, selected)
-        if self.strict_native_engines and native is not None and medium_engine == "auto":
-            raise EngineSubprocessError("ENGINE_BINARY_MISSING", "A required native print engine is unavailable", {"medium": medium, "engine": native})
+            try:
+                image = self._render_native(selected, medium, rgb, merged, medium_color, seed)
+            except EngineSubprocessError as error:
+                automatic_fallback = (
+                    error.code == "ENGINE_BINARY_MISSING"
+                    and medium_engine == "auto"
+                    and not self.strict_native_engines
+                )
+                if not automatic_fallback:
+                    raise
+            else:
+                return MediumResult(image, selected)
+            selected = "numpy"
         if selected not in ("numpy", "clean-room"):
             raise EngineSubprocessError("ENGINE_FAILED", "Unknown medium engine", {"engine": selected})
         image = self._render_numpy(medium, rgb, merged, medium_color, seed, clean_room=selected == "clean-room")
@@ -272,7 +281,7 @@ class MediumEngine:
                 model = "cmyk" if medium == "cmyk-newsprint" else "black-on-white"
                 config = root / "gimp-job.json"
                 config.write_text(json.dumps({
-                    "input": str(source), "output": str(partial), "model": model,
+                    "input": str(source), "output": str(partial), "color-model": model,
                     "period": float(dials["period"]), "angle": float(dials["angle"]), "pattern": dials["pattern"],
                 }), encoding="utf-8")
                 script = (

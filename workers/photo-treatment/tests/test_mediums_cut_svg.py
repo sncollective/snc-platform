@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from snc_photo_treatment.cli import main as cli_main
+from snc_photo_treatment.cli import _dial_overrides, build_parser, main as cli_main
 from snc_photo_treatment.compose import compose_photo
 from snc_photo_treatment.cut import (
     cut_printed_sheet,
@@ -24,7 +24,15 @@ from snc_photo_treatment.cut import (
 from snc_photo_treatment.errors import EngineSubprocessError, SvgLimitError
 from snc_photo_treatment.mediums import MediumEngine, error_diffusion_quantize
 from snc_photo_treatment.routing import filter_mediums, seed_for_variant
-from snc_photo_treatment.schema import CUT_MODES, MEDIUM_IDS, parse_look_recipe, resolve_palette
+from snc_photo_treatment.schema import (
+    CORE_TOKEN_REFS,
+    CUT_MODES,
+    MEDIUM_IDS,
+    STRICT_HEX_RE,
+    TOKEN_PARAMETERIZED_MEDIUM_IDS,
+    parse_look_recipe,
+    resolve_palette,
+)
 
 from support import make_palette, make_recipe, synthetic_photo
 
@@ -69,6 +77,72 @@ class MediumTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "ENGINE_BINARY_MISSING")
         fallback = engine.render("bw-zine", self.rgb, medium_engine="numpy")
         self.assertEqual(fallback.resolved_engine, "numpy")
+
+    def test_non_strict_auto_falls_back_only_for_a_missing_binary(self) -> None:
+        engine = MediumEngine(self.palette, strict_native_engines=False, binaries={"didder": "/definitely/missing/didder"})
+        fallback = engine.render("bw-zine", self.rgb, medium_engine="auto")
+        self.assertEqual(fallback.resolved_engine, "numpy")
+        with self.assertRaises(EngineSubprocessError) as caught:
+            engine.render("bw-zine", self.rgb, medium_engine="didder")
+        self.assertEqual(caught.exception.code, "ENGINE_BINARY_MISSING")
+
+    def test_core_color_tokens_derive_print_roles_for_parameterized_mediums(self) -> None:
+        resolved = resolve_palette(self.palette)
+        for reference in CORE_TOKEN_REFS:
+            structural = resolved.swatch(reference)
+            self.assertEqual(structural.hex, resolved.token_hex(reference))
+            self.assertRegex(structural.deep_ink, STRICT_HEX_RE)
+            self.assertRegex(structural.dyed_stock, STRICT_HEX_RE)
+            for medium in TOKEN_PARAMETERIZED_MEDIUM_IDS:
+                with self.subTest(reference=reference, medium=medium):
+                    result = self.engine.render(medium, self.rgb, medium_color=reference, medium_engine="numpy")
+                    self.assertEqual(result.image.shape, self.rgb.shape)
+
+    def test_gimp_native_job_and_batch_script_share_color_model_key(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            binary = root / "gimp-console-stub"
+            log = root / "models.log"
+            binary.write_text(
+                f"#!{sys.executable}\n"
+                "import ast,json,re,shutil,sys\n"
+                "script=sys.argv[sys.argv.index('-b')+1]\n"
+                "config=ast.literal_eval(re.search(r'j=json.load\\(open\\((.+?)\\)\\)',script).group(1))\n"
+                "with open(config,encoding='utf-8') as handle: job=json.load(handle)\n"
+                "assert job['color-model'] in ('black-on-white','cmyk')\n"
+                "assert \"'color-model'\" in script and \"j['model']\" not in script\n"
+                f"with open({str(log)!r},'a',encoding='utf-8') as handle: handle.write(job['color-model']+'\\n')\n"
+                "shutil.copyfile(job['input'],job['output'])\n"
+            )
+            binary.chmod(0o700)
+            engine = MediumEngine(self.palette, binaries={"gimp-console": str(binary)})
+            for medium in ("bw-newsprint", "cmyk-newsprint"):
+                result = engine.render(medium, self.rgb, medium_engine="gimp-console")
+                self.assertEqual(result.resolved_engine, "gimp-console")
+                self.assertEqual(result.image.shape, self.rgb.shape)
+            self.assertEqual(log.read_text().splitlines(), ["black-on-white", "cmyk"])
+
+    def test_cli_integer_dials_include_nullable_integer_fields(self) -> None:
+        args = build_parser().parse_args(["--halftone-dot", "8", "--upscale", "2", "--max-heads", "3"])
+        self.assertEqual(_dial_overrides(args), {"max_heads": 3, "halftone_dot": 8, "upscale": 2, "matte_edge": "ripped"})
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            build_parser().parse_args(["--halftone-dot", "8.5"])
+
+    def test_cli_frame_profile_does_not_require_weight_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root / "source.png"
+            Image.fromarray(self.rgb).save(source)
+            palette = root / "palette.json"
+            palette.write_text(json.dumps(self.palette))
+            output = root / "out"
+            status = cli_main([
+                "--inputs", str(source), "--palette", str(palette), "--out", str(output),
+                "--cut-profile", "frame", "--medium", "brand-photo", "--medium-engine", "numpy",
+            ])
+            self.assertEqual(status, 0)
+            self.assertFalse((output / "models-manifest.json").exists())
+            self.assertTrue((output / "source" / "brand-photo-torn-rect.png").is_file())
 
     def test_explicit_native_engine_has_mandatory_timeout(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:

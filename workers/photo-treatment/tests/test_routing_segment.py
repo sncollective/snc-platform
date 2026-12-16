@@ -154,7 +154,11 @@ class ManifestTests(unittest.TestCase):
             self.assertEqual(manifest.verify("u2net"), weight)
             with self.assertRaises(SegmentationError) as caught:
                 manifest.verify("other")
-            self.assertEqual(caught.exception.code, "MODEL_HASH_MISMATCH")
+            self.assertEqual(caught.exception.code, "PROFILE_MODEL_UNAVAILABLE")
+            weight.unlink()
+            with self.assertRaises(SegmentationError) as caught:
+                manifest.verify("u2net")
+            self.assertEqual(caught.exception.code, "PROFILE_MODEL_UNAVAILABLE")
             weight.write_bytes(b"tampered")
             with self.assertRaises(SegmentationError) as caught:
                 manifest.verify("u2net")

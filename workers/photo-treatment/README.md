@@ -15,8 +15,10 @@ bun run test:photo-treatment
 
 The tests use `FakeMaskProvider`; no model weights or native print binaries are
 needed. Production selects native binaries in strict mode and fails closed when
-one is missing. `medium_engine="numpy"` and `medium_engine="clean-room"` are
-explicit local/CI choices.
+one is missing. Non-strict `medium_engine="auto"` falls back to NumPy only when
+the binary is absent; execution failures and timeouts remain typed failures.
+`medium_engine="numpy"` and `medium_engine="clean-room"` are explicit local/CI
+choices.
 
 ## Staged ABI
 
@@ -28,6 +30,8 @@ images are bounded before decoding.
 `worker.py` takes an OS lock at `/run/snc-photo-treatment/worker.lock` (override
 with `PHOTO_WORKER_LOCK_PATH`). A per-job container must receive that directory
 as a host-shared bind mount; a container-private lock does not serialize jobs.
+The supervisor forwards `--wait-lock` (or `PHOTO_WORKER_LOCK_TIMEOUT_S`) to the
+worker for bounded lock waits instead of the default fail-fast behavior.
 
 The default image manifest pins only `u2net`, `u2netp`, and `u2net_human_seg`.
 Detector-first weights are deliberately absent until their primary license and

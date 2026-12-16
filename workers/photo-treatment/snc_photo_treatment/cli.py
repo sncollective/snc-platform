@@ -19,6 +19,7 @@ from .routing import filter_mediums, pack_mediums, route_segmentation, seed_for_
 from .schema import (
     CUT_MODES,
     DEFAULT_TREATMENT_DIALS,
+    DIAL_BOUNDS,
     MEDIUM_IDS,
     SURFACE_TIER_SPECS,
     derive_seed_u31,
@@ -29,6 +30,7 @@ from .schema import (
 from .segment import DetectorFirstSubprocessProvider, RembgSubprocessProvider, WeightManifest
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff"}
+INTEGER_DIAL_FIELDS = frozenset(name for name, bounds in DIAL_BOUNDS.items() if bounds[2])
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,12 +75,13 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--emit-paper-box", action="store_true")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--jobs", type=int, default=1, help="Offline rendering is serial to bound native and ONNX RSS")
+    integer_dials = {name.replace("_", "-") for name in INTEGER_DIAL_FIELDS} | {"gmic-dot"}
     for name in (
-        "alpha-thresh", "min-island", "smooth-gaps", "max-dent", "grow", "snip", "jitter", "spread", "pulp-offset",
+        "alpha-thresh", "min-island", "smooth-gaps", "max-dent", "max-heads", "grow", "snip", "jitter", "spread", "pulp-offset",
         "contrast", "brightness", "sat", "gamma-target", "tame-led", "xerox-bias", "period", "halftone-dot", "gmic-dot",
         "angle", "dither-strength", "dither-width", "upscale", "dot-mix", "plate-drift",
     ):
-        parser.add_argument(f"--{name}", default=None)
+        parser.add_argument(f"--{name}", type=int if name in integer_dials else float, default=None)
     parser.add_argument("--snip-scope", choices=("tight", "balanced", "generous"), default=None)
     parser.add_argument("--pattern", choices=("diamond", "circle", "cross", "pssquare"), default=None)
     parser.add_argument("--dither-algo", choices=("atkinson", "sierra3", "floyd", "bayer4"), default=None)
@@ -121,7 +124,7 @@ def _dial_overrides(args: argparse.Namespace) -> dict[str, Any]:
         default = DEFAULT_TREATMENT_DIALS[name]
         if isinstance(default, bool) or not isinstance(default, (int, float)) and default is not None:
             continue
-        parsed = int(value) if isinstance(default, int) else float(value)
+        parsed = int(value) if name in INTEGER_DIAL_FIELDS else float(value)
         result[name] = parsed
     for name in ("snip_scope", "pattern", "dither_algo", "matte_edge"):
         value = getattr(args, name, None)
@@ -237,7 +240,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(json.dumps({"path": str(path), "mediums": mediums, "cuts": _selected_cuts(args.cut, args.skip_cut)}))
             image.close()
             return []
-        if provider is None:
+        if provider is None and base["cut_profile"] != "frame":
             manifest_path = Path(os.environ.get("PHOTO_MODEL_MANIFEST", output / "models-manifest.json"))
             manifest = WeightManifest(manifest_path)
             provider_class = DetectorFirstSubprocessProvider if base.get("segmentation_provider") == "detector-first" else RembgSubprocessProvider

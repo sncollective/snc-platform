@@ -121,7 +121,7 @@ def _apply_icc_to_srgb(image: Image.Image) -> Image.Image:
         converted = ImageCms.profileToProfile(image, source, target, outputMode="RGB")
         converted.info["icc_profile"] = ImageCms.ImageCmsProfile(target).tobytes()
         return converted
-    except (OSError, ValueError, TypeError) as error:
+    except (ImageCms.PyCMSError, OSError, ValueError, TypeError) as error:
         raise ImageIngestError("IMAGE_COLOR_PROFILE_FAILED", "The embedded ICC profile is invalid") from error
 
 
@@ -183,6 +183,8 @@ def decode_image_safe(
         return result
     except ImageIngestError:
         raise
+    except Image.DecompressionBombError as error:
+        raise ImageIngestError("IMAGE_TOO_LARGE", "Image exceeds Pillow's decoded pixel safety bound") from error
     except (UnidentifiedImageError, OSError, ValueError, SyntaxError) as error:
         raise ImageIngestError("IMAGE_DECODE_FAILED", "Image decoding failed") from error
     finally:

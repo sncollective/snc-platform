@@ -2,6 +2,7 @@
 # python:3.12-slim@sha256:<digest>. Floating production bases are rejected.
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
+ARG BASE_IMAGE
 
 ARG U2NET_SHA256
 ARG U2NETP_SHA256
@@ -14,7 +15,8 @@ ENV LANG=C.UTF-8 TZ=UTC HOME=/tmp \
     PHOTO_MODEL_MANIFEST=/opt/models/models-manifest.json \
     PHOTO_MODEL_ROOT=/opt/models
 
-RUN test -n "${BASE_IMAGE}" && test -n "${U2NET_SHA256}" && test -n "${U2NETP_SHA256}" \
+RUN case "${BASE_IMAGE}" in *@sha256:*) ;; *) echo 'BASE_IMAGE must be digest-pinned' >&2; exit 1 ;; esac \
+    && test -n "${U2NET_SHA256}" && test -n "${U2NETP_SHA256}" \
     && test -n "${U2NET_HUMAN_SEG_SHA256}" && test -n "${DIDDER_URL}" && test -n "${DIDDER_SHA256}" \
     && apt-get update && apt-get install --no-install-recommends -y ca-certificates wget gimp gmic \
     && rm -rf /var/lib/apt/lists/* \

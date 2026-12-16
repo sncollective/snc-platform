@@ -69,6 +69,33 @@ class SchemaParityTests(unittest.TestCase):
                 expected = [(issue["code"], issue["path"]) for issue in vector["expected_issues"]]
                 self.assertEqual(actual, expected)
 
+    def test_optional_palette_objects_reject_null_and_require_print_extension(self) -> None:
+        for field in ("bindings",):
+            palette = json.loads(json.dumps(self.palette))
+            palette[field] = None
+            with self.assertRaises(SchemaValidationError) as caught:
+                parse_band_palette(palette)
+            self.assertIn(("invalid_type", [field]), [(issue.code, list(issue.path)) for issue in caught.exception.issues])
+        for extensions, expected_path in (
+            (None, ["swatches", 0, "$extensions"]),
+            ({}, ["swatches", 0, "$extensions", "snc.print"]),
+        ):
+            palette = json.loads(json.dumps(self.palette))
+            palette["swatches"][0]["$extensions"] = extensions
+            with self.assertRaises(SchemaValidationError) as caught:
+                parse_band_palette(palette)
+            self.assertIn(("invalid_type", expected_path), [(issue.code, list(issue.path)) for issue in caught.exception.issues])
+
+    def test_inline_palette_validation_paths_include_palette_prefix(self) -> None:
+        recipe = json.loads(json.dumps(self.valid[0]["recipe"]))
+        palette = json.loads(json.dumps(self.palette))
+        palette["schema"] = "invalid"
+        recipe.pop("palette_ref", None)
+        recipe["palette"] = palette
+        with self.assertRaises(SchemaValidationError) as caught:
+            parse_look_recipe(recipe)
+        self.assertIn(("invalid_value", ["palette", "schema"]), [(issue.code, list(issue.path)) for issue in caught.exception.issues])
+
     def test_dial_bounds_and_defaults_are_complete(self) -> None:
         self.assertEqual(len(DEFAULT_TREATMENT_DIALS), 32)
         self.assertEqual(parse_treatment_dials({}), DEFAULT_TREATMENT_DIALS)
@@ -116,6 +143,8 @@ class SchemaParityTests(unittest.TestCase):
             self.assertIn(model, dockerfile)
         self.assertIn("PHOTO_STRICT_NATIVE_ENGINES=1", dockerfile)
         self.assertIn("USER 65532:65532", dockerfile)
+        self.assertRegex(dockerfile, r"FROM \$\{BASE_IMAGE\}\nARG BASE_IMAGE")
+        self.assertIn('*@sha256:*', dockerfile)
         source = "\n".join(path.read_text() for path in PACKAGE.glob("*.py"))
         for forbidden in ("Path.home", "shell=True", ".venv"):
             self.assertNotIn(forbidden, source)

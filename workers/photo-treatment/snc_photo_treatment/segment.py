@@ -140,12 +140,15 @@ class WeightManifest:
             raise HardExcludedProviderError(model_id)
         entry = self.entries.get(model_id)
         if entry is None:
-            raise SegmentationError("MODEL_HASH_MISMATCH", "Model is not pinned in the weight manifest", {"model_id": model_id})
+            raise SegmentationError("PROFILE_MODEL_UNAVAILABLE", "Model is not pinned in the weight manifest", {"model_id": model_id})
         try:
             path = resolve_confined_path(self.model_root, entry["filename"])
+        except ImageIngestError as error:
+            raise SegmentationError("MODEL_HASH_MISMATCH", "Pinned model weight path is unsafe", {"model_id": model_id}) from error
+        try:
             descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
-        except (OSError, ImageIngestError) as error:
-            raise SegmentationError("MODEL_HASH_MISMATCH", "Pinned model weight is unavailable or unsafe", {"model_id": model_id}) from error
+        except OSError as error:
+            raise SegmentationError("PROFILE_MODEL_UNAVAILABLE", "Pinned model weight is unavailable", {"model_id": model_id}) from error
         digest = hashlib.sha256()
         try:
             while True:

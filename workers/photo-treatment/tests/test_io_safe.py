@@ -3,8 +3,10 @@ from __future__ import annotations
 import io
 import json
 import os
+import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -78,6 +80,25 @@ class SafeImageTests(unittest.TestCase):
         Image.new("RGB", (4, 4)).save(corrupt, icc_profile=b"not-an-icc-profile")
         with self.assertRaises(ImageIngestError) as caught:
             decode_image_safe(corrupt)
+        self.assertEqual(caught.exception.code, "IMAGE_COLOR_PROFILE_FAILED")
+
+    def test_pillow_decompression_bomb_is_typed_as_too_large(self) -> None:
+        def chunk(kind: bytes, payload: bytes) -> bytes:
+            return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload))
+
+        header = struct.pack(">IIBBBBB", 20_000, 10_000, 8, 2, 0, 0, 0)
+        path = self.root / "bomb.png"
+        path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IEND", b""))
+        with self.assertRaises(ImageIngestError) as caught:
+            decode_image_safe(path)
+        self.assertEqual(caught.exception.code, "IMAGE_TOO_LARGE")
+
+    def test_incompatible_icc_transform_is_typed_as_color_failure(self) -> None:
+        path = self.root / "lab-profile.jpg"
+        profile = ImageCms.ImageCmsProfile(ImageCms.createProfile("LAB")).tobytes()
+        Image.new("RGB", (4, 4), (20, 100, 180)).save(path, icc_profile=profile)
+        with self.assertRaises(ImageIngestError) as caught:
+            decode_image_safe(path)
         self.assertEqual(caught.exception.code, "IMAGE_COLOR_PROFILE_FAILED")
 
     def test_16_bit_png_normalizes_full_range(self) -> None:

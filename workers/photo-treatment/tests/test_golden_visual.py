@@ -4,12 +4,14 @@ import hashlib
 import json
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from snc_photo_treatment.compose import compose_photo, stream_photo_results
+from snc_photo_treatment.cut import MAX_SVG_BYTES
 from snc_photo_treatment.mediums import MediumEngine
 from snc_photo_treatment.schema import resolve_palette
 
@@ -39,6 +41,11 @@ class GoldenVisualTests(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as temporary:
                     result = compose_photo(rgb, mask, recipe, output_dir=Path(temporary), seed=100 + index, overwrite=True)
                     actual = np.asarray(result.image.convert("RGBA"), dtype=np.uint8).copy()
+                    if recipe["emit_svg"]:
+                        self.assertGreaterEqual(len(result.svg_paths), 1)
+                        for svg_path in result.svg_paths:
+                            self.assertLessEqual(svg_path.stat().st_size, MAX_SVG_BYTES)
+                            ET.fromstring(svg_path.read_text(encoding="utf-8"))
                     result.image.close()
                 self.assertEqual(actual.shape, expected.shape)
                 measured = {"ssim": ssim(expected, actual), "mae": mae(expected, actual), "alpha_iou": alpha_iou(expected, actual)}

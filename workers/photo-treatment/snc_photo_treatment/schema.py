@@ -356,28 +356,24 @@ def _parse_palette(value: Any, ctx: _Context) -> BandPalette | None:
                 if swatch_id in swatch_ids:
                     ctx.add("custom", [*path, "id"], "Swatch IDs must be unique")
                 swatch_ids.add(swatch_id)
-            extensions = obj.get("$extensions")
-            if extensions is not None:
-                ext_obj = _object(extensions, [*path, "$extensions"], (), ("snc.print",), ctx)
+            if "$extensions" in obj:
+                ext_obj = _object(obj["$extensions"], [*path, "$extensions"], ("snc.print",), (), ctx)
                 if ext_obj is not None and "snc.print" in ext_obj:
                     _swatch_extension(ext_obj["snc.print"], [*path, "$extensions", "snc.print"], ctx)
 
-    bindings = palette.get("bindings")
-    if bindings is not None:
-        bind_obj = _object(bindings, ["bindings"], (), ("grade", "screenprint"), ctx)
+    if "bindings" in palette:
+        bind_obj = _object(palette["bindings"], ["bindings"], (), ("grade", "screenprint"), ctx)
         if bind_obj is not None:
-            grade = bind_obj.get("grade")
-            if grade is not None:
-                grade_obj = _object(grade, ["bindings", "grade"], (), ("shadow", "highlight"), ctx)
+            if "grade" in bind_obj:
+                grade_obj = _object(bind_obj["grade"], ["bindings", "grade"], (), ("shadow", "highlight"), ctx)
                 if grade_obj is not None:
                     for field in ("shadow", "highlight"):
                         if field in grade_obj:
                             ref = _token_ref(grade_obj[field], ["bindings", "grade", field], ctx)
                             if ref is not None and ref not in CORE_TOKEN_REFS and ref not in swatch_ids:
                                 ctx.add("custom", ["bindings", "grade", field], f'Color reference "{ref}" is not declared')
-            screenprint = bind_obj.get("screenprint")
-            if screenprint is not None:
-                sp_obj = _object(screenprint, ["bindings", "screenprint"], ("stops",), (), ctx)
+            if "screenprint" in bind_obj:
+                sp_obj = _object(bind_obj["screenprint"], ["bindings", "screenprint"], ("stops",), (), ctx)
                 if sp_obj is not None:
                     stops = sp_obj.get("stops")
                     if not isinstance(stops, list):
@@ -540,7 +536,12 @@ def _parse_recipe(value: Any, ctx: _Context) -> LookRecipe | None:
         result["web_safe_fallback"] = fallback
     inline_palette = None
     if "palette" in recipe:
+        issue_start = len(ctx.issues)
         inline_palette = _parse_palette(recipe["palette"], ctx)
+        ctx.issues[issue_start:] = [
+            ValidationIssue(issue.code, ("palette", *issue.path), issue.message)
+            for issue in ctx.issues[issue_start:]
+        ]
         result["palette"] = inline_palette
 
     if "max_px" in recipe:
@@ -770,9 +771,25 @@ class ResolvedPalette:
     swatches: tuple[ResolvedSwatch, ...]
 
     def swatch(self, swatch_id: str) -> ResolvedSwatch:
+        """Resolve a declared swatch or derive equivalent roles for a core token."""
         for swatch in self.swatches:
             if swatch.id == swatch_id:
                 return swatch
+        if swatch_id in CORE_TOKEN_REFS:
+            color = self.token_hex(swatch_id)
+            rgb = hex_to_rgb(color)
+            lab = _oklab(rgb)
+            pair = max(
+                self.swatches,
+                key=lambda swatch: math.sqrt(sum(
+                    (lab[axis] - _oklab(hex_to_rgb(swatch.hex))[axis]) ** 2 for axis in range(3)
+                )),
+            )
+            return ResolvedSwatch(
+                id=swatch_id, hex=color,
+                deep_ink=_derive_color(rgb, dark=True), dyed_stock=_derive_color(rgb, dark=False),
+                matte_pair=pair.id,
+            )
         raise KeyError(swatch_id)
 
     def token_hex(self, reference: str) -> str:

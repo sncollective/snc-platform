@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 from typing import Any, Sequence
 
+from . import __version__
 from .io_safe import MAX_STAGED_JSON_BYTES, read_json_regular, read_regular_bounded, resolve_confined_path
 
 WALL_SECONDS = 120.0
@@ -33,7 +34,7 @@ def _bounded(message: str) -> str:
 
 def _failure(job_id: str, op: str, code: str, message: str) -> dict[str, Any]:
     return {
-        "status": "failure", "job_id": job_id, "op": op, "worker_version": "0.1.0",
+        "status": "failure", "job_id": job_id, "op": op, "worker_version": __version__,
         "source_sha256": "0" * 64,
         "runtime": {
             "python_version": platform.python_version(), "resolved_cut_profile": "unknown",
@@ -163,6 +164,7 @@ def run_attempt(
     output_dir: Path,
     *,
     wall_seconds: float = WALL_SECONDS,
+    lock_timeout_s: float = 0.0,
     command: Sequence[str] | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Run and validate one attempt; return its report and process-style status."""
@@ -178,6 +180,7 @@ def run_attempt(
     before = _cgroup_events()
     actual_command = list(command) if command is not None else [
         sys.executable, "-m", "snc_photo_treatment.worker", "--work-dir", str(work_dir), "--output-dir", str(output_dir),
+        *(["--wait-lock", str(lock_timeout_s)] if lock_timeout_s > 0 else []),
     ]
     timed_out = False
     flooded = False
@@ -236,10 +239,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--work-dir", type=Path, default=Path(os.environ.get("PHOTO_WORKER_WORK_DIR", "/work")))
     parser.add_argument("--output-dir", type=Path, default=Path(os.environ.get("PHOTO_WORKER_OUTPUT_DIR", "/output")))
     parser.add_argument("--wall-seconds", type=float, default=float(os.environ.get("PHOTO_WORKER_WALL_SECONDS", WALL_SECONDS)))
+    parser.add_argument("--wait-lock", type=float, default=float(os.environ.get("PHOTO_WORKER_LOCK_TIMEOUT_S", 0.0)))
     args = parser.parse_args(argv)
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
-    report, status = run_attempt(args.work_dir, args.output_dir, wall_seconds=args.wall_seconds)
+    report, status = run_attempt(
+        args.work_dir, args.output_dir, wall_seconds=args.wall_seconds, lock_timeout_s=args.wait_lock,
+    )
     _write_frame(encode_frame(report))
     return status
 
