@@ -30,4 +30,22 @@ h1,h2{margin:0 0 8px}p{color:#c9bfb2;max-width:82ch}</style></head><body>
 </tbody>
 </table>
 <img src="03-stage1-segmentation-benchmark.png" alt="Stage-1 segmentation comparison sheet">
+
+<h2>Sheet 4 (Spike A.2): Instrument-Aware Open-Vocab (OWLv2 + SAM 2.1) vs. ISNet-1024 &amp; BiRefNet-lite-512</h2>
+<p>Tests models trained on open-vocabulary / large-vocabulary datasets containing musical instruments (<code>OWLv2</code> trained on WebLI/Open Images/Objects365/LVIS for <code>guitar</code>, <code>drum</code>, <code>cymbal</code>, <code>drumstick</code>, <code>microphone</code>), paired with <code>RF-DETR-base</code> (<code>person</code>/<code>cat</code>) and <code>SAM 2.1 hiera-tiny</code> (<code>Apache-2.0</code>, trained on SA-V), alongside <code>ISNet-1024</code> (<code>987 MiB</code>) and memory-bounded <code>BiRefNet-lite-512</code> (<code>1,986 MiB</code>).</p>
+<table>
+<thead><tr><th>Model (Fresh CPU Subprocess, 5 Photos)</th><th>License &amp; Dataset Notes</th><th>Peak RSS (VmHWM)</th><th>5-Photo Wall</th><th>Per-Photo</th></tr></thead>
+<tbody>
+<tr><td><code>OWLv2-base-patch16-ensemble</code> (fp32 ONNX)</td><td>Apache-2.0 (Open Images/LVIS/Objects365 vocab)</td><td>1,818.1 MiB</td><td>24.73 s</td><td>4.95 s</td></tr>
+<tr><td><code>SAM 2.1 hiera-tiny</code> (ONNX, 1024×1024)</td><td>Apache-2.0 (Meta SA-V — no DIS5K caveat)</td><td>1,026.7 MiB</td><td>9.54 s</td><td>1.91 s</td></tr>
+<tr><td><code>rembg:isnet-general-use</code> (ORT arena off, 1024×1024)</td><td>Apache-2.0 repo / DIS5K dataset caveat</td><td><strong>987.4 MiB</strong></td><td><strong>9.40 s</strong></td><td><strong>1.88 s</strong></td></tr>
+<tr><td><code>BiRefNet-lite-512</code> (ONNX, 512×512)</td><td>MIT repo / DIS5K dataset caveat</td><td>1,986.3 MiB</td><td>12.88 s</td><td>2.58 s</td></tr>
+<tr><td><code>rembg:birefnet-general-lite</code> (ORT arena off, 1024×1024)</td><td>MIT repo / DIS5K dataset caveat</td><td>6,781.5 MiB</td><td>50.94 s</td><td>10.19 s</td></tr>
+</tbody>
+</table>
+<img src="04-stage1-spike-a2-open-vocab-sam2.png" alt="Spike A.2 open-vocab OWLv2 + SAM 2.1 vs ISNet-1024 comparison sheet">
+
+<h2>Sheet 5 (Apples-to-Apples): Existing <code>af_asset_cli_v2.py</code> Stylistic Scissor Cut Across All 5 Stage-1 Masks</h2>
+<p>Runs <code>af_asset_cli_v2.py</code>'s exact <code>prepare_solid_mask</code> + <code>cut_printed_sheet(cut_mode="scissor")</code> pipeline (with <code>v2</code> default dials: <code>alpha-thresh=56</code>, <code>snip-scope=balanced</code>, <code>grow=22</code>, <code>snip=21</code>, <code>jitter=3.2</code>) on the exact same 5 photos — comparing existing <code>v2 fast-union</code> &amp; <code>v2 union</code> directly against <code>ISNet-1024 ∪ human_seg</code> (<code>1.18 GiB</code>), <code>SAM 2.1 ∪ ISNet-1024</code> (<code>1.8 GiB</code>), and pure <code>Apache-2.0</code> <code>RF-DETR + OWLv2 → SAM 2.1</code> (<code>1.8 GiB</code>).</p>
+<img src="05-stage1-v2-scissor-cut-comparison.png" alt="Sheet 5 existing v2 stylistic scissor-cut comparison">
 </body></html>
