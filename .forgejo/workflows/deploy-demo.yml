@@ -152,13 +152,19 @@ jobs:
     runs-on: docker
     container: alpine:latest
     needs: [build]
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/heads/release/') ||
+      startsWith(github.ref, 'refs/heads/hotfix/') ||
+      startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Install SSH client
         run: apk add --no-cache openssh-client curl
 
       - name: Deploy
         env:
+          DEPLOY_SHA: ${{ github.sha }}
+          DEPLOY_REF: ${{ github.ref }}
           SSH_PRIVATE_KEY: ${{ secrets.DEMO_SSH_PRIVATE_KEY }}
           DEPLOY_HOST: ${{ secrets.DEMO_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEMO_DEPLOY_USER || 'snc' }}
@@ -183,6 +189,7 @@ jobs:
           PLAYOUT_STREAM_KEY: ${{ secrets.PLAYOUT_STREAM_KEY }}
           PLAYOUT_CALLBACK_SECRET: ${{ secrets.PLAYOUT_CALLBACK_SECRET }}
           SIMULCAST_ENCRYPTION_KEY: ${{ secrets.SIMULCAST_ENCRYPTION_KEY }}
+          TUSD_HOOK_SECRET: ${{ secrets.TUSD_HOOK_SECRET }}
           LIQUIDSOAP_API_URL: ${{ secrets.LIQUIDSOAP_API_URL }}
           LIQUIDSOAP_RTMP_URL: ${{ secrets.LIQUIDSOAP_RTMP_URL }}
           SMTP_HOST: ${{ secrets.SMTP_HOST }}
@@ -250,6 +257,7 @@ jobs:
           set_env_line PLAYOUT_STREAM_KEY "$PLAYOUT_STREAM_KEY"
           set_env_line PLAYOUT_CALLBACK_SECRET "$PLAYOUT_CALLBACK_SECRET"
           set_env_line SIMULCAST_ENCRYPTION_KEY "$SIMULCAST_ENCRYPTION_KEY"
+          set_env_line TUSD_HOOK_SECRET "$TUSD_HOOK_SECRET"
           set_env_line LIQUIDSOAP_API_URL "$LIQUIDSOAP_API_URL"
           set_env_line LIQUIDSOAP_RTMP_URL "$LIQUIDSOAP_RTMP_URL"
           set_env_line SMTP_HOST "$SMTP_HOST"
@@ -287,9 +295,17 @@ jobs:
           scp /tmp/env-patch "${DEPLOY_USER}@${DEPLOY_HOST}:/tmp/env-patch"
           echo "::endgroup::"
 
+          # ── Validate target SHA (exact commit tested by CI) ──
+          case "$DEPLOY_SHA" in
+            *[!0-9a-f]*|"") echo "Invalid DEPLOY_SHA: $DEPLOY_SHA" >&2; exit 1 ;;
+          esac
+          [ "${#DEPLOY_SHA}" -eq 40 ] || { echo "Invalid DEPLOY_SHA length: $DEPLOY_SHA" >&2; exit 1; }
+          echo "Deploying ${DEPLOY_REF} at exact tested commit ${DEPLOY_SHA}"
+
           # ── Remote deploy — quoted heredoc so no local expansion ──
-          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash <<'DEPLOY'
+          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$DEPLOY_SHA" <<'DEPLOY'
           set -euo pipefail
+          DEPLOY_SHA="$1"
           cd /opt/snc
 
           # Merge env patch into .env
@@ -321,8 +337,11 @@ jobs:
 
           # Build & deploy
           echo "::group::Build & deploy"
-          git fetch origin main
-          git reset --hard origin/main
+          git fetch --tags origin
+          if ! git cat-file -e "${DEPLOY_SHA}^{commit}" 2>/dev/null; then
+            git fetch origin "$DEPLOY_SHA"
+          fi
+          git checkout --detach "$DEPLOY_SHA"
           bun install --frozen-lockfile
           set -a && source .env && set +a
           NODE_OPTIONS="--max-old-space-size=4096" bun run build

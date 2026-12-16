@@ -164,7 +164,7 @@ Pre-1.0 — all current releases. 1.0 reserved for cooperative launch.
 - **Point releases** (`0.{minor}.{patch}`) — incremental work within a major. Increment patch for each point release (e.g., 0.2.1, 0.2.2).
 - **Theme titles:** each release has a short theme title (e.g., "Admin Polish + Playout Redesign").
 
-**Releases are scoping units, not deployment units.** Multiple releases can be active at different stages simultaneously. All development happens on `main`. Deployment ships everything that's been reviewed — which may span multiple releases. Release membership is the optional `release` field on a `.work/` item; there are no release item trees. `CHANGELOG.md` is the human record of what shipped in each release.
+**Trunk + short-lived release candidates.** Everyday development lands on `main`. When freezing a release candidate for UAT, cut a short-lived `release/<version>` branch (e.g. `release/0.4.1`) so `main` stays open for next-wave work. Deploy `release/<version>` to Demo via `Deploy Demo` for UAT; any UAT fix commits to `release/<version>` and cherry-picks back to `main`. Once UAT passes, cut the version in `CHANGELOG.md`, tag `v<version>` on the release commit, and deploy `v<version>` via `Deploy Production`. Hotfixes branch from `v<version>` as `hotfix/<version>-<slug>` and deploy directly without pulling unverified `main` commits. Both `deploy-demo.yml` and `deploy-prod.yml` check out the exact `${{ github.sha }}` verified by CI (`main`, `release/*`, `hotfix/*`, or `v*` tags). Release membership is the optional `release` field on a `.work/` item; there are no release item trees. `CHANGELOG.md` is the human record of what shipped in each release.
 
 ## NextUp Substrate
 
