@@ -1,0 +1,32 @@
+{
+  "0": {
+    "alpha_iou": 1.0,
+    "mae": 0.0,
+    "sha256": "0ce3fa4bb2e1aa7713b56a023be6c7cbbabd3bca547e36773e0bf57b1a78dffa",
+    "ssim": 1.0
+  },
+  "1": {
+    "alpha_iou": 1.0,
+    "mae": 0.0,
+    "sha256": "1c13070ef7d253d3cf24f10461e6682ffba90b53dbbb17a119927ed73754c8d7",
+    "ssim": 1.0
+  },
+  "2": {
+    "alpha_iou": 1.0,
+    "mae": 0.0,
+    "sha256": "6b471f2adbc7eec808d62ecdb081dbc41c28f6a4c3a9e51640d86385170ae9b5",
+    "ssim": 1.0
+  },
+  "3": {
+    "alpha_iou": 1.0,
+    "mae": 0.0,
+    "sha256": "f35449ce8cab61bbfc4f92038c17804388d08aa00d036a9f9d58bc1ceea1910f",
+    "ssim": 1.0
+  },
+  "4": {
+    "alpha_iou": 1.0,
+    "mae": 0.0,
+    "sha256": "1b871ce0b7f3da89ec90900d517ef76b1eb17217dfa0da902aba328d983199c3",
+    "ssim": 1.0
+  }
+}

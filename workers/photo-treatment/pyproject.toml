@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "snc-photo-treatment"
+version = "0.1.0"
+description = "Contained, palette-agnostic S/NC photo-treatment worker"
+requires-python = ">=3.12"
+dependencies = [
+  "numpy>=2.0,<3",
+  "Pillow>=11,<13",
+  "scipy>=1.14,<2",
+]
+
+[project.optional-dependencies]
+onnx = [
+  "onnxruntime>=1.20,<2",
+  "rembg>=2.0.60,<3",
+  "huggingface-hub>=0.30,<2",
+]
+
+[project.scripts]
+snc-photo-treatment = "snc_photo_treatment.cli:main"
+snc-photo-worker = "snc_photo_treatment.worker:main"
+snc-photo-supervisor = "snc_photo_treatment.supervisor:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["snc_photo_treatment"]

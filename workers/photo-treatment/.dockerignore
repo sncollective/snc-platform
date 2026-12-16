@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!pyproject.toml
+!snc_photo_treatment/
+!snc_photo_treatment/*.py

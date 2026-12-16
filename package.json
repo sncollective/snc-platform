@@ -21,6 +21,7 @@
     "test:unit": "bash scripts/run-unit-suites.sh",
     "test:scripts": "bun test scripts/tests",
     "test:template-render": "PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s workers/template-render/tests -p 'test_*.py' -v",
+    "test:photo-treatment": "PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=workers/photo-treatment python3 -m unittest discover -s workers/photo-treatment/tests -p 'test_*.py' -v",
     "lint": "bun run --filter '*' lint",
     "typecheck": "bun run --filter '*' typecheck"
   },
