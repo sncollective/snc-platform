@@ -2,13 +2,13 @@
 id: "ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate"
 title: "Bounded IDML interchange and Scribus fidelity gate"
 created: "2026-12-01T01:06:22Z"
-updated: "2026-12-01T01:06:23Z"
+updated: "2026-12-16T16:11:11Z"
 workflow: "dev"
 surfaces: ["api","press"]
 parent: "jqa4j280-press-kit-template-integration-platform-lane"
 kind: "feature"
 domain: ["press"]
-stage: "implementing"
+stage: "withdrawn"
 ---
 ## Intent
 

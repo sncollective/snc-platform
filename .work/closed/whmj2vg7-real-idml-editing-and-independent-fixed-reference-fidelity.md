@@ -2,16 +2,16 @@
 id: "whmj2vg7-real-idml-editing-and-independent-fixed-reference-fidelity"
 title: "Real IDML editing and independent fixed-reference fidelity"
 created: "2026-12-01T01:06:33Z"
-updated: "2026-12-01T01:06:33Z"
+updated: "2026-12-16T16:24:01Z"
 workflow: "dev"
 surfaces: ["code","press"]
-stage: "backlog"
+stage: "withdrawn"
 parent: "ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate"
 kind: "story"
 domain: ["press"]
 depends_on: ["xhfd704v-immutable-bounded-idml-carrier-and-source-owned-inspection"]
 ---
-Design checkpoint 3 of [the feature](../open/ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate.md).
+Design checkpoint 3 of [the feature](../closed/ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate.md).
 One feature owner carries this with the preceding checkpoints. All paths/APIs
 remain planned; no implementation or native verification is claimed by design.
 

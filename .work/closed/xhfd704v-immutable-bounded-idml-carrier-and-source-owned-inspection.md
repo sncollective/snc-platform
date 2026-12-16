@@ -2,16 +2,16 @@
 id: "xhfd704v-immutable-bounded-idml-carrier-and-source-owned-inspection"
 title: "Immutable bounded IDML carrier and source-owned inspection"
 created: "2026-12-01T01:06:33Z"
-updated: "2026-12-01T01:06:33Z"
+updated: "2026-12-16T16:24:14Z"
 workflow: "dev"
 surfaces: ["code","press"]
-stage: "backlog"
+stage: "withdrawn"
 parent: "ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate"
 kind: "story"
 domain: ["press"]
 depends_on: ["paz7gav4-earn-a-useful-bounded-idml-scribus-subset-before-building-the-library"]
 ---
-Design checkpoint 2 of [the feature](../open/ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate.md).
+Design checkpoint 2 of [the feature](../closed/ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate.md).
 **Do not start until checkpoint 1 earns a positive supported subset.** A completed
 negative experiment, parser rejection or opening a file does not satisfy that gate.
 

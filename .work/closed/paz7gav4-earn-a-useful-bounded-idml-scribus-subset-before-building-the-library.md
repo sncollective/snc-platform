@@ -2,14 +2,13 @@
 id: "paz7gav4-earn-a-useful-bounded-idml-scribus-subset-before-building-the-library"
 title: "Earn a useful bounded IDML/Scribus subset before building the library"
 created: "2026-12-01T01:06:23Z"
-updated: "2026-12-01T02:31:31Z"
+updated: "2026-12-16T16:11:01Z"
 workflow: "dev"
 surfaces: ["code","press"]
-stage: "implementing"
+stage: "withdrawn"
 parent: "ee9v6pzv-bounded-idml-interchange-and-scribus-fidelity-gate"
 kind: "story"
 domain: ["press"]
-hold: "Blocked pending positive licensed InDesign/IDML + reference PDF corpus pairs (see OPERATOR-GUIDE.md)"
 ---
 ## Intent
 

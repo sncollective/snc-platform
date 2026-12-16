@@ -2,10 +2,10 @@
 id: "jqa4j280-press-kit-template-integration-platform-lane"
 title: "Press-kit template integration (platform lane)"
 created: "2026-12-01T01:06:22Z"
-updated: "2026-12-01T01:06:22Z"
+updated: "2026-12-16T16:11:29Z"
 workflow: "dev"
 surfaces: ["api","ui","press"]
-stage: "coordinating"
+stage: "done"
 kind: "epic"
 domain: ["press","content"]
 ---
@@ -44,8 +44,8 @@ production or IDML support to be accepted.
 - **A3 — Artifact contract (complete):** `press-kit-template-artifact-contract` delivers the provisional descriptor, reviewed/trusted admission, input pipeline, resource snapshots, distinct render reports, and CSS-adapter contract proof.
 - **A4 — Primitives (complete):** `press-kit-template-primitives-compiler` emits the small proven numeric CSS/Typst/IDML subset without introducing a universal layout model.
 - **A5 — Typst (complete):** `press-kit-template-typst-track` supplies the contained, measured Typst adapter using the frozen contract and primitives.
-- **A6 — IDML (blocked):** `press-kit-template-idml-interchange` must earn positive independently referenced fidelity evidence, then complete bounded-carrier and writer-proof checkpoints; a reject-all/no-op bridge cannot satisfy this line.
-- **A7 — Aggregate closure:** after IDML completes, run the epic aggregate review and final completion review with all descendant evidence and the recorded verification baseline; the epic cannot close while a child remains unfinished.
+- **A6 — IDML (withdrawn per operator direction):** `ee9v6pzv` and its three child items (`paz7gav4`, `xhfd704v`, `whmj2vg7`) were withdrawn with an explicit pickup trigger: house CSS/Typst stays for default kits and PoCs while bespoke band identity moves to band color palettes, custom print PDF overrides, and designer-friendly asset kits. Reopen only if a real creator/operator workflow requires programmatic InDesign/Scribus round-trip editing AND independently authored licensed IDML + reference PDF corpus pairs are supplied.
+- **A7 — Aggregate closure (complete):** A1–A5 shipped and passed their closing gates; A6 was deliberately withdrawn by the operator, leaving all epic descendants closed.
 
 ## Strategic decisions
 
