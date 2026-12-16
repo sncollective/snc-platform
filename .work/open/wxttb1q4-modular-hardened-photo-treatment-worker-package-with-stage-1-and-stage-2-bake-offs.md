@@ -2,7 +2,7 @@
 id: "wxttb1q4-modular-hardened-photo-treatment-worker-package-with-stage-1-and-stage-2-bake-offs"
 title: "Modular hardened photo-treatment worker package with Stage-1 and Stage-2 bake-offs"
 created: "2026-12-16T17:37:05Z"
-updated: "2026-12-16T17:37:05Z"
+updated: "2026-12-16T18:10:38Z"
 workflow: "dev"
 tags: ["design-review"]
 surfaces: ["code","press"]
@@ -10,7 +10,7 @@ stage: "designing"
 parent: "hjd3trga-research-review-and-absorb-snc-records-rembg-and-printmaking-photo-treatment-pipeline"
 kind: "feature"
 domain: ["content","press"]
-depends_on: ["y9tdqbqt-shared-w3c-dtcg-2025-10-band-palette-and-snc-look-recipe-v1-contract"]
+depends_on: ["y9tdqbqt-shared-w3c-dtcg-2025-10-band-palette-and-snc-look-recipe-v1-contract","n7r32sdg-compare-native-didder-g-mic-and-gimp-newsprint-aesthetics-against-clean-room-math-for-photo-treatments@done"]
 ---
 ## Intent
 

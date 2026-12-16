@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Photo Treatment Bake-Off (Spike A &amp; Spike B)</title>
+<style>body{font-family:system-ui,sans-serif;background:#181614;color:#f2ece2;margin:24px;line-height:1.5}
+img{max-width:100%;height:auto;border:1px solid #3c3630;border-radius:6px;margin:12px 0 32px}
+table{border-collapse:collapse;margin:12px 0 28px;font-size:14px}
+th,td{border:1px solid #3c3630;padding:6px 12px;text-align:left}
+th{background:#25211d}
+h1,h2{margin:0 0 8px}p{color:#c9bfb2;max-width:82ch}</style></head><body>
+<h1>Photo Treatment — Stage-1 Segmentation &amp; Stage-2 Aesthetic Bake-Off</h1>
+<p>Side-by-side visual comparisons on Animal Future pet, drummer, dark red-LED club, B&amp;W portrait, and two-person stage photos.</p>
+
+<h2>Sheet 1 (Spike B): Halftone &amp; Newsprint — Native GIMP / G'MIC vs. v2 Pure-NumPy</h2>
+<p>Key visual findings: native <code>gimp-console</code> (<code>gegl:newsprint</code> CMYK) produces rich vintage magazine halftones whereas <code>v2</code>'s NumPy CMYK fallback is currently inverted; native <code>gmic fx_halftone</code> has punchier screenprint posterization than <code>v2</code>'s softer NumPy pop-halftone; and native <code>gmic fx_engrave</code> unlocks a brand-new woodcut/linocut look.</p>
+<img src="01-halftone-gmic-vs-numpy-vs-gimp.png" alt="Halftone comparison sheet">
+
+<h2>Sheet 2 (Spike B): Dithering — Native didder Atkinson / Sierra3 / Floyd vs. v2 NumPy Bayer4</h2>
+<p>Key visual finding: native <code>didder</code> error diffusion (Atkinson, Sierra3, Floyd-Steinberg) preserves dramatically finer tactile zine grain, cat whiskers, and midtone detail than <code>v2</code>'s blocky NumPy Bayer4 fallback.</p>
+<img src="02-dither-didder-vs-numpy-bayer.png" alt="Dithering comparison sheet">
+
+<h2>Sheet 3 (Spike A): Stage-1 Segmentation CPU Benchmark (Live Debian VmHWM)</h2>
+<table>
+<thead><tr><th>Model (Fresh CPU Subprocess, 5 Photos)</th><th>License</th><th>Peak RSS (VmHWM)</th><th>5-Photo Wall</th><th>Per-Photo</th></tr></thead>
+<tbody>
+<tr><td><code>RF-DETR-base</code> (ONNX)</td><td>Apache-2.0</td><td>579.5 MiB</td><td>3.02 s</td><td>0.60 s</td></tr>
+<tr><td><code>rembg:u2net</code></td><td>Apache-2.0 repo</td><td>1,178.8 MiB</td><td>3.46 s</td><td>0.69 s</td></tr>
+<tr><td><code>rembg:u2net_human_seg</code></td><td>Apache-2.0 repo</td><td>1,180.7 MiB</td><td>3.99 s</td><td>0.80 s</td></tr>
+<tr><td><code>rembg:u2netp</code></td><td>Apache-2.0 repo</td><td>804.2 MiB</td><td>2.83 s</td><td>0.57 s</td></tr>
+<tr><td><code>ViTMatte-small</code> (ONNX, auto-trimap)</td><td>MIT</td><td>851.0 MiB</td><td>6.46 s</td><td>1.29 s</td></tr>
+<tr><td><code>rembg:birefnet-general-lite</code></td><td>MIT / DIS5K caveat</td><td><strong>12,236.1 MiB (12.0 GiB)</strong></td><td><strong>53.79 s</strong></td><td><strong>10.76 s</strong></td></tr>
+</tbody>
+</table>
+<img src="03-stage1-segmentation-benchmark.png" alt="Stage-1 segmentation comparison sheet">
+</body></html>
