@@ -22,6 +22,15 @@ schema = "briefs/schema.md"
 e2e = "briefs/e2e.md"
 press = "briefs/press.md"
 security = "briefs/security.md"
+research = "briefs/research.md"
+scouting = "briefs/scouting.md"
+researching = "briefs/researching.md"
+empirical = "briefs/empirical.md"
+grounding-review = "briefs/grounding-review.md"
+cold-read-review = "briefs/cold-read-review.md"
+ux = "briefs/ux.md"
+exploring = "briefs/exploring.md"
+ux-signoff = "briefs/ux-signoff.md"
 
 [workflows.dev]
 base_brief = "dev"
@@ -396,3 +405,235 @@ name = "task"
 description = "A privileged or external action only an operator can perform (including post-deploy Prod verification), with a recorded Resolution before done."
 stages = ["framing", "waiting"]
 sections = [{ name = "What", from = "waiting", enforcement = "refuse" }, { name = "Done when", from = "waiting", enforcement = "refuse" }, { name = "Resolution", entering = "done", enforcement = "refuse" }]
+
+# Research keeps source cards and syntheses in the checkout's .research tree.
+# The item's artifacts key pins each synthesis to its mechanical checks: the
+# citation floor for every study and campaign, a Contradictions section for
+# the counterevidence guard and standard or thorough rigor, and Local probes
+# for the empirical guard. Sections live in the synthesis, the durable
+# artifact, not on the item.
+[workflows.research]
+base_brief = "research"
+
+[workflows.research.stages]
+backlog = ["backlog"]
+open = ["scouting", "coordinating", "researching"]
+closed = ["done", "withdrawn"]
+
+[workflows.research.stage_briefs]
+scouting = "scouting"
+coordinating = "researching"
+researching = "researching"
+
+[workflows.research.checks.citations]
+stage = "researching"
+subject = { item_pins = "artifacts" }
+command = "awk -f \"$NEXTUP_ROOT/checks/validate-citations.awk\""
+time_limit = 60
+
+[workflows.research.checks.campaign-citations]
+stage = "coordinating"
+subject = { item_pins = "artifacts" }
+command = "CAMPAIGN=1 awk -f \"$NEXTUP_ROOT/checks/validate-citations.awk\""
+time_limit = 60
+
+[workflows.research.checks.contradictions]
+stage = "researching"
+subject = { item_pins = "artifacts" }
+command = "awk -f \"$NEXTUP_ROOT/checks/validate-contradictions.awk\""
+time_limit = 60
+
+[workflows.research.checks.local-probes]
+stage = "researching"
+subject = { item_pins = "artifacts" }
+command = "awk -f \"$NEXTUP_ROOT/checks/validate-local-probes.awk\""
+time_limit = 60
+
+[workflows.research.reviews.grounding]
+stage = "researching"
+reviewer = "agent"
+briefs = ["grounding-review"]
+subject = { item_pins = "artifacts" }
+context = ["work-report", "previous-review"]
+round_limit = 3
+
+[workflows.research.reviews.cold-read]
+stage = "researching"
+reviewer = "agent"
+briefs = ["cold-read-review"]
+subject = { item_pins = "artifacts" }
+context = []
+round_limit = 3
+
+[workflows.research.fields.kind]
+cardinality = "one"
+order = "hierarchical"
+required_from = "open"
+required_enforcement = "refuse"
+
+[[workflows.research.fields.kind.values]]
+name = "campaign"
+description = "A coordinated investigation that scouts first, delegates scout or study children, and synthesizes their primary-source evidence at coordinating."
+stages = ["scouting", "coordinating"]
+fields = [{ name = "artifacts", entering = "done", enforcement = "refuse" }]
+checks = [{ name = "campaign-citations", entering = "done", enforcement = "refuse" }]
+descendants = [{ name = "closed", entering = "done", enforcement = "refuse" }]
+
+[[workflows.research.fields.kind.values]]
+name = "study"
+description = "A single-pass investigation that writes span-cited source cards and a synthesis while the sources remain in context."
+stages = ["researching"]
+fields = [{ name = "artifacts", entering = "done", enforcement = "refuse" }]
+checks = [{ name = "citations", entering = "done", enforcement = "refuse" }]
+
+[[workflows.research.fields.kind.values]]
+name = "scout"
+description = "A bounded feasibility or landscape pass whose Findings record useful positive or negative results without research files or review."
+stages = ["scouting"]
+sections = [{ name = "Findings", entering = "done", enforcement = "refuse" }]
+
+[workflows.research.fields.guards]
+cardinality = "many"
+order = "unordered"
+
+[[workflows.research.fields.guards.values]]
+name = "scout"
+description = "Add a scouting checkpoint before a study's researching stage."
+with = { kind = ["study"] }
+
+[[workflows.research.fields.guards.values]]
+name = "empirical"
+description = "Require reproducible local probes, recorded in the synthesis's Local probes section, where the study's behavior claims can be exercised locally."
+with = { kind = ["study"] }
+
+[[workflows.research.fields.guards.values]]
+name = "grounding"
+description = "Require cross-family review of claims against source spans, scope bounds, primary sources, and comparable measurements."
+with = { kind = ["study"] }
+
+[[workflows.research.fields.guards.values]]
+name = "counterevidence"
+description = "Require a Contradictions section in the synthesis and a grounding review that inspects all gathered sources for cherry-picking and echo chambers."
+with = { kind = ["study"] }
+
+[[workflows.research.fields.guards.values]]
+name = "cold-read"
+description = "Require an isolated review for missing angles, framing bias, and clarity to a reader without the work session."
+with = { kind = ["study"] }
+
+[workflows.research.fields.rigor]
+cardinality = "one"
+order = "ordered"
+
+[[workflows.research.fields.rigor.values]]
+name = "thorough"
+description = "Add scouting, grounding, counterevidence, and cold-read review to the mechanical citation floor."
+with = { kind = ["study"] }
+
+[[workflows.research.fields.rigor.values]]
+name = "standard"
+description = "Add grounding and counterevidence to the mechanical citation floor."
+with = { kind = ["study"] }
+
+[[workflows.research.fields.rigor.values]]
+name = "light"
+description = "Use the mechanical citation floor without additional guards."
+with = { kind = ["study"] }
+
+[[workflows.research.rules]]
+when = { kind = ["study"], guards = ["scout"] }
+stages = ["scouting"]
+briefs = [{ at = "scouting", name = "scouting" }]
+
+[[workflows.research.rules]]
+when = { kind = ["study"], guards = ["empirical"] }
+checks = [{ name = "local-probes", entering = "done", enforcement = "refuse" }]
+briefs = [{ at = "researching", name = "empirical" }, { review = "grounding", name = "empirical" }]
+
+[[workflows.research.rules]]
+when = { kind = ["study"], guards = ["grounding"] }
+reviews = [{ name = "grounding", entering = "done", enforcement = "refuse" }]
+
+[[workflows.research.rules]]
+when = { kind = ["study"], guards = ["counterevidence"] }
+checks = [{ name = "contradictions", entering = "done", enforcement = "refuse" }]
+reviews = [{ name = "grounding", entering = "done", enforcement = "refuse" }]
+
+[[workflows.research.rules]]
+when = { kind = ["study"], guards = ["cold-read"] }
+reviews = [{ name = "cold-read", entering = "done", enforcement = "refuse" }]
+
+[[workflows.research.rules]]
+when = { kind = ["study"], rigor = ["standard"] }
+checks = [{ name = "contradictions", entering = "done", enforcement = "refuse" }]
+reviews = [{ name = "grounding", entering = "done", enforcement = "refuse" }]
+
+[[workflows.research.rules]]
+when = { kind = ["study"], rigor = ["thorough"] }
+stages = ["scouting"]
+checks = [{ name = "contradictions", entering = "done", enforcement = "refuse" }]
+briefs = [{ at = "scouting", name = "scouting" }]
+reviews = [{ name = "grounding", entering = "done", enforcement = "refuse" }, { name = "cold-read", entering = "done", enforcement = "refuse" }]
+
+# UX exploration keeps visual artifacts in the checkout's .mockups tree. The
+# item's mockups key pins those artifacts to the screenshot floor and the
+# person's sign-off, while Mockups records the options and chosen direction.
+[workflows.ux]
+base_brief = "ux"
+
+[workflows.ux.stages]
+backlog = ["backlog"]
+open = ["exploring"]
+closed = ["done", "withdrawn"]
+
+[workflows.ux.stage_briefs]
+exploring = "exploring"
+
+[workflows.ux.requires]
+descendants = [{ name = "closed", entering = "done", enforcement = "refuse" }]
+
+[workflows.ux.checks.mockups]
+stage = "exploring"
+subject = { item_pins = "mockups" }
+command = "awk -f \"$NEXTUP_ROOT/checks/validate-mockups.awk\""
+time_limit = 60
+
+[workflows.ux.reviews.signoff]
+stage = "exploring"
+reviewer = "person"
+briefs = ["ux-signoff"]
+subject = { sections = ["Mockups"], item_pins = "mockups" }
+context = ["parent", "descendants", "work-report", "previous-review"]
+
+[workflows.ux.fields.kind]
+cardinality = "one"
+order = "unordered"
+required_from = "open"
+required_enforcement = "refuse"
+
+[[workflows.ux.fields.kind.values]]
+name = "direction"
+description = "Product-wide visual identity, design tokens, or interaction principles that guide multiple surfaces."
+stages = ["exploring"]
+sections = [{ name = "Mockups", entering = "done", enforcement = "refuse" }]
+fields = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
+checks = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
+reviews = [{ name = "signoff", entering = "done", enforcement = "refuse" }]
+
+[[workflows.ux.fields.kind.values]]
+name = "surface"
+description = "The layout, hierarchy, components, or tactile interaction of one screen or surface."
+stages = ["exploring"]
+sections = [{ name = "Mockups", entering = "done", enforcement = "refuse" }]
+fields = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
+checks = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
+reviews = [{ name = "signoff", entering = "done", enforcement = "refuse" }]
+
+[[workflows.ux.fields.kind.values]]
+name = "flow"
+description = "A journey or interaction sequence spanning several screens, states, or surfaces."
+stages = ["exploring"]
+sections = [{ name = "Mockups", entering = "done", enforcement = "refuse" }]
+fields = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
+checks = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
+reviews = [{ name = "signoff", entering = "done", enforcement = "refuse" }]

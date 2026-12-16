@@ -7,6 +7,13 @@ artifact homes and ownership boundaries in the item. Do only work that is not
 carved into children, and report entanglement rather than silently taking a
 child's ownership.
 
+Act as the stage assignee in your assigned checkout: work from the delivered
+item and briefs, make and verify the stage changes, commit them as asked, and
+return the work report to your caller. The orchestrating session reads
+`orchestrator.md`, runs `nextup check`, dispatches reviews, submits with
+`submit`, and moves items with stage `move`s. Perform those orchestration
+duties only when the caller explicitly assigns you the orchestrator role.
+
 On an item where `section:Design` is due, author `## Design` before coding when
 the mechanism is clear. Diagnostic or survey items may probe first to settle
 the mechanism; record what the probe establishes in `## Design` before making

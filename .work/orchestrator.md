@@ -28,22 +28,37 @@ never edit a returned report's bytes.
 
 ## Models
 
-Follow the global fleet routing envelope (`~/.gemini/config/AGENTS.md` /
-`~/.pi/agent/AGENTS.md`) for eligible model families, quota guards, and
-cross-family review separation. Work and review may run warm in the
-orchestrating session, in a fork that inherits its context, or cold in a fresh
-agent — choose routes per act rather than fixing one route for the whole item:
+Model families, effort levels, quota guards, and default provider/harness routes
+are owned by the global fleet routing envelope (`~/.gemini/config/AGENTS.md` /
+`~/.pi/agent/AGENTS.md`) — defer exact model selection there rather than
+pinning model IDs in this file.
 
-| Act | Platform routing policy |
+Work and review may run warm in the orchestrating session, in a fork that
+inherits its context, or cold in a fresh agent — choose routes per act rather
+than fixing one route for the whole item:
+
+| Act | Platform execution posture |
 | --- | --- |
-| `designing` | warm in the orchestrating session by default; fork for sustained reading; cold Gemini / delegated designer when isolation or another family is warranted |
-| `implementing` | cold headless Pi worker (`kimi-coding/k3.1-pro` or `zai/glm-5.4` at `--thinking high`) or Gemini subagent in `agy`; small contextual acts inline |
-| each review | cold cross-family reviewer from a distinct family than the author (default: standalone OAuth `claude -p` for Gemini/Kimi/GLM-authored work; Gemini 4 high for Claude-authored work; never GLM as primary reviewer) |
+| `designing` | warm in the orchestrating session by default; fork for sustained reading; cold delegated designer from the fleet envelope when isolation or another family is warranted |
+| `implementing` | cold worker from the fleet's routine implementation lane; small contextual acts inline |
+| each review | cold cross-family reviewer from a distinct family than the author, per the fleet's cross-model review policy |
 
 Single, batched and fanned-out acts use the same context choices within the
 write-surface bounds and launch recipes below.
 
 ## Launching assignees and reviewers
+
+When grouping or fanning out concurrent work, project list or `--pickup` reads
+to partition candidate waves without per-item queries:
+
+```sh
+nextup --root <root> query --pickup --workflow <workflow> --fields id,prefix,title,stage,readiness,parent,fields
+```
+
+Use declared `fields` such as `kind`, `surfaces`, and `tags`, together with
+`parent`, to group work across disjoint surfaces or parents. Confirm each
+selected item's write surface from its Acceptance, Boundaries and Design before
+dispatch.
 
 An assignee receives `brief <id1> [<id2> ...] --text` as its whole prompt, or a
 pointer naming only that command, the root and checkout. Read that brief again
@@ -53,66 +68,106 @@ work report returns through the launch recipe; per-run instructions belong in a
 brief.
 
 Successful `brief`, `report`, `submit` and `move` calls capture run windows
-passively in recognized Pi, Claude Code and Antigravity sessions. `brief`
-writes an untracked cursor and a later command harvests it; no lifecycle hooks
-or hand-cut turn windows are needed. Ephemeral `pi -p --no-session` runs have
-no session file, so when dispatching headless `pi -p` workers in this
-repository, pass `--mode json --no-session --no-extensions --no-mcp --no-skills`
-so resident mesh sessions and legacy global skills do not interfere, and record
-completed runs explicitly with `observe <id> <log> --harness pi --exit-status
-"$rc"`.
+passively in recognized Pi, Claude Code, Antigravity and local OpenTelemetry
+GenAI sessions. `brief` writes an untracked cursor and a later command harvests
+it; no lifecycle hooks or hand-cut turn windows are needed. Ephemeral
+`pi -p --no-session` runs have no session file, so when dispatching headless
+`pi -p` workers in this repository, pass
+`--mode json --no-session --no-extensions --no-mcp --no-skills` so resident
+mesh sessions and legacy global skills do not interfere, and record completed
+runs explicitly with `observe <id> <log> --harness pi [--checkout PATH]
+--exit-status "$rc"`.
+
+Explicit observation stamps live Git `workspace` metadata from `PATH` (or the
+caller's working directory when omitted) and retires the calling session's
+matching passive work or review cursors so later proxy calls do not harvest the
+orchestrator too. When an interactive orchestrator runs `brief`, `report`,
+`submit` or `move` purely as a proxy for an externally observed run, set
+`NEXTUP_PASSIVE_OBSERVE=0` on those calls as an additional explicit opt-out.
+Native in-harness subagents can return text in memory without creating a
+discoverable child run: explicitly `observe --harness` the subagent's own
+session/transcript log whenever native subagents do not run discoverable
+workflow commands themselves, passing `--review NAME` for reviews and
+`--checkout <checkout>` when observing from elsewhere. In a worktree wave, pass
+`--checkout <item-worktree>` on `observe --harness` once the worker's
+`Item: <prefix>` commit exists in that worktree; an earlier base-checkout
+observation does not contain the item patch. At closing review,
+`checks/stage-isolation` accepts the same head, a wave-advanced descendant with
+no new item commit, or a rebased/cherry-picked head with the same non-empty
+ordered `git patch-id --stable` sequence for the item above the merge base.
 
 A reviewer receives `brief <id> --review NAME --text`. Where the harness
 supports schema-validating output, return the verdict and exact Markdown body
-as data. When launching a headless reviewer as a proxy from the orchestrating
-session, set `NEXTUP_PASSIVE_OBSERVE=0` on the proxy `brief --review` / `report
---review` calls and record the reviewer's own output with `observe --review`
-so passive capture does not attribute the review to the orchestrator's session.
-For example, with standalone OAuth Claude Code (always unset API key vars and
-never pass `--bare`) or Antigravity:
+as data. Use an empty `<scratch>` directory outside the checkout for review
+files and run one-shot `agy` from that scratch directory so it does not
+auto-load `<checkout>/AGENTS.md` as an orchestrator session; pass
+`--checkout <checkout>` when observing the review. Follow the fleet envelope's
+credential guards (for standalone OAuth `claude -p`, always unset
+`ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` and never pass `--bare`):
 
 ```sh
-NEXTUP_PASSIVE_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text > review.md
+NEXTUP_PASSIVE_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text > <scratch>/review.md
 schema='{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"body":{"type":"string"}},"required":["verdict","body"]}'
 env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN \
-  claude -p --model sonnet --no-session-persistence \
+  claude -p --model <fleet-review-model> --no-session-persistence \
   --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
   --disable-slash-commands --strict-mcp-config --setting-sources user \
-  --effort high --output-format json --json-schema "$schema" < review.md > review.json
+  --effort <fleet-effort> --output-format json --json-schema "$schema" < <scratch>/review.md > <scratch>/review.json
 rc=$?
-nextup --root <root> observe <id> review.json --harness claude --review <name> --exit-status "$rc"
-# Or, with Antigravity (within gatekeeper rules):
-agy --output-format json --json-schema "$schema" -p "$(cat review.md)" > review.json
+nextup --root <root> observe <id> <scratch>/review.json --harness claude --review <name> --checkout <checkout> --exit-status "$rc"
+# Or, with one-shot Antigravity (subshell leaves caller cwd unchanged):
+(cd <scratch> && agy --output-format json --json-schema "$schema" -p "$(cat review.md)" > review.json)
 rc=$?
-nextup --root <root> observe <id> review.json --harness agy --review <name> --exit-status "$rc"
+nextup --root <root> observe <id> <scratch>/review.json --harness agy --review <name> --checkout <checkout> --exit-status "$rc"
 ```
 
-Read `.structured_output.verdict` and `.structured_output.body` from the
-result. A tool-enabled worker can instead write `review-body.md` and return
-only its verdict. Record the body and verdict through `report --review`
-(passing `NEXTUP_PASSIVE_OBSERVE=0` when already observed above); never scrape a
-verdict from conversational narration. For an interactive or discoverable review
-session, `report --review` harvests it passively. Run `check` again after
-`report --review` when a declared check reads observations (such as
-`stage-isolation`): its observation-store fingerprint makes a pre-review
-pending pass stale, and the recheck judges the review before `move`.
+Read `.structured_output.verdict` and `.structured_output.body` from
+`<scratch>/review.json`. For a batched `brief <id1> <id2> ... --review <name>`
+run, use per-item structured JSON `items: [{id, verdict, body}]` (requiring
+every briefed id once and non-empty bodies, including passes) and map each
+entry to its own `report <id> --review <name> ... --verdict ...` call.
+
+A tool-enabled worker can instead write `review-body.md` and return only its
+verdict. Record the body and verdict through `report --review` (passing
+`NEXTUP_PASSIVE_OBSERVE=0` when already observed above); never scrape a verdict
+from conversational narration. For an interactive or discoverable review
+session, `report --review` harvests it passively. Bare `check` runs only
+current-stage checks that are not already `met`; use `check --all` to force
+every current-stage check to run again. Run bare `check` again after the review
+when a declared check reads observations (such as `stage-isolation`): its
+observation-store fingerprint makes a pre-review pending pass stale, and the
+recheck judges the review before `move`.
 
 ## Operator inbox and escalation
 
+After `review:architecture` passes with no unratified user-facing contracts or
+near-tie forks, `architecting -> coordinating` remains autonomous by default. A
+greenfield or high-blast-radius cross-cutting epic may optionally require
+operator ratification before `coordinating` and Child 1: either opt into a
+`reviewer = "person"` architecture review entering `coordinating`, or queue an
+`operator` `decision` and hold the epic under the policy below.
+
 When an act requires the operator, pause that item in the substrate and
-continue unrelated work. On a `dev`-only root without the `operator` workflow
-(`[workflows.operator.*]`), hold the blocked item directly (`hold <id> --reason
-"Waiting on operator: <question and options>." --who <actor>`, or extending a
-round-limit hold), ask in conversation, and unhold once answered. With the
-operator pack installed here (`[workflows.operator.*]` and `operator.md`),
-file an `operator` `decision` or `task` into the `framing -> waiting` inbox
-instead and attach `--add-depends-on <operator-id>@done`:
+continue unrelated work. With the operator pack installed here
+(`[workflows.operator.*]` and `operator.md`), file an `operator` `decision` or
+`task` into the `framing -> waiting` inbox and attach
+`--add-depends-on <operator-id>@done`:
 
 ```sh
 nextup --root <root> query --pickup --workflow operator --stage waiting
 ```
 
 Fold the settled answer into the waiting item before resuming work.
+
+With `[workflows.ux.*]` installed here, route open visual direction, token,
+layout, journey, or tactile interaction choices on `dev` work to a `ux` item
+(`--to exploring --workflow ux`) and attach
+`<dev-id> --add-depends-on <ux-id>@done`. Do not file those choices as prose
+`operator` multiple-choice decisions; discrete prose-settleable contract and
+policy choices still use the escalation above. An unlocked aesthetic direction
+waits for an interactive UX session, while a `person` `review:signoff` queues
+for the operator with the pinned screenshots. Minor extensions of an
+already-mocked pattern remain ordinary `dev` work.
 
 ## Commit practice
 

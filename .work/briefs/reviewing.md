@@ -20,11 +20,20 @@ is broken, fail otherwise. State what was inspected, and the limits or
 unavailable evidence. Separate observed facts from judgment and do not hide
 remaining uncertainty.
 
-A section review judges its section and Acceptance, plus pinned files when
-the subject names them. A parent's closing review checks the children against
-the decomposition and the labelled lines' coverage, using the descendants
-index. Passing tests earn a review, not the verdict: hunt concurrency,
-cleanup, error paths, boundaries, port parity and special-casing.
+A section review (`architecture` or `design`) judges its section and
+`Acceptance`, plus pinned files when the subject names them. Judge whether the
+contracts, seams, invariants, failure modes, decomposition, and verification
+strategy satisfy `Acceptance` and delivered briefs. Flag premature
+code-level recipes, such as literal regexes or micro-algorithms, when they
+contradict an invariant or `Acceptance` line or lock brittle implementation
+mechanics into the hashed section. Section reviews do not demand code-level
+implementation detail before `implementing`.
+
+A parent's closing review checks the children against the decomposition and
+the labelled lines' coverage, using the descendants index. Implementation and
+closing reviews hunt code-level defects and weak tests in the submitted patch
+and pinned files. Passing tests earn a review, not the verdict: hunt
+concurrency, cleanup, error paths, boundaries, port parity and special-casing.
 
 A weak test fails the review. Judge excess or misplaced tests the item adds by
 ownership. Problems in pre-existing tests are noted or parked, but a

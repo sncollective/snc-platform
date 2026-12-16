@@ -56,23 +56,23 @@ Design/scoping briefs are **not** a separate tier — item matter lives inline i
 Work is tracked by **NextUp**. Items are Markdown files carrying `kind` (`epic` / `feature` / `story`), `surfaces`, `tags`, `domain`, an optional `release` and a `parent`, positioned in one of three directories:
 
 - **`backlog/`** — parked intent, not a commitment to execute.
-- **`open/`** — in flight: the `dev` workflow stages `architecting`, `designing`, `coordinating`, `implementing`; the `operator` workflow stages `framing`, `waiting`.
+- **`open/`** — in flight: the `dev` workflow stages `architecting`, `designing`, `coordinating`, `implementing`; the `operator` workflow stages `framing`, `waiting`; the `research` workflow stages `scouting`, `coordinating`, `researching`; and the `ux` workflow stage `exploring`.
 - **`closed/`** — `done` or `withdrawn`, with the retained reason.
 - **`records/`** — NextUp's append-only history (reports, verdicts, observations); never edited by hand.
 
 Static docs inside the root: `orchestrator.md` (project-owned model, launch, escalation and landing policy for the `orchestrate` skill), `operator.md` (the human `framing -> waiting` inbox), `conventions/config.toml` (workflows, stages, reviews, checks, fields and rules) and `briefs/` (the base brief plus per-stage and per-surface briefs delivered with an item). Standing docs and code never cite `.work/` item paths.
 
-### `.research/` — research band (ARD)
+### `.research/` — research band (NextUp `workflows.research` + preserved ARD corpus)
 
-Platform adopts **ARD** (Agentic Research Discipline — MIT-licensed, agent-agnostic) directly from the ARD repo's kernel. The band carries external substrate + agent engagement with sources, read down-gradient only:
+New source-grounded investigations run through NextUp's `workflows.research` pack (`scouting` / `coordinating` / `researching`), storing span-cited source cards under **`sources/`** and syntheses under **`studies/`** pinned by each item's `artifacts` field.
+
+Historical ARD artifacts stay untouched in place beside them:
 
 - **`reference/`** — source-direct raw fetches (gitignored) + per-corpus INDEX/README.
-- **`attestation/`** — flat per-source-handle files (`<handle>.md`) — the citation anchor for `[handle]{N}` references.
-- **`precis/`** — engagement-unit aggregations authored from raw.
-- **`analysis/`** — cross-source work: `briefs/`, `campaigns/`, `positions/`, `hypothesis/`, and `<topic>.md` catalogs.
-- **`bin/research-view`** — installed query tool (from the plugin's `install-research-view.sh`).
-
-The working contract (path map, frontmatter shapes, citation rule, lint invocation, engagement entry, MIT attribution) is in `.research/CONVENTIONS.md`. Platform carries no in-tree ARD kernel copy — the plugin provides the lint, catalogs, and discipline bundle as external tools.
+- **`attestation/`** — historical ARD per-source-handle files (`<handle>.md`).
+- **`precis/`** — historical engagement-unit aggregations.
+- **`analysis/`** — historical cross-source work: `briefs/`, `campaigns/`, `positions/`, `hypothesis/`, and `<topic>.md` catalogs.
+- **`bin/research-view`** — legacy ARD query tool; `.research/CONVENTIONS.md` documents the preserved ARD corpus contract.
 
 When in doubt about which tier, scratchpad is safe — anything worth keeping gets promoted explicitly.
 
@@ -175,13 +175,20 @@ and `query <id> --history`. Incomplete or unavailable answers identify the
 known portion and the remaining gap; items and retained history supply durable
 state beyond the session.
 
+When a session is invoked with a specific `nextup brief` stage-work or
+`--review` assignment rather than asked to orchestrate, it acts strictly as
+that stage assignee or reviewer and returns its report or verdict without
+reading `orchestrator.md` or running orchestration movement or dispatch loops.
+
 For development work, read `orchestrator.md`, `conventions/config.toml` and the
 selected dev briefs inside the root (the project base brief is `briefs/base.md`).
 The packaged `orchestrate` skill owns the generic delivery loop and `scope` owns
 conversational shaping. When the research pack is installed, follow its
 research, scouting, review and empirical briefs for cited investigations. When
 the operator pack is installed, read `operator.md` for the human
-`framing -> waiting` inbox; keep it separate from agent pickup.
+`framing -> waiting` inbox; keep it separate from agent pickup. When the ux
+pack is installed, follow its ux and exploring briefs for visual direction,
+mockups with captured screenshots, and person sign-off.
 
 Installed packs are project-editable, copy-once files. Project edits and
 deletions persist across ordinary commands. Locate project direction through
@@ -213,7 +220,8 @@ it got there). Git history is the audit trail.
   framed as `workflows.operator` `kind = "task"` items (`What`, `Done when`,
   `Resolution`) and walked at the user's station after deploy; they never block a dev
   item's close.
-- **`.research/` boundary.** The research band stays on ARD (v0.5.1) through the
-  external `agentic-research` plugin; its working contract is
-  `.research/CONVENTIONS.md` and it is independent of NextUp. A work item may cite its
-  `.research/` output; `.research/` artifacts never link into `.work/` items.
+- **`.research/` boundary.** New cited investigations use NextUp's `workflows.research`
+  pack (`sources/` and `studies/` beneath `.research/`). Historical ARD artifacts under
+  `.research/{analysis,attestation,precis,reference,CONVENTIONS.md}` remain untouched in
+  place. A work item may cite its `.research/` output; `.research/` artifacts never link
+  into `.work/` items.

@@ -2,7 +2,9 @@
 # Judge the newest review against the work observations that precede it.
 #
 # The review must be adapter-observed, use a session that did no earlier work,
-# avoid branched lineage, and name the same workspace.head as the latest work.
+# avoid branched lineage, and name the same workspace.head as the latest work,
+# a descendant advanced only by commits not attributed to this item, or a
+# rebased/cherry-picked head with the same ordered item patch ids.
 # A review not recorded yet is pending (exit 0) so it can run; a fingerprint
 # over the observation store makes that pending pass stale when it arrives.
 # Policy violations exit 1. Missing or malformed evidence exits 125.
@@ -14,6 +16,42 @@ if [ -z "${NEXTUP_ROOT:-}" ] || [ -z "${NEXTUP_ITEM_ID:-}" ]; then
     exit 125
 fi
 
+unset GIT_DIFF_OPTS GIT_EXTERNAL_DIFF
+checkout=${NEXTUP_CHECKOUT%/}
+root=${NEXTUP_ROOT%/}
+exclude=
+if [ -n "$checkout" ]; then
+    case "$root" in
+        "$checkout"/*)
+            exclude=':(exclude)'"${root#"$checkout"/}"
+            ;;
+    esac
+fi
+
+# Emit this item's canonical stable patch ids in a commit range, oldest first.
+# Keep the diff and substrate-exclusion behavior identical to checks/item-patch.
+item_patch_ids() {
+    commits=$(
+        git --no-replace-objects -c i18n.logOutputEncoding=UTF-8 \
+            log --reverse --format=%H --extended-regexp \
+            --grep="^Item:[[:space:]]*${prefix}[[:space:]]*$" "$1"
+    ) || return 1
+    [ -n "$commits" ] || return 0
+
+    git_dir=$(git rev-parse --absolute-git-dir) || return 1
+    patches=$(
+        printf '%s\n' "$commits" | GIT_INDEX_FILE="$git_dir/nextup-no-index" \
+            git --no-replace-objects \
+            -c core.quotepath=true -c diff.suppressBlankEmpty=false \
+            diff-tree --stdin --root -p --binary --no-color --no-ext-diff --no-textconv \
+            --no-renames --unified=3 --src-prefix=a/ --dst-prefix=b/ \
+            --ignore-submodules=none --submodule=short \
+            -- . ${exclude:+"$exclude"}
+    ) || return 1
+    patch_ids=$(printf '%s\n' "$patches" | git patch-id --stable) || return 1
+    [ -z "$patch_ids" ] || printf '%s\n' "$patch_ids" | awk '{ print $1 }'
+}
+
 query=$(nextup --root "$NEXTUP_ROOT" query "$NEXTUP_ITEM_ID" --observations)
 rc=$?
 if [ "$rc" -ne 0 ]; then
@@ -22,7 +60,7 @@ if [ "$rc" -ne 0 ]; then
     exit 125
 fi
 
-printf '%s\n' "$query" | awk -v wanted="${NEXTUP_ISOLATION_REVIEW:-}" '
+analysis=$(printf '%s\n' "$query" | awk -v wanted="${NEXTUP_ISOLATION_REVIEW:-}" '
 function parse_error(message) {
     if (!bad) printf "stage-isolation: invalid query JSON: %s\n", message
     bad = 1
@@ -239,9 +277,87 @@ BEGIN {
             (i in sessions) && sessions[i] == sessions[latest_review])
             violate("review session " sessions[latest_review] " also did earlier work")
     }
-    if (heads[latest_work] != heads[latest_review])
-        violate("work and review workspace.head values differ")
+    if (heads[latest_work] != heads[latest_review]) {
+        head_check = 1
+        printf "stage-isolation-head-check: %s %s\n", heads[latest_work], heads[latest_review]
+    }
     if (failed) exit 1
+    if (head_check) exit 42
     printf "stage-isolation: independent review at workspace.head %s\n", heads[latest_review]
 }
 '
+)
+rc=$?
+if [ "$rc" -eq 0 ] || [ "$rc" -eq 125 ]; then
+    printf '%s\n' "$analysis"
+    exit "$rc"
+fi
+if [ "$rc" -ne 1 ] && [ "$rc" -ne 42 ]; then
+    printf '%s\n' "$analysis" >&2
+    exit 125
+fi
+
+head_pair=$(printf '%s\n' "$analysis" | awk '$1 == "stage-isolation-head-check:" { print $2, $3 }')
+analysis=$(printf '%s\n' "$analysis" | awk '$1 != "stage-isolation-head-check:"')
+if [ -n "$analysis" ]; then
+    printf '%s\n' "$analysis"
+fi
+if [ -n "$head_pair" ]; then
+    # The awk side emits only an internal candidate marker. Git decides
+    # whether a wave advanced the head or preserved this item's patches.
+    set -- $head_pair
+    work_head=${1:-}
+    review_head=${2:-}
+    prefix=${NEXTUP_ITEM_ID%%-*}
+    valid_heads=0
+    if [ "$#" -eq 2 ] && { [ "${#work_head}" -eq 40 ] || [ "${#work_head}" -eq 64 ]; } &&
+        { [ "${#review_head}" -eq 40 ] || [ "${#review_head}" -eq 64 ]; }; then
+        case "$work_head$review_head" in
+            *[!0-9A-Fa-f]*) ;;
+            *) valid_heads=1 ;;
+        esac
+    fi
+    valid_prefix=0
+    case "$prefix" in
+        ''|*[!0-9A-Za-z]*) ;;
+        *) valid_prefix=1 ;;
+    esac
+
+    wave_advancement=0
+    if [ "$valid_heads" -eq 1 ] && [ "$valid_prefix" -eq 1 ] &&
+        git merge-base --is-ancestor "$work_head" "$review_head" >/dev/null 2>&1; then
+        item_commits=$(git --no-replace-objects -c i18n.logOutputEncoding=UTF-8 \
+            log --format=%H --extended-regexp \
+            --grep="^Item:[[:space:]]*${prefix}[[:space:]]*$" \
+            "${work_head}..${review_head}" 2>/dev/null)
+        git_rc=$?
+        if [ "$git_rc" -eq 0 ] && [ -z "$item_commits" ]; then
+            wave_advancement=1
+        fi
+    fi
+    if [ "$wave_advancement" -ne 1 ] && [ "$valid_heads" -eq 1 ] &&
+        [ "$valid_prefix" -eq 1 ]; then
+        mb=$(git merge-base "$work_head" "$review_head" 2>/dev/null)
+        mb_rc=$?
+        if [ "$mb_rc" -eq 0 ]; then
+            work_patch_ids=$(item_patch_ids "${mb}..${work_head}")
+            work_patch_rc=$?
+            review_patch_ids=$(item_patch_ids "${mb}..${review_head}")
+            review_patch_rc=$?
+            if [ "$work_patch_rc" -eq 0 ] && [ "$review_patch_rc" -eq 0 ] &&
+                [ -n "$work_patch_ids" ] && [ "$work_patch_ids" = "$review_patch_ids" ]; then
+                wave_advancement=1
+            fi
+        fi
+    fi
+    if [ "$wave_advancement" -eq 1 ]; then
+        if [ "$rc" -ne 1 ]; then
+            printf 'stage-isolation: independent review at workspace.head %s\n' "$review_head"
+            rc=0
+        fi
+    else
+        printf '%s\n' 'stage-isolation: work and review workspace.head values differ'
+        rc=1
+    fi
+fi
+exit "$rc"

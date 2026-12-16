@@ -5,10 +5,12 @@ stranger-readable design in the item so an implementer does not need this
 conversation or an undisclosed design skill.
 
 State the outcome and constraints, compare the meaningful alternatives, and
-identify the chosen one. Specify interfaces and artifact homes, technical
-edges, relevant ownership boundaries, and how acceptance will be assessed.
-Resolve implementation intent without redesigning the parent's accepted
-architecture.
+identify the chosen one. `## Design` settles contracts, interfaces and artifact
+homes, invariants, ownership and trust boundaries, failure modes,
+decomposition, and verification strategy, including how acceptance will be
+assessed. Internal expressions, micro-algorithms, and line-by-line code
+mechanics belong to `implementing` (or child items). Resolve implementation
+intent without redesigning the parent's accepted architecture.
 
 In the Design section, describe any decomposition in prose: which children
 are expected, what each is for, their kinds and order, the interfaces, and the
@@ -18,8 +20,16 @@ Children are carved later, as the lines become clear. Park follow-ups
 unparented, never beneath in-flight work. Give Acceptance lines stable labels
 (A1, A2, and so on); a revision rewrites the line under its label. When a
 design review applies, it judges Design and Acceptance, so changing either
-after it passes moves the item back for review. Raise what only an operator can
-decide—intent, acceptance or appetite—in the report.
+after it passes moves the item back for review: the reviewed section stays
+under its review subject hash through `done`. Before `submit`, check the draft
+against all delivered briefs, including domain and boundary rules.
+
+Settle routine internal mechanisms, local conventions, and clear implications
+of accepted `Intent`/`Acceptance` autonomously in the item. Surface changes to
+intent, acceptance, or appetite; unratified user-facing contracts (external
+formats, syntaxes, schemas, workflows, or user-visible defaults not fixed by
+`Intent`/`Acceptance`); and genuine near-tie (`50/50`) direction forks that
+materially reshape product behavior or sibling seams to the operator.
 
 Every test serves a green goal before implementation, protects relied-on
 behaviour, or supplies end-to-end proof, and describes the behaviour it
