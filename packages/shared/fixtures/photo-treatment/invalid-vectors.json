@@ -1,0 +1,1949 @@
+{
+  "schema": "snc.photo-treatment-invalid-vectors/v1",
+  "vectors": [
+    {
+      "id": "xss-hex-injection",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233\"><script>alert(1)</script>"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "dtcg-component-hex-mismatch",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0,
+                0,
+                0
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "duplicate-swatch-id",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "forest",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "too-few-swatches",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "too-many-swatches",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          },
+          {
+            "id": "extra-0",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ]
+              }
+            }
+          },
+          {
+            "id": "extra-1",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ]
+              }
+            }
+          },
+          {
+            "id": "extra-2",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ]
+              }
+            }
+          },
+          {
+            "id": "extra-3",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ]
+              }
+            }
+          },
+          {
+            "id": "extra-4",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ]
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "self-matte-pair",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "unknown-matte-pair",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "missing"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "unknown-grade-token-ref",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "missing",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "unknown-screenprint-token-ref",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "missing",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "reserved-structural-swatch-id",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "ink.primary",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "missing-paper-pulp",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "fixed-medium-explicit-color",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-fixed-color",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "bw-zine",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-fixed-color"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "hyphenated-dial-key",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-hyphen-dial",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-hyphen-dial"
+        },
+        "dials": {
+          "xerox-bias": 0.1
+        },
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "out-of-range-dial",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-dial-range",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-dial-range"
+        },
+        "dials": {
+          "contrast": 0.61
+        },
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "tier-max-px-exceeded",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-max-px",
+        "tier": "print_spot_cutout",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-max-px"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette",
+        "max_px": 1201
+      }
+    },
+    {
+      "id": "web-riso-missing-fallback",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-web-riso",
+        "tier": "web_responsive",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-web-riso"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "web-sunprint-dots-missing-fallback",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-web-sunprint",
+        "tier": "web_responsive",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "sunprint",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-web-sunprint"
+        },
+        "dials": {
+          "dot_mix": 0.02
+        },
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "web-svg-not-attachment-only",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-web-svg",
+        "tier": "web_responsive",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "brand-photo",
+        "medium_color": "auto",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-web-svg"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette",
+        "emit_svg": true
+      }
+    },
+    {
+      "id": "brand-fallback-explicit-color",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-brand-fallback",
+        "tier": "web_responsive",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-brand-fallback"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette",
+        "web_safe_fallback": {
+          "medium": "brand-photo",
+          "medium_color": "forest"
+        }
+      }
+    },
+    {
+      "id": "unknown-inline-medium-token",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-inline-token",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "missing",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-inline-token"
+        },
+        "dials": {},
+        "palette": {
+          "schema": "snc.band-palette/v1",
+          "id": "fixture-palette",
+          "label": "Fixture Palette",
+          "tokens": {
+            "ink": {
+              "primary": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.06274509803921569,
+                    0.06274509803921569,
+                    0.06274509803921569
+                  ],
+                  "hex": "#101010"
+                }
+              }
+            },
+            "paper": {
+              "stock": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9411764705882353,
+                    0.9019607843137255,
+                    0.8235294117647058
+                  ],
+                  "hex": "#F0E6D2"
+                }
+              },
+              "pulp": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9803921568627451,
+                    0.9647058823529412,
+                    0.9254901960784314
+                  ],
+                  "hex": "#FAF6EC"
+                }
+              }
+            }
+          },
+          "swatches": [
+            {
+              "id": "forest",
+              "label": "Forest",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06666666666666667,
+                  0.13333333333333333,
+                  0.2
+                ],
+                "hex": "#112233"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "riso-ink",
+                    "sunprint-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "ember"
+                }
+              }
+            },
+            {
+              "id": "ember",
+              "label": "Ember",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.8666666666666667,
+                  0.9333333333333333,
+                  1.0
+                ],
+                "hex": "#DDEEFF"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "xerox-stock",
+                    "riso-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "forest"
+                }
+              }
+            }
+          ],
+          "bindings": {
+            "grade": {
+              "shadow": "forest",
+              "highlight": "paper.stock"
+            },
+            "screenprint": {
+              "stops": [
+                "ink.primary",
+                "forest",
+                "ember",
+                "paper.stock"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "strict-rejects-af6-medium",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-legacy-screenprint-medium",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "af6-screenprint",
+        "medium_color": "auto",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-legacy-screenprint-medium"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "strict-rejects-gmic-medium",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-gmic-medium",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "gmic-halftone",
+        "medium_color": "auto",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-gmic-medium"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "strict-rejects-parchment-cut",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-parchment-cut",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "parchment-cut",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-parchment-cut"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "strict-rejects-band-profile",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-band-profile",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "band",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-band-profile"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "strict-rejects-fixed-af6-token",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-af6-token",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "palette-screenprint",
+        "medium_color": "af6",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-af6-token"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "strict-rejects-parchment-token",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-parchment-token",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "palette-screenprint",
+        "medium_color": "parchment",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-parchment-token"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "strict-rejects-gmic-dot",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-gmic-dot",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-gmic-dot"
+        },
+        "dials": {
+          "gmic_dot": 10
+        },
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "strict-rejects-gmic-hyphen-dot",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "strict-gmic-hyphen-dot",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "strict-gmic-hyphen-dot"
+        },
+        "dials": {
+          "gmic-dot": 10
+        },
+        "palette_ref": "fixture-palette"
+      }
+    },
+    {
+      "id": "excluded-bria-rmbg",
+      "target": "provider",
+      "payload": "bria-rmbg"
+    },
+    {
+      "id": "excluded-mixbox",
+      "target": "provider",
+      "payload": "Mixbox"
+    },
+    {
+      "id": "excluded-isnet-general-use",
+      "target": "provider",
+      "payload": "isnet-general-use"
+    },
+    {
+      "id": "excluded-@imgly/background-removal-node",
+      "target": "provider",
+      "payload": "@imgly/background-removal-node"
+    },
+    {
+      "id": "excluded-edgesam",
+      "target": "provider",
+      "payload": "EdgeSAM"
+    },
+    {
+      "id": "excluded-yolov8",
+      "target": "provider",
+      "payload": "yolov8"
+    },
+    {
+      "id": "excluded-yolov8n-seg",
+      "target": "provider",
+      "payload": "yolov8n-seg"
+    },
+    {
+      "id": "excluded-yolo11",
+      "target": "provider",
+      "payload": "yolo11"
+    },
+    {
+      "id": "excluded-yolo11s-seg",
+      "target": "provider",
+      "payload": "yolo11s-seg"
+    },
+    {
+      "id": "excluded-yolo26",
+      "target": "provider",
+      "payload": "yolo26"
+    },
+    {
+      "id": "excluded-rfdetr[plus]",
+      "target": "provider",
+      "payload": "rfdetr[plus]"
+    }
+  ]
+}

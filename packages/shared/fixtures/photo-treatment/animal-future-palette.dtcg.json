@@ -1,0 +1,202 @@
+{
+  "schema": "snc.band-palette/v1",
+  "id": "animal-future",
+  "label": "Animal Future",
+  "tokens": {
+    "ink": {
+      "primary": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.0784313725490196,
+            0.0784313725490196,
+            0.0784313725490196
+          ],
+          "hex": "#141414"
+        }
+      }
+    },
+    "paper": {
+      "stock": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.9098039215686274,
+            0.8431372549019608,
+            0.7803921568627451
+          ],
+          "hex": "#E8D7C7"
+        }
+      },
+      "pulp": {
+        "$type": "color",
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [
+            0.9607843137254902,
+            0.9450980392156862,
+            0.9098039215686274
+          ],
+          "hex": "#F5F1E8"
+        }
+      }
+    }
+  },
+  "swatches": [
+    {
+      "id": "moss",
+      "label": "Moss",
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.3686274509803922,
+          0.40784313725490196,
+          0.25098039215686274
+        ],
+        "hex": "#5E6840"
+      },
+      "$extensions": {
+        "snc.print": {
+          "roles": [
+            "xerox-stock",
+            "riso-ink",
+            "sunprint-ink",
+            "matte",
+            "screenprint",
+            "paper-box"
+          ],
+          "deepInk": "#202815",
+          "mattePair": "clay"
+        }
+      }
+    },
+    {
+      "id": "clay",
+      "label": "Clay",
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.7803921568627451,
+          0.49411764705882355,
+          0.3137254901960784
+        ],
+        "hex": "#C77E50"
+      },
+      "$extensions": {
+        "snc.print": {
+          "roles": [
+            "xerox-stock",
+            "riso-ink",
+            "sunprint-ink",
+            "matte",
+            "screenprint",
+            "paper-box"
+          ],
+          "deepInk": "#181210",
+          "mattePair": "moss"
+        }
+      }
+    },
+    {
+      "id": "ochre",
+      "label": "Ochre",
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.8431372549019608,
+          0.6352941176470588,
+          0.3254901960784314
+        ],
+        "hex": "#D7A253"
+      },
+      "$extensions": {
+        "snc.print": {
+          "roles": [
+            "xerox-stock",
+            "riso-ink",
+            "sunprint-ink",
+            "matte",
+            "screenprint",
+            "paper-box"
+          ],
+          "deepInk": "#1C160E",
+          "mattePair": "slate"
+        }
+      }
+    },
+    {
+      "id": "slate",
+      "label": "Slate",
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.6235294117647059,
+          0.7176470588235294,
+          0.7254901960784313
+        ],
+        "hex": "#9FB7B9"
+      },
+      "$extensions": {
+        "snc.print": {
+          "roles": [
+            "xerox-stock",
+            "riso-ink",
+            "sunprint-ink",
+            "matte",
+            "screenprint",
+            "paper-box"
+          ],
+          "deepInk": "#18242A",
+          "mattePair": "clay"
+        }
+      }
+    },
+    {
+      "id": "parchment",
+      "label": "Parchment",
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [
+          0.9098039215686274,
+          0.8431372549019608,
+          0.7803921568627451
+        ],
+        "hex": "#E8D7C7"
+      },
+      "$extensions": {
+        "snc.print": {
+          "roles": [
+            "xerox-stock",
+            "matte",
+            "screenprint",
+            "paper-box"
+          ],
+          "mattePair": "clay"
+        }
+      }
+    }
+  ],
+  "bindings": {
+    "grade": {
+      "shadow": "moss",
+      "highlight": "paper.stock"
+    },
+    "screenprint": {
+      "stops": [
+        "ink.primary",
+        "moss",
+        "clay",
+        "ochre",
+        "slate",
+        "paper.stock"
+      ]
+    }
+  }
+}

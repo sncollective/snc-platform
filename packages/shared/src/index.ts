@@ -33,6 +33,7 @@ export * from "./consent.js";
 export * from "./join.js";
 export * from "./press.js";
 export * from "./template-artifact.js";
+export * from "./photo-treatment.js";
 export * from "./press-primitives.js";
 export * from "./content-library.js";
 export * from "./invite.js";
