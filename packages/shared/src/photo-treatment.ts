@@ -15,8 +15,11 @@ const boundedInteger = (minimum: number, maximum: number): z.ZodNumber =>
 export const AsciiSlugSchema = z.string().min(1).max(96).regex(ASCII_SLUG_PATTERN);
 export type AsciiSlug = z.infer<typeof AsciiSlugSchema>;
 
-/** ASCII swatch identifier; dots are reserved for structural token references. */
-export const SwatchIdSchema = z.string().regex(ASCII_IDENTIFIER_PATTERN);
+/** ASCII swatch identifier; dots and the `auto` sentinel are reserved. */
+export const SwatchIdSchema = z.string().regex(ASCII_IDENTIFIER_PATTERN).refine(
+  (id) => id !== "auto",
+  { message: "Swatch IDs must not shadow the auto color sentinel" },
+);
 export type SwatchId = z.infer<typeof SwatchIdSchema>;
 
 /** Strict six-digit sRGB hexadecimal color, safe for CLI and SVG boundaries. */
@@ -69,7 +72,7 @@ export const SncPrintSwatchExtensionSchema = z.strictObject({
   roles: z.array(z.enum(PRINT_SWATCH_ROLES)).min(1).max(PRINT_SWATCH_ROLES.length)
     .superRefine((roles, context) => {
       if (new Set(roles).size !== roles.length) {
-        context.addIssue({ code: "custom", path: ["roles"], message: "Print roles must be unique" });
+        context.addIssue({ code: "custom", path: [], message: "Print roles must be unique" });
       }
     }),
   deepInk: StrictHexColorSchema.optional(),
@@ -267,13 +270,20 @@ export type HardExcludedProvider = (typeof HARD_EXCLUDED_PROVIDERS)[number];
 const normalizeProviderName = (name: string): string =>
   name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 
+const HARD_EXCLUDED_PROVIDER_ALIASES = [...HARD_EXCLUDED_PROVIDERS, "briaai-rmbg"] as const;
+
 /** Return whether a dynamic model or tool name matches a hard license exclusion. */
 export const isHardExcludedProvider = (name: string): boolean => {
-  const normalized = normalizeProviderName(name);
-  return HARD_EXCLUDED_PROVIDERS.some((excluded) => {
+  const candidates = [name, ...name.split("/")].map(normalizeProviderName).filter(Boolean);
+  return candidates.some((candidate) => HARD_EXCLUDED_PROVIDER_ALIASES.some((excluded) => {
     const normalizedExcluded = normalizeProviderName(excluded);
-    return normalized === normalizedExcluded || normalized.startsWith(normalizedExcluded);
-  });
+    const compactCandidate = candidate.replaceAll("-", "");
+    const compactExcluded = normalizedExcluded.replaceAll("-", "");
+    return candidate === normalizedExcluded
+      || candidate.startsWith(normalizedExcluded)
+      || compactCandidate === compactExcluded
+      || compactCandidate.startsWith(compactExcluded);
+  }));
 };
 
 /** Complete canonical dial values shared verbatim with the Python worker. */
@@ -580,7 +590,7 @@ export const normalizeLegacyLookRecipe = (input: unknown): unknown => {
 
   const canonicalMedium = typeof recipe.medium === "string" ? recipe.medium : "";
   normalizeColorField(recipe, "medium_color", canonicalMedium);
-  normalizeColorField(recipe, "matte_color", canonicalMedium);
+  if (recipe.matte_color === "parchment") recipe.matte_color = "paper.stock";
 
   if (isRecord(recipe.web_safe_fallback)) {
     const fallback = { ...recipe.web_safe_fallback };

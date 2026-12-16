@@ -156,31 +156,6 @@
           "mattePair": "clay"
         }
       }
-    },
-    {
-      "id": "parchment",
-      "label": "Parchment",
-      "$type": "color",
-      "$value": {
-        "colorSpace": "srgb",
-        "components": [
-          0.9098039215686274,
-          0.8431372549019608,
-          0.7803921568627451
-        ],
-        "hex": "#E8D7C7"
-      },
-      "$extensions": {
-        "snc.print": {
-          "roles": [
-            "xerox-stock",
-            "matte",
-            "screenprint",
-            "paper-box"
-          ],
-          "mattePair": "clay"
-        }
-      }
     }
   ],
   "bindings": {

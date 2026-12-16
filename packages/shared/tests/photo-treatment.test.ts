@@ -43,10 +43,16 @@ interface NormalizationVector {
   readonly expected_seed: string;
 }
 
+interface InvalidIssue {
+  readonly code: string;
+  readonly path: readonly (string | number)[];
+}
+
 interface InvalidVector {
   readonly id: string;
   readonly target: "band_palette" | "look_recipe" | "provider";
   readonly payload: unknown;
+  readonly expected_issues?: readonly InvalidIssue[];
 }
 
 const loadJson = <T>(name: string): T => JSON.parse(readFileSync(
@@ -76,7 +82,6 @@ describe("DTCG band palettes", () => {
       "clay",
       "ochre",
       "slate",
-      "parchment",
     ]);
     expect(palette.tokens.ink.primary.$value.hex).toBe("#141414");
     expect(palette.tokens.paper.stock.$value.hex).toBe("#E8D7C7");
@@ -94,7 +99,6 @@ describe("DTCG band palettes", () => {
       "#C77E50",
       "#D7A253",
       "#9FB7B9",
-      "#E8D7C7",
     ]);
   });
 
@@ -185,17 +189,21 @@ describe("look recipe fixture vectors", () => {
     }
   });
 
-  it("rejects every adversarial palette, recipe, and provider vector", () => {
+  it("rejects every adversarial vector for its exact declared issue paths and codes", () => {
     expect(invalidVectors.vectors.length).toBeGreaterThanOrEqual(30);
     for (const vector of invalidVectors.vectors) {
-      if (vector.target === "band_palette") {
-        expect(BandPaletteSchema.safeParse(vector.payload).success, vector.id).toBe(false);
-      } else if (vector.target === "look_recipe") {
-        expect(LookRecipeSchema.safeParse(vector.payload).success, vector.id).toBe(false);
-      } else {
+      if (vector.target === "provider") {
         expect(typeof vector.payload).toBe("string");
         expect(isHardExcludedProvider(vector.payload as string), vector.id).toBe(true);
+        continue;
       }
+      const result = vector.target === "band_palette"
+        ? BandPaletteSchema.safeParse(vector.payload)
+        : LookRecipeSchema.safeParse(vector.payload);
+      expect(result.success, vector.id).toBe(false);
+      if (result.success) continue;
+      const issues = result.error.issues.map(({ code, path }) => ({ code, path }));
+      expect(issues, vector.id).toEqual(vector.expected_issues);
     }
   });
 });
@@ -263,7 +271,9 @@ describe("treatment dial bounds", () => {
   it("returns a complete independent dial object from an omitted or empty input", () => {
     const empty = TreatmentDialsSchema.parse({});
     expect(empty).toEqual(DEFAULT_TREATMENT_DIALS);
-    const recipe = parseLookRecipe(firstValidRecipe());
+    const input = firstValidRecipe();
+    delete input.dials;
+    const recipe = parseLookRecipe(input);
     expect(recipe.dials).toEqual(DEFAULT_TREATMENT_DIALS);
     expect(recipe.dials).not.toBe(DEFAULT_TREATMENT_DIALS);
   });
@@ -299,7 +309,17 @@ describe("surface, fallback, and license helpers", () => {
 
   it("matches excluded provider variants without rejecting allowlisted engines", () => {
     expect(HARD_EXCLUDED_PROVIDERS).toHaveLength(9);
-    for (const provider of ["BRIA_RMBG_2", "mixbox-v2", "EdgeSAM-prompt", "YOLOV8N-SEG", "yolo26x-seg", "rfdetr[plus]"]) {
+    for (const provider of [
+      "BRIA_RMBG_2",
+      "briaai/RMBG-2.0",
+      "mixbox-v2",
+      "EdgeSAM-prompt",
+      "YOLOV8N-SEG",
+      "ultralytics/yolov8n",
+      "yolo26x-seg",
+      "rfdetr[plus]",
+      "rf-detr[plus]",
+    ]) {
       expect(isHardExcludedProvider(provider)).toBe(true);
     }
     for (const provider of ["rembg", "detector-first", "u2net", "birefnet-general-lite", "rf-detr-seg-n", "didder", "numpy", "clean-room"]) {
@@ -331,6 +351,17 @@ describe("legacy normalization boundary", () => {
     expect(normalizeLegacyColorToken("parchment", "riso-poster")).toBe("paper.stock");
     expect(normalizeLegacyColorToken("ink", "bw-zine")).toBe("auto");
     expect(normalizeLegacyColorToken("ink", "riso-poster")).toBe("ink");
+  });
+
+  it("never rewrites matte palette tokens as fixed-medium placeholders", () => {
+    for (const token of ["ink", "af6", "cmyk", "natural", "pop"]) {
+      const normalized = normalizeLegacyLookRecipe({ medium: "bw-zine", matte_color: token });
+      expect(normalized).toEqual({ medium: "bw-zine", matte_color: token });
+    }
+    expect(normalizeLegacyLookRecipe({ medium: "bw-zine", matte_color: "parchment" })).toEqual({
+      medium: "bw-zine",
+      matte_color: "paper.stock",
+    });
   });
 
   it("keeps ambiguous legacy and canonical dial duplicates fail-closed", () => {

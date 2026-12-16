@@ -19,7 +19,6 @@
           "source_sha256": "0000000000000000000000000000000000000000000000000000000000000001",
           "canonical_variant_key": "vinyl-xerox"
         },
-        "dials": {},
         "palette_ref": "fixture-palette"
       },
       "expected_seed": "v1|424242|0000000000000000000000000000000000000000000000000000000000000001|vinyl-xerox"

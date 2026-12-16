@@ -116,7 +116,18 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "invalid_format",
+          "path": [
+            "swatches",
+            0,
+            "$value",
+            "hex"
+          ]
+        }
+      ]
     },
     {
       "id": "dtcg-component-hex-mismatch",
@@ -176,8 +187,8 @@
               "colorSpace": "srgb",
               "components": [
                 0,
-                0,
-                0
+                0.13333333333333333,
+                0.2
               ],
               "hex": "#112233"
             },
@@ -233,7 +244,19 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "swatches",
+            0,
+            "$value",
+            "components",
+            0
+          ]
+        }
+      ]
     },
     {
       "id": "duplicate-swatch-id",
@@ -305,8 +328,7 @@
                   "sunprint-ink",
                   "matte",
                   "screenprint"
-                ],
-                "mattePair": "ember"
+                ]
               }
             }
           },
@@ -330,8 +352,7 @@
                   "riso-ink",
                   "matte",
                   "screenprint"
-                ],
-                "mattePair": "forest"
+                ]
               }
             }
           }
@@ -345,12 +366,22 @@
             "stops": [
               "ink.primary",
               "forest",
-              "ember",
-              "paper.stock"
+              "paper.stock",
+              "paper.pulp"
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "swatches",
+            1,
+            "id"
+          ]
+        }
+      ]
     },
     {
       "id": "too-few-swatches",
@@ -422,8 +453,7 @@
                   "sunprint-ink",
                   "matte",
                   "screenprint"
-                ],
-                "mattePair": "ember"
+                ]
               }
             }
           }
@@ -437,12 +467,20 @@
             "stops": [
               "ink.primary",
               "forest",
-              "ember",
-              "paper.stock"
+              "paper.stock",
+              "paper.pulp"
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "too_small",
+          "path": [
+            "swatches"
+          ]
+        }
+      ]
     },
     {
       "id": "too-many-swatches",
@@ -679,7 +717,15 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "too_big",
+          "path": [
+            "swatches"
+          ]
+        }
+      ]
     },
     {
       "id": "self-matte-pair",
@@ -796,7 +842,19 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "swatches",
+            0,
+            "$extensions",
+            "snc.print",
+            "mattePair"
+          ]
+        }
+      ]
     },
     {
       "id": "unknown-matte-pair",
@@ -913,7 +971,19 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "swatches",
+            0,
+            "$extensions",
+            "snc.print",
+            "mattePair"
+          ]
+        }
+      ]
     },
     {
       "id": "unknown-grade-token-ref",
@@ -1030,7 +1100,17 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "bindings",
+            "grade",
+            "shadow"
+          ]
+        }
+      ]
     },
     {
       "id": "unknown-screenprint-token-ref",
@@ -1147,7 +1227,18 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "bindings",
+            "screenprint",
+            "stops",
+            1
+          ]
+        }
+      ]
     },
     {
       "id": "reserved-structural-swatch-id",
@@ -1219,8 +1310,7 @@
                   "sunprint-ink",
                   "matte",
                   "screenprint"
-                ],
-                "mattePair": "ember"
+                ]
               }
             }
           },
@@ -1244,27 +1334,44 @@
                   "riso-ink",
                   "matte",
                   "screenprint"
-                ],
-                "mattePair": "forest"
+                ]
               }
             }
           }
         ],
         "bindings": {
           "grade": {
-            "shadow": "forest",
+            "shadow": "paper.pulp",
             "highlight": "paper.stock"
           },
           "screenprint": {
             "stops": [
               "ink.primary",
-              "forest",
               "ember",
-              "paper.stock"
+              "paper.stock",
+              "paper.pulp"
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "invalid_format",
+          "path": [
+            "swatches",
+            0,
+            "id"
+          ]
+        },
+        {
+          "code": "custom",
+          "path": [
+            "swatches",
+            0,
+            "id"
+          ]
+        }
+      ]
     },
     {
       "id": "missing-paper-pulp",
@@ -1369,7 +1476,396 @@
             ]
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "invalid_type",
+          "path": [
+            "tokens",
+            "paper",
+            "pulp"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "duplicate-print-roles",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "matte",
+                  "matte"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "swatches",
+            0,
+            "$extensions",
+            "snc.print",
+            "roles"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unknown-grade-highlight-token-ref",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "forest",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "ember"
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ],
+                "mattePair": "forest"
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "forest",
+            "highlight": "missing"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "forest",
+              "ember",
+              "paper.stock"
+            ]
+          }
+        }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "bindings",
+            "grade",
+            "highlight"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "reserved-auto-swatch-id",
+      "target": "band_palette",
+      "payload": {
+        "schema": "snc.band-palette/v1",
+        "id": "fixture-palette",
+        "label": "Fixture Palette",
+        "tokens": {
+          "ink": {
+            "primary": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06274509803921569,
+                  0.06274509803921569,
+                  0.06274509803921569
+                ],
+                "hex": "#101010"
+              }
+            }
+          },
+          "paper": {
+            "stock": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9411764705882353,
+                  0.9019607843137255,
+                  0.8235294117647058
+                ],
+                "hex": "#F0E6D2"
+              }
+            },
+            "pulp": {
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.9803921568627451,
+                  0.9647058823529412,
+                  0.9254901960784314
+                ],
+                "hex": "#FAF6EC"
+              }
+            }
+          }
+        },
+        "swatches": [
+          {
+            "id": "auto",
+            "label": "Forest",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.06666666666666667,
+                0.13333333333333333,
+                0.2
+              ],
+              "hex": "#112233"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "riso-ink",
+                  "sunprint-ink",
+                  "matte",
+                  "screenprint"
+                ]
+              }
+            }
+          },
+          {
+            "id": "ember",
+            "label": "Ember",
+            "$type": "color",
+            "$value": {
+              "colorSpace": "srgb",
+              "components": [
+                0.8666666666666667,
+                0.9333333333333333,
+                1.0
+              ],
+              "hex": "#DDEEFF"
+            },
+            "$extensions": {
+              "snc.print": {
+                "roles": [
+                  "xerox-stock",
+                  "riso-ink",
+                  "matte",
+                  "screenprint"
+                ]
+              }
+            }
+          }
+        ],
+        "bindings": {
+          "grade": {
+            "shadow": "paper.pulp",
+            "highlight": "paper.stock"
+          },
+          "screenprint": {
+            "stops": [
+              "ink.primary",
+              "ember",
+              "paper.stock",
+              "paper.pulp"
+            ]
+          }
+        }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "swatches",
+            0,
+            "id"
+          ]
+        }
+      ]
     },
     {
       "id": "fixed-medium-explicit-color",
@@ -1392,7 +1888,15 @@
         },
         "dials": {},
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "medium_color"
+          ]
+        }
+      ]
     },
     {
       "id": "hyphenated-dial-key",
@@ -1417,7 +1921,15 @@
           "xerox-bias": 0.1
         },
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "unrecognized_keys",
+          "path": [
+            "dials"
+          ]
+        }
+      ]
     },
     {
       "id": "out-of-range-dial",
@@ -1442,7 +1954,16 @@
           "contrast": 0.61
         },
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "too_big",
+          "path": [
+            "dials",
+            "contrast"
+          ]
+        }
+      ]
     },
     {
       "id": "tier-max-px-exceeded",
@@ -1466,7 +1987,15 @@
         "dials": {},
         "palette_ref": "fixture-palette",
         "max_px": 1201
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "max_px"
+          ]
+        }
+      ]
     },
     {
       "id": "web-riso-missing-fallback",
@@ -1489,7 +2018,15 @@
         },
         "dials": {},
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "web_safe_fallback"
+          ]
+        }
+      ]
     },
     {
       "id": "web-sunprint-dots-missing-fallback",
@@ -1514,7 +2051,15 @@
           "dot_mix": 0.02
         },
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "web_safe_fallback"
+          ]
+        }
+      ]
     },
     {
       "id": "web-svg-not-attachment-only",
@@ -1538,7 +2083,15 @@
         "dials": {},
         "palette_ref": "fixture-palette",
         "emit_svg": true
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "svg_delivery"
+          ]
+        }
+      ]
     },
     {
       "id": "brand-fallback-explicit-color",
@@ -1565,7 +2118,16 @@
           "medium": "brand-photo",
           "medium_color": "forest"
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "web_safe_fallback",
+            "medium_color"
+          ]
+        }
+      ]
     },
     {
       "id": "unknown-inline-medium-token",
@@ -1700,7 +2262,306 @@
             }
           }
         }
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "medium_color"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unknown-inline-matte-token",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-inline-matte-token",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "missing",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-inline-matte-token"
+        },
+        "dials": {},
+        "palette": {
+          "schema": "snc.band-palette/v1",
+          "id": "fixture-palette",
+          "label": "Fixture Palette",
+          "tokens": {
+            "ink": {
+              "primary": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.06274509803921569,
+                    0.06274509803921569,
+                    0.06274509803921569
+                  ],
+                  "hex": "#101010"
+                }
+              }
+            },
+            "paper": {
+              "stock": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9411764705882353,
+                    0.9019607843137255,
+                    0.8235294117647058
+                  ],
+                  "hex": "#F0E6D2"
+                }
+              },
+              "pulp": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9803921568627451,
+                    0.9647058823529412,
+                    0.9254901960784314
+                  ],
+                  "hex": "#FAF6EC"
+                }
+              }
+            }
+          },
+          "swatches": [
+            {
+              "id": "forest",
+              "label": "Forest",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06666666666666667,
+                  0.13333333333333333,
+                  0.2
+                ],
+                "hex": "#112233"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "riso-ink",
+                    "sunprint-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "ember"
+                }
+              }
+            },
+            {
+              "id": "ember",
+              "label": "Ember",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.8666666666666667,
+                  0.9333333333333333,
+                  1.0
+                ],
+                "hex": "#DDEEFF"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "xerox-stock",
+                    "riso-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "forest"
+                }
+              }
+            }
+          ],
+          "bindings": {
+            "grade": {
+              "shadow": "forest",
+              "highlight": "paper.stock"
+            },
+            "screenprint": {
+              "stops": [
+                "ink.primary",
+                "forest",
+                "ember",
+                "paper.stock"
+              ]
+            }
+          }
+        }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "matte_color"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "unknown-inline-fallback-token",
+      "target": "look_recipe",
+      "payload": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "invalid-inline-fallback-token",
+        "tier": "web_responsive",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "riso-poster",
+        "medium_color": "forest",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "paper.stock",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "invalid-inline-fallback-token"
+        },
+        "dials": {},
+        "palette": {
+          "schema": "snc.band-palette/v1",
+          "id": "fixture-palette",
+          "label": "Fixture Palette",
+          "tokens": {
+            "ink": {
+              "primary": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.06274509803921569,
+                    0.06274509803921569,
+                    0.06274509803921569
+                  ],
+                  "hex": "#101010"
+                }
+              }
+            },
+            "paper": {
+              "stock": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9411764705882353,
+                    0.9019607843137255,
+                    0.8235294117647058
+                  ],
+                  "hex": "#F0E6D2"
+                }
+              },
+              "pulp": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9803921568627451,
+                    0.9647058823529412,
+                    0.9254901960784314
+                  ],
+                  "hex": "#FAF6EC"
+                }
+              }
+            }
+          },
+          "swatches": [
+            {
+              "id": "forest",
+              "label": "Forest",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06666666666666667,
+                  0.13333333333333333,
+                  0.2
+                ],
+                "hex": "#112233"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "riso-ink",
+                    "sunprint-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "ember"
+                }
+              }
+            },
+            {
+              "id": "ember",
+              "label": "Ember",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.8666666666666667,
+                  0.9333333333333333,
+                  1.0
+                ],
+                "hex": "#DDEEFF"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "xerox-stock",
+                    "riso-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "forest"
+                }
+              }
+            }
+          ],
+          "bindings": {
+            "grade": {
+              "shadow": "forest",
+              "highlight": "paper.stock"
+            },
+            "screenprint": {
+              "stops": [
+                "ink.primary",
+                "forest",
+                "ember",
+                "paper.stock"
+              ]
+            }
+          }
+        },
+        "web_safe_fallback": {
+          "medium": "sunprint",
+          "medium_color": "missing"
+        }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "web_safe_fallback",
+            "medium_color"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-af6-medium",
@@ -1723,7 +2584,15 @@
         },
         "dials": {},
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "invalid_value",
+          "path": [
+            "medium"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-gmic-medium",
@@ -1746,7 +2615,15 @@
         },
         "dials": {},
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "invalid_value",
+          "path": [
+            "medium"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-parchment-cut",
@@ -1769,7 +2646,15 @@
         },
         "dials": {},
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "invalid_value",
+          "path": [
+            "cut_mode"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-band-profile",
@@ -1792,7 +2677,15 @@
         },
         "dials": {},
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "invalid_value",
+          "path": [
+            "cut_profile"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-fixed-af6-token",
@@ -1815,7 +2708,15 @@
         },
         "dials": {},
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "medium_color"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-parchment-token",
@@ -1826,7 +2727,7 @@
         "tier": "print_promo_hero",
         "model_profile": "fast-union",
         "cut_profile": "stage",
-        "medium": "palette-screenprint",
+        "medium": "riso-poster",
         "medium_color": "parchment",
         "cut_mode": "ripped",
         "matte_mode": "scrap",
@@ -1837,8 +2738,128 @@
           "canonical_variant_key": "strict-parchment-token"
         },
         "dials": {},
-        "palette_ref": "fixture-palette"
-      }
+        "palette": {
+          "schema": "snc.band-palette/v1",
+          "id": "fixture-palette",
+          "label": "Fixture Palette",
+          "tokens": {
+            "ink": {
+              "primary": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.06274509803921569,
+                    0.06274509803921569,
+                    0.06274509803921569
+                  ],
+                  "hex": "#101010"
+                }
+              }
+            },
+            "paper": {
+              "stock": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9411764705882353,
+                    0.9019607843137255,
+                    0.8235294117647058
+                  ],
+                  "hex": "#F0E6D2"
+                }
+              },
+              "pulp": {
+                "$type": "color",
+                "$value": {
+                  "colorSpace": "srgb",
+                  "components": [
+                    0.9803921568627451,
+                    0.9647058823529412,
+                    0.9254901960784314
+                  ],
+                  "hex": "#FAF6EC"
+                }
+              }
+            }
+          },
+          "swatches": [
+            {
+              "id": "forest",
+              "label": "Forest",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.06666666666666667,
+                  0.13333333333333333,
+                  0.2
+                ],
+                "hex": "#112233"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "riso-ink",
+                    "sunprint-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "ember"
+                }
+              }
+            },
+            {
+              "id": "ember",
+              "label": "Ember",
+              "$type": "color",
+              "$value": {
+                "colorSpace": "srgb",
+                "components": [
+                  0.8666666666666667,
+                  0.9333333333333333,
+                  1.0
+                ],
+                "hex": "#DDEEFF"
+              },
+              "$extensions": {
+                "snc.print": {
+                  "roles": [
+                    "xerox-stock",
+                    "riso-ink",
+                    "matte",
+                    "screenprint"
+                  ],
+                  "mattePair": "forest"
+                }
+              }
+            }
+          ],
+          "bindings": {
+            "grade": {
+              "shadow": "forest",
+              "highlight": "paper.stock"
+            },
+            "screenprint": {
+              "stops": [
+                "ink.primary",
+                "forest",
+                "ember",
+                "paper.stock"
+              ]
+            }
+          }
+        }
+      },
+      "expected_issues": [
+        {
+          "code": "custom",
+          "path": [
+            "medium_color"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-gmic-dot",
@@ -1863,7 +2884,15 @@
           "gmic_dot": 10
         },
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "unrecognized_keys",
+          "path": [
+            "dials"
+          ]
+        }
+      ]
     },
     {
       "id": "strict-rejects-gmic-hyphen-dot",
@@ -1888,7 +2917,15 @@
           "gmic-dot": 10
         },
         "palette_ref": "fixture-palette"
-      }
+      },
+      "expected_issues": [
+        {
+          "code": "unrecognized_keys",
+          "path": [
+            "dials"
+          ]
+        }
+      ]
     },
     {
       "id": "excluded-bria-rmbg",
@@ -1944,6 +2981,21 @@
       "id": "excluded-rfdetr[plus]",
       "target": "provider",
       "payload": "rfdetr[plus]"
+    },
+    {
+      "id": "excluded-org-bria-rmbg",
+      "target": "provider",
+      "payload": "briaai/RMBG-2.0"
+    },
+    {
+      "id": "excluded-org-yolov8",
+      "target": "provider",
+      "payload": "ultralytics/yolov8n"
+    },
+    {
+      "id": "excluded-spelled-rfdetr-plus",
+      "target": "provider",
+      "payload": "rf-detr[plus]"
     }
   ]
 }

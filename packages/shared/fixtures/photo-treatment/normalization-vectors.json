@@ -652,6 +652,86 @@
         "emit_svg": false
       },
       "expected_seed": "v1|424242|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|normalize-fallback-parchment"
+    },
+    {
+      "id": "fixed-medium-matte-color-preserved",
+      "input": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "fixed-medium-matte-color-preserved",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "bw-newsprint",
+        "medium_color": "ink",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "ink",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "fixed-medium-matte-color-preserved"
+        },
+        "dials": {},
+        "palette_ref": "fixture-palette"
+      },
+      "expected_recipe": {
+        "schema": "snc.look-recipe/v1",
+        "recipe_id": "fixed-medium-matte-color-preserved",
+        "tier": "print_promo_hero",
+        "model_profile": "fast-union",
+        "cut_profile": "stage",
+        "medium": "bw-newsprint",
+        "medium_color": "auto",
+        "cut_mode": "ripped",
+        "matte_mode": "scrap",
+        "matte_color": "ink",
+        "seed_input": {
+          "user_seed": 424242,
+          "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "canonical_variant_key": "fixed-medium-matte-color-preserved"
+        },
+        "dials": {
+          "alpha_thresh": 56,
+          "min_island": 0.08,
+          "snip_scope": "balanced",
+          "smooth_gaps": 60,
+          "max_dent": null,
+          "grow": 22,
+          "snip": 21,
+          "jitter": 3.2,
+          "spread": 13,
+          "pulp_offset": 5.5,
+          "max_heads": null,
+          "contrast": 0,
+          "brightness": 0,
+          "sat": 0.2,
+          "gamma_target": 0.46,
+          "tame_led": 0.22,
+          "xerox_bias": null,
+          "period": 7,
+          "halftone_dot": null,
+          "angle": 45,
+          "pattern": "diamond",
+          "dither_algo": "atkinson",
+          "dither_strength": 0.58,
+          "dither_width": 380,
+          "upscale": null,
+          "dot_mix": 0,
+          "plate_drift": 1.6,
+          "ra4_halation": false,
+          "matte_edge": "ripped",
+          "matte_pad": 24,
+          "matte_tilt": -5.5,
+          "matte_scale": 0.82
+        },
+        "palette_ref": "fixture-palette",
+        "execution_lane": "internal_service",
+        "max_px": 1800,
+        "segmentation_provider": "rembg",
+        "medium_engine": "auto",
+        "emit_svg": false
+      },
+      "expected_seed": "v1|424242|aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|fixed-medium-matte-color-preserved"
     }
   ]
 }
