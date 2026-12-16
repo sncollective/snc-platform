@@ -2,11 +2,11 @@
 id: "y9tdqbqt-shared-w3c-dtcg-2025-10-band-palette-and-snc-look-recipe-v1-contract"
 title: "Shared W3C DTCG 2025.10 band-palette and snc.look-recipe/v1 contract"
 created: "2026-12-16T17:37:03Z"
-updated: "2026-12-16T18:12:12Z"
+updated: "2026-12-16T18:55:00Z"
 workflow: "dev"
 tags: ["design-review"]
 surfaces: ["code","press"]
-stage: "implementing"
+stage: "done"
 parent: "hjd3trga-research-review-and-absorb-snc-records-rembg-and-printmaking-photo-treatment-pipeline"
 kind: "feature"
 domain: ["content","press"]
