@@ -2,11 +2,11 @@
 id: "wxttb1q4-modular-hardened-photo-treatment-worker-package-with-stage-1-and-stage-2-bake-offs"
 title: "Modular hardened photo-treatment worker package with Stage-1 and Stage-2 bake-offs"
 created: "2026-12-16T17:37:05Z"
-updated: "2026-12-16T20:38:46Z"
+updated: "2026-12-16T22:12:00Z"
 workflow: "dev"
 tags: ["design-review"]
 surfaces: ["code","press"]
-stage: "implementing"
+stage: "done"
 parent: "hjd3trga-research-review-and-absorb-snc-records-rembg-and-printmaking-photo-treatment-pipeline"
 kind: "feature"
 domain: ["content","press"]
