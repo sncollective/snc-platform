@@ -80,9 +80,12 @@ export function PhotoTreatmentStudio({
   const [pickerError, setPickerError] = useState<string>("");
   const [bannerError, setBannerError] = useState<string>("");
   const [bannerStatus, setBannerStatus] = useState<string>("");
+  const [pollHalted, setPollHalted] = useState<boolean>(false);
 
   const pendingCandidateJobIdRef = useRef<string | null>(null);
   const pendingPromptJobIdRef = useRef<string | null>(null);
+  const completedJobIdsRef = useRef<Set<string>>(new Set());
+  const consecutivePollErrorsRef = useRef<number>(0);
 
   useEffect(() => {
     if (!canEdit) {
@@ -135,6 +138,8 @@ export function PhotoTreatmentStudio({
     setHasDetectedOnce(false);
     setPickerStatus("");
     setPickerError("");
+    setPollHalted(false);
+    consecutivePollErrorsRef.current = 0;
     pendingCandidateJobIdRef.current = null;
     pendingPromptJobIdRef.current = null;
 
@@ -144,6 +149,9 @@ export function PhotoTreatmentStudio({
     ])
       .then(([loadedMask, loadedJobs]) => {
         if (controller.signal.aborted) return;
+        completedJobIdsRef.current = new Set(
+          loadedJobs.filter((j) => j.status === "completed").map((j) => j.id),
+        );
         setMaskState(loadedMask);
         setJobs(loadedJobs);
         setSelectedJobId((current) =>
@@ -161,13 +169,29 @@ export function PhotoTreatmentStudio({
   const hasActiveJobs = jobs.some((job) => job.status === "queued" || job.status === "running");
 
   useEffect(() => {
-    if (!canEdit || !selectedAssetId || !hasActiveJobs) return;
+    if (!canEdit || !selectedAssetId || !hasActiveJobs || pollHalted) return;
     let cancelled = false;
     const timer = window.setInterval(() => {
       void fetchPhotoTreatmentJobs(canonicalCreatorId, { assetId: selectedAssetId, limit: 20 })
         .then(async (nextJobs) => {
           if (cancelled) return;
+          consecutivePollErrorsRef.current = 0;
           setJobs(nextJobs);
+
+          const newlyCompleted = nextJobs.filter(
+            (job) => job.status === "completed" && !completedJobIdsRef.current.has(job.id),
+          );
+          for (const job of newlyCompleted) {
+            completedJobIdsRef.current.add(job.id);
+          }
+
+          let refreshedMask: PhotoMaskStateResponse | null = null;
+          const loadUpdatedMask = async (): Promise<PhotoMaskStateResponse> => {
+            if (!refreshedMask) {
+              refreshedMask = await fetchPhotoMaskState(canonicalCreatorId, selectedAssetId);
+            }
+            return refreshedMask;
+          };
 
           const candidateId = pendingCandidateJobIdRef.current;
           if (candidateId) {
@@ -177,7 +201,7 @@ export function PhotoTreatmentStudio({
               setIsDetecting(false);
               setHasDetectedOnce(true);
               if (candidateJob.status === "completed") {
-                const updatedMask = await fetchPhotoMaskState(canonicalCreatorId, selectedAssetId);
+                const updatedMask = await loadUpdatedMask();
                 if (!cancelled) {
                   setMaskState(updatedMask);
                   setPickerStatus(
@@ -199,7 +223,7 @@ export function PhotoTreatmentStudio({
               pendingPromptJobIdRef.current = null;
               setIsApplyingPrompts(false);
               if (promptJob.status === "completed") {
-                const updatedMask = await fetchPhotoMaskState(canonicalCreatorId, selectedAssetId);
+                const updatedMask = await loadUpdatedMask();
                 if (!cancelled) {
                   setMaskState(updatedMask);
                   if (promptJob.maskOverrideId === null) {
@@ -213,9 +237,29 @@ export function PhotoTreatmentStudio({
               }
             }
           }
+
+          // Refresh mask state whenever any job (e.g. first treat running Stage 1) completes.
+          if (newlyCompleted.length > 0 && !refreshedMask) {
+            const updatedMask = await loadUpdatedMask();
+            if (!cancelled) {
+              setMaskState(updatedMask);
+            }
+          }
         })
-        .catch(() => {
-          // Transient polling error — keep current list until next tick
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          const formatted = formatPhotoTreatmentError(error);
+          consecutivePollErrorsRef.current += 1;
+          const isAuthFailure = formatted.status === 401 || formatted.status === 403;
+          if (isAuthFailure || consecutivePollErrorsRef.current >= 3) {
+            setPollHalted(true);
+            pendingCandidateJobIdRef.current = null;
+            pendingPromptJobIdRef.current = null;
+            setIsDetecting(false);
+            setIsApplyingPrompts(false);
+            setBannerError(formatted.message);
+            setPickerError(formatted.message);
+          }
         });
     }, POLL_INTERVAL_MS);
 
@@ -223,7 +267,7 @@ export function PhotoTreatmentStudio({
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [canonicalCreatorId, canEdit, selectedAssetId, hasActiveJobs]);
+  }, [canonicalCreatorId, canEdit, selectedAssetId, hasActiveJobs, pollHalted]);
 
   if (!canEdit) {
     return (
@@ -278,6 +322,8 @@ export function PhotoTreatmentStudio({
     setIsSubmittingJob(true);
     setBannerError("");
     setBannerStatus("");
+    setPollHalted(false);
+    consecutivePollErrorsRef.current = 0;
     try {
       const created = await dispatchPhotoTreatmentJob(canonicalCreatorId, payload);
       setJobs((current) => [created, ...current.filter((j) => j.id !== created.id)]);
@@ -304,6 +350,8 @@ export function PhotoTreatmentStudio({
     setIsDetecting(true);
     setPickerError("");
     setPickerStatus("Queueing subject detection…");
+    setPollHalted(false);
+    consecutivePollErrorsRef.current = 0;
     try {
       const job = await dispatchPhotoCandidates(canonicalCreatorId, selectedAssetId, includeInstruments);
       setJobs((current) => [job, ...current.filter((j) => j.id !== job.id)]);
@@ -333,6 +381,8 @@ export function PhotoTreatmentStudio({
     setIsApplyingPrompts(true);
     setPickerError("");
     setPickerStatus("Queueing cutout update…");
+    setPollHalted(false);
+    consecutivePollErrorsRef.current = 0;
     try {
       const job = await dispatchPhotoPrompts(canonicalCreatorId, selectedAssetId, prompts);
       setJobs((current) => [job, ...current.filter((j) => j.id !== job.id)]);

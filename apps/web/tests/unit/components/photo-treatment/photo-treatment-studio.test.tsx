@@ -1,6 +1,6 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { STARTER_BAND_PALETTE } from "@snc/shared";
 import type { ContentAsset, CreatorBandPaletteResponse, PhotoMaskStateResponse, PhotoTreatmentJobResponse } from "@snc/shared";
@@ -143,6 +143,10 @@ const makeJob = (overrides: Partial<PhotoTreatmentJobResponse> = {}): PhotoTreat
   updatedAt: "2026-12-01T00:00:00.000Z",
   completedAt: "2026-12-01T00:01:00.000Z",
   ...overrides,
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 beforeEach(() => {
@@ -293,5 +297,93 @@ describe("PhotoTreatmentStudio", () => {
 
     await user.click(submitBtn);
     expect(await screen.findByRole("alert")).toHaveTextContent(/maximum 3 in flight/i);
+  });
+
+  it("polls single-list jobs every 4000ms while active, refreshes mask state on treat completion, and stops once idle", async () => {
+    vi.useFakeTimers();
+    const runningJob = makeJob({ status: "running", artifacts: [], completedAt: null });
+    const completedJob = makeJob({ status: "completed" });
+    const cachedMaskState: PhotoMaskStateResponse = {
+      override: null,
+      segmentation: {
+        id: "55555555-5555-4555-8555-555555555555",
+        modelProfile: "fast-union",
+        segmentationProvider: "rembg",
+        requestedCutProfile: "auto",
+        resolvedCutProfile: "stage",
+        activeMaskKey: "photo-cache/masks/cached.png",
+        createdAt: "2026-12-01T00:01:00.000Z",
+      },
+      candidates: [],
+      workingFrame: { width: 1800, height: 1200 },
+    };
+
+    mockFetchJobs
+      .mockResolvedValueOnce([runningJob])
+      .mockResolvedValueOnce([completedJob]);
+    mockFetchMaskState
+      .mockResolvedValueOnce(emptyMaskState)
+      .mockResolvedValueOnce(cachedMaskState);
+
+    render(
+      <PhotoTreatmentStudio
+        canonicalCreatorId={CANONICAL_CREATOR_ID}
+        creatorName="Animal Future"
+        canEdit={true}
+        onAttachToPress={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    expect(mockFetchJobs).toHaveBeenCalledTimes(1);
+    expect(mockFetchMaskState).toHaveBeenCalledTimes(1);
+
+    // Advance 4000ms: poll runs, sees treat job completed, refreshes mask state
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+    expect(mockFetchJobs).toHaveBeenCalledTimes(2);
+    expect(mockFetchMaskState).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/Active cutout: cached segmentation/i)).toBeVisible();
+
+    // Advancing another 8000ms does not poll again now that no active jobs remain
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(mockFetchJobs).toHaveBeenCalledTimes(2);
+  });
+
+  it("halts polling and surfaces an error banner when polling receives 401/403", async () => {
+    vi.useFakeTimers();
+    mockFetchJobs
+      .mockResolvedValueOnce([makeJob({ status: "running", artifacts: [], completedAt: null })])
+      .mockRejectedValueOnce(new ApiServerError("Session expired", 401, "UNAUTHORIZED"));
+
+    render(
+      <PhotoTreatmentStudio
+        canonicalCreatorId={CANONICAL_CREATOR_ID}
+        creatorName="Animal Future"
+        canEdit={true}
+        onAttachToPress={vi.fn()}
+      />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4000);
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/Session expired/i);
+    expect(mockFetchJobs).toHaveBeenCalledTimes(2);
+
+    // Further ticks must not continue hammering the endpoint after auth failure
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(12000);
+    });
+    expect(mockFetchJobs).toHaveBeenCalledTimes(2);
   });
 });

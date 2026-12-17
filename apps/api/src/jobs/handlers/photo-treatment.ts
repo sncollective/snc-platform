@@ -9,11 +9,13 @@ import {
   LookRecipeSchema,
   NotFoundError,
   PhotoSubjectPromptsSchema,
+  PhotoWorkingFrameSchema,
 } from "@snc/shared";
 import type {
   BandPalette,
   LookRecipe,
   PhotoTreatmentStoredArtifact,
+  PhotoWorkingFrame,
 } from "@snc/shared";
 import { z } from "zod";
 
@@ -266,6 +268,21 @@ const completeCanonicalSegment = async (job: JobRow, result: PhotoBridgeResult):
   return segmentation.id;
 };
 
+/** Extract post-EXIF working-frame dimensions from a worker report's active mask or cutout artifact. */
+export const extractWorkerWorkingFrame = (
+  result: Pick<PhotoBridgeResult, "artifacts">,
+): PhotoWorkingFrame | undefined => {
+  const declaration =
+    result.artifacts.find((item) => item.declaration.kind === "active_mask")?.declaration
+    ?? result.artifacts.find((item) => item.declaration.kind === "subject_cutout")?.declaration;
+  if (!declaration?.width || !declaration?.height) return undefined;
+  const parsed = PhotoWorkingFrameSchema.safeParse({
+    width: declaration.width,
+    height: declaration.height,
+  });
+  return parsed.success ? parsed.data : undefined;
+};
+
 const completePromptedSegment = async (job: JobRow, result: PhotoBridgeResult): Promise<void> => {
   const active = findArtifact(result, "active_mask");
   if (!active) throw new AppError("MASK_MISSING", "Prompted worker response has no active mask");
@@ -427,19 +444,13 @@ const execute = async (boss: PgBoss, job: JobRow, payload: PhotoQueuePayload, si
         if (error instanceof AppError) throw error;
         throw new AppError("WORKER_PROTOCOL_INVALID", "Worker candidates artifact is invalid");
       }
-      const frameArtifact = findArtifact(result, "active_mask")?.declaration ?? findArtifact(result, "subject_cutout")?.declaration;
-      const workingFrame = frameArtifact?.width && frameArtifact?.height
-        ? { width: frameArtifact.width, height: frameArtifact.height }
-        : undefined;
+      const workingFrame = extractWorkerWorkingFrame(result);
       await db.update(photoTreatmentJobs).set({
         candidates: candidatesValue,
         ...(workingFrame ? { requestPayload: { ...job.requestPayload, workingFrame } } : {}),
       }).where(eq(photoTreatmentJobs.id, job.id));
     } else if (prompted) {
-      const frameArtifact = findArtifact(result, "active_mask")?.declaration ?? findArtifact(result, "subject_cutout")?.declaration;
-      const workingFrame = frameArtifact?.width && frameArtifact?.height
-        ? { width: frameArtifact.width, height: frameArtifact.height }
-        : undefined;
+      const workingFrame = extractWorkerWorkingFrame(result);
       await completePromptedSegment(job, result);
       if (workingFrame) {
         await db.update(photoTreatmentJobs).set({
@@ -447,8 +458,12 @@ const execute = async (boss: PgBoss, job: JobRow, payload: PhotoQueuePayload, si
         }).where(eq(photoTreatmentJobs.id, job.id));
       }
     } else {
+      const workingFrame = extractWorkerWorkingFrame(result);
       const segmentationId = await completeCanonicalSegment(job, result);
-      await db.update(photoTreatmentJobs).set({ segmentationId }).where(eq(photoTreatmentJobs.id, job.id));
+      await db.update(photoTreatmentJobs).set({
+        segmentationId,
+        ...(workingFrame ? { requestPayload: { ...job.requestPayload, workingFrame } } : {}),
+      }).where(eq(photoTreatmentJobs.id, job.id));
       if (payload.chainTreatJobId) {
         await db.update(photoTreatmentJobs).set({ segmentationId, updatedAt: new Date() })
           .where(and(eq(photoTreatmentJobs.id, payload.chainTreatJobId), inArray(photoTreatmentJobs.status, ["queued", "running"])));

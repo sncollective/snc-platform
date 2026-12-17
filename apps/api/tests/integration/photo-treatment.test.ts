@@ -40,6 +40,7 @@ let bridge: Server;
 let bridgeUrl: string;
 let nextFailureCode: string | null = null;
 let nextRuntimeOverride: Record<string, unknown> | null = null;
+let nextFrameDimensions: { width: number; height: number } | null = null;
 let healthBusy = false;
 let nextHttpStatus: number | null = null;
 let treatBarrier: Promise<void> | null = null;
@@ -94,7 +95,7 @@ const artifact = (kind: string, relPath: string, bytes: Uint8Array) => ({
   rel_path: relPath,
   sha256: createHash("sha256").update(bytes).digest("hex"),
   bytes: bytes.byteLength,
-  ...(bytes === PNG ? { width: 1, height: 1 } : {}),
+  ...(bytes === PNG ? (nextFrameDimensions ?? { width: 1, height: 1 }) : {}),
 });
 const responseBundle = (job: { job_id: string; op: "segment" | "treat"; detect_candidates?: boolean }) => {
   const telemetry = new TextEncoder().encode(JSON.stringify({ provider: "stub" }));
@@ -905,4 +906,115 @@ describe("photo-treatment real-service integration", () => {
     expect((await app.request(path, { method: "DELETE" })).status).toBe(204);
     expect((await storage.head(`creators/${creatorId}/press/masks/${sourceAssetId}.png`)).ok).toBe(false);
   });
+
+  it("persists workingFrame from worker segment declarations, falls back to scaled source blob dimensions, filters jobs by op, and guards mask download", async () => {
+    const actor = { creatorId, isAdmin: false };
+    // Clear prior completed jobs/overrides from earlier tests in this file so we test the cold fallback cleanly
+    await db.delete(schema.photoTreatmentJobs).where(and(
+      eq(schema.photoTreatmentJobs.creatorId, creatorId),
+      eq(schema.photoTreatmentJobs.assetId, sourceAssetId),
+    ));
+    await db.delete(schema.photoMaskOverrides).where(and(
+      eq(schema.photoMaskOverrides.creatorId, creatorId),
+      eq(schema.photoMaskOverrides.assetId, sourceAssetId),
+    ));
+    // 1. Before any segment job runs, getPhotoMaskState falls back to scaled source blob dimensions (4000x3000 -> 1800x1350)
+    await db.update(librarySchema.contentBlobs)
+      .set({ width: 4000, height: 3000 })
+      .where(eq(librarySchema.contentBlobs.sha256, SOURCE_SHA256));
+    try {
+      const initialMask = await services.getPhotoMaskState(actor, sourceAssetId);
+      expect(initialMask.ok).toBe(true);
+      if (initialMask.ok) {
+        expect(initialMask.value.workingFrame).toEqual({ width: 1800, height: 1350 });
+      }
+
+      // Malformed persisted workingFrame falls back cleanly to source blob dimensions
+      const badFrameJobId = randomUUID();
+      await db.insert(schema.photoTreatmentJobs).values({
+        id: badFrameJobId,
+        creatorId,
+        assetId: sourceAssetId,
+        sourceSha256: SOURCE_SHA256,
+        op: "segment",
+        status: "completed",
+        requestPayload: { workingFrame: { width: -5, height: "invalid" } },
+      });
+      const afterBadFrame = await services.getPhotoMaskState(actor, sourceAssetId);
+      expect(afterBadFrame.ok).toBe(true);
+      if (afterBadFrame.ok) {
+        expect(afterBadFrame.value.workingFrame).toEqual({ width: 1800, height: 1350 });
+      }
+
+      // 2. Real prompted segment job captures worker active_mask dimensions into requestPayload.workingFrame
+      nextFrameDimensions = { width: 1200, height: 1800 };
+      const prompted = await services.createPhotoPromptJob(boss, actor, ownerId, sourceAssetId, {
+        include_boxes: [[10, 20, 400, 600]],
+        exclude_boxes: [],
+        positive_points: [[200, 300]],
+        negative_points: [],
+      });
+      expect(prompted.ok).toBe(true);
+      if (!prompted.ok) return;
+      const donePrompt = await waitForJob(prompted.value.id, "completed");
+      expect(donePrompt.requestPayload).toMatchObject({ workingFrame: { width: 1200, height: 1800 } });
+
+      const maskAfterPrompt = await services.getPhotoMaskState(actor, sourceAssetId);
+      expect(maskAfterPrompt.ok).toBe(true);
+      if (maskAfterPrompt.ok) {
+        expect(maskAfterPrompt.value.workingFrame).toEqual({ width: 1200, height: 1800 });
+        expect(maskAfterPrompt.value.override?.origin).toBe("prompts");
+      }
+
+      // 3. Real mask download endpoint streams PNG with hardened headers for authorized member and refuses foreign creator + outsider
+      const downloadPath = `/api/creators/${creatorId}/photo-treatments/assets/${sourceAssetId}/mask/download`;
+      signInAs(viewerId);
+      const allowedDownload = await app.request(downloadPath);
+      expect(allowedDownload.status).toBe(200);
+      expect(allowedDownload.headers.get("content-type")).toBe("image/png");
+      expect(allowedDownload.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(allowedDownload.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+      expect(allowedDownload.headers.get("cache-control")).toBe("private, no-store");
+      expect(new Uint8Array(await allowedDownload.arrayBuffer())).toEqual(PNG);
+
+      signInAs(foreignOwnerId);
+      expect((await app.request(downloadPath)).status).toBe(404);
+      signInAs(outsiderId);
+      expect((await app.request(downloadPath)).status).toBe(404);
+
+      // 4. listPhotoTreatmentJobs filters by op ("segment" vs "treat") against PostgreSQL
+      const defaultPalette = await services.createCreatorBandPalette(creatorId, {
+        slug: `op-filter-${randomUUID()}`, label: "Op filter", palette, isDefault: true,
+      });
+      expect(defaultPalette.ok).toBe(true);
+      const treatJob = await services.createPhotoTreatmentJob(boss, actor, ownerId, {
+        assetId: sourceAssetId,
+        recipe: makeRecipe({ palette_ref: defaultPalette.ok ? defaultPalette.value.slug : "op-filter" }),
+      });
+      expect(treatJob.ok).toBe(true);
+      if (!treatJob.ok) return;
+      await waitForJob(treatJob.value.id, "completed");
+
+      const onlyTreat = await services.listPhotoTreatmentJobs(creatorId, { limit: 50, offset: 0, op: "treat" });
+      expect(onlyTreat.ok).toBe(true);
+      if (onlyTreat.ok) {
+        expect(onlyTreat.value.length).toBeGreaterThanOrEqual(1);
+        expect(onlyTreat.value.every((row) => row.op === "treat")).toBe(true);
+        expect(onlyTreat.value.some((row) => row.id === treatJob.value.id)).toBe(true);
+      }
+
+      const onlySegment = await services.listPhotoTreatmentJobs(creatorId, { limit: 50, offset: 0, op: "segment" });
+      expect(onlySegment.ok).toBe(true);
+      if (onlySegment.ok) {
+        expect(onlySegment.value.length).toBeGreaterThanOrEqual(1);
+        expect(onlySegment.value.every((row) => row.op === "segment")).toBe(true);
+        expect(onlySegment.value.some((row) => row.id === prompted.value.id)).toBe(true);
+      }
+    } finally {
+      nextFrameDimensions = null;
+      await db.update(librarySchema.contentBlobs)
+        .set({ width: 1, height: 1 })
+        .where(eq(librarySchema.contentBlobs.sha256, SOURCE_SHA256));
+    }
+  }, 20_000);
 });

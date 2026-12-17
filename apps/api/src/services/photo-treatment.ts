@@ -26,6 +26,7 @@ import type {
   PhotoSubjectPrompts,
   PhotoTreatmentJobResponse,
   PhotoTreatmentListQuerySchema,
+  PhotoWorkingFrame,
   Result,
 } from "@snc/shared";
 import { z } from "zod";
@@ -48,6 +49,23 @@ import type { LibraryActor } from "./library.js";
 
 export const MAX_IN_FLIGHT_JOBS_PER_CREATOR = 3;
 export const MAX_MASK_OVERRIDE_BYTES = 16 * 1024 * 1024;
+const WORKER_SEGMENT_MAX_PX = 1800;
+
+/** Resolve the worker post-EXIF working frame from persisted job payload or scaled source blob dimensions. */
+export const resolvePhotoWorkingFrame = (
+  persistedPayload: Record<string, unknown> | null | undefined,
+  sourceDimensions: { readonly width: number | null; readonly height: number | null },
+): PhotoWorkingFrame | null => {
+  const parsed = PhotoWorkingFrameSchema.safeParse(persistedPayload?.workingFrame);
+  if (parsed.success) return parsed.data;
+  const { width, height } = sourceDimensions;
+  if (!width || !height || width <= 0 || height <= 0) return null;
+  const scale = Math.min(1, WORKER_SEGMENT_MAX_PX / Math.max(width, height));
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+};
 
 export type PhotoQueuePayload = {
   readonly photoJobId: string;
@@ -560,7 +578,7 @@ export const getPhotoMaskState = async (
 ): Promise<Result<z.infer<typeof PhotoMaskStateResponseSchema>>> => {
   try {
     const source = await findSourceAsset(actor, assetId);
-    const [[override], [segmentation], [candidateJob]] = await Promise.all([
+    const [[override], [segmentation], [candidateJob], [frameJob]] = await Promise.all([
       db.select().from(photoMaskOverrides).where(and(
         eq(photoMaskOverrides.creatorId, actor.creatorId), eq(photoMaskOverrides.assetId, assetId),
       )).limit(1),
@@ -575,8 +593,19 @@ export const getPhotoMaskState = async (
         eq(photoTreatmentJobs.assetId, assetId),
         sql`${photoTreatmentJobs.candidates} is not null`,
       )).orderBy(desc(photoTreatmentJobs.createdAt)).limit(1),
+      db.select({
+        requestPayload: photoTreatmentJobs.requestPayload,
+      }).from(photoTreatmentJobs).where(and(
+        eq(photoTreatmentJobs.creatorId, actor.creatorId),
+        eq(photoTreatmentJobs.assetId, assetId),
+        eq(photoTreatmentJobs.status, "completed"),
+        sql`${photoTreatmentJobs.requestPayload} ? 'workingFrame'`,
+      )).orderBy(desc(photoTreatmentJobs.createdAt)).limit(1),
     ]);
-    const parsedFrame = PhotoWorkingFrameSchema.safeParse(candidateJob?.requestPayload?.workingFrame);
+    const workingFrame = resolvePhotoWorkingFrame(
+      frameJob?.requestPayload ?? candidateJob?.requestPayload,
+      { width: source.blob.width, height: source.blob.height },
+    );
     return ok(PhotoMaskStateResponseSchema.parse({
       override: override ? {
         id: override.id,
@@ -596,7 +625,7 @@ export const getPhotoMaskState = async (
         createdAt: toISO(segmentation.createdAt),
       } : null,
       candidates: candidateJob?.candidates ?? [],
-      workingFrame: parsedFrame.success ? parsedFrame.data : null,
+      workingFrame,
     }));
   } catch (error) {
     return err(asError(error));

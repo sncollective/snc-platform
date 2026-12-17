@@ -348,9 +348,15 @@ describe("photo-treatment route contracts", () => {
     expect(mocks.storageDownload).not.toHaveBeenCalled();
   });
 
-  it("returns 404 when no active mask exists for download and 401 when unauthenticated", async () => {
+  it("returns 404 when no active mask exists or caller lacks viewPrivate permission, and 401 when unauthenticated", async () => {
     const missing = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);
     expect(missing.status).toBe(404);
+
+    mocks.checkCreatorPermission.mockResolvedValueOnce(false);
+    const forbidden = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);
+    expect(forbidden.status).toBe(404);
+    expect(mocks.getPhotoMaskState).toHaveBeenCalledTimes(1);
+    expect(mocks.storageDownload).not.toHaveBeenCalled();
 
     ctx.auth.user = null;
     const unauth = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);

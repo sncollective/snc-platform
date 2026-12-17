@@ -630,7 +630,17 @@ export function TreatmentRecipeForm({
                     max={spec.max}
                     step={spec.step}
                     value={Number(dials[key] ?? spec.defaultValue ?? spec.min)}
-                    onChange={(e) => updateDial(key, Number(e.target.value))}
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (raw === "") {
+                        updateDial(key, spec.defaultValue);
+                        return;
+                      }
+                      const parsed = Number(raw);
+                      if (!Number.isFinite(parsed)) return;
+                      const bounded = Math.max(spec.min, Math.min(spec.max, parsed));
+                      updateDial(key, spec.integer ? Math.round(bounded) : bounded);
+                    }}
                   />
                 </div>
               );
