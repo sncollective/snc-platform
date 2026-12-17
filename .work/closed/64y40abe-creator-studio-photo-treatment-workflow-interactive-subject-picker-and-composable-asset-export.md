@@ -2,11 +2,11 @@
 id: "64y40abe-creator-studio-photo-treatment-workflow-interactive-subject-picker-and-composable-asset-export"
 title: "Creator Studio photo-treatment workflow, interactive subject picker, and composable asset export"
 created: "2026-12-16T23:00:29Z"
-updated: "2026-12-17T23:16:01Z"
+updated: "2026-12-17T23:53:56Z"
 workflow: "dev"
 tags: ["design-review"]
 surfaces: ["ui","api","press"]
-stage: "implementing"
+stage: "done"
 parent: "hjd3trga-research-review-and-absorb-snc-records-rembg-and-printmaking-photo-treatment-pipeline"
 kind: "feature"
 domain: ["content","press","creators"]
