@@ -67,6 +67,13 @@ const setupRegisterWorkers = async () => {
     handlePlayoutQueueCleanup: vi.fn(),
   }));
 
+  const mockBandsintownRefresh = vi.fn().mockResolvedValue({
+    skipped: false, selected: 0, synced: 0, bypassed: 0, failed: 0,
+  });
+  vi.doMock("../../src/jobs/handlers/bandsintown-sync.js", () => ({
+    handleBandsintownRefresh: mockBandsintownRefresh,
+  }));
+
   vi.doMock("../../src/jobs/handlers/photo-treatment.js", () => ({
     handlePhotoSegment: vi.fn(),
     handlePhotoTreat: vi.fn(),
@@ -98,7 +105,7 @@ const setupRegisterWorkers = async () => {
     ensureBroadcastEditorialConfig: mockEnsureBroadcastConfig,
   }));
 
-  return await import("../../src/jobs/register-workers.js");
+  return { module: await import("../../src/jobs/register-workers.js"), mockBandsintownRefresh };
 };
 
 // ── Tests ──
@@ -111,7 +118,7 @@ describe("register-workers", () => {
 
   describe("registerWorkers", () => {
     it("creates all required queues", async () => {
-      const { registerWorkers } = await setupRegisterWorkers();
+      const { module: { registerWorkers } } = await setupRegisterWorkers();
 
       await registerWorkers(mockBoss as never);
 
@@ -125,7 +132,7 @@ describe("register-workers", () => {
     });
 
     it("creates the photo dead-letter queue first and refreshes both stage timings", async () => {
-      const { registerWorkers } = await setupRegisterWorkers();
+      const { module: { registerWorkers } } = await setupRegisterWorkers();
       await registerWorkers(mockBoss as never);
       expect(mockCreateQueue.mock.calls[0]?.[0]).toBe(JOB_QUEUES.PHOTO_DEAD_LETTER);
       expect(mockUpdateQueue.mock.calls.map((call: unknown[]) => call[0])).toEqual([
@@ -141,7 +148,7 @@ describe("register-workers", () => {
     });
 
     it("registers workers for PROBE_CODEC, TRANSCODE, EXTRACT_THUMBNAIL, and PLAYOUT_INGEST", async () => {
-      const { registerWorkers } = await setupRegisterWorkers();
+      const { module: { registerWorkers } } = await setupRegisterWorkers();
 
       await registerWorkers(mockBoss as never);
 
@@ -155,7 +162,7 @@ describe("register-workers", () => {
     });
 
     it("sets localConcurrency from config for media queues", async () => {
-      const { registerWorkers } = await setupRegisterWorkers();
+      const { module: { registerWorkers } } = await setupRegisterWorkers();
 
       await registerWorkers(mockBoss as never);
 
@@ -167,15 +174,32 @@ describe("register-workers", () => {
     });
 
     it("sets localConcurrency to 1 for PLAYOUT_INGEST queue", async () => {
-      const { registerWorkers } = await setupRegisterWorkers();
+      const { module } = await setupRegisterWorkers();
 
-      await registerWorkers(mockBoss as never);
+      await module.registerWorkers(mockBoss as never);
 
       const playoutCall = mockWork.mock.calls.find(
         (call: unknown[]) => call[0] === JOB_QUEUES.PLAYOUT_INGEST,
       );
       expect(playoutCall).toBeDefined();
       expect((playoutCall as unknown[])[1]).toEqual({ localConcurrency: 1 });
+    });
+
+    it("schedules the Bandsintown show refresh every 15 minutes", async () => {
+      const setIntervalSpy = vi.spyOn(globalThis, "setInterval");
+      const { module, mockBandsintownRefresh } = await setupRegisterWorkers();
+
+      await module.registerWorkers(mockBoss as never);
+
+      const refreshCall = setIntervalSpy.mock.calls.find(([, delay]) => delay === 15 * 60 * 1000);
+      expect(refreshCall).toBeDefined();
+      expect(mockBandsintownRefresh).not.toHaveBeenCalled();
+
+      // The registered tick runs the handler with no options; its own catch contains a failure.
+      const tick = refreshCall?.[0] as () => void;
+      tick();
+      expect(mockBandsintownRefresh).toHaveBeenCalledWith();
+      setIntervalSpy.mockRestore();
     });
   });
 });

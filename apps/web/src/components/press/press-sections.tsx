@@ -157,7 +157,7 @@ export function HighlightsSection({
   );
 }
 
-/** Render supplied live-date rows or the current Bandsintown link-out. */
+/** Render up to three attributed press quotes, linking the source when it has a URL. */
 export function QuotesSection({
   quotes,
 }: {
@@ -181,6 +181,7 @@ export function QuotesSection({
   );
 }
 
+/** Render supplied live-date rows or the current Bandsintown link-out. */
 export function LiveDatesSection({
   dates,
   liveDatesUrl,
@@ -200,7 +201,12 @@ export function LiveDatesSection({
               <time dateTime={date.dateTime}>{date.dateLabel}</time>
               <strong>{date.venue}</strong>
               <span className={styles.city}>{date.city}</span>
-              <a href={date.ticketUrl} target="_blank" rel="noopener noreferrer">Tickets ↗</a>
+              {/* A row without a safe ticket or event link renders no action at all. */}
+              {date.ticketUrl !== null && (
+                <a href={date.ticketUrl} target="_blank" rel="noopener noreferrer">
+                  {date.ctaLabel ?? "Tickets"} ↗
+                </a>
+              )}
             </div>
           ))}
         </div>

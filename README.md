@@ -324,6 +324,8 @@ bun run --filter @snc/e2e test
 | `PLAYOUT_STREAM_KEY` | — | Stream key for Liquidsoap playout (validated by `on_publish` callback) |
 | `PLAYOUT_CALLBACK_SECRET` | — | Bearer secret for Liquidsoap callbacks and control calls; min 32 characters and required at startup in production |
 | `SIMULCAST_ENCRYPTION_KEY` | — | AES-256 key that encrypts third-party simulcast stream keys at rest: exactly 32 bytes as 64 hex characters or canonical base64/base64url (`openssl rand -hex 32`); required at startup in production. Development and test fall back to a key derived from `BETTER_AUTH_SECRET`; any other environment logs a startup warning without it. See [docs/streaming.md](docs/streaming.md) |
+| `BANDSINTOWN_APP_ID` | — | Platform fallback Bandsintown API key for creators who have not stored a per-artist key; creators pull their live dates from Bandsintown (see [docs/bandsintown.md](docs/bandsintown.md)) |
+| `BANDSINTOWN_ENCRYPTION_KEY` | — | AES-256 key that encrypts stored per-artist Bandsintown keys: exactly 32 bytes as 64 hex characters or canonical base64/base64url (`openssl rand -hex 32`); anything else is refused at startup. Unset, a key is derived from `SIMULCAST_ENCRYPTION_KEY`, or from `BETTER_AUTH_SECRET` outside production, so rotating that secret makes stored Bandsintown keys unreadable until they are re-entered |
 | `LIQUIDSOAP_API_URL` | — | Liquidsoap control API URL |
 | `LIQUIDSOAP_RTMP_URL` | `rtmp://snc-liquidsoap:1936/live/stream` | Liquidsoap RTMP ingest URL |
 | `SRS_CALLBACK_SECRET` | — | Shared secret for SRS HTTP callback authentication; min 32 characters and required at startup unless `NODE_ENV=development` |

@@ -3,9 +3,13 @@ import type {
   PressHighlight,
   PressImage,
   PressImageSlot,
+  PressLiveDate,
   PressMember,
   PressPagePayload,
 } from "@snc/shared";
+
+/** The press live-date row, defined once in `@snc/shared` so the API payload and the templates agree. */
+export type { PressLiveDate };
 
 export interface PressImageDelivery {
   readonly src: string;
@@ -32,17 +36,10 @@ export interface DeliveredPressContent
 }
 
 export interface DeliveredPressPagePayload
-  extends Omit<PressPagePayload, "content"> {
+  extends Omit<PressPagePayload, "content" | "liveDates"> {
   readonly content: DeliveredPressContent;
-}
-
-export interface PressLiveDate {
-  readonly id: string;
-  readonly dateTime: string;
-  readonly dateLabel: string;
-  readonly venue: string;
-  readonly city: string;
-  readonly ticketUrl: string;
+  /** Upcoming shows cached from Bandsintown; absent when the creator is not connected. */
+  readonly liveDates?: readonly PressLiveDate[];
 }
 
 export interface PressTemplateProps {

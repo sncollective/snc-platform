@@ -67,7 +67,7 @@ function PressPageNotFound(): React.ReactElement {
 }
 
 function PressRoutePage(): React.ReactElement {
-  const { creator, content } = Route.useLoaderData();
+  const { creator, content, liveDates } = Route.useLoaderData();
   const fullPressPdfUrl = pressEndpoint(creator.id, "/press/one-pager.pdf");
   const oneSheetUrl = pressEndpoint(creator.id, "/press/one-sheet.pdf");
 
@@ -76,6 +76,7 @@ function PressRoutePage(): React.ReactElement {
       <PressPage
         creator={creator}
         content={content}
+        {...(liveDates ? { liveDates } : {})}
         fullPressPdfUrl={fullPressPdfUrl}
         oneSheetUrl={oneSheetUrl}
       />

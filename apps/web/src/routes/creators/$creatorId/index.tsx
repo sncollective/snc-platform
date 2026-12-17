@@ -4,7 +4,9 @@ import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
 import { FileText } from "lucide-react";
 
+import { BandsintownPublicShowsResponseSchema } from "@snc/shared";
 import type {
+  BandsintownPublicShowsResponse,
   ContentType,
   CreatorProfileResponse,
   FeedItem,
@@ -16,7 +18,9 @@ import { SocialLinksSection } from "../../../components/social-links/social-link
 import { ContentCard } from "../../../components/content/content-card.js";
 import { FilterBar } from "../../../components/content/filter-bar.js";
 import { CreatorHeader } from "../../../components/creator/creator-header.js";
+import { CreatorShowsSection } from "../../../components/creators/creator-shows-section.js";
 import { ProductCard } from "../../../components/merch/product-card.js";
+import { fetchApiServer } from "../../../lib/api-server.js";
 import { useCursorPagination } from "../../../hooks/use-cursor-pagination.js";
 import { useSession, fetchAuthState, GUEST_AUTH_STATE } from "../../../lib/auth.js";
 import { apiGet } from "../../../lib/fetch-utils.js";
@@ -31,7 +35,25 @@ import listingStyles from "../../../styles/listing-page.module.css";
 
 const parentRoute = getRouteApi("/creators/$creatorId");
 
+/** What the profile's loader resolves to: the public shows payload, or its empty shape. */
+type CreatorShowsLoaderData = BandsintownPublicShowsResponse;
+
+const EMPTY_SHOWS: CreatorShowsLoaderData = { shows: [], artistUrl: null, lastSyncedAt: null };
+
 export const Route = createFileRoute("/creators/$creatorId/")({
+  // Upcoming shows are supplementary: a failed or unavailable shows endpoint resolves to
+  // the empty shape, so the profile and the parent route's head() render regardless.
+  loader: async ({ params }): Promise<CreatorShowsLoaderData> => {
+    try {
+      const payload = await fetchApiServer({
+        data: `/api/creators/${encodeURIComponent(params.creatorId)}/shows`,
+      });
+      const parsed = BandsintownPublicShowsResponseSchema.safeParse(payload);
+      return parsed.success ? parsed.data : EMPTY_SHOWS;
+    } catch {
+      return EMPTY_SHOWS;
+    }
+  },
   component: CreatorDetailPage,
 });
 
@@ -39,6 +61,7 @@ export const Route = createFileRoute("/creators/$creatorId/")({
 
 function CreatorDetailPage(): React.ReactElement | null {
   const creator = parentRoute.useLoaderData() as CreatorProfileResponse | null;
+  const { shows, artistUrl } = Route.useLoaderData();
   const creatorId = creator?.id ?? "";
   const session = useSession();
   const [activeFilter, setActiveFilter] = useState<ContentType | null>(null);
@@ -170,6 +193,9 @@ function CreatorDetailPage(): React.ReactElement | null {
           </>
         )}
       </section>
+
+      {/* Upcoming Shows — omitted entirely when the creator has none */}
+      <CreatorShowsSection shows={shows} artistUrl={artistUrl} />
 
       <SocialLinksSection socialLinks={creator.socialLinks} />
 

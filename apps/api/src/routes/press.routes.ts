@@ -49,6 +49,7 @@ import {
   unpublishPressConfig,
   upsertPressConfig,
 } from "../services/press.js";
+import { listCreatorUpcomingShows, mapShowsToPressLiveDates } from "../services/bandsintown.js";
 import { storage } from "../storage/index.js";
 import { CreatorIdParam } from "./route-params.js";
 
@@ -371,7 +372,7 @@ pressRoutes.get(
     tags: ["press"],
     responses: {
       200: {
-        description: "Press-page payload",
+        description: "Press-page payload with upcoming live dates cached from Bandsintown",
         content: { "application/json": { schema: resolver(DeliveredPressPagePayloadSchema) } },
       },
       404: ERROR_404,
@@ -380,7 +381,21 @@ pressRoutes.get(
   optionalAuth,
   validator("param", CreatorIdParam),
   async (c) => {
-    const { profile, content } = await getEnabledPressContent(c.req.param("creatorId") ?? "");
+    const identifier = c.req.param("creatorId") ?? "";
+    const profile = await findCreatorProfile(identifier, { activeOnly: true });
+    if (!profile) throw new NotFoundError("Creator not found");
+
+    // Cached shows are read beside the press config; neither makes an upstream request.
+    const [pressResult, showsResult] = await Promise.all([
+      getPressConfig(profile.id),
+      listCreatorUpcomingShows(profile.id),
+    ]);
+    if (!pressResult.ok) throw pressResult.error;
+    if (!showsResult.ok) throw showsResult.error;
+    const content = pressResult.value;
+    if (content.enabled !== true) throw new NotFoundError("Press page not found");
+
+    const liveDatesUrl = content.liveDatesUrl ?? showsResult.value.artistUrl;
     return c.json({
       creator: {
         id: profile.id,
@@ -388,7 +403,11 @@ pressRoutes.get(
         displayName: profile.displayName,
         location: content.location ?? null,
       },
-      content: resolvePressPageContent(content),
+      content: {
+        ...resolvePressPageContent(content),
+        ...(liveDatesUrl ? { liveDatesUrl } : {}),
+      },
+      liveDates: mapShowsToPressLiveDates(showsResult.value.shows),
     });
   },
 );

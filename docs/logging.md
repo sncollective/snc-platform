@@ -4,7 +4,9 @@ The API uses [Pino](https://getpino.io/) for structured JSON logging. Every log 
 
 ## Setup
 
-One root logger, configured in `logging/logger.ts`. Log level comes from the `LOG_LEVEL` env var. Sensitive headers (`authorization`, `cookie`, `x-api-key`) are automatically redacted — they show up as `[REDACTED]` in output.
+One root logger, configured in `logging/logger.ts`. Log level comes from the `LOG_LEVEL` env var. Sensitive headers (`authorization`, `cookie`, `x-api-key`) are automatically redacted — they show up as `[REDACTED]` in output, as are the photo-worker signature headers and the Bandsintown `apiKey` and `app_id` fields wherever they are nested.
+
+Redaction is keyed on field names and cannot see inside a string, so a secret must never be interpolated into a message or a URL field. The Bandsintown client follows this rule by construction: a failed transport request is mapped to a fixed error code without reading the thrown message, which quotes the full request URL including `app_id`, and a sync failure is logged as `{ creatorId, code }` only.
 
 ## Request logging
 
@@ -84,6 +86,7 @@ Current audit events:
 - Streaming: `stream_key_created`, `stream_key_revoked`, `simulcast_destination_refused` (a simulcast destination refused for its host, with `at` set to `save` or `forward`), `simulcast_key_unreadable` (a stored simulcast stream key that could not be decrypted, with the destination id, creator id, `operation` of `list`, `update`, or `forward`, and a fixed `reason`), and `simulcast_key_fallback` (once at startup, when simulcast keys are encrypted with the key derived from `BETTER_AUTH_SECRET` outside development and test).
 - Chat: `chat_user_timed_out`, `chat_user_banned`, `chat_user_unbanned`, and `chat_slow_mode_updated`.
 - External-service security failures: `garage_admin_auth_failure` and `stripe_checkout_required_fields_missing`.
+- Bandsintown: `bandsintown_key_unreadable` (a stored per-artist API key that could not be decrypted, or a connection whose platform fallback key has since been removed; logged with the creator id and the fixed code `decrypt_failed`), and `bandsintown_save_failed`, `bandsintown_sync_failed` and `bandsintown_refresh_creator_failed` (an upstream refusal, each with the creator id and the closed client error code only — never a URL, `app_id` or upstream body).
 
 The `user_signup` event uses the user ID and assigned-role metadata rather than the email address. `creator_authz_denial` records a refused creator permission and `creator_authz_admin_bypass` a grant made through the platform-admin bypass; both name only the user, creator and permission. The invite, creator-team, stream-key, multipart-ownership, chat, and external-service events above use actor, target, and resource IDs rather than email addresses, display names, credentials, or free-form moderation reasons. The multipart refusal carries only the user and upload IDs — never the storage key, which embeds a user-chosen filename. Webhook missing-field logs contain only the field names, never their values.
 

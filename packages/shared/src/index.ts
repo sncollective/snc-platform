@@ -40,3 +40,4 @@ export * from "./content-library.js";
 export * from "./invite.js";
 export * from "./events.js";
 export * from "./editorial.js";
+export * from "./bandsintown.js";

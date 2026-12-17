@@ -94,6 +94,22 @@ All calendar routes require authentication and the Stakeholder role, except `GET
 
 The client library (`apps/web/src/lib/calendar.ts`) provides creator-scoped wrappers that hit `/api/creators/:creatorId/events` and `/api/creators/:creatorId/events/:eventId`. These are defined in the creator routes, not the calendar routes. See [creators.md](creators.md).
 
+### Landing "Coming Up" (`upcoming-events.routes.ts`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/events/upcoming` | Public `calendar_events` starting after now, merged with the upcoming Bandsintown shows of connected, active creators. Both sources are read from PostgreSQL, ordered by `startAt`, and capped at `limit` (default 5, max 20). Bandsintown rows carry `source: "bandsintown"` with `localDatetime`, `ticketUrl` and `externalUrl`; calendar rows carry `source: "calendar"`. |
+| `POST` | `/api/events/upcoming/:eventId/remind` | Toggle a reminder for a calendar event. Answers 404 for a Bandsintown show id: only platform calendar events carry reminders. |
+
+For a Bandsintown row, `startAt` is the venue-local time read as if it were UTC and is only a
+sort key; display code formats `localDatetime` through `extractLocalDateParts`. The `EventCard`
+renders an external ticket or show link for those rows and the reminder bell for calendar
+events. See [bandsintown.md](bandsintown.md).
+
+The creator manage console's Calendar page (`/creators/$creatorId/manage/calendar`) holds the
+creator's calendar and, below it, a Bandsintown Shows section where a manager connects an
+artist, syncs and disconnects.
+
 ## Schema
 
 Source: `apps/api/src/db/schema/calendar.schema.ts`
@@ -152,6 +168,9 @@ Source: `apps/api/src/db/schema/calendar.schema.ts`
 - `MAX_EVENT_TITLE_LENGTH` -- 200 characters.
 - `MAX_EVENT_DESCRIPTION_LENGTH` -- 5000 characters.
 - `MAX_EVENT_LOCATION_LENGTH` -- 500 characters.
+- `UpcomingEventSchema` -- the public upcoming shape. Its `source`, `localDatetime`, `ticketUrl`
+  and `externalUrl` fields are optional so payloads that predate the Bandsintown merge still
+  parse; an absent `source` means a calendar event.
 
 ### Pagination
 

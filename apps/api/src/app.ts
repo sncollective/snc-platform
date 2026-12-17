@@ -41,6 +41,7 @@ import { calendarFeedRoutes } from "./routes/calendar-feed.routes.js";
 import { calendarEventTypeRoutes } from "./routes/calendar-event-types.routes.js";
 import { upcomingEventsRoutes } from "./routes/upcoming-events.routes.js";
 import { creatorEventRoutes } from "./routes/creator-events.routes.js";
+import { bandsintownRoutes } from "./routes/bandsintown.routes.js";
 import { notifyRoutes } from "./routes/notify.routes.js";
 import { joinRoutes, joinConfigRoutes } from "./routes/join.routes.js";
 import { projectRoutes } from "./routes/project.routes.js";
@@ -197,6 +198,11 @@ app.route("/api/creators", photoTreatmentRoutes);
 app.route("/api/creators", libraryRoutes);
 app.route("/api/library", libraryRawRoutes);
 app.route("/api/creators", creatorMemberRoutes);
+// bandsintownRoutes must register before creatorEventRoutes: that sub-app applies
+// `use("*", requireAuth)`, which Hono merges into this app as `/api/creators/*`
+// middleware, so a public creator route mounted after it (`/:creatorId/shows`) would
+// be asked for a session before its own handler ran.
+app.route("/api/creators", bandsintownRoutes);
 app.route("/api/creators", creatorEventRoutes);
 app.route("/api/creators", followRoutes);
 app.route("/api/creators", joinConfigRoutes);

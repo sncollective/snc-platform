@@ -31,6 +31,26 @@ tracked as operator tasks in `.work/`, not here.
   as the running API. An older binary cannot decrypt `enc:v1:` rows: it reads an envelope as if
   it were the stream key, so do not run old and new workers side by side once encryption begins,
   and a rollback to the old binary is not enough on its own. See [docs/streaming.md](docs/streaming.md).
+- Creators can now pull their live dates from Bandsintown. Both new settings are optional:
+  `BANDSINTOWN_APP_ID` is the platform fallback API key for creators without a stored per-artist
+  key, and `BANDSINTOWN_ENCRYPTION_KEY` (exactly 32 bytes, 64 hex characters or canonical
+  base64/base64url) is the key for the stored per-artist keys. With the encryption key unset,
+  the API derives one from `SIMULCAST_ENCRYPTION_KEY`, so rotating that secret makes stored
+  Bandsintown keys unreadable until each is re-entered. Set both as Forgejo repository secrets
+  to pass them through the deploy workflows. See [docs/bandsintown.md](docs/bandsintown.md).
+
+### Added
+
+- Bandsintown is the source of truth for a creator's upcoming shows. A creator manager connects
+  an artist under the creator's Calendar page (artist URL, `id_<number>` or name, plus an
+  optional per-artist API key stored AES-256-GCM encrypted), and the API validates the artist,
+  caches the shows in `bandsintown_events`, and keeps them fresh with a manual sync (60-second
+  cooldown) and a background refresh every 15 minutes. Saves, syncs and disconnects are lined up
+  in PostgreSQL with an atomic claim and a config version, so a sync that is overtaken by a
+  reconfiguration or a disconnect writes nothing. Public surfaces read the cache only: the press
+  page's Live Dates, a new "Upcoming Shows" section on the creator profile, and the landing
+  "Coming Up" list, where a Bandsintown show links to its tickets instead of offering a reminder.
+  Dates are venue-local and never shift with the browser timezone.
 
 ### Fixed
 

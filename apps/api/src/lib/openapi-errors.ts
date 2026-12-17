@@ -30,6 +30,11 @@ export const ERROR_404 = {
   content: { "application/json": { schema: resolver(ErrorResponse) } },
 } as const;
 
+export const ERROR_409 = {
+  description: "Conflict with the current state of the resource",
+  content: { "application/json": { schema: resolver(ErrorResponse) } },
+} as const;
+
 export const ERROR_429 = {
   description: "Rate limit exceeded; retry after the interval in the Retry-After header",
   content: { "application/json": { schema: resolver(ErrorResponse) } },

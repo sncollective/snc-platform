@@ -2,6 +2,7 @@ import { createFileRoute, getRouteApi } from "@tanstack/react-router";
 import type React from "react";
 
 import { EventForm } from "../../../../components/calendar/event-form.js";
+import { BandsintownSettingsPanel } from "../../../../components/calendar/bandsintown-settings-panel.js";
 import { CalendarGrid } from "../../../../components/calendar/calendar-grid.js";
 import { TimelineView } from "../../../../components/calendar/timeline-view.js";
 import { ViewToggle } from "../../../../components/calendar/view-toggle.js";
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/creators/$creatorId/manage/calendar")({
 
 // ── Component ──
 
+// Renders two sections under one `h1`: the creator's calendar, then its Bandsintown shows.
 function ManageCalendarPage(): React.ReactElement {
   const { creator } = manageRoute.useLoaderData();
 
@@ -32,9 +34,9 @@ function ManageCalendarPage(): React.ReactElement {
 
   return (
     <div className={styles.calendarManage}>
-      <section className={sectionStyles.section}>
+      <section className={sectionStyles.section} aria-labelledby="manage-calendar-heading">
         <div className={styles.headerRow}>
-          <h1 className={sectionStyles.sectionHeading}>Calendar</h1>
+          <h1 className={sectionStyles.sectionHeading} id="manage-calendar-heading">Calendar</h1>
           <button
             type="button"
             className={styles.newEventButton}
@@ -137,6 +139,12 @@ function ManageCalendarPage(): React.ReactElement {
             onToggleComplete={cal.handleToggleComplete}
           />
         )}
+      </section>
+
+      {/* Bandsintown source-of-truth shows, synced into the platform's cache */}
+      <section className={sectionStyles.section} aria-labelledby="manage-bandsintown-heading">
+        <h2 className={sectionStyles.sectionHeading} id="manage-bandsintown-heading">Bandsintown Shows</h2>
+        <BandsintownSettingsPanel creatorId={creator.id} />
       </section>
     </div>
   );

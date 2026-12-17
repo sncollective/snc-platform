@@ -231,6 +231,45 @@ describe("parseConfig", () => {
       .toBe(value);
   });
 
+  // ── Bandsintown ──
+
+  it("leaves both Bandsintown settings optional in every environment", () => {
+    for (const env of [BASE_ENV, PRODUCTION_ENV]) {
+      expect(parseConfig(env).BANDSINTOWN_APP_ID).toBeUndefined();
+      expect(parseConfig(env).BANDSINTOWN_ENCRYPTION_KEY).toBeUndefined();
+    }
+  });
+
+  it("accepts a Bandsintown app id and a 32-byte dedicated key", () => {
+    for (const value of [
+      TEST_SIMULCAST_ENCRYPTION_KEY,
+      Buffer.alloc(32, 9).toString("base64"),
+      Buffer.alloc(32, 9).toString("base64url"),
+    ]) {
+      const result = parseConfig({ ...PRODUCTION_ENV, BANDSINTOWN_APP_ID: "platform-app-id", BANDSINTOWN_ENCRYPTION_KEY: value });
+      expect(result.BANDSINTOWN_APP_ID).toBe("platform-app-id");
+      expect(result.BANDSINTOWN_ENCRYPTION_KEY).toBe(value);
+    }
+  });
+
+  it("rejects an empty Bandsintown app id", () => {
+    expect(() => parseConfig({ ...BASE_ENV, BANDSINTOWN_APP_ID: "" })).toThrow();
+  });
+
+  it.each(INVALID_SIMULCAST_KEYS)(
+    "rejects a malformed Bandsintown key naming only its own variable: %j",
+    (value) => {
+      let message = "";
+      try {
+        parseConfig({ ...BASE_ENV, BANDSINTOWN_ENCRYPTION_KEY: value });
+      } catch (error) {
+        message = error instanceof Error ? error.message : String(error);
+      }
+      expect(message).toContain("BANDSINTOWN_ENCRYPTION_KEY must encode exactly 32 bytes");
+      expect(message).not.toContain("SIMULCAST_ENCRYPTION_KEY");
+    },
+  );
+
   it("accepts the explicitly configured production service secrets", () => {
     const result = parseConfig(PRODUCTION_ENV);
 
@@ -532,5 +571,8 @@ describe("committed env template", () => {
     expect(result.IMGPROXY_SALT).toBeUndefined();
     // The simulcast key stays commented out: development runs on the HKDF fallback.
     expect(result.SIMULCAST_ENCRYPTION_KEY).toBeUndefined();
+    // Both Bandsintown settings stay commented out too: per-artist keys are the default path.
+    expect(result.BANDSINTOWN_APP_ID).toBeUndefined();
+    expect(result.BANDSINTOWN_ENCRYPTION_KEY).toBeUndefined();
   });
 });

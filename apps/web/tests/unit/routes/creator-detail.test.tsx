@@ -9,12 +9,14 @@ import { makeMockMerchProduct } from "../../helpers/merch-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { createAuthMock } from "../../helpers/auth-mock.js";
 import { createFormatMock } from "../../helpers/format-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
 const {
   mockUseLoaderData,
+  mockPageLoader,
+  mockFetchApiServer,
   mockFormatRelativeDate,
   mockUseSession,
   mockFetchPlans,
@@ -25,6 +27,8 @@ const {
   mockIsFeatureEnabled,
 } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
+  mockPageLoader: vi.fn(),
+  mockFetchApiServer: vi.fn(),
   mockFormatRelativeDate: vi.fn(),
   mockUseSession: vi.fn(),
   mockFetchPlans: vi.fn(),
@@ -35,12 +39,18 @@ const {
   mockIsFeatureEnabled: vi.fn(),
 }));
 
+// The parent `$creatorId` route supplies the profile; this route's own loader supplies shows.
 vi.mock("@tanstack/react-router", () =>
   createRouterMock({
-    useLoaderData: mockUseLoaderData,
+    useLoaderData: mockPageLoader,
+    getRouteApi: () => ({ useLoaderData: mockUseLoaderData }),
     useNavigate: () => vi.fn(),
   }),
 );
+
+vi.mock("../../../src/lib/api-server.js", () => ({
+  fetchApiServer: mockFetchApiServer,
+}));
 
 vi.mock("../../../src/lib/format.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../src/lib/format.js")>();
@@ -78,13 +88,18 @@ vi.mock("../../../src/lib/fetch-utils.js", () => ({
 
 // ── Component Under Test ──
 
-const CreatorDetailPage = extractRouteComponent(() => import("../../../src/routes/creators/$creatorId/index.js"));
+const { component: CreatorDetailPage, route: creatorDetailRoute } = extractRoute(
+  () => import("../../../src/routes/creators/$creatorId/index.js"),
+);
+
+const NO_SHOWS = { shows: [], artistUrl: null, lastSyncedAt: null };
 
 // ── Test Lifecycle ──
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockIsFeatureEnabled.mockReturnValue(true);
+  mockPageLoader.mockReturnValue(NO_SHOWS);
   mockFormatRelativeDate.mockReturnValue("2h ago");
   mockUseSession.mockReturnValue({ data: { user: { id: "user-1" } } });
   mockFetchPlans.mockResolvedValue([]);
@@ -585,4 +600,141 @@ describe("CreatorDetailPage", () => {
     expect(screen.queryByRole("link", { name: "Manage" })).toBeNull();
   });
 
+
+  // ── Upcoming shows from Bandsintown ──
+
+  it("renders upcoming shows between Content and Links with venue-local dates and safe links", () => {
+    mockUseLoaderData.mockReturnValue(
+      makeMockCreatorListItem({
+        id: "creator-1",
+        displayName: "Alice Music",
+        socialLinks: [{ platform: "bandcamp", url: "https://alice.bandcamp.com" }],
+      }),
+    );
+    mockPageLoader.mockReturnValue({
+      shows: [
+        {
+          id: "show-1",
+          title: "Live at the Mishawaka",
+          description: "",
+          localDatetime: "2096-08-15T22:00:00",
+          startsAt: "2096-08-15T22:00:00.000Z",
+          venueName: "The Mishawaka",
+          venueCity: "Bellvue",
+          venueRegion: "CO",
+          venueCountry: "United States",
+          venueType: "Venue",
+          eventUrl: "https://www.bandsintown.com/e/139838659",
+          ticketUrl: "https://tickets.example/139838659",
+          lineup: [],
+        },
+        {
+          id: "show-2",
+          title: "Acoustic set",
+          description: "",
+          localDatetime: "2096-09-02T19:00:00",
+          startsAt: "2096-09-02T19:00:00.000Z",
+          venueName: "The Aggie",
+          venueCity: "Fort Collins",
+          venueRegion: "CO",
+          venueCountry: "United States",
+          venueType: "Venue",
+          eventUrl: "https://www.bandsintown.com/e/2",
+          ticketUrl: null,
+          lineup: [],
+        },
+      ],
+      artistUrl: "https://www.bandsintown.com/a/15532000-animal-future",
+      lastSyncedAt: "2096-08-01T12:00:00.000Z",
+    });
+
+    render(<CreatorDetailPage />);
+
+    const heading = screen.getByRole("heading", { level: 2, name: "Upcoming Shows" });
+    const content = screen.getByRole("heading", { level: 2, name: "Content" });
+    const links = screen.getByRole("heading", { level: 2, name: "Links" });
+    expect(content.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heading.compareDocumentPosition(links) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    // The venue-local date is rendered as-is: August 15 even though `startsAt` says otherwise in a browser east of UTC.
+    expect(screen.getByText("Aug 15, 2096")).toHaveAttribute("dateTime", "2096-08-15T22:00:00");
+    expect(screen.getByText("Sep 2, 2096")).toBeInTheDocument();
+    expect(screen.getByText("Bellvue, CO, United States")).toBeInTheDocument();
+
+    const tickets = screen.getByRole("link", { name: "Tickets for Live at the Mishawaka (opens in new tab)" });
+    expect(tickets).toHaveAttribute("href", "https://tickets.example/139838659");
+    expect(tickets).toHaveAttribute("rel", "noopener noreferrer");
+    const rsvp = screen.getByRole("link", { name: "RSVP for Acoustic set (opens in new tab)" });
+    expect(rsvp).toHaveAttribute("href", "https://www.bandsintown.com/e/2");
+
+    const attribution = screen.getByRole("link", { name: "More on Bandsintown ↗" });
+    expect(attribution).toHaveAttribute("href", "https://www.bandsintown.com/a/15532000-animal-future");
+    expect(attribution).toHaveAttribute("target", "_blank");
+  });
+
+  it("omits the shows section and attribution when the creator has no upcoming shows", async () => {
+    render(<CreatorDetailPage />);
+
+    await waitFor(() => screen.getByText("Content"));
+    expect(screen.queryByRole("heading", { level: 2, name: "Upcoming Shows" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "More on Bandsintown ↗" })).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: "Alice Music" })).toBeInTheDocument();
+  });
+
+  it("still renders the profile when the shows loader resolved to the empty shape", async () => {
+    mockPageLoader.mockReturnValue(NO_SHOWS);
+
+    render(<CreatorDetailPage />);
+
+    await waitFor(() => screen.getByText("Track One"));
+    expect(screen.getByRole("heading", { level: 1, name: "Alice Music" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: "Upcoming Shows" })).toBeNull();
+  });
+});
+
+// ── Loader ──
+
+type ShowsLoader = (ctx: { params: { creatorId: string } }) => Promise<{
+  shows: readonly unknown[];
+  artistUrl: string | null;
+  lastSyncedAt: string | null;
+}>;
+
+describe("CreatorDetailPage shows loader", () => {
+  it("fetches the public shows endpoint for the creator and returns its payload", async () => {
+    const payload = {
+      shows: [{ id: "s1", title: "Show", description: "", localDatetime: "2096-08-15T22:00:00", startsAt: "2096-08-15T22:00:00.000Z", venueName: "V", venueCity: "", venueRegion: "", venueCountry: "", venueType: "Venue", eventUrl: null, ticketUrl: null, lineup: [] }],
+      artistUrl: "https://www.bandsintown.com/a/1",
+      lastSyncedAt: "2096-08-01T12:00:00.000Z",
+    };
+    mockFetchApiServer.mockResolvedValue(payload);
+
+    const data = await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } });
+
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/creators/creator-1/shows" });
+    expect(data).toEqual(payload);
+  });
+
+  it("encodes the creator identifier in the endpoint path", async () => {
+    mockFetchApiServer.mockResolvedValue(NO_SHOWS);
+
+    await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "animal/future" } });
+
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/creators/animal%2Ffuture/shows" });
+  });
+
+  it("degrades to the empty shape when the shows endpoint fails or returns a malformed payload", async () => {
+    mockFetchApiServer.mockRejectedValueOnce(new Error("Service unavailable"));
+    expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+
+    mockFetchApiServer.mockResolvedValueOnce({ shows: "not-a-list" });
+    expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+
+    mockFetchApiServer.mockResolvedValueOnce({ shows: [{ id: "s1", localDatetime: "2026-13-45T99:99:99" }], artistUrl: null, lastSyncedAt: null });
+    expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+  });
+
+  it("does not change how the page is titled: the route adds no head of its own", () => {
+    expect("head" in creatorDetailRoute).toBe(false);
+  });
 });

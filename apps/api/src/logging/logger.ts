@@ -23,6 +23,13 @@ const buildLoggerOptions = (cfg: Pick<Config, "LOG_LEVEL">): pino.LoggerOptions 
         'req.headers["x-photo-worker-secret"]',
         'req.headers["x-photo-worker-nonce"]',
         'req.headers["x-photo-worker-content-sha256"]',
+        // Bandsintown credentials: the per-artist API key in a request body or nested
+        // object, and the `app_id` query parameter of any logged URL.
+        "apiKey",
+        "*.apiKey",
+        "req.body.apiKey",
+        "app_id",
+        "*.app_id",
       ],
       censor: "[REDACTED]",
     },

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { BandsintownHttpsUrlSchema, SafeHttpUrlSchema } from "./bandsintown.js";
 import { createPaginationQuery } from "./pagination.js";
 
 // ── Public Constants ──
@@ -116,6 +117,22 @@ export const UpcomingEventSchema = z.object({
   creatorId: z.string().nullable(),
   creatorName: z.string().nullable(),
   reminded: z.boolean(),
+  /**
+   * Where the row came from. Absent means a platform `calendar_events` row, so fixtures
+   * and clients that predate the merge keep parsing unchanged.
+   */
+  source: z.enum(["calendar", "bandsintown"]).optional(),
+  /**
+   * Venue-local `YYYY-MM-DDTHH:MM:SS`, set for Bandsintown rows. When `source` is
+   * `"bandsintown"`, `startAt` is only this local time read as if it were UTC: a
+   * chronological sort key that can sit up to ±14h from the true instant. Display code MUST
+   * format the date from `localDatetime` (via `extractLocalDateParts`), never from `startAt`.
+   */
+  localDatetime: z.string().nullable().optional(),
+  /** Safe `http:`/`https:` ticket offer, for Bandsintown rows. */
+  ticketUrl: SafeHttpUrlSchema.nullable().optional(),
+  /** `https:` Bandsintown event page, for Bandsintown rows. */
+  externalUrl: BandsintownHttpsUrlSchema.nullable().optional(),
 });
 
 /** Response shape for the public upcoming events endpoint. */

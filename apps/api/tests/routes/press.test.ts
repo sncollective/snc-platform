@@ -22,6 +22,7 @@ const mockRenderReleaseOneSheetPdf = vi.fn();
 const mockRenderReleaseEpkPdf = vi.fn();
 const mockResolveBandVariant = vi.fn();
 const mockDefaultDestinationUrl = vi.fn();
+const mockListCreatorUpcomingShows = vi.fn();
 
 const libraryKey = `library/aa/${"a".repeat(64)}.jpg`;
 const secondLibraryKey = `library/bb/${"b".repeat(64)}.png`;
@@ -110,6 +111,11 @@ const ctx = setupRouteTest({
       unpublishPressConfig: mockUnpublishPressConfig,
       discardPressDraft: mockDiscardPressDraft,
     }));
+    // Only the cached-shows read is replaced; the pure press live-date mapper stays real.
+    vi.doMock("../../src/services/bandsintown.js", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/services/bandsintown.js")>();
+      return { ...actual, listCreatorUpcomingShows: mockListCreatorUpcomingShows };
+    });
     vi.doMock("../../src/services/creator-team.js", () => ({
       requireCreatorPermission: mockRequireCreatorPermission,
     }));
@@ -150,6 +156,7 @@ const ctx = setupRouteTest({
   },
   beforeEach: () => {
     mockFindCreatorProfile.mockResolvedValue(profile);
+    mockListCreatorUpcomingShows.mockResolvedValue(ok({ shows: [], artistUrl: null, lastSyncedAt: null }));
     mockGetPressConfig.mockResolvedValue(ok(content));
     mockGetPressDraftConfig.mockResolvedValue(ok(content));
     mockUpsertPressConfig.mockResolvedValue(
@@ -227,6 +234,63 @@ describe("GET /api/creators/:creatorId/press", () => {
     expect(mockFindCreatorProfile).toHaveBeenCalledWith("test-creator", {
       activeOnly: true,
     });
+    expect(body.liveDates).toEqual([]);
+    expect(mockListCreatorUpcomingShows).toHaveBeenCalledWith(profile.id);
+  });
+
+  it("returns cached Bandsintown shows as live dates and falls back to the artist page for the live-dates link", async () => {
+    const show = {
+      id: "show-1",
+      title: "Live at the Mishawaka",
+      description: "",
+      localDatetime: "2096-08-15T22:00:00",
+      startsAt: "2096-08-15T22:00:00.000Z",
+      venueName: "The Mishawaka",
+      venueCity: "Bellvue",
+      venueRegion: "CO",
+      venueCountry: "United States",
+      venueType: "Venue",
+      eventUrl: "https://www.bandsintown.com/e/139838659",
+      ticketUrl: "https://tickets.example/139838659",
+      lineup: [],
+    };
+    mockListCreatorUpcomingShows.mockResolvedValueOnce(ok({
+      shows: [show],
+      artistUrl: "https://www.bandsintown.com/a/15532000-animal-future",
+      lastSyncedAt: "2096-08-01T12:00:00.000Z",
+    }));
+
+    const res = await json("GET", "/api/creators/test-creator/press");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.liveDates).toEqual([{
+      id: "show-1",
+      dateTime: "2096-08-15T22:00:00",
+      dateLabel: "Aug 15, 2096",
+      venue: "The Mishawaka",
+      city: "Bellvue, CO, United States",
+      ticketUrl: "https://tickets.example/139838659",
+      ctaLabel: "Tickets",
+    }]);
+    // The press config leaves liveDatesUrl null, so the artist page fills it.
+    expect(body.content.liveDatesUrl).toBe("https://www.bandsintown.com/a/15532000-animal-future");
+  });
+
+  it("keeps an explicit live-dates URL over the Bandsintown artist page", async () => {
+    mockGetPressConfig.mockResolvedValueOnce(ok({ ...content, liveDatesUrl: "https://example.com/shows" }));
+    mockListCreatorUpcomingShows.mockResolvedValueOnce(ok({
+      shows: [],
+      artistUrl: "https://www.bandsintown.com/a/15532000-animal-future",
+      lastSyncedAt: null,
+    }));
+
+    const res = await json("GET", "/api/creators/test-creator/press");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.content.liveDatesUrl).toBe("https://example.com/shows");
+    expect(body.liveDates).toEqual([]);
   });
 
   it("returns 404 when press is disabled", async () => {

@@ -566,6 +566,30 @@ describe("UpcomingEventSchema", () => {
   it("rejects missing required fields", () => {
     expect(() => UpcomingEventSchema.parse({})).toThrow();
   });
+
+  // The Bandsintown merge added optional fields; a calendar fixture that predates them
+  // must parse unchanged, and the new shape must round-trip beside it.
+  it("stays backwards-compatible with calendar events that carry no source fields", () => {
+    expect(UpcomingEventSchema.parse(VALID_UPCOMING)).toStrictEqual(VALID_UPCOMING);
+    expect(UpcomingEventSchema.parse({ ...VALID_UPCOMING, source: "calendar" }).source).toBe("calendar");
+
+    const external = UpcomingEventSchema.parse({
+      ...VALID_UPCOMING,
+      endAt: null,
+      source: "bandsintown",
+      localDatetime: "2026-05-01T19:00:00",
+      ticketUrl: "https://www.example.com/buy/1",
+      externalUrl: "https://www.bandsintown.com/e/1",
+    });
+    expect(external).toMatchObject({
+      source: "bandsintown",
+      localDatetime: "2026-05-01T19:00:00",
+      ticketUrl: "https://www.example.com/buy/1",
+      externalUrl: "https://www.bandsintown.com/e/1",
+    });
+    expect(UpcomingEventSchema.safeParse({ ...VALID_UPCOMING, source: "other" }).success).toBe(false);
+    expect(UpcomingEventSchema.safeParse({ ...VALID_UPCOMING, ticketUrl: "javascript:alert(1)" }).success).toBe(false);
+  });
 });
 
 describe("UpcomingEventsResponseSchema", () => {

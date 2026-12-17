@@ -69,6 +69,20 @@ Creator profile, member, follow, and join-config routes are mounted under `/api/
 | `DELETE` | `/:creatorId/members/:memberId` | required | `manageMembers` | Remove a member. Cannot remove the last owner (returns 400). |
 | `GET` | `/:creatorId/members/candidates` | required | `manageMembers` | Search eligible users to add. Filters to stakeholders/admins not already members. Supports `?q=` search by name/email and `?limit=` (default 20, max 50). |
 
+### Creator Bandsintown Routes (`bandsintown.routes.ts`)
+
+| Method | Path | Auth | Permission | Description |
+|---|---|---|---|---|
+| `GET` | `/:creatorId/shows` | optional | -- | An active creator's upcoming shows cached from Bandsintown. Public; makes no upstream request. |
+| `GET` | `/:creatorId/bandsintown` | required | `manageScheduling` | The creator's Bandsintown connection status (never the API key). |
+| `PUT` | `/:creatorId/bandsintown` | required | `manageScheduling` | Validate an artist and save the connection, syncing its shows. |
+| `POST` | `/:creatorId/bandsintown/sync` | required | `manageScheduling` | Sync the cached shows now (60s cooldown). |
+| `DELETE` | `/:creatorId/bandsintown` | required | `manageScheduling` | Disconnect and clear the cached shows. |
+
+Bandsintown is the read-only source of truth for a creator's live dates; the connection,
+its encrypted per-artist key, the cache tables and the sync rules are described in
+[bandsintown.md](bandsintown.md).
+
 ### Creator Programming Routes
 
 The creator editorial surface (the Programming tab — queue, content pool, playout control for a creator's own persistent channel) is served by two route surfaces. The channel-resolution endpoint lives on `creator.routes.ts`; the editorial operations live on `creator-playout.routes.ts`, mounted at `/api/creator/playout`. See [streaming.md](streaming.md) for the shared-surface architecture.

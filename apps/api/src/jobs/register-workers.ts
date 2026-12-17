@@ -11,6 +11,7 @@ import { handleNotificationSend } from "./handlers/notification-send.js";
 import { handleEventReminderDispatch } from "./handlers/event-reminder.js";
 import { handlePlayoutQueueCleanup } from "./handlers/playout-queue-cleanup.js";
 import { handleCleanupIncompleteUploads } from "./handlers/cleanup-incomplete-uploads.js";
+import { handleBandsintownRefresh } from "./handlers/bandsintown-sync.js";
 import type { ProbeJobData } from "./handlers/probe-codec.js";
 import type { TranscodeJobData } from "./handlers/transcode.js";
 import type { ThumbnailJobData } from "./handlers/extract-thumbnail.js";
@@ -185,6 +186,19 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
     );
   }, PLAYOUT_CLEANUP_INTERVAL_MS);
   rootLogger.info("Playout queue cleanup cron registered (every hour)");
+
+  // Bandsintown show refresh — resync connected creators whose last attempt is an hour old.
+  // The handler is non-reentrant, so a slow run cannot overlap itself on the next tick.
+  const BANDSINTOWN_REFRESH_INTERVAL_MS = 15 * 60 * 1000;
+  setInterval(() => {
+    handleBandsintownRefresh().catch((err) =>
+      rootLogger.error(
+        { error: err instanceof Error ? err.message : String(err) },
+        "Bandsintown show refresh failed",
+      ),
+    );
+  }, BANDSINTOWN_REFRESH_INTERVAL_MS);
+  rootLogger.info("Bandsintown show refresh cron registered (every 15 minutes)");
 
   // Ensure S/NC TV's editorial config exists BEFORE generating the .liq. The config is
   // otherwise only seeded by the manual seed-channels script; without this boot-time ensure,

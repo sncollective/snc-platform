@@ -123,4 +123,109 @@ describe("EventCard", () => {
 
     expect(screen.getByRole("button", { name: /remind me about test show/i })).toBeInTheDocument();
   });
+
+  // ── Bandsintown shows ──
+
+  it("reads the date badge from the venue-local datetime with no timezone shift", () => {
+    // 2096-08-15T22:00:00 read as UTC is Aug 15; in a browser at UTC-5 the instant would read Aug 15 17:00,
+    // and at UTC+10 it would read Aug 16. The card must always say AUG / 15.
+    const originalTz = process.env.TZ;
+    process.env.TZ = "Australia/Brisbane";
+    try {
+      const { unmount } = render(
+        <EventCard
+          event={makeMockUpcomingEvent({ source: "bandsintown", localDatetime: "2096-08-15T22:00:00" })}
+          reminded={false}
+        />,
+      );
+      expect(screen.getByText("AUG")).toBeInTheDocument();
+      expect(screen.getByText("15")).toBeInTheDocument();
+      unmount();
+
+      process.env.TZ = "America/Los_Angeles";
+      render(
+        <EventCard
+          event={makeMockUpcomingEvent({ source: "bandsintown", localDatetime: "2096-08-15T01:00:00" })}
+          reminded={false}
+        />,
+      );
+      expect(screen.getByText("AUG")).toBeInTheDocument();
+      expect(screen.getByText("15")).toBeInTheDocument();
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
+
+  it("keeps reading a calendar event's badge from its instant", () => {
+    render(<EventCard event={makeMockUpcomingEvent({ source: "calendar", localDatetime: null })} reminded={false} />);
+
+    expect(screen.getByText("JUN")).toBeInTheDocument();
+    expect(screen.getByText("15")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /remind me about/i })).toBeInTheDocument();
+  });
+
+  it("links a Bandsintown show to its ticket page instead of offering a reminder", () => {
+    const onToggle = vi.fn();
+    render(
+      <EventCard
+        event={makeMockUpcomingEvent({
+          source: "bandsintown",
+          localDatetime: "2096-08-15T22:00:00",
+          ticketUrl: "https://tickets.example/1",
+          externalUrl: "https://www.bandsintown.com/e/1",
+        })}
+        reminded={false}
+        onToggleRemind={onToggle}
+      />,
+    );
+
+    const action = screen.getByRole("link", { name: "Tickets for Test Show (opens in new tab)" });
+    expect(action).toHaveAttribute("href", "https://tickets.example/1");
+    expect(action).toHaveAttribute("target", "_blank");
+    expect(action).toHaveAttribute("rel", "noopener noreferrer");
+    expect(action.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the Bandsintown event page when there is no ticket offer", () => {
+    render(
+      <EventCard
+        event={makeMockUpcomingEvent({ source: "bandsintown", localDatetime: "2096-08-15T22:00:00", ticketUrl: null, externalUrl: "https://www.bandsintown.com/e/1" })}
+        reminded={false}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Show for Test Show (opens in new tab)" })).toHaveAttribute(
+      "href",
+      "https://www.bandsintown.com/e/1",
+    );
+  });
+
+  it("renders no control at all for a Bandsintown show without any safe link", () => {
+    render(
+      <EventCard
+        event={makeMockUpcomingEvent({ source: "bandsintown", localDatetime: "2096-08-15T22:00:00", ticketUrl: null, externalUrl: null, location: "" })}
+        reminded={false}
+      />,
+    );
+
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("Show")).toBeInTheDocument();
+  });
+
+  it("ignores external URLs on a calendar event and keeps the reminder bell", () => {
+    render(
+      <EventCard
+        event={makeMockUpcomingEvent({ source: "calendar", ticketUrl: "https://tickets.example/1", externalUrl: "https://www.bandsintown.com/e/1" })}
+        reminded
+        onToggleRemind={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("link", { name: /Test Show/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /remove reminder for test show/i })).toBeInTheDocument();
+  });
 });

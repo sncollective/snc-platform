@@ -70,6 +70,28 @@ describe("createRootLogger", () => {
     expect(headers["x-photo-worker-secret"]).toBe("[REDACTED]");
   });
 
+  it("redacts Bandsintown API keys and app_id wherever they are nested", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({
+      apiKey: "per-artist-key",
+      body: { apiKey: "per-artist-key", app_id: "platform-app-id", note: "kept" },
+      req: { body: { apiKey: "per-artist-key" } },
+      app_id: "platform-app-id",
+      url: "https://rest.bandsintown.com/artists/id_1?app_id=platform-app-id",
+    }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    expect(logged.apiKey).toBe("[REDACTED]");
+    expect(logged.body).toEqual({ apiKey: "[REDACTED]", app_id: "[REDACTED]", note: "kept" });
+    expect(logged.req.body.apiKey).toBe("[REDACTED]");
+    expect(logged.app_id).toBe("[REDACTED]");
+    // A secret inside a free-text field is not a key: key-based redaction cannot see inside a
+    // string, which is why the Bandsintown path never logs a URL. This pins that boundary.
+    expect(logged.url).toBe("https://rest.bandsintown.com/artists/id_1?app_id=platform-app-id");
+  });
+
   it("info-level messages appear in output when level is info", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

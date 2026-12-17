@@ -1,8 +1,8 @@
 import type React from "react";
-import { Bell, BellRing, MapPin } from "lucide-react";
+import { Bell, BellRing, ExternalLink, MapPin } from "lucide-react";
 import { clsx } from "clsx/lite";
 import type { UpcomingEvent } from "@snc/shared";
-import { DEFAULT_EVENT_TYPE_LABELS } from "@snc/shared";
+import { DEFAULT_EVENT_TYPE_LABELS, extractLocalDateParts } from "@snc/shared";
 import type { DEFAULT_EVENT_TYPES } from "@snc/shared";
 
 import { itemUnitStyle, resolveEventItemVoice } from "../../lib/showcase-item-voice.js";
@@ -15,16 +15,45 @@ export interface EventCardProps {
   readonly isToggling?: boolean;
 }
 
-/** Render an upcoming event card with date badge, title, and details. */
-export function EventCard({ event, reminded, onToggleRemind, isToggling }: EventCardProps): React.ReactElement {
+// ── Private Helpers ──
+
+/**
+ * The month and day for the date badge. A Bandsintown show is read from its venue-local
+ * string, so the badge shows the date on the ticket in every browser timezone; a calendar
+ * event keeps reading its instant, which is how the existing cards already behaved.
+ */
+const badgeParts = (event: UpcomingEvent): { month: string; day: number } => {
+  if (event.localDatetime) {
+    const { monthShort, day } = extractLocalDateParts(event.localDatetime);
+    return { month: monthShort.toUpperCase(), day };
+  }
   const startDate = new Date(event.startAt);
-  const month = startDate.toLocaleString("en-US", { month: "short" }).toUpperCase();
-  const day = startDate.getDate();
+  return { month: startDate.toLocaleString("en-US", { month: "short" }).toUpperCase(), day: startDate.getDate() };
+};
+
+/** Where a Bandsintown show's action link goes and what it is called; null when there is no safe link. */
+const externalAction = (event: UpcomingEvent): { url: string; cta: string } | null => {
+  if (event.ticketUrl) return { url: event.ticketUrl, cta: "Tickets" };
+  if (event.externalUrl) return { url: event.externalUrl, cta: "Show" };
+  return null;
+};
+
+// ── Public API ──
+
+/**
+ * Render an upcoming event card with date badge, title, and details. A calendar event carries
+ * the reminder bell; a Bandsintown show links out to its ticket or event page instead, since
+ * only platform calendar events can carry a reminder.
+ */
+export function EventCard({ event, reminded, onToggleRemind, isToggling }: EventCardProps): React.ReactElement {
+  const { month, day } = badgeParts(event);
 
   const typeLabel =
     DEFAULT_EVENT_TYPE_LABELS[event.eventType as (typeof DEFAULT_EVENT_TYPES)[number]] ??
     event.eventType;
   const itemVoice = resolveEventItemVoice(event.eventType);
+  const isExternal = event.source === "bandsintown";
+  const action = isExternal ? externalAction(event) : null;
 
   return (
     <article
@@ -56,17 +85,33 @@ export function EventCard({ event, reminded, onToggleRemind, isToggling }: Event
           </a>
         )}
       </div>
-      <button
-        type="button"
-        className={clsx(styles.remindButton, reminded && styles.reminded)}
-        disabled={isToggling}
-        onClick={onToggleRemind}
-        aria-label={reminded ? `Remove reminder for ${event.title}` : `Remind me about ${event.title}`}
-      >
-        {reminded
-          ? <BellRing size={16} aria-hidden="true" />
-          : <Bell size={16} aria-hidden="true" />}
-      </button>
+      {isExternal ? (
+        // No reminder control for an external show; with no safe link there is no control at all.
+        action && (
+          <a
+            className={styles.actionLink}
+            href={action.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${action.cta} for ${event.title} (opens in new tab)`}
+          >
+            <ExternalLink size={16} aria-hidden="true" />
+            <span className={styles.actionLabel}>{action.cta}</span>
+          </a>
+        )
+      ) : (
+        <button
+          type="button"
+          className={clsx(styles.remindButton, reminded && styles.reminded)}
+          disabled={isToggling}
+          onClick={onToggleRemind}
+          aria-label={reminded ? `Remove reminder for ${event.title}` : `Remind me about ${event.title}`}
+        >
+          {reminded
+            ? <BellRing size={16} aria-hidden="true" />
+            : <Bell size={16} aria-hidden="true" />}
+        </button>
+      )}
     </article>
   );
 }

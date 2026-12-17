@@ -129,6 +129,28 @@ describe("public press page", () => {
     ]));
   });
 
+  it("passes delivered live dates into the template's live-dates section", () => {
+    mockPageLoader.mockReturnValue({
+      ...payload,
+      liveDates: [{ id: "1", dateTime: "2026-08-15T22:00:00", dateLabel: "Aug 15, 2026", venue: "The Mishawaka", city: "Bellvue, CO", ticketUrl: "https://tickets.example/1", ctaLabel: "Tickets" }],
+    });
+
+    render(<PressPage />);
+
+    const link = screen.getByRole("link", { name: "Tickets ↗" });
+    expect(link).toHaveAttribute("href", "https://tickets.example/1");
+    expect(screen.getByText("Aug 15, 2026")).toHaveAttribute("dateTime", "2026-08-15T22:00:00");
+  });
+
+  it("renders no live-dates rows when the payload carries none, keeping the link-out", () => {
+    mockPageLoader.mockReturnValue({ ...payload, liveDates: undefined });
+
+    render(<PressPage />);
+
+    expect(screen.queryByRole("link", { name: /Tickets|RSVP/ })).toBeNull();
+    expect(screen.getByRole("link", { name: "More on Bandsintown ↗" })).toHaveAttribute("href", "https://animalfuture.example/shows");
+  });
+
   it("dispatches the delivered Template B selection", () => {
     mockPageLoader.mockReturnValue({
       ...payload,

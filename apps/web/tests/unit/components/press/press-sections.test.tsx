@@ -67,6 +67,34 @@ describe("press shared sections", () => {
     expect(screen.getByRole("link", { name: "press@s-nc.org" })).toHaveAttribute("href", "mailto:press@s-nc.org");
   });
 
+  it("labels each live date with its own CTA and renders no link for a row without a safe URL", () => {
+    const { container } = render(
+      <LiveDatesSection
+        dates={[
+          { id: "1", dateTime: "2026-08-15T22:00:00", dateLabel: "Aug 15, 2026", venue: "The Mishawaka", city: "Bellvue, CO", ticketUrl: "https://tickets.example/1", ctaLabel: "Tickets" },
+          { id: "2", dateTime: "2026-09-02T19:00:00", dateLabel: "Sep 2, 2026", venue: "The Aggie", city: "Fort Collins, CO", ticketUrl: "https://www.bandsintown.com/e/2", ctaLabel: "RSVP" },
+          { id: "3", dateTime: "2026-10-10T20:00:00", dateLabel: "Oct 10, 2026", venue: "Nowhere", city: "", ticketUrl: null },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Tickets ↗" })).toHaveAttribute("href", "https://tickets.example/1");
+    expect(screen.getByRole("link", { name: "RSVP ↗" })).toHaveAttribute("href", "https://www.bandsintown.com/e/2");
+    expect(screen.getByText("Oct 10, 2026")).toBeInTheDocument();
+    expect(container.querySelectorAll("a")).toHaveLength(2);
+    expect(screen.queryByRole("link", { name: /Nowhere/ })).toBeNull();
+  });
+
+  it("falls back to the default CTA label and keeps the time element machine-readable", () => {
+    render(
+      <LiveDatesSection
+        dates={[{ id: "1", dateTime: "2026-08-15T22:00:00", dateLabel: "Aug 15, 2026", venue: "V", city: "C", ticketUrl: "https://tickets.example/1" }]}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Tickets ↗" })).toBeInTheDocument();
+    expect(screen.getByText("Aug 15, 2026")).toHaveAttribute("dateTime", "2026-08-15T22:00:00");
+  });
+
   it("renders the photography credits line in the press footer", () => {
     render(
       <PressFooter

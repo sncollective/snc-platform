@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { FeatureFlags } from "@snc/shared";
 
+import { decodeBandsintownEncryptionKey } from "./lib/bandsintown-crypto.js";
 import { decodeSimulcastEncryptionKey } from "./lib/simulcast-crypto.js";
 
 // ── Private Helpers ──
@@ -91,6 +92,22 @@ export const ENV_SCHEMA = z.object({
       ctx.addIssue({
         code: "custom",
         message: "SIMULCAST_ENCRYPTION_KEY must encode exactly 32 bytes as hex or canonical base64/base64url",
+      });
+    }
+  }).optional(),
+  // Bandsintown public API (optional). A creator's own API key, stored encrypted, takes
+  // precedence; BANDSINTOWN_APP_ID is the zero-config fallback for creators without one.
+  BANDSINTOWN_APP_ID: z.string().min(1).optional(),
+  // Dedicated AES-256 key for stored Bandsintown API keys. Unset, the API derives one from
+  // SIMULCAST_ENCRYPTION_KEY (production) or BETTER_AUTH_SECRET, so rotating that secret
+  // invalidates every stored Bandsintown key.
+  BANDSINTOWN_ENCRYPTION_KEY: z.string().superRefine((value, ctx) => {
+    try {
+      decodeBandsintownEncryptionKey(value);
+    } catch {
+      ctx.addIssue({
+        code: "custom",
+        message: "BANDSINTOWN_ENCRYPTION_KEY must encode exactly 32 bytes as hex or canonical base64/base64url",
       });
     }
   }).optional(),

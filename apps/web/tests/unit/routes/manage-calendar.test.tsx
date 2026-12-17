@@ -43,6 +43,24 @@ vi.mock("../../../src/lib/project.js", () => ({
   fetchProjects: vi.fn().mockResolvedValue({ items: [] }),
 }));
 
+vi.mock("../../../src/lib/bandsintown.js", () => ({
+  fetchBandsintownConfig: vi.fn().mockResolvedValue({
+    connected: false,
+    artistIdentifier: null,
+    artistDisplayName: null,
+    artistUrl: null,
+    apiKeyConfigured: false,
+    platformFallbackAvailable: false,
+    lastSyncedAt: null,
+    lastSyncStatus: "pending",
+    lastSyncError: null,
+    upcomingCount: 0,
+  }),
+  saveBandsintownConfig: vi.fn(),
+  syncBandsintown: vi.fn(),
+  disconnectBandsintown: vi.fn(),
+}));
+
 vi.mock("../../../src/lib/config.js", () => ({
   DEMO_MODE: false,
   features: {},
@@ -161,6 +179,15 @@ describe("ManageEventsPage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Calendar" }),
     ).toBeInTheDocument();
+  });
+
+  it("adds the Bandsintown Shows section under the route's single h1", async () => {
+    render(<ManageEventsPage />);
+
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 2, name: "Bandsintown Shows" })).toBeInTheDocument();
+    expect(await screen.findByText("Not connected")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Bandsintown Shows" }).closest("section")).not.toHaveTextContent("undefined");
   });
 
   it("renders the New Event button", () => {

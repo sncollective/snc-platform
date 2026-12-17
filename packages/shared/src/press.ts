@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { PressLiveDateSchema } from "./bandsintown.js";
+
 // ── Press Config ──
 
 const PRESS_RASTER_EXT_RE = /\.(?:png|jpe?g|webp)$/i;
@@ -372,6 +374,11 @@ export const PressPagePayloadSchema = z.object({
     location: z.string().nullable(),
   }),
   content: PressContentSchema,
+  /**
+   * Upcoming shows cached from the creator's Bandsintown connection, formatted from the
+   * venue-local date. Optional so payloads produced before the integration existed still parse.
+   */
+  liveDates: z.array(PressLiveDateSchema).optional(),
 });
 export type PressPagePayload = z.infer<typeof PressPagePayloadSchema>;
 
