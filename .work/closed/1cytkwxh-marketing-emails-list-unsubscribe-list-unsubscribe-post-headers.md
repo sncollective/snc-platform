@@ -2,9 +2,9 @@
 id: "1cytkwxh-marketing-emails-list-unsubscribe-list-unsubscribe-post-headers"
 title: "Marketing emails: List-Unsubscribe + List-Unsubscribe-Post headers"
 created: "2026-12-01T01:08:14Z"
-updated: "2026-12-17T20:35:33Z"
+updated: "2026-12-17T21:32:05Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["community"]
 research_origin: "privacy-consent-compliance"
