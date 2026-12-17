@@ -11,18 +11,26 @@ import {
 } from "./photo-treatment.js";
 
 const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
-const NormalizedCoordinateSchema = z.number().finite().min(0);
+/** Pixel coordinate in the worker's post-EXIF working frame (`max_px = 1800` for segmentation). */
+export const WorkingFramePixelSchema = z.number().finite().min(0);
 const BoxSchema = z.tuple([
-  NormalizedCoordinateSchema,
-  NormalizedCoordinateSchema,
-  NormalizedCoordinateSchema,
-  NormalizedCoordinateSchema,
+  WorkingFramePixelSchema,
+  WorkingFramePixelSchema,
+  WorkingFramePixelSchema,
+  WorkingFramePixelSchema,
 ]).refine(([x0, y0, x1, y1]) => x1 > x0 && y1 > y0, {
   message: "Box coordinates must describe a non-empty rectangle",
 });
-const PointSchema = z.tuple([NormalizedCoordinateSchema, NormalizedCoordinateSchema]);
+const PointSchema = z.tuple([WorkingFramePixelSchema, WorkingFramePixelSchema]);
 
-/** Detector-proposed subject or attached instrument, in source-image coordinates. */
+/** Dimensions of the worker's decoded post-EXIF working frame for candidate boxes and prompts. */
+export const PhotoWorkingFrameSchema = z.strictObject({
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type PhotoWorkingFrame = z.infer<typeof PhotoWorkingFrameSchema>;
+
+/** Detector-proposed subject or attached instrument, in working-frame pixels after EXIF transpose. */
 export const PhotoSubjectCandidateSchema = z.strictObject({
   id: z.string().min(1).max(96),
   label: z.string().min(1).max(96),
@@ -41,9 +49,9 @@ export const PhotoSubjectPromptsSchema = z.strictObject({
 });
 export type PhotoSubjectPrompts = z.infer<typeof PhotoSubjectPromptsSchema>;
 
-/** One validated object persisted from a worker report. */
+/** One validated object persisted from a worker report (`silhouette_halo` and `paper_box` are forward-compatible). */
 export const PhotoTreatmentStoredArtifactSchema = z.strictObject({
-  kind: z.enum(["subject_cutout", "active_mask", "cutout_svg", "manifest"]),
+  kind: z.enum(["subject_cutout", "silhouette_halo", "paper_box", "active_mask", "cutout_svg", "manifest"]),
   key: z.string().min(1),
   fileName: z.string().min(1).max(160),
   contentType: z.enum(["image/png", "image/svg+xml", "application/json"]),
@@ -53,6 +61,27 @@ export const PhotoTreatmentStoredArtifactSchema = z.strictObject({
   height: z.number().int().positive().optional(),
 });
 export type PhotoTreatmentStoredArtifact = z.infer<typeof PhotoTreatmentStoredArtifactSchema>;
+
+/** Typed manifest persisted alongside a completed treatment job (`manifest.json`). */
+export const PhotoTreatmentArtifactManifestSchema = z.strictObject({
+  schema: z.literal("snc.photo-treatment-artifact/v1"),
+  jobId: z.string().uuid(),
+  sourceSha256: Sha256Schema,
+  recipe: LookRecipeSchema,
+  resolvedCutProfile: z.enum(CUT_PROFILES),
+  resolvedMaskSource: z.string().min(1),
+  resolvedMediumEngine: z.enum(MEDIUM_ENGINES).nullable(),
+  trimBox: z.tuple([
+    z.number().int().nonnegative(),
+    z.number().int().nonnegative(),
+    z.number().int().nonnegative(),
+    z.number().int().nonnegative(),
+  ]).nullable(),
+  resolvedMatteColor: z.string().nullable(),
+  artifacts: z.array(PhotoTreatmentStoredArtifactSchema),
+  worker: z.record(z.string(), z.unknown()).optional(),
+});
+export type PhotoTreatmentArtifactManifest = z.infer<typeof PhotoTreatmentArtifactManifestSchema>;
 
 /** Worker artifact declaration matched against the framed response bytes. */
 export const PhotoTreatmentWorkerArtifactSchema = z.strictObject({
@@ -209,6 +238,7 @@ export const PhotoTreatmentListQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
   assetId: z.string().uuid().optional(),
   status: PhotoTreatmentJobStatusSchema.optional(),
+  op: z.enum(["segment", "treat"]).optional(),
 });
 
 export const PhotoMaskStateResponseSchema = z.strictObject({
@@ -230,4 +260,6 @@ export const PhotoMaskStateResponseSchema = z.strictObject({
     createdAt: z.string(),
   }).nullable(),
   candidates: z.array(PhotoSubjectCandidateSchema),
+  workingFrame: PhotoWorkingFrameSchema.nullable(),
 });
+export type PhotoMaskStateResponse = z.infer<typeof PhotoMaskStateResponseSchema>;

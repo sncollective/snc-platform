@@ -4,17 +4,19 @@ import type { KeyboardEvent } from "react";
 import {
   CREATOR_BRAND_COLORS,
   inferService,
+  isOwnedPressKey,
 } from "@snc/shared";
 import type {
   CreatorBrandColor,
   CreatorProfileResponse,
   PressContent,
   PressHighlight,
+  PressImage,
   PressMember,
   PressStreamingService,
 } from "@snc/shared";
 
-import { PressImageField } from "../../../../components/press/index.js";
+import { PressImageField, PressImagePicker } from "../../../../components/press/index.js";
 import { ConfirmDialog } from "../../../../components/ui/confirm-dialog.js";
 import {
   DialogBackdrop,
@@ -76,7 +78,15 @@ type PendingDestructiveAction =
   | { readonly kind: "link"; readonly index: number; readonly label: string };
 
 interface PressEditorProps {
+  /** Canonical creator UUID used for API calls and `isOwnedPressKey` checks. */
   readonly creatorId: string;
+  /** Route handle/slug used for public URLs and manage navigation; defaults to `creatorId`. */
+  readonly creatorSlug?: string;
+  /** Optional explicit staged asset handoff from Photo Studio; opens crop/alt dialog on draft only. */
+  readonly initialAttach?: {
+    readonly key: string;
+    readonly slot: "banner" | "about" | "gallery";
+  };
 }
 
 const tabLabel = (tab: PressEditorTab): string =>
@@ -107,8 +117,18 @@ const stateDetail = (state: SaveState, detail: string): string => {
   return "Draft workspace ready · not live until published";
 };
 
-export function PressEditor({ creatorId }: PressEditorProps): React.ReactElement {
+export function PressEditor({
+  creatorId,
+  creatorSlug,
+  initialAttach,
+}: PressEditorProps): React.ReactElement {
   const [content, setContent] = useState<PressContent | null>(null);
+  const [pendingAttach, setPendingAttach] = useState<{
+    readonly key: string;
+    readonly slot: "banner" | "about" | "gallery";
+  } | null>(() =>
+    initialAttach && isOwnedPressKey(initialAttach.key, creatorId) ? initialAttach : null,
+  );
   const [brandColor, setBrandColor] = useState<CreatorBrandColor | null>(null);
   const [savedBrandColor, setSavedBrandColor] = useState<CreatorBrandColor | null>(null);
   const [creatorName, setCreatorName] = useState("Creator");
@@ -405,7 +425,34 @@ export function PressEditor({ creatorId }: PressEditorProps): React.ReactElement
   }
   if (!content) return <p className={styles.loading} role="status">Loading press page editor…</p>;
 
-  const liveUrl = `/creators/${encodeURIComponent(creatorId)}/press`;
+  const routeSlug = creatorSlug ?? creatorId;
+  const liveUrl = `/creators/${encodeURIComponent(routeSlug)}/press`;
+  const photoStudioUrl = `/creators/${encodeURIComponent(routeSlug)}/manage/photos`;
+
+  const clearAttachQueryParams = (): void => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("attachKey") && !url.searchParams.has("attachSlot")) return;
+    url.searchParams.delete("attachKey");
+    url.searchParams.delete("attachSlot");
+    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  };
+
+  const applyPendingAttach = (image: PressImage): void => {
+    if (!pendingAttach) return;
+    if (pendingAttach.slot === "banner") {
+      updateContent("appearance", (current) => ({ ...current, banner: image }));
+      setActiveTab("appearance");
+    } else if (pendingAttach.slot === "about") {
+      updateContent("about", (current) => ({ ...current, aboutPhoto: image }));
+      setActiveTab("about");
+    } else {
+      updateContent("gallery", (current) => ({ ...current, gallery: [...current.gallery, image] }));
+      setActiveTab("gallery");
+    }
+    setPendingAttach(null);
+    clearAttachQueryParams();
+  };
   const memberPhotos = content.members.filter((member) => member.photo).length;
   const highlightCovers = content.highlights.filter((highlight) => highlight.coverArt).length;
   const highlightLimit = content.template === "A" ? 2 : 3;
@@ -429,6 +476,9 @@ export function PressEditor({ creatorId }: PressEditorProps): React.ReactElement
           <p>Build press content here. The live page and PDFs stay on the published version until you publish.</p>
         </div>
         <div className={styles.headActions}>
+          <a className={`${styles.button} ${styles.quietButton}`} href={photoStudioUrl}>
+            Photo studio
+          </a>
           <button type="button" className={styles.button} onClick={() => setPreviewOpen(true)}>Preview draft</button>
           <a className={`${styles.button} ${styles.quietButton}`} href={liveUrl} target="_blank" rel="noreferrer">
             View live <span aria-hidden="true">↗</span>
@@ -889,6 +939,18 @@ export function PressEditor({ creatorId }: PressEditorProps): React.ReactElement
             </div>
           </DialogContent>
         </DialogRoot>
+      )}
+      {pendingAttach && (
+        <PressImagePicker
+          creatorId={creatorId}
+          slot={pendingAttach.slot}
+          initialKey={pendingAttach.key}
+          onApply={applyPendingAttach}
+          onCancel={() => {
+            setPendingAttach(null);
+            clearAttachQueryParams();
+          }}
+        />
       )}
     </div>
   );

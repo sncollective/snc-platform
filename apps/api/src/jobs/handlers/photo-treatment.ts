@@ -427,9 +427,25 @@ const execute = async (boss: PgBoss, job: JobRow, payload: PhotoQueuePayload, si
         if (error instanceof AppError) throw error;
         throw new AppError("WORKER_PROTOCOL_INVALID", "Worker candidates artifact is invalid");
       }
-      await db.update(photoTreatmentJobs).set({ candidates: candidatesValue }).where(eq(photoTreatmentJobs.id, job.id));
+      const frameArtifact = findArtifact(result, "active_mask")?.declaration ?? findArtifact(result, "subject_cutout")?.declaration;
+      const workingFrame = frameArtifact?.width && frameArtifact?.height
+        ? { width: frameArtifact.width, height: frameArtifact.height }
+        : undefined;
+      await db.update(photoTreatmentJobs).set({
+        candidates: candidatesValue,
+        ...(workingFrame ? { requestPayload: { ...job.requestPayload, workingFrame } } : {}),
+      }).where(eq(photoTreatmentJobs.id, job.id));
     } else if (prompted) {
+      const frameArtifact = findArtifact(result, "active_mask")?.declaration ?? findArtifact(result, "subject_cutout")?.declaration;
+      const workingFrame = frameArtifact?.width && frameArtifact?.height
+        ? { width: frameArtifact.width, height: frameArtifact.height }
+        : undefined;
       await completePromptedSegment(job, result);
+      if (workingFrame) {
+        await db.update(photoTreatmentJobs).set({
+          requestPayload: { ...job.requestPayload, workingFrame },
+        }).where(eq(photoTreatmentJobs.id, job.id));
+      }
     } else {
       const segmentationId = await completeCanonicalSegment(job, result);
       await db.update(photoTreatmentJobs).set({ segmentationId }).where(eq(photoTreatmentJobs.id, job.id));

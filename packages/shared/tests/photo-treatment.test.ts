@@ -8,7 +8,9 @@ import {
   FIXED_COLOR_MEDIUM_IDS,
   HARD_EXCLUDED_PROVIDERS,
   MEDIUM_IDS,
+  STARTER_BAND_PALETTE,
   SURFACE_TIER_SPECS,
+  TREATMENT_DIAL_SPECS,
   BandPaletteSchema,
   DeterministicSeedInputSchema,
   DtcgSrgbColorValueSchema,
@@ -29,6 +31,12 @@ import {
   type BandPalette,
   type LookRecipe,
 } from "../src/photo-treatment.js";
+import {
+  PhotoMaskStateResponseSchema,
+  PhotoTreatmentArtifactManifestSchema,
+  PhotoTreatmentListQuerySchema,
+  PhotoTreatmentStoredArtifactSchema,
+} from "../src/photo-treatment-api.js";
 
 interface ValidRecipeVector {
   readonly id: string;
@@ -374,5 +382,103 @@ describe("legacy normalization boundary", () => {
     expect(normalizeLegacyLookRecipe(null)).toBeNull();
     expect(normalizeLegacyLookRecipe("recipe")).toBe("recipe");
     expect(normalizeLegacyLookRecipe({ unexpected: true })).toEqual({ unexpected: true });
+  });
+});
+
+describe("photo-treatment UI and API schema extensions", () => {
+  it("keeps TREATMENT_DIAL_SPECS in exact parity with TreatmentDialsSchema defaults and bounds", () => {
+    const parsedDefaults = TreatmentDialsSchema.parse({});
+    expect(Object.keys(TREATMENT_DIAL_SPECS).sort()).toEqual(Object.keys(parsedDefaults).sort());
+
+    for (const [key, spec] of Object.entries(TREATMENT_DIAL_SPECS)) {
+      expect(parsedDefaults[key as keyof typeof parsedDefaults]).toBe(spec.defaultValue);
+      if (spec.kind === "number") {
+        expect(TreatmentDialsSchema.safeParse({ [key]: spec.min }).success).toBe(true);
+        expect(TreatmentDialsSchema.safeParse({ [key]: spec.max }).success).toBe(true);
+        expect(TreatmentDialsSchema.safeParse({ [key]: spec.min - spec.step }).success).toBe(false);
+        expect(TreatmentDialsSchema.safeParse({ [key]: spec.max + spec.step }).success).toBe(false);
+      } else if (spec.kind === "enum") {
+        for (const option of spec.options) {
+          expect(TreatmentDialsSchema.safeParse({ [key]: option }).success).toBe(true);
+        }
+        expect(TreatmentDialsSchema.safeParse({ [key]: "not-a-valid-option" }).success).toBe(false);
+      } else {
+        expect(TreatmentDialsSchema.safeParse({ [key]: true }).success).toBe(true);
+        expect(TreatmentDialsSchema.safeParse({ [key]: false }).success).toBe(true);
+      }
+    }
+  });
+
+  it("exports a valid neutral STARTER_BAND_PALETTE", () => {
+    const parsed = BandPaletteSchema.parse(STARTER_BAND_PALETTE);
+    expect(parsed.id).toBe("starter-print");
+    expect(parsed.swatches.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("accepts workingFrame on PhotoMaskStateResponseSchema (object or null)", () => {
+    const withFrame = PhotoMaskStateResponseSchema.parse({
+      override: null,
+      segmentation: null,
+      candidates: [],
+      workingFrame: { width: 1800, height: 1200 },
+    });
+    expect(withFrame.workingFrame).toEqual({ width: 1800, height: 1200 });
+
+    const withoutFrame = PhotoMaskStateResponseSchema.parse({
+      override: null,
+      segmentation: null,
+      candidates: [],
+      workingFrame: null,
+    });
+    expect(withoutFrame.workingFrame).toBeNull();
+  });
+
+  it("accepts forward-compatible silhouette_halo and paper_box artifact kinds and validates manifests", () => {
+    for (const kind of ["silhouette_halo", "paper_box"] as const) {
+      expect(PhotoTreatmentStoredArtifactSchema.safeParse({
+        kind,
+        key: `creators/c1/press/treated/job-1/${kind}.png`,
+        fileName: `${kind}.png`,
+        contentType: "image/png",
+        sha256: "a".repeat(64),
+        bytes: 1024,
+        width: 1200,
+        height: 800,
+      }).success).toBe(true);
+    }
+
+    const manifest = PhotoTreatmentArtifactManifestSchema.parse({
+      schema: "snc.photo-treatment-artifact/v1",
+      jobId: "33333333-3333-4333-8333-333333333333",
+      sourceSha256: "a".repeat(64),
+      recipe: firstValidRecipe(),
+      resolvedCutProfile: "stage",
+      resolvedMaskSource: "override",
+      resolvedMediumEngine: "numpy",
+      trimBox: [0, 0, 1200, 800],
+      resolvedMatteColor: "#E8D7C7",
+      artifacts: [
+        {
+          kind: "subject_cutout",
+          key: "creators/c1/press/treated/job-1/subject_cutout.png",
+          fileName: "subject_cutout.png",
+          contentType: "image/png",
+          sha256: "b".repeat(64),
+          bytes: 2048,
+          width: 1200,
+          height: 800,
+        },
+      ],
+    });
+    expect(manifest.resolvedMaskSource).toBe("override");
+    expect(manifest.artifacts).toHaveLength(1);
+  });
+
+  it("accepts optional op filter on PhotoTreatmentListQuerySchema", () => {
+    expect(PhotoTreatmentListQuerySchema.parse({ op: "treat", status: "completed" })).toMatchObject({
+      op: "treat",
+      status: "completed",
+    });
+    expect(PhotoTreatmentListQuerySchema.safeParse({ op: "invalid" }).success).toBe(false);
   });
 });

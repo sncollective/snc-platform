@@ -11,6 +11,7 @@ import {
   PhotoMaskStateResponseSchema,
   PhotoSubjectCandidateSchema,
   PhotoTreatmentJobResponseSchema,
+  PhotoWorkingFrameSchema,
   ValidationError,
   err,
   ok,
@@ -513,7 +514,7 @@ export const createPhotoTreatmentJob = async (
   }
 };
 
-/** List bounded creator jobs using offset pagination and optional asset/status filters. */
+/** List bounded creator jobs using offset pagination and optional asset/status/op filters. */
 export const listPhotoTreatmentJobs = async (
   creatorId: string,
   query: ListQuery,
@@ -521,6 +522,7 @@ export const listPhotoTreatmentJobs = async (
   const conditions = [eq(photoTreatmentJobs.creatorId, creatorId)];
   if (query.assetId) conditions.push(eq(photoTreatmentJobs.assetId, query.assetId));
   if (query.status) conditions.push(eq(photoTreatmentJobs.status, query.status));
+  if (query.op) conditions.push(eq(photoTreatmentJobs.op, query.op));
   const rows = await db.select().from(photoTreatmentJobs).where(and(...conditions))
     .orderBy(desc(photoTreatmentJobs.createdAt)).limit(query.limit).offset(query.offset);
   return ok(rows.map(serializePhotoJob));
@@ -551,7 +553,7 @@ export const getPhotoTreatmentArtifact = async (
   return ok({ job: row, artifact });
 };
 
-/** Return the current tenant override, canonical cache metadata, and latest candidates. */
+/** Return the current tenant override, canonical cache metadata, latest candidates, and working frame. */
 export const getPhotoMaskState = async (
   actor: LibraryActor,
   assetId: string,
@@ -565,12 +567,16 @@ export const getPhotoMaskState = async (
       db.select().from(photoSegmentations)
         .where(eq(photoSegmentations.sourceSha256, source.blob.sha256))
         .orderBy(desc(photoSegmentations.createdAt)).limit(1),
-      db.select({ candidates: photoTreatmentJobs.candidates }).from(photoTreatmentJobs).where(and(
+      db.select({
+        candidates: photoTreatmentJobs.candidates,
+        requestPayload: photoTreatmentJobs.requestPayload,
+      }).from(photoTreatmentJobs).where(and(
         eq(photoTreatmentJobs.creatorId, actor.creatorId),
         eq(photoTreatmentJobs.assetId, assetId),
         sql`${photoTreatmentJobs.candidates} is not null`,
       )).orderBy(desc(photoTreatmentJobs.createdAt)).limit(1),
     ]);
+    const parsedFrame = PhotoWorkingFrameSchema.safeParse(candidateJob?.requestPayload?.workingFrame);
     return ok(PhotoMaskStateResponseSchema.parse({
       override: override ? {
         id: override.id,
@@ -590,6 +596,7 @@ export const getPhotoMaskState = async (
         createdAt: toISO(segmentation.createdAt),
       } : null,
       candidates: candidateJob?.candidates ?? [],
+      workingFrame: parsedFrame.success ? parsedFrame.data : null,
     }));
   } catch (error) {
     return err(asError(error));

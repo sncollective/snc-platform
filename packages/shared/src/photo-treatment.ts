@@ -194,6 +194,58 @@ export type BandPalette = z.infer<typeof BandPaletteSchema>;
 /** Parse a canonical band palette without accepting legacy aliases. */
 export const parseBandPalette = (input: unknown): BandPalette => BandPaletteSchema.parse(input);
 
+/** Neutral starter W3C DTCG 2025.10 palette for creators initializing Photo Studio before customizing swatches. */
+export const STARTER_BAND_PALETTE: BandPalette = BandPaletteSchema.parse({
+  schema: "snc.band-palette/v1",
+  id: "starter-print",
+  label: "Starter Print Palette",
+  tokens: {
+    ink: {
+      primary: {
+        $type: "color",
+        $value: { colorSpace: "srgb", components: [0.08, 0.08, 0.08], hex: "#141414" },
+      },
+    },
+    paper: {
+      stock: {
+        $type: "color",
+        $value: { colorSpace: "srgb", components: [0.94, 0.91, 0.85], hex: "#F0E8D9" },
+      },
+      pulp: {
+        $type: "color",
+        $value: { colorSpace: "srgb", components: [0.97, 0.95, 0.91], hex: "#F7F2E8" },
+      },
+    },
+  },
+  swatches: [
+    {
+      id: "ochre",
+      label: "Ochre",
+      $type: "color",
+      $value: { colorSpace: "srgb", components: [0.76, 0.51, 0.16], hex: "#C28229" },
+      $extensions: { "snc.print": { roles: ["xerox-stock", "riso-ink", "sunprint-ink", "matte", "screenprint", "paper-box"], mattePair: "slate" } },
+    },
+    {
+      id: "rust",
+      label: "Rust",
+      $type: "color",
+      $value: { colorSpace: "srgb", components: [0.69, 0.24, 0.18], hex: "#B03D2E" },
+      $extensions: { "snc.print": { roles: ["xerox-stock", "riso-ink", "sunprint-ink", "matte", "screenprint", "paper-box"], mattePair: "slate" } },
+    },
+    {
+      id: "slate",
+      label: "Slate",
+      $type: "color",
+      $value: { colorSpace: "srgb", components: [0.27, 0.35, 0.42], hex: "#45596B" },
+      $extensions: { "snc.print": { roles: ["xerox-stock", "riso-ink", "sunprint-ink", "matte", "screenprint", "paper-box"], mattePair: "ochre" } },
+    },
+  ],
+  bindings: {
+    grade: { shadow: "slate", highlight: "paper.stock" },
+    screenprint: { stops: ["ink.primary", "slate", "rust", "ochre", "paper.stock"] },
+  },
+});
+
 export const MEDIUM_IDS = [
   "xerox-flyer",
   "riso-poster",
@@ -322,40 +374,101 @@ export const DEFAULT_TREATMENT_DIALS = {
   matte_scale: 0.82,
 } as const;
 
+export type TreatmentDialKey = keyof typeof DEFAULT_TREATMENT_DIALS;
+
+export type TreatmentDialSpec =
+  | {
+      readonly kind: "number";
+      readonly min: number;
+      readonly max: number;
+      readonly step: number;
+      readonly integer: boolean;
+      readonly nullable: boolean;
+      readonly defaultValue: number | null;
+    }
+  | {
+      readonly kind: "enum";
+      readonly options: readonly [string, ...string[]];
+      readonly defaultValue: string;
+    }
+  | {
+      readonly kind: "boolean";
+      readonly defaultValue: boolean;
+    };
+
+/** Single source of truth for bounded treatment dial metadata shared by schema and UI. */
+export const TREATMENT_DIAL_SPECS = {
+  alpha_thresh: { kind: "number", min: 10, max: 200, step: 1, integer: true, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.alpha_thresh },
+  min_island: { kind: "number", min: 0, max: 0.4, step: 0.01, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.min_island },
+  snip_scope: { kind: "enum", options: ["tight", "balanced", "generous"], defaultValue: DEFAULT_TREATMENT_DIALS.snip_scope },
+  smooth_gaps: { kind: "number", min: 0, max: 100, step: 1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.smooth_gaps },
+  max_dent: { kind: "number", min: 0.04, max: 0.45, step: 0.01, integer: false, nullable: true, defaultValue: DEFAULT_TREATMENT_DIALS.max_dent },
+  grow: { kind: "number", min: 2, max: 45, step: 1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.grow },
+  snip: { kind: "number", min: 6, max: 40, step: 1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.snip },
+  jitter: { kind: "number", min: 0, max: 10, step: 0.1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.jitter },
+  spread: { kind: "number", min: 4, max: 28, step: 1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.spread },
+  pulp_offset: { kind: "number", min: 0, max: 14, step: 0.5, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.pulp_offset },
+  max_heads: { kind: "number", min: 1, max: 8, step: 1, integer: true, nullable: true, defaultValue: DEFAULT_TREATMENT_DIALS.max_heads },
+  contrast: { kind: "number", min: -0.6, max: 0.6, step: 0.05, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.contrast },
+  brightness: { kind: "number", min: -0.5, max: 0.5, step: 0.05, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.brightness },
+  sat: { kind: "number", min: -0.5, max: 0.8, step: 0.05, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.sat },
+  gamma_target: { kind: "number", min: 0.3, max: 0.65, step: 0.01, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.gamma_target },
+  tame_led: { kind: "number", min: 0, max: 0.6, step: 0.02, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.tame_led },
+  xerox_bias: { kind: "number", min: -0.25, max: 0.25, step: 0.01, integer: false, nullable: true, defaultValue: DEFAULT_TREATMENT_DIALS.xerox_bias },
+  period: { kind: "number", min: 3.5, max: 14, step: 0.5, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.period },
+  halftone_dot: { kind: "number", min: 4, max: 16, step: 1, integer: true, nullable: true, defaultValue: DEFAULT_TREATMENT_DIALS.halftone_dot },
+  angle: { kind: "number", min: 0, max: 90, step: 1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.angle },
+  pattern: { kind: "enum", options: ["diamond", "circle", "cross", "pssquare"], defaultValue: DEFAULT_TREATMENT_DIALS.pattern },
+  dither_algo: { kind: "enum", options: ["atkinson", "sierra3", "floyd", "bayer4"], defaultValue: DEFAULT_TREATMENT_DIALS.dither_algo },
+  dither_strength: { kind: "number", min: 0.2, max: 1, step: 0.02, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.dither_strength },
+  dither_width: { kind: "number", min: 180, max: 900, step: 10, integer: true, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.dither_width },
+  upscale: { kind: "number", min: 1, max: 4, step: 1, integer: true, nullable: true, defaultValue: DEFAULT_TREATMENT_DIALS.upscale },
+  dot_mix: { kind: "number", min: 0, max: 0.65, step: 0.05, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.dot_mix },
+  plate_drift: { kind: "number", min: 0, max: 5, step: 0.1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.plate_drift },
+  ra4_halation: { kind: "boolean", defaultValue: DEFAULT_TREATMENT_DIALS.ra4_halation },
+  matte_edge: { kind: "enum", options: ["scissor", "ripped"], defaultValue: DEFAULT_TREATMENT_DIALS.matte_edge },
+  matte_pad: { kind: "number", min: 8, max: 60, step: 1, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.matte_pad },
+  matte_tilt: { kind: "number", min: -20, max: 20, step: 0.5, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.matte_tilt },
+  matte_scale: { kind: "number", min: 0.55, max: 1.15, step: 0.02, integer: false, nullable: false, defaultValue: DEFAULT_TREATMENT_DIALS.matte_scale },
+} as const satisfies Record<TreatmentDialKey, TreatmentDialSpec>;
+
+const numberDial = (spec: { readonly min: number; readonly max: number; readonly integer: boolean }) =>
+  spec.integer ? boundedInteger(spec.min, spec.max) : boundedNumber(spec.min, spec.max);
+
 /** Strict snake_case treatment dials; omitted fields receive canonical defaults. */
 export const TreatmentDialsSchema = z.strictObject({
-  alpha_thresh: boundedInteger(10, 200).default(DEFAULT_TREATMENT_DIALS.alpha_thresh),
-  min_island: boundedNumber(0, 0.4).default(DEFAULT_TREATMENT_DIALS.min_island),
-  snip_scope: z.enum(["tight", "balanced", "generous"]).default(DEFAULT_TREATMENT_DIALS.snip_scope),
-  smooth_gaps: boundedNumber(0, 100).default(DEFAULT_TREATMENT_DIALS.smooth_gaps),
-  max_dent: boundedNumber(0.04, 0.45).nullable().default(DEFAULT_TREATMENT_DIALS.max_dent),
-  grow: boundedNumber(2, 45).default(DEFAULT_TREATMENT_DIALS.grow),
-  snip: boundedNumber(6, 40).default(DEFAULT_TREATMENT_DIALS.snip),
-  jitter: boundedNumber(0, 10).default(DEFAULT_TREATMENT_DIALS.jitter),
-  spread: boundedNumber(4, 28).default(DEFAULT_TREATMENT_DIALS.spread),
-  pulp_offset: boundedNumber(0, 14).default(DEFAULT_TREATMENT_DIALS.pulp_offset),
-  max_heads: boundedInteger(1, 8).nullable().default(DEFAULT_TREATMENT_DIALS.max_heads),
-  contrast: boundedNumber(-0.6, 0.6).default(DEFAULT_TREATMENT_DIALS.contrast),
-  brightness: boundedNumber(-0.5, 0.5).default(DEFAULT_TREATMENT_DIALS.brightness),
-  sat: boundedNumber(-0.5, 0.8).default(DEFAULT_TREATMENT_DIALS.sat),
-  gamma_target: boundedNumber(0.3, 0.65).default(DEFAULT_TREATMENT_DIALS.gamma_target),
-  tame_led: boundedNumber(0, 0.6).default(DEFAULT_TREATMENT_DIALS.tame_led),
-  xerox_bias: boundedNumber(-0.25, 0.25).nullable().default(DEFAULT_TREATMENT_DIALS.xerox_bias),
-  period: boundedNumber(3.5, 14).default(DEFAULT_TREATMENT_DIALS.period),
-  halftone_dot: boundedInteger(4, 16).nullable().default(DEFAULT_TREATMENT_DIALS.halftone_dot),
-  angle: boundedNumber(0, 90).default(DEFAULT_TREATMENT_DIALS.angle),
-  pattern: z.enum(["diamond", "circle", "cross", "pssquare"]).default(DEFAULT_TREATMENT_DIALS.pattern),
-  dither_algo: z.enum(["atkinson", "sierra3", "floyd", "bayer4"]).default(DEFAULT_TREATMENT_DIALS.dither_algo),
-  dither_strength: boundedNumber(0.2, 1).default(DEFAULT_TREATMENT_DIALS.dither_strength),
-  dither_width: boundedInteger(180, 900).default(DEFAULT_TREATMENT_DIALS.dither_width),
-  upscale: boundedInteger(1, 4).nullable().default(DEFAULT_TREATMENT_DIALS.upscale),
-  dot_mix: boundedNumber(0, 0.65).default(DEFAULT_TREATMENT_DIALS.dot_mix),
-  plate_drift: boundedNumber(0, 5).default(DEFAULT_TREATMENT_DIALS.plate_drift),
-  ra4_halation: z.boolean().default(DEFAULT_TREATMENT_DIALS.ra4_halation),
-  matte_edge: z.enum(["scissor", "ripped"]).default(DEFAULT_TREATMENT_DIALS.matte_edge),
-  matte_pad: boundedNumber(8, 60).default(DEFAULT_TREATMENT_DIALS.matte_pad),
-  matte_tilt: boundedNumber(-20, 20).default(DEFAULT_TREATMENT_DIALS.matte_tilt),
-  matte_scale: boundedNumber(0.55, 1.15).default(DEFAULT_TREATMENT_DIALS.matte_scale),
+  alpha_thresh: numberDial(TREATMENT_DIAL_SPECS.alpha_thresh).default(TREATMENT_DIAL_SPECS.alpha_thresh.defaultValue),
+  min_island: numberDial(TREATMENT_DIAL_SPECS.min_island).default(TREATMENT_DIAL_SPECS.min_island.defaultValue),
+  snip_scope: z.enum(TREATMENT_DIAL_SPECS.snip_scope.options).default(TREATMENT_DIAL_SPECS.snip_scope.defaultValue),
+  smooth_gaps: numberDial(TREATMENT_DIAL_SPECS.smooth_gaps).default(TREATMENT_DIAL_SPECS.smooth_gaps.defaultValue),
+  max_dent: numberDial(TREATMENT_DIAL_SPECS.max_dent).nullable().default(TREATMENT_DIAL_SPECS.max_dent.defaultValue),
+  grow: numberDial(TREATMENT_DIAL_SPECS.grow).default(TREATMENT_DIAL_SPECS.grow.defaultValue),
+  snip: numberDial(TREATMENT_DIAL_SPECS.snip).default(TREATMENT_DIAL_SPECS.snip.defaultValue),
+  jitter: numberDial(TREATMENT_DIAL_SPECS.jitter).default(TREATMENT_DIAL_SPECS.jitter.defaultValue),
+  spread: numberDial(TREATMENT_DIAL_SPECS.spread).default(TREATMENT_DIAL_SPECS.spread.defaultValue),
+  pulp_offset: numberDial(TREATMENT_DIAL_SPECS.pulp_offset).default(TREATMENT_DIAL_SPECS.pulp_offset.defaultValue),
+  max_heads: numberDial(TREATMENT_DIAL_SPECS.max_heads).nullable().default(TREATMENT_DIAL_SPECS.max_heads.defaultValue),
+  contrast: numberDial(TREATMENT_DIAL_SPECS.contrast).default(TREATMENT_DIAL_SPECS.contrast.defaultValue),
+  brightness: numberDial(TREATMENT_DIAL_SPECS.brightness).default(TREATMENT_DIAL_SPECS.brightness.defaultValue),
+  sat: numberDial(TREATMENT_DIAL_SPECS.sat).default(TREATMENT_DIAL_SPECS.sat.defaultValue),
+  gamma_target: numberDial(TREATMENT_DIAL_SPECS.gamma_target).default(TREATMENT_DIAL_SPECS.gamma_target.defaultValue),
+  tame_led: numberDial(TREATMENT_DIAL_SPECS.tame_led).default(TREATMENT_DIAL_SPECS.tame_led.defaultValue),
+  xerox_bias: numberDial(TREATMENT_DIAL_SPECS.xerox_bias).nullable().default(TREATMENT_DIAL_SPECS.xerox_bias.defaultValue),
+  period: numberDial(TREATMENT_DIAL_SPECS.period).default(TREATMENT_DIAL_SPECS.period.defaultValue),
+  halftone_dot: numberDial(TREATMENT_DIAL_SPECS.halftone_dot).nullable().default(TREATMENT_DIAL_SPECS.halftone_dot.defaultValue),
+  angle: numberDial(TREATMENT_DIAL_SPECS.angle).default(TREATMENT_DIAL_SPECS.angle.defaultValue),
+  pattern: z.enum(TREATMENT_DIAL_SPECS.pattern.options).default(TREATMENT_DIAL_SPECS.pattern.defaultValue),
+  dither_algo: z.enum(TREATMENT_DIAL_SPECS.dither_algo.options).default(TREATMENT_DIAL_SPECS.dither_algo.defaultValue),
+  dither_strength: numberDial(TREATMENT_DIAL_SPECS.dither_strength).default(TREATMENT_DIAL_SPECS.dither_strength.defaultValue),
+  dither_width: numberDial(TREATMENT_DIAL_SPECS.dither_width).default(TREATMENT_DIAL_SPECS.dither_width.defaultValue),
+  upscale: numberDial(TREATMENT_DIAL_SPECS.upscale).nullable().default(TREATMENT_DIAL_SPECS.upscale.defaultValue),
+  dot_mix: numberDial(TREATMENT_DIAL_SPECS.dot_mix).default(TREATMENT_DIAL_SPECS.dot_mix.defaultValue),
+  plate_drift: numberDial(TREATMENT_DIAL_SPECS.plate_drift).default(TREATMENT_DIAL_SPECS.plate_drift.defaultValue),
+  ra4_halation: z.boolean().default(TREATMENT_DIAL_SPECS.ra4_halation.defaultValue),
+  matte_edge: z.enum(TREATMENT_DIAL_SPECS.matte_edge.options).default(TREATMENT_DIAL_SPECS.matte_edge.defaultValue),
+  matte_pad: numberDial(TREATMENT_DIAL_SPECS.matte_pad).default(TREATMENT_DIAL_SPECS.matte_pad.defaultValue),
+  matte_tilt: numberDial(TREATMENT_DIAL_SPECS.matte_tilt).default(TREATMENT_DIAL_SPECS.matte_tilt.defaultValue),
+  matte_scale: numberDial(TREATMENT_DIAL_SPECS.matte_scale).default(TREATMENT_DIAL_SPECS.matte_scale.defaultValue),
 });
 export type TreatmentDials = z.infer<typeof TreatmentDialsSchema>;
 export type TreatmentDialsInput = z.input<typeof TreatmentDialsSchema>;

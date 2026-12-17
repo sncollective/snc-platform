@@ -4,9 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PressImagePicker } from "../../../../src/components/press/press-image-picker.js";
 
-const { mockFetchImages, mockUploadImage } = vi.hoisted(() => ({
+const { mockFetchImages, mockUploadImage, mockFetchTreatmentJobs } = vi.hoisted(() => ({
   mockFetchImages: vi.fn(),
   mockUploadImage: vi.fn(),
+  mockFetchTreatmentJobs: vi.fn(),
 }));
 
 vi.mock("../../../../src/lib/content-library.js", () => ({
@@ -14,6 +15,14 @@ vi.mock("../../../../src/lib/content-library.js", () => ({
   uploadContentLibraryImage: mockUploadImage,
   contentLibraryThumbnailUrl: (key: string) => `/raw/${key}`,
 }));
+
+vi.mock("../../../../src/lib/photo-treatment.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../../../src/lib/photo-treatment.js")>();
+  return {
+    ...actual,
+    fetchPhotoTreatmentJobs: mockFetchTreatmentJobs,
+  };
+});
 
 vi.mock("../../../../src/components/press/press-crop-editor.js", () => ({
   PressCropEditor: ({ slot, onApply, onCancel }: {
@@ -48,6 +57,7 @@ const asset = (overrides: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mockFetchImages.mockResolvedValue({ items: [asset()], nextCursor: null });
+  mockFetchTreatmentJobs.mockResolvedValue([]);
 });
 
 describe("PressImagePicker", () => {
@@ -188,5 +198,126 @@ describe("PressImagePicker", () => {
     expect(await screen.findByRole("button", { name: "Use second.jpg" })).toBeVisible();
     expect(screen.getAllByRole("button", { name: "Use own.jpg" })).toHaveLength(1);
     expect(mockFetchImages).toHaveBeenLastCalledWith("creator-1", "cursor-2", undefined);
+  });
+
+  it("lists attachable creator-owned treated outputs on the Treated tab and routes selection through crop and alt", async () => {
+    const user = userEvent.setup();
+    const treatedKey = "creators/creator-1/press/treated/job-1/subject_cutout.png";
+    mockFetchTreatmentJobs.mockResolvedValueOnce([
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        creatorId: "creator-1",
+        assetId: "00000000-0000-4000-a000-000000000001",
+        sourceSha256: "a".repeat(64),
+        paletteId: null,
+        segmentationId: null,
+        maskOverrideId: null,
+        op: "treat",
+        status: "completed",
+        requestPayload: {},
+        resolvedCutProfile: "stage",
+        resolvedMaskSource: "rembg",
+        resolvedMediumEngine: "numpy",
+        candidates: null,
+        artifacts: [
+          {
+            kind: "subject_cutout",
+            key: treatedKey,
+            fileName: "riso-cutout.png",
+            contentType: "image/png",
+            sha256: "b".repeat(64),
+            bytes: 12000,
+            width: 1800,
+            height: 1200,
+          },
+          {
+            kind: "active_mask",
+            key: "creators/creator-1/press/treated/job-1/active_mask.png",
+            fileName: "active_mask.png",
+            contentType: "image/png",
+            sha256: "c".repeat(64),
+            bytes: 4000,
+          },
+          {
+            kind: "cutout_svg",
+            key: "creators/creator-1/press/vectors/job-1/cutpath.svg",
+            fileName: "cutpath.svg",
+            contentType: "image/svg+xml",
+            sha256: "d".repeat(64),
+            bytes: 1200,
+          },
+          {
+            kind: "subject_cutout",
+            key: "creators/other-creator/press/treated/job-1/foreign.png",
+            fileName: "foreign.png",
+            contentType: "image/png",
+            sha256: "e".repeat(64),
+            bytes: 9000,
+          },
+        ],
+        errorCode: null,
+        errorMessage: null,
+        createdAt: "2026-08-08T00:00:00.000Z",
+        updatedAt: "2026-08-08T00:00:00.000Z",
+        completedAt: "2026-08-08T00:01:00.000Z",
+      },
+    ]);
+
+    const onApply = vi.fn();
+    render(
+      <PressImagePicker creatorId="creator-1" slot="banner" onApply={onApply} onCancel={vi.fn()} />,
+    );
+
+    await user.click(await screen.findByRole("tab", { name: "Treated" }));
+    expect(mockFetchTreatmentJobs).toHaveBeenCalledWith(
+      "creator-1",
+      { status: "completed", op: "treat", limit: 24, offset: 0 },
+      expect.any(AbortSignal),
+    );
+
+    expect(await screen.findByRole("button", { name: "Use riso-cutout.png" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Use active_mask.png" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use cutpath.svg" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Use foreign.png" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Use riso-cutout.png" }));
+    await user.click(screen.getByRole("button", { name: "Confirm crop" }));
+    await user.type(screen.getByLabelText(/Alternative text/), "Riso treated band hero");
+    await user.click(screen.getByRole("button", { name: "Apply image" }));
+
+    expect(onApply).toHaveBeenCalledWith({
+      key: treatedKey,
+      alt: "Riso treated band hero",
+      credit: null,
+      crop: { x: 0.1, y: 0.2, width: 0.8, height: 0.6 },
+    });
+  });
+
+  it("opens directly at crop when initialKey is provided from Photo Studio", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn();
+    const stagedKey = "creators/creator-1/press/treated/job-2/subject_cutout.png";
+
+    render(
+      <PressImagePicker
+        creatorId="creator-1"
+        slot="about"
+        initialKey={stagedKey}
+        onApply={onApply}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("dialog", { name: "about crop mock" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Confirm crop" }));
+    await user.type(screen.getByLabelText(/Alternative text/), "Staged cutout photo");
+    await user.click(screen.getByRole("button", { name: "Apply image" }));
+
+    expect(onApply).toHaveBeenCalledWith({
+      key: stagedKey,
+      alt: "Staged cutout photo",
+      credit: null,
+      crop: { x: 0.1, y: 0.2, width: 0.8, height: 0.6 },
+    });
   });
 });

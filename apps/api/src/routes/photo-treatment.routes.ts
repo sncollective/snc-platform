@@ -244,6 +244,42 @@ photoTreatmentRoutes.get(
   },
 );
 
+photoTreatmentRoutes.get(
+  "/:creatorId/photo-treatments/assets/:assetId/mask/download",
+  requireAuth,
+  describeRoute({
+    description: "Download or preview the active PNG mask for a creator asset",
+    tags: ["photo-treatment"],
+    responses: {
+      200: { description: "Active mask PNG bytes", content: { "image/png": { schema: { type: "string", format: "binary" } } } },
+      401: ERROR_401,
+      403: ERROR_403,
+      404: ERROR_404,
+    },
+  }),
+  validator("param", AssetParams),
+  async (c) => {
+    const { profile, actor } = await read(c);
+    const result = await getPhotoMaskState(actor, c.req.valid("param").assetId);
+    if (!result.ok) throw result.error;
+    const key = result.value.override?.maskKey ?? result.value.segmentation?.activeMaskKey;
+    const allowedPrefix = key !== undefined && (
+      key.startsWith(`creators/${profile.id}/press/masks/`)
+      || key.startsWith("photo-cache/masks/")
+    );
+    if (!key || !allowedPrefix) throw new NotFoundError("Active mask not found");
+    const downloaded = await storage.download(key);
+    if (!downloaded.ok) throw new NotFoundError("Active mask not found");
+    return c.body(downloaded.value.stream, 200, {
+      "Content-Type": "image/png",
+      "Content-Length": String(downloaded.value.size),
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+      "Cache-Control": "private, no-store",
+    });
+  },
+);
+
 photoTreatmentRoutes.put(
   "/:creatorId/photo-treatments/assets/:assetId/mask",
   requireAuth,

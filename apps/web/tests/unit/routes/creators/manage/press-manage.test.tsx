@@ -7,6 +7,8 @@ import { extractRouteComponent } from "../../../../helpers/route-test-utils.js";
 
 const {
   mockUseParams,
+  mockUseSearch,
+  mockUseParentLoaderData,
   mockFetchConfig,
   mockUpdateConfig,
   mockFetchProfile,
@@ -14,6 +16,13 @@ const {
   mockApiMutate,
 } = vi.hoisted(() => ({
   mockUseParams: vi.fn(() => ({ creatorId: "c1" })),
+  mockUseSearch: vi.fn(() => ({} as { attachKey?: string; attachSlot?: "banner" | "about" | "gallery" })),
+  mockUseParentLoaderData: vi.fn(() => ({
+    creator: { id: "c1", displayName: "Creator 1", handle: "c1" },
+    memberRole: "owner",
+    isAdmin: false,
+    userId: "user-1",
+  })),
   mockFetchConfig: vi.fn(),
   mockUpdateConfig: vi.fn(),
   mockFetchProfile: vi.fn(),
@@ -22,10 +31,15 @@ const {
 }));
 
 vi.mock("@tanstack/react-router", () => {
-  const base = createRouterMock();
+  const base = createRouterMock({
+    getRouteApi: () => ({
+      useLoaderData: mockUseParentLoaderData,
+    }),
+  });
   base.createFileRoute = () => (routeOptions: Record<string, unknown>) => ({
     ...routeOptions,
     useParams: mockUseParams,
+    useSearch: mockUseSearch,
   });
   return base;
 });
@@ -85,6 +99,35 @@ vi.mock("../../../../../src/components/press/index.js", () => ({
       <p>No image selected</p>
       <button type="button" onClick={() => onChange(imageB)}>Choose {label}</button>
     </section>
+  ),
+  PressImagePicker: ({
+    creatorId,
+    slot,
+    initialKey,
+    onApply,
+    onCancel,
+  }: {
+    creatorId: string;
+    slot: string;
+    initialKey?: string;
+    onApply: (image: typeof imageA) => void;
+    onCancel: () => void;
+  }) => (
+    <div role="dialog" aria-label={`Attach ${slot} for ${creatorId}`}>
+      <span>{initialKey ?? ""}</span>
+      <button
+        type="button"
+        onClick={() => onApply({
+          key: initialKey ?? keyB,
+          alt: "Treated banner photo",
+          credit: null,
+          crop: { x: 0, y: 0, width: 1, height: 1 },
+        })}
+      >
+        Apply staged image
+      </button>
+      <button type="button" onClick={onCancel}>Cancel staged image</button>
+    </div>
   ),
 }));
 
@@ -454,5 +497,29 @@ describe("manage press editor", () => {
     expect(await screen.findByText("Error · draft not saved", { selector: "strong" })).toBeVisible();
     expect(screen.getByText("Connection lost")).toBeVisible();
     expect(screen.getByLabelText("Tagline")).toHaveValue("Socially conscious punk now");
+  });
+
+  it("opens explicit Photo Studio attach handoff against canonical creator.id on draft only without publishing", async () => {
+    const treatedKey = "creators/c1/press/treated/job-9/subject_cutout.png";
+    mockUseParams.mockReturnValueOnce({ creatorId: "animal-future" });
+    mockUseParentLoaderData.mockReturnValueOnce({
+      creator: { id: "c1", displayName: "Animal Future", handle: "animal-future" },
+      memberRole: "owner",
+      isAdmin: false,
+      userId: "user-1",
+    });
+    mockUseSearch.mockReturnValueOnce({ attachKey: treatedKey, attachSlot: "banner" });
+
+    const user = userEvent.setup();
+    render(<ManagePressPage />);
+
+    const dialog = await screen.findByRole("dialog", { name: "Attach banner for c1" });
+    expect(within(dialog).getByText(treatedKey)).toBeVisible();
+    expect(mockApiMutate).not.toHaveBeenCalled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Apply staged image" }));
+    expect(screen.getByText("Unsaved changes")).toBeVisible();
+    expect(mockUpdateConfig).not.toHaveBeenCalled();
+    expect(mockApiMutate).not.toHaveBeenCalled();
   });
 });

@@ -13,6 +13,11 @@ import {
   fetchContentLibraryImages,
   uploadContentLibraryImage,
 } from "../../lib/content-library.js";
+import {
+  fetchPhotoTreatmentJobs,
+  isAttachablePressArtifact,
+  photoTreatmentArtifactUrl,
+} from "../../lib/photo-treatment.js";
 import { contentLibraryRawUrl } from "../../lib/press-images.js";
 import {
   DialogBackdrop,
@@ -28,12 +33,26 @@ export interface PressImagePickerProps {
   readonly creatorId: string;
   readonly slot: PressImageSlotName;
   readonly initialImage?: PressImage;
+  /** Optional staged creator-owned press raster key (e.g. from Photo Studio) opening straight to crop. */
+  readonly initialKey?: string;
   readonly onApply: (image: PressImage) => void;
   readonly onCancel: () => void;
 }
 
-type SourceView = "own" | "shared";
+type SourceView = "own" | "shared" | "treated";
 type PickerStep = "source" | "crop" | "details";
+
+interface TreatedAssetEntry {
+  readonly id: string;
+  readonly key: string;
+  readonly previewUrl: string;
+  readonly fileName: string;
+  readonly kind: string;
+  readonly width: number | null;
+  readonly height: number | null;
+}
+
+const TREATED_PAGE_SIZE = 24;
 
 const SLOT_LABELS: Record<PressImageSlotName, string> = {
   banner: "Banner image",
@@ -61,20 +80,27 @@ export function PressImagePicker({
   creatorId,
   slot,
   initialImage,
+  initialKey,
   onApply,
   onCancel,
 }: PressImagePickerProps): React.ReactElement {
   const altId = useId();
   const creditId = useId();
-  const [step, setStep] = useState<PickerStep>(initialImage ? "crop" : "source");
+  const [step, setStep] = useState<PickerStep>(initialImage || initialKey ? "crop" : "source");
   const [view, setView] = useState<SourceView>("own");
   const [assets, setAssets] = useState<ContentAsset[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [treatedAssets, setTreatedAssets] = useState<TreatedAssetEntry[]>([]);
+  const [treatedOffset, setTreatedOffset] = useState(0);
+  const [hasMoreTreated, setHasMoreTreated] = useState(false);
+  const [isLoadingTreated, setIsLoadingTreated] = useState(false);
+  const [treatedLoadedOnce, setTreatedLoadedOnce] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
   const [selected, setSelected] = useState<ContentAsset | null>(null);
+  const [selectedTreated, setSelectedTreated] = useState<TreatedAssetEntry | null>(null);
   const [crop, setCrop] = useState<PressImageCrop | undefined>(initialImage?.crop);
   const [alt, setAlt] = useState(initialImage?.alt ?? "");
   const [credit, setCredit] = useState(initialImage?.credit ?? "");
@@ -95,11 +121,58 @@ export function PressImagePicker({
     }
   };
 
+  const loadTreated = async (offset = 0, signal?: AbortSignal): Promise<void> => {
+    setIsLoadingTreated(true);
+    setError("");
+    try {
+      const jobs = await fetchPhotoTreatmentJobs(
+        creatorId,
+        { status: "completed", op: "treat", limit: TREATED_PAGE_SIZE, offset },
+        signal,
+      );
+      const incoming: TreatedAssetEntry[] = [];
+      for (const job of jobs) {
+        for (const [index, artifact] of job.artifacts.entries()) {
+          if (!isAttachablePressArtifact(artifact, creatorId)) continue;
+          incoming.push({
+            id: `${job.id}:${index}`,
+            key: artifact.key,
+            previewUrl: photoTreatmentArtifactUrl(creatorId, job.id, index),
+            fileName: artifact.fileName,
+            kind: artifact.kind,
+            width: artifact.width ?? null,
+            height: artifact.height ?? null,
+          });
+        }
+      }
+      setTreatedAssets((current) => {
+        if (offset === 0) return incoming;
+        const seen = new Set(current.map((entry) => entry.id));
+        return [...current, ...incoming.filter((entry) => !seen.has(entry.id))];
+      });
+      setTreatedOffset(offset + jobs.length);
+      setHasMoreTreated(jobs.length === TREATED_PAGE_SIZE);
+      setTreatedLoadedOnce(true);
+    } catch (cause) {
+      if (signal?.aborted) return;
+      setError(cause instanceof Error ? cause.message : "Could not load treated photo assets");
+    } finally {
+      if (!signal?.aborted) setIsLoadingTreated(false);
+    }
+  };
+
   useEffect(() => {
     const controller = new AbortController();
     void load(undefined, controller.signal);
     return () => controller.abort();
   }, [creatorId]);
+
+  useEffect(() => {
+    if (view !== "treated" || treatedLoadedOnce) return;
+    const controller = new AbortController();
+    void loadTreated(0, controller.signal);
+    return () => controller.abort();
+  }, [view, treatedLoadedOnce, creatorId]);
 
   const visibleAssets = useMemo(
     () => assets.filter((asset) => view === "own"
@@ -108,14 +181,25 @@ export function PressImagePicker({
     [assets, creatorId, view],
   );
 
-  const selectedKey = selected?.storageKey ?? initialImage?.key;
-  const selectedWidth = selected?.width ?? null;
-  const selectedHeight = selected?.height ?? null;
+  const selectedKey = selected?.storageKey ?? selectedTreated?.key ?? initialKey ?? initialImage?.key;
+  const selectedWidth = selected?.width ?? selectedTreated?.width ?? null;
+  const selectedHeight = selected?.height ?? selectedTreated?.height ?? null;
   const priorCrop = crop ?? initialImage?.crop;
 
   const choose = (asset: ContentAsset): void => {
     if (!asset.canUse) return;
     setSelected(asset);
+    setSelectedTreated(null);
+    setCrop(undefined);
+    setAlt("");
+    setCredit("");
+    setAltError("");
+    setStep("crop");
+  };
+
+  const chooseTreated = (entry: TreatedAssetEntry): void => {
+    setSelected(null);
+    setSelectedTreated(entry);
     setCrop(undefined);
     setAlt("");
     setCredit("");
@@ -153,7 +237,7 @@ export function PressImagePicker({
           setStep("details");
         }}
         onCancel={() => {
-          if (initialImage && !selected) onCancel();
+          if ((initialImage || initialKey) && !selected && !selectedTreated) onCancel();
           else setStep("source");
         }}
       />
@@ -213,45 +297,94 @@ export function PressImagePicker({
             <div className={styles.tabs} role="tablist" aria-label="Image sources">
               <button type="button" role="tab" aria-selected={view === "own"} onClick={() => setView("own")}>Your library</button>
               <button type="button" role="tab" aria-selected={view === "shared"} onClick={() => setView("shared")}>Shared pool</button>
+              <button type="button" role="tab" aria-selected={view === "treated"} onClick={() => setView("treated")}>Treated</button>
             </div>
 
-            {isLoading && assets.length === 0 ? <p role="status">Loading images…</p> : null}
-            {!isLoading && visibleAssets.length === 0 ? (
-              <p className={styles.empty}>No images in this view yet. Upload one or try the other source.</p>
-            ) : null}
-            <ul className={styles.assetGrid} aria-label={view === "own" ? "Your library images" : "Shared images"}>
-              {visibleAssets.map((asset) => (
-                <li key={asset.id} className={styles.assetCard}>
-                  {failedImages.has(asset.id)
-                    ? <div className={styles.thumbnailFallback}>Thumbnail unavailable</div>
-                    : (
-                        <img
-                          src={contentLibraryThumbnailUrl(asset.storageKey)}
-                          alt=""
-                          onError={() => setFailedImages((current) => new Set(current).add(asset.id))}
-                        />
-                      )}
-                  <p>{asset.originalFilename ?? "Untitled image"}</p>
-                  <p className={styles.meta}>{asset.width ?? "?"} × {asset.height ?? "?"} px</p>
+            {view === "treated" ? (
+              <>
+                {isLoadingTreated && treatedAssets.length === 0 ? <p role="status">Loading treated assets…</p> : null}
+                {!isLoadingTreated && treatedAssets.length === 0 ? (
+                  <p className={styles.empty}>No completed photo treatments yet. Run a treatment in Photo Studio first.</p>
+                ) : null}
+                <ul className={styles.assetGrid} aria-label="Treated photo assets">
+                  {treatedAssets.map((entry) => (
+                    <li key={entry.id} className={styles.assetCard}>
+                      {failedImages.has(entry.id)
+                        ? <div className={styles.thumbnailFallback}>Preview unavailable</div>
+                        : (
+                            <img
+                              src={entry.previewUrl}
+                              alt=""
+                              onError={() => setFailedImages((current) => new Set(current).add(entry.id))}
+                            />
+                          )}
+                      <p>{entry.fileName}</p>
+                      <p className={styles.meta}>
+                        {entry.kind.replaceAll("_", " ")}
+                        {entry.width && entry.height ? ` · ${entry.width} × ${entry.height} px` : ""}
+                      </p>
+                      <button
+                        type="button"
+                        aria-label={`Use ${entry.fileName}`}
+                        onClick={() => chooseTreated(entry)}
+                      >
+                        Use image
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {hasMoreTreated && (
                   <button
                     type="button"
-                    disabled={!asset.canUse}
-                    aria-label={`${asset.canUse ? "Use" : "Cannot use"} ${asset.originalFilename ?? "untitled image"}`}
-                    onClick={() => choose(asset)}
+                    className={styles.loadMore}
+                    disabled={isLoadingTreated}
+                    onClick={() => void loadTreated(treatedOffset)}
                   >
-                    {asset.canUse ? "Use image" : "Permission required"}
+                    {isLoadingTreated ? "Loading…" : "Load more"}
                   </button>
-                  {!asset.canUse && (
-                    <p className={styles.meta}>Access requests are not available yet.</p>
-                  )}
-                </li>
-              ))}
-            </ul>
+                )}
+              </>
+            ) : (
+              <>
+                {isLoading && assets.length === 0 ? <p role="status">Loading images…</p> : null}
+                {!isLoading && visibleAssets.length === 0 ? (
+                  <p className={styles.empty}>No images in this view yet. Upload one or try the other source.</p>
+                ) : null}
+                <ul className={styles.assetGrid} aria-label={view === "own" ? "Your library images" : "Shared images"}>
+                  {visibleAssets.map((asset) => (
+                    <li key={asset.id} className={styles.assetCard}>
+                      {failedImages.has(asset.id)
+                        ? <div className={styles.thumbnailFallback}>Thumbnail unavailable</div>
+                        : (
+                            <img
+                              src={contentLibraryThumbnailUrl(asset.storageKey)}
+                              alt=""
+                              onError={() => setFailedImages((current) => new Set(current).add(asset.id))}
+                            />
+                          )}
+                      <p>{asset.originalFilename ?? "Untitled image"}</p>
+                      <p className={styles.meta}>{asset.width ?? "?"} × {asset.height ?? "?"} px</p>
+                      <button
+                        type="button"
+                        disabled={!asset.canUse}
+                        aria-label={`${asset.canUse ? "Use" : "Cannot use"} ${asset.originalFilename ?? "untitled image"}`}
+                        onClick={() => choose(asset)}
+                      >
+                        {asset.canUse ? "Use image" : "Permission required"}
+                      </button>
+                      {!asset.canUse && (
+                        <p className={styles.meta}>Access requests are not available yet.</p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
 
-            {nextCursor && (
-              <button type="button" className={styles.loadMore} disabled={isLoading} onClick={() => void load(nextCursor)}>
-                {isLoading ? "Loading…" : "Load more"}
-              </button>
+                {nextCursor && (
+                  <button type="button" className={styles.loadMore} disabled={isLoading} onClick={() => void load(nextCursor)}>
+                    {isLoading ? "Loading…" : "Load more"}
+                  </button>
+                )}
+              </>
             )}
           </>
         ) : (

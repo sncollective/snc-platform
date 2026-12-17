@@ -157,7 +157,12 @@ const ctx = setupRouteTest({
     mocks.listPhotoTreatmentJobs.mockResolvedValue(ok([job]));
     mocks.deleteCreatorBandPalette.mockResolvedValue(ok(undefined));
     mocks.deletePhotoMaskOverride.mockResolvedValue(ok(undefined));
-    mocks.getPhotoMaskState.mockResolvedValue(ok({ override: null, segmentation: null, candidates: [] }));
+    mocks.getPhotoMaskState.mockResolvedValue(ok({
+      override: null,
+      segmentation: null,
+      candidates: [],
+      workingFrame: null,
+    }));
     mocks.putPhotoMaskOverride.mockResolvedValue(ok({
       id: "44444444-4444-4444-8444-444444444444",
       maskKey: `creators/${creatorId}/press/masks/${assetId}.png`,
@@ -245,5 +250,110 @@ describe("photo-treatment route contracts", () => {
     const response = await ctx.app.request(`${base}/jobs`);
     expect(response.status).toBe(401);
     expect(mocks.findCreatorProfile).not.toHaveBeenCalled();
+  });
+
+  it("forwards the op query filter when listing jobs", async () => {
+    const response = await ctx.app.request(`${base}/jobs?status=completed&op=treat&limit=12&offset=24`);
+    expect(response.status).toBe(200);
+    expect(mocks.listPhotoTreatmentJobs).toHaveBeenCalledWith(
+      creatorId,
+      expect.objectContaining({ status: "completed", op: "treat", limit: 12, offset: 24 }),
+    );
+  });
+
+  it("streams the override mask PNG with hardened headers", async () => {
+    const overrideKey = `creators/${creatorId}/press/masks/${assetId}/override.png`;
+    mocks.getPhotoMaskState.mockResolvedValueOnce(ok({
+      override: {
+        id: "44444444-4444-4444-8444-444444444444",
+        maskKey: overrideKey,
+        maskSha256: createHash("sha256").update(png).digest("hex"),
+        origin: "upload",
+        prompts: null,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      segmentation: {
+        id: "55555555-5555-4555-8555-555555555555",
+        modelProfile: "fast-union",
+        segmentationProvider: "rembg",
+        requestedCutProfile: "auto",
+        resolvedCutProfile: "stage",
+        activeMaskKey: "photo-cache/masks/cached.png",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      candidates: [],
+      workingFrame: { width: 1800, height: 1200 },
+    }));
+    mocks.storageDownload.mockResolvedValueOnce(ok({
+      size: png.byteLength,
+      stream: new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(png); controller.close(); },
+      }),
+    }));
+
+    const response = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);
+    expect(response.status).toBe(200);
+    expect(mocks.storageDownload).toHaveBeenCalledWith(overrideKey);
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("falls back to cached segmentation mask when no override exists", async () => {
+    const segKey = `photo-cache/masks/${sourceSha256}.png`;
+    mocks.getPhotoMaskState.mockResolvedValueOnce(ok({
+      override: null,
+      segmentation: {
+        id: "55555555-5555-4555-8555-555555555555",
+        modelProfile: "fast-union",
+        segmentationProvider: "rembg",
+        requestedCutProfile: "auto",
+        resolvedCutProfile: "stage",
+        activeMaskKey: segKey,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+      candidates: [],
+      workingFrame: { width: 1800, height: 1200 },
+    }));
+    mocks.storageDownload.mockResolvedValueOnce(ok({
+      size: png.byteLength,
+      stream: new ReadableStream<Uint8Array>({
+        start(controller) { controller.enqueue(png); controller.close(); },
+      }),
+    }));
+
+    const response = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);
+    expect(response.status).toBe(200);
+    expect(mocks.storageDownload).toHaveBeenCalledWith(segKey);
+  });
+
+  it("rejects mask downloads whose key escapes the allowed mask prefixes", async () => {
+    mocks.getPhotoMaskState.mockResolvedValueOnce(ok({
+      override: {
+        id: "44444444-4444-4444-8444-444444444444",
+        maskKey: "creators/other-creator/press/masks/escape.png",
+        maskSha256: "b".repeat(64),
+        origin: "upload",
+        prompts: null,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      segmentation: null,
+      candidates: [],
+      workingFrame: null,
+    }));
+
+    const response = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);
+    expect(response.status).toBe(404);
+    expect(mocks.storageDownload).not.toHaveBeenCalled();
+  });
+
+  it("returns 404 when no active mask exists for download and 401 when unauthenticated", async () => {
+    const missing = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);
+    expect(missing.status).toBe(404);
+
+    ctx.auth.user = null;
+    const unauth = await ctx.app.request(`${base}/assets/${assetId}/mask/download`);
+    expect(unauth.status).toBe(401);
   });
 });
