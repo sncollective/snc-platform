@@ -17,7 +17,7 @@ replaces 4 separate backlog ideas so the direction is kept in one place.
 
 ## State today
 
-The landing page and inquiry form shipped in a leaner form, with inquiries going by email. Polish of that page is tracked separately and is not part of this theme.
+The placeholder `/studio` marketing page is gated behind the `booking` flag (real human-authored copy/assets are tracked in `rzec0bke`), and the platform-hosted client interest intake form, inquiry persistence (`studio_inquiries`), emails, and stakeholder triage inbox are now scoped in active feature `0rtgd4b6` (`/studio/inquire`). Practice space and venue hire are not currently offered (no dedicated space yet) and remain parked here alongside later booking phases.
 
 ## Ideas folded in
 
@@ -29,8 +29,7 @@ designing that part.
 - **Studio Shared Calendar and Availability (Phase 3)** (`vb5vttwb`; built so far: no). Shared calendar showing booked and available time blocks across all space types. - Calendar view showing booked/available time blocks across all space types - Mutual exclusivity enforcement (one physical space, many use types) - …
 - **Studio Subscriptions and Retainers (Phase 4)** (`p29med6s`; built so far: no). Recurring billing for podcast retainers and practice space memberships. - Podcast retainer subscriptions (recurring billing via Stripe) - Practice space memberships - Integration with existing subscription infrastructure
 - **Studio Session History and Reporting (Phase 5)** (`wppcmdxq`; built so far: no). Past session log and usage reporting for clients and co-op members. - Past session log for clients and co-op members - Ties into studio carbon emissions tracking (scripts/track-studio-carbon.py) - Usage reports for cooperative …
-
-- **Store booking inquiries and list them for stakeholders** (residue of the shipped phase 1, item `agvymvqg`). The inquiry form emails the studio and keeps no record; a stored inquiry and a stakeholder list were the part of phase 1 that did not ship.
+- *(Promoted 2026-12-17 into `0rtgd4b6`)* **Store booking inquiries and list them for stakeholders** (residue of `agvymvqg`) — now owned by `0rtgd4b6` ("S/NC Studio client interest intake form and stakeholder inbox").
 
 ## Before promoting
 

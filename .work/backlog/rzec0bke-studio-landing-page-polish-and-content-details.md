@@ -8,16 +8,17 @@ stage: "backlog"
 domain: ["studio"]
 kind: "story"
 ---
-Miscellaneous design and content decisions for the `/studio` landing page that are parked pending co-op input or later iteration.
+Miscellaneous design, copy, and asset work for the `/studio` public marketing page, parked pending human-written/approved copy and studio photography from co-op members.
 
+**Human-authorship boundary (operator direction, 2026-12-17):** all customer-facing marketing copy and visual assets (photos, portfolio samples, rates, gear list) on `/studio` must be human-written or explicitly human-approved before launch. The client interest intake form itself is split out and tracked independently in `0rtgd4b6` (`/studio/inquire`) so it can go live first.
+
+- Align marketing page service lineup with what S/NC Studio actually offers today: **Recording**, **Mixing**, **Mastering**, **Audio / Podcast Production**, and **Live Field Recording (Audio & Video)** (drop placeholder Practice Space and Venue Hire sections — no space for those yet; deferred to `w2kabhcx` if space expands later)
+- Embed or link cleanly to the shared `/studio/inquire` client interest form (`0rtgd4b6`)
 - Nav link from platform already wired ("Studio" > external) — platform side is complete once role-based-nav Phase 1 ships
-- Photo gallery component — reuse or extend existing image handling patterns
-- Rate range display — exact prices vs. "starting from" ranges
-- Integration between inquiry form submissions and email notifications
-- Equipment list structure — flat list vs categorized
-- Podcast-specific landing section with sample episodes or client logos
-- Venue hire section with capacity info, tech specs, past event photos
-- Practice space section with hourly rates and membership tiers
+- Photo gallery component with real studio photography — reuse or extend existing image handling patterns
+- Rate range / community-access / sliding-scale display — exact prices vs. "starting from" ranges
+- Real equipment list structure — flat list vs. categorized (replacing placeholder generic gear)
+- Audio / podcast production and live field recording (audio & video) showcase details (sample work, client/artist credits)
 - Studio-specific testimonials/portfolio section
 - Link session history (Phase 5) to carbon tracking script
 
