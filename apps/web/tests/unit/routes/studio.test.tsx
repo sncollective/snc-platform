@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRouteComponent } from "../../helpers/route-test-utils.js";
 import { RouteVoiceScope } from "../../../src/lib/route-voice/route-voice.js";
+import { STUDIO_INQUIRY_COPY } from "../../../src/components/studio/studio-inquiry-copy.js";
 
 // ── Hoisted Mocks ──
 
@@ -65,7 +66,7 @@ describe("StudioPage", () => {
   it("renders the inquiry form when booking feature is enabled", () => {
     render(<StudioPage />);
 
-    expect(screen.getByRole("heading", { name: "Get in Touch" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: STUDIO_INQUIRY_COPY.heading })).toBeInTheDocument();
   });
 
   it("keeps the Coming Soon render inside the Studio route boundary", () => {
