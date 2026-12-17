@@ -67,7 +67,7 @@ describe("StudioInquiryForm", () => {
 
   it("hides the free-demo prompt when disabled", () => {
     render(<StudioInquiryForm freeDemoEnabled={false} />);
-    expect(screen.queryByText(/free introductory demo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/record a free demo/)).not.toBeInTheDocument();
   });
 
   it("posts structured fields and active newsletter consent, then announces success", async () => {

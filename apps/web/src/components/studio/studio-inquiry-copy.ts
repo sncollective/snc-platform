@@ -26,8 +26,8 @@ export const STUDIO_INQUIRY_COPY = {
   availability: "Timeline & availability",
   availabilityHint: "Optional — share target dates, deadlines, or general availability.",
   budgetRange: "Rough budget / community-access needs",
-  demoLegend: "Would you like to hear about a free introductory demo?",
-  demoOptions: { yes: "Yes", maybe: "Maybe", no: "No" },
+  demoLegend: "S/NC is offering an exclusive deal to record one free demo before committing to a recording session. Would you like to record a free demo?",
+  demoOptions: { yes: "Yes", maybe: "Maybe", no: "No thanks" },
   referralSource: "How did you hear about S/NC Studio?",
   selectPlaceholder: "Choose an option (optional)",
   submit: "Send Inquiry",
@@ -42,8 +42,12 @@ export const STUDIO_INQUIRY_COPY = {
     phone: "Enter a phone number with at least 7 characters for phone or SMS contact",
   },
   page: {
-    heading: "Start a studio project",
+    heading: "S/NC Studio — Client Interest Form",
+    preamble: [
+      "Signal to Noise Collective Studio (S/NC Studio) is a professional recording studio providing music recording, mixing, mastering, audio/podcast production, and live field recording for the Northern Colorado music community and beyond. The studio is committed to worker dignity, financial sustainability, community access, and environmental stewardship.",
+      "Please share the following information so we can best support your creative endeavors. We look forward to working with you!",
+    ],
     title: "Studio Client Inquiry — S/NC",
-    description: "Tell S/NC Studio about your recording, mixing, mastering, podcast, or live project.",
+    description: "Tell S/NC Studio about your recording, mixing, mastering, audio/podcast production, or live field recording project.",
   },
 } as const;

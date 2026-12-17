@@ -47,6 +47,8 @@ interface StudioInquiryFormProps {
   readonly freeDemoEnabled?: boolean;
   /** Heading level for the form title; section legends nest beneath it. */
   readonly headingLevel?: "h2" | "h3";
+  /** Render the form's own heading and short intro (disable when a page supplies its own preamble). */
+  readonly showHeading?: boolean;
 }
 
 const optionalValue = (value: FormDataEntryValue | null): string | undefined => {
@@ -57,6 +59,7 @@ const optionalValue = (value: FormDataEntryValue | null): string | undefined => 
 export function StudioInquiryForm({
   freeDemoEnabled = true,
   headingLevel = "h2",
+  showHeading = true,
 }: StudioInquiryFormProps): React.ReactElement {
   const [preferredContactMethod, setPreferredContactMethod] = useState<StudioContactMethod>("email");
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldName, string>>>({});
@@ -129,8 +132,12 @@ export function StudioInquiryForm({
 
   return (
     <section className={styles.section}>
-      <Heading className={styles.heading}>{COPY.heading}</Heading>
-      <p className={styles.subheading}>{COPY.intro}</p>
+      {showHeading && (
+        <>
+          <Heading className={styles.heading}>{COPY.heading}</Heading>
+          <p className={styles.subheading}>{COPY.intro}</p>
+        </>
+      )}
       <form className={styles.form} onSubmit={(event) => { void handleSubmit(event); }} noValidate>
         <div className={styles.honeypot} aria-hidden="true">
           <label htmlFor="inquiry-contact-ref">Contact reference</label>

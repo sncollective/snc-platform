@@ -4,8 +4,22 @@
   padding: var(--space-xl) 0;
 }
 
+.intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
+}
+
 .heading {
   font-family: var(--font-display);
   font-size: var(--font-size-2xl-fluid);
   margin: 0;
+}
+
+.preamble {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-base);
+  line-height: 1.6;
 }

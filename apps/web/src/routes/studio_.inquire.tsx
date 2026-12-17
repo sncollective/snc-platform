@@ -41,8 +41,17 @@ function StudioInquirePage(): React.ReactElement {
   const config = Route.useLoaderData();
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>{COPY.page.heading}</h1>
-      <StudioInquiryForm freeDemoEnabled={config?.freeDemoEnabled ?? true} headingLevel="h2" />
+      <header className={styles.intro}>
+        <h1 className={styles.heading}>{COPY.page.heading}</h1>
+        {COPY.page.preamble.map((paragraph) => (
+          <p key={paragraph} className={styles.preamble}>{paragraph}</p>
+        ))}
+      </header>
+      <StudioInquiryForm
+        freeDemoEnabled={config?.freeDemoEnabled ?? true}
+        headingLevel="h2"
+        showHeading={false}
+      />
     </div>
   );
 }
