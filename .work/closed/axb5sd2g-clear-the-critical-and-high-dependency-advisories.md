@@ -2,10 +2,10 @@
 id: "axb5sd2g-clear-the-critical-and-high-dependency-advisories"
 title: "Clear the critical and high dependency advisories"
 created: "2026-12-01T15:17:10Z"
-updated: "2026-12-17T22:07:54Z"
+updated: "2026-12-17T22:15:51Z"
 workflow: "dev"
 tags: ["security","integration"]
-stage: "implementing"
+stage: "done"
 kind: "feature"
 domain: ["ops"]
 surfaces: ["code","api","ui","schema","docs"]
