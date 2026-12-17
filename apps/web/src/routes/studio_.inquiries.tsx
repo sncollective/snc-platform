@@ -80,7 +80,7 @@ function StudioInquiriesPage(): React.ReactElement {
         <p>Review client interest submissions and coordinate follow-up.</p>
       </div>
       <StudioInquiriesInbox
-        key={search.selected ?? "no-selection"}
+        key={search.status ?? "all"}
         initialItems={list.items}
         initialNextCursor={list.nextCursor}
         initialSelected={selected.inquiry}

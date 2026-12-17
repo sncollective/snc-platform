@@ -95,4 +95,74 @@ describe("StudioInquiriesInbox", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Inquiry not found");
     expect(screen.getByRole("button", { name: /Jane Smith/ })).toBeInTheDocument();
   });
+
+  it("uses role='group' on the filter bar and updates visible rows when loader props change", () => {
+    const contacted: StudioInquiryRecord = {
+      ...inquiry,
+      id: "99a0f121-22c2-437e-8a6d-2f93e7a4b5d1",
+      name: "Alex Rivera",
+      status: "contacted",
+    };
+    const { rerender } = renderInbox({ initialSelected: null });
+    expect(screen.getByRole("group", { name: "Filter inquiries by status" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Jane Smith/ })).toBeInTheDocument();
+
+    rerender(
+      <StudioInquiriesInbox
+        initialItems={[contacted]}
+        initialNextCursor={null}
+        initialSelected={null}
+        selectedNotFound={false}
+        statusFilter="contacted"
+        onSelect={vi.fn()}
+        onFilter={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Jane Smith/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Alex Rivera/ })).toBeInTheDocument();
+  });
+
+  it("loads additional pages via Load more and preserves them when selecting another row", async () => {
+    const secondPageItem: StudioInquiryRecord = {
+      ...inquiry,
+      id: "1c895b4e-8f42-4fd9-a8d4-05b1c5f9e0a1",
+      name: "Samira Patel",
+      bandOrProjectName: "Echo Valley",
+    };
+    mockApiGet.mockResolvedValue({ items: [secondPageItem], nextCursor: null });
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    const { rerender } = renderInbox({
+      initialNextCursor: "cursor-page-2",
+      initialSelected: null,
+      statusFilter: "new",
+      onSelect,
+    });
+
+    await user.click(screen.getByRole("button", { name: "Load more" }));
+    expect(mockApiGet).toHaveBeenCalledWith("/api/studio/inquiries", {
+      limit: 25,
+      cursor: "cursor-page-2",
+      status: "new",
+    });
+    expect(await screen.findByRole("button", { name: /Samira Patel/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Load more" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Samira Patel/ }));
+    expect(onSelect).toHaveBeenCalledWith(secondPageItem.id);
+
+    rerender(
+      <StudioInquiriesInbox
+        initialItems={[inquiry]}
+        initialNextCursor="cursor-page-2"
+        initialSelected={secondPageItem}
+        selectedNotFound={false}
+        statusFilter="new"
+        onSelect={onSelect}
+        onFilter={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: /Samira Patel/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Samira Patel" })).toBeInTheDocument();
+  });
 });

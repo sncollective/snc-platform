@@ -33,6 +33,21 @@ interface StudioInquiriesInboxProps {
 
 const NOT_PROVIDED = "Not provided";
 
+function mergeInquiryItems(
+  initialItems: readonly StudioInquiryRecord[],
+  extraItems: readonly StudioInquiryRecord[],
+  patchedById: Readonly<Record<string, StudioInquiryRecord>>,
+): readonly StudioInquiryRecord[] {
+  const seen = new Set<string>();
+  const merged: StudioInquiryRecord[] = [];
+  for (const item of [...initialItems, ...extraItems]) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    merged.push(patchedById[item.id] ?? item);
+  }
+  return merged;
+}
+
 export function StudioInquiriesInbox({
   initialItems,
   initialNextCursor,
@@ -42,14 +57,15 @@ export function StudioInquiriesInbox({
   onSelect,
   onFilter,
 }: StudioInquiriesInboxProps): React.ReactElement {
-  const [items, setItems] = useState<StudioInquiryRecord[]>([...initialItems]);
-  const [nextCursor, setNextCursor] = useState(initialNextCursor);
-  const [selected, setSelected] = useState(initialSelected);
+  const [extraItems, setExtraItems] = useState<StudioInquiryRecord[]>([]);
+  const [extraCursor, setExtraCursor] = useState<string | null | undefined>(undefined);
+  const [patchedById, setPatchedById] = useState<Record<string, StudioInquiryRecord>>({});
   const [loadingMore, setLoadingMore] = useState(false);
   const [listError, setListError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState("");
-  const [saveError, setSaveError] = useState("");
+
+  const items = mergeInquiryItems(initialItems, extraItems, patchedById);
+  const nextCursor = extraCursor !== undefined ? extraCursor : initialNextCursor;
+  const selected = initialSelected ? (patchedById[initialSelected.id] ?? initialSelected) : null;
 
   const loadMore = async (): Promise<void> => {
     if (!nextCursor) return;
@@ -61,8 +77,8 @@ export function StudioInquiriesInbox({
         cursor: nextCursor,
         status: statusFilter,
       });
-      setItems((current) => [...current, ...page.items]);
-      setNextCursor(page.nextCursor);
+      setExtraItems((current) => [...current, ...page.items]);
+      setExtraCursor(page.nextCursor);
     } catch {
       setListError("Could not load more inquiries. Please try again.");
     } finally {
@@ -70,34 +86,13 @@ export function StudioInquiriesInbox({
     }
   };
 
-  const saveTriage = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
-    event.preventDefault();
-    if (!selected) return;
-    const formData = new FormData(event.currentTarget);
-    setSaving(true);
-    setSaveMessage("");
-    setSaveError("");
-    try {
-      const result = await apiMutate<{ inquiry: StudioInquiryRecord }>(`/api/studio/inquiries/${selected.id}`, {
-        method: "PATCH",
-        body: {
-          status: String(formData.get("status")),
-          internalNotes: String(formData.get("internalNotes") ?? ""),
-        },
-      });
-      setSelected(result.inquiry);
-      setItems((current) => current.map((item) => item.id === result.inquiry.id ? result.inquiry : item));
-      setSaveMessage("Triage saved.");
-    } catch {
-      setSaveError("Could not save triage. Please try again.");
-    } finally {
-      setSaving(false);
-    }
+  const handleSaved = (updated: StudioInquiryRecord): void => {
+    setPatchedById((current) => ({ ...current, [updated.id]: updated }));
   };
 
   return (
     <div className={styles.inbox}>
-      <div className={styles.filters} aria-label="Filter inquiries by status">
+      <div className={styles.filters} role="group" aria-label="Filter inquiries by status">
         <button type="button" className={styles.filter} aria-pressed={!statusFilter} onClick={() => onFilter()}>All</button>
         {STUDIO_INQUIRY_STATUSES.map((status) => (
           <button key={status} type="button" className={styles.filter} aria-pressed={statusFilter === status} onClick={() => onFilter(status)}>
@@ -186,27 +181,65 @@ export function StudioInquiriesInbox({
                 <Detail label="Submitted" value={new Date(selected.createdAt).toLocaleString()} />
               </dl>
 
-              <form className={styles.triageForm} onSubmit={(event) => { void saveTriage(event); }}>
-                <h3>Triage</h3>
-                <div className={formStyles.fieldGroup}>
-                  <label htmlFor="inquiry-triage-status" className={formStyles.label}>Status</label>
-                  <select id="inquiry-triage-status" name="status" defaultValue={selected.status} className={formStyles.select}>
-                    {STUDIO_INQUIRY_STATUSES.map((status) => <option key={status} value={status}>{STUDIO_INQUIRY_STATUS_LABELS[status]}</option>)}
-                  </select>
-                </div>
-                <div className={formStyles.fieldGroup}>
-                  <label htmlFor="inquiry-internal-notes" className={formStyles.label}>Internal follow-up notes</label>
-                  <textarea id="inquiry-internal-notes" name="internalNotes" defaultValue={selected.internalNotes} maxLength={5000} className={formStyles.textarea} />
-                </div>
-                {saveMessage && <p className={styles.success} role="status">{saveMessage}</p>}
-                {saveError && <p className={styles.error} role="alert">{saveError}</p>}
-                <button type="submit" className={formStyles.submitButton} disabled={saving}>{saving ? "Saving…" : "Save triage"}</button>
-              </form>
+              <InquiryTriageForm key={selected.id} inquiry={selected} onSaved={handleSaved} />
             </>
           )}
         </section>
       </div>
     </div>
+  );
+}
+
+interface InquiryTriageFormProps {
+  readonly inquiry: StudioInquiryRecord;
+  readonly onSaved: (updated: StudioInquiryRecord) => void;
+}
+
+function InquiryTriageForm({ inquiry, onSaved }: InquiryTriageFormProps): React.ReactElement {
+  const [saving, setSaving] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
+
+  const saveTriage = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setSaving(true);
+    setSaveMessage("");
+    setSaveError("");
+    try {
+      const result = await apiMutate<{ inquiry: StudioInquiryRecord }>(`/api/studio/inquiries/${inquiry.id}`, {
+        method: "PATCH",
+        body: {
+          status: String(formData.get("status")),
+          internalNotes: String(formData.get("internalNotes") ?? ""),
+        },
+      });
+      onSaved(result.inquiry);
+      setSaveMessage("Triage saved.");
+    } catch {
+      setSaveError("Could not save triage. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <form className={styles.triageForm} onSubmit={(event) => { void saveTriage(event); }}>
+      <h3>Triage</h3>
+      <div className={formStyles.fieldGroup}>
+        <label htmlFor="inquiry-triage-status" className={formStyles.label}>Status</label>
+        <select id="inquiry-triage-status" name="status" defaultValue={inquiry.status} className={formStyles.select}>
+          {STUDIO_INQUIRY_STATUSES.map((status) => <option key={status} value={status}>{STUDIO_INQUIRY_STATUS_LABELS[status]}</option>)}
+        </select>
+      </div>
+      <div className={formStyles.fieldGroup}>
+        <label htmlFor="inquiry-internal-notes" className={formStyles.label}>Internal follow-up notes</label>
+        <textarea id="inquiry-internal-notes" name="internalNotes" defaultValue={inquiry.internalNotes} maxLength={5000} className={formStyles.textarea} />
+      </div>
+      {saveMessage && <p className={styles.success} role="status">{saveMessage}</p>}
+      {saveError && <p className={styles.error} role="alert">{saveError}</p>}
+      <button type="submit" className={formStyles.submitButton} disabled={saving}>{saving ? "Saving…" : "Save triage"}</button>
+    </form>
   );
 }
 
