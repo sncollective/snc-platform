@@ -2,11 +2,11 @@
 id: "8e7gpgvk-photo-treatment-pg-boss-queues-lan-worker-bridge-garage-s3-layer-storage-and-api-routes"
 title: "Photo-treatment pg-boss queues, LAN worker bridge, Garage S3 layer storage, and API routes"
 created: "2026-12-16T23:00:26Z"
-updated: "2026-12-17T12:06:01Z"
+updated: "2026-12-17T13:35:19Z"
 workflow: "dev"
 tags: ["design-review","security","integration"]
 surfaces: ["api","schema","press"]
-stage: "implementing"
+stage: "done"
 parent: "hjd3trga-research-review-and-absorb-snc-records-rembg-and-printmaking-photo-treatment-pipeline"
 kind: "feature"
 domain: ["content","press"]
