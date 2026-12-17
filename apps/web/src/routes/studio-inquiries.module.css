@@ -1,0 +1,18 @@
+.page {
+  padding: var(--space-xl) 0;
+}
+
+.heading {
+  margin-bottom: var(--space-xl);
+}
+
+.heading h1 {
+  font-family: var(--font-display);
+  font-size: var(--font-size-2xl-fluid);
+  margin: 0 0 var(--space-sm);
+}
+
+.heading p {
+  color: var(--color-text-muted);
+  margin: 0;
+}

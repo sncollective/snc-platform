@@ -14,10 +14,10 @@ The system has three layers:
 
 ```ts
 if (features.merch) app.route("/api/merch", merchRoutes);
-if (features.booking) app.route("/api/studio", studioRoutes);
+if (features.booking) app.route("/api", bookingRoutes);
 ```
 
-When a flag is OFF, its API routes are never registered — requests return 404.
+When a flag is OFF, its API routes are never registered — requests return 404. Studio client intake and triage are shipped surfaces rather than booking-gated features: `/api/studio/*`, `/studio/inquire`, and `/studio/inquiries` always mount, while only the `/studio` marketing placeholder and authenticated Phase 2 booking routes remain behind `booking`.
 
 **Web client** (`apps/web/src/lib/config.ts`) — Each flag is read from `import.meta.env.VITE_FEATURE_<FLAG>` through the `parseFlag` helper, which treats an absent or empty value as `true`. The exported `isFeatureEnabled(flag)` function gates pages, loaders and navigation entries.
 
@@ -27,7 +27,7 @@ When a flag is OFF, its API routes are never registered — requests return 404.
 |------|-------|-------------|-------------|---------------|
 | `subscription` | Subscriptions | Platform and creator subscription plans. | ON | `/api/subscriptions/*` and `/api/webhooks/stripe`; on the web `/pricing`, `/checkout/*`, `/settings/subscriptions` and the landing-page pricing section |
 | `merch` | Merch | Merchandise from our creators and the collective. | ON | `/api/merch/*`; on the web `/merch` and `/merch/$handle` |
-| `booking` | Studio | Recording studio, podcast production, practice space, and venue hire. | ON | `/api/services/*`, `/api/bookings/*` and `/api/studio/inquiry`; on the web `/studio` and `/settings/bookings` |
+| `booking` | Studio | Recording studio, podcast production, practice space, and venue hire. | ON | `/api/services/*` and `/api/bookings/*`; on the web the `/studio` marketing placeholder and `/settings/bookings` |
 | `emissions` | Emissions | Our carbon footprint — tracked, reduced, and offset. | ON | `/api/emissions/*` only; the web `/emissions` page is standing copy and is always on |
 | `federation` | Federation | ActivityPub federation — discover S/NC creators from the Fediverse. | OFF | Federation routes mounted at `/` (`/ap/*`, `/.well-known/*`); on the web, the Fediverse follow UI on creator pages |
 

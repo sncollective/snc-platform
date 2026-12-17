@@ -1,5 +1,5 @@
 import type { Role } from "@snc/shared";
-import { Bell, CreditCard, FolderOpen, type LucideIcon, Settings, Shield, Users } from "lucide-react";
+import { Bell, CreditCard, FolderOpen, Inbox, type LucideIcon, Settings, Shield, Users } from "lucide-react";
 
 import { isFeatureEnabled } from "../lib/config.js";
 import { hasRole } from "../lib/auth.js";
@@ -34,6 +34,7 @@ export function getAuthMenuItems(effectiveRoles: readonly Role[]): readonly Auth
 
   if (hasRole(effectiveRoles, "stakeholder") || hasRole(effectiveRoles, "admin")) {
     items.push({ key: "files", to: "https://files.s-nc.org", label: "Files", icon: FolderOpen, external: true });
+    items.push({ key: "studio-inquiries", to: "/studio/inquiries", label: "Studio Inquiries", icon: Inbox });
   }
 
   items.push({ key: "settings", to: "/settings", label: "Settings", icon: Settings });

@@ -1,197 +1,104 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type React from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-// ── Hoisted Mocks ──
+import { CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION } from "@snc/shared";
 
-const { mockApiMutate } = vi.hoisted(() => ({
-  mockApiMutate: vi.fn(),
+const { mockApiMutate } = vi.hoisted(() => ({ mockApiMutate: vi.fn() }));
+vi.mock("../../../../src/lib/fetch-utils.js", () => ({ apiMutate: mockApiMutate }));
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ children, to, ...props }: { children: React.ReactNode; to: string; className?: string }) => (
+    <a href={to} {...props}>{children}</a>
+  ),
 }));
-
-vi.mock("../../../../src/lib/fetch-utils.js", () => ({
-  apiMutate: mockApiMutate,
-  apiGet: vi.fn(),
-  throwIfNotOk: vi.fn(),
-}));
-
-// ── Component Under Test ──
 
 import { StudioInquiryForm } from "../../../../src/components/studio/studio-inquiry-form.js";
-
-// ── Test Lifecycle ──
 
 beforeEach(() => {
   mockApiMutate.mockReset();
   mockApiMutate.mockResolvedValue({ success: true });
 });
 
-// ── Helpers ──
-
-const fillValidForm = async (user: ReturnType<typeof userEvent.setup>) => {
+const fillRequiredFields = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
   await user.type(screen.getByLabelText("Name"), "Jane Smith");
   await user.type(screen.getByLabelText("Email"), "jane@example.com");
-  await user.type(
-    screen.getByLabelText("Message"),
-    "This is a test message that is long enough to pass validation.",
-  );
+  await user.click(screen.getByLabelText("Recording"));
 };
 
-// ── Tests ──
-
 describe("StudioInquiryForm", () => {
-  // ── Rendering ──
-
-  it("renders name, email, service, and message fields", () => {
+  it("renders the three sections and the real service lineup", () => {
     render(<StudioInquiryForm />);
-
-    expect(screen.getByLabelText("Name")).toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).toBeInTheDocument();
-    expect(screen.getByLabelText("Service")).toBeInTheDocument();
-    expect(screen.getByLabelText("Message")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "About You" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Your Project" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Free Demo & Staying in Touch" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Mixing")).toBeInTheDocument();
+    expect(screen.getByLabelText("Mastering")).toBeInTheDocument();
+    expect(screen.getByLabelText("Audio & podcast production")).toBeInTheDocument();
+    expect(screen.getByLabelText("Live / field recording (audio & video)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Not sure yet")).toBeInTheDocument();
   });
 
-  it("renders the service select with all studio services", () => {
-    render(<StudioInquiryForm />);
-
-    const select = screen.getByLabelText("Service");
-    expect(select).toBeInTheDocument();
-    const options = select.querySelectorAll("option");
-    expect(options).toHaveLength(4);
-    expect(options[0]?.textContent).toBe("Recording");
-    expect(options[1]?.textContent).toBe("Podcast Production");
-    expect(options[2]?.textContent).toBe("Practice Space");
-    expect(options[3]?.textContent).toBe("Venue Hire");
-  });
-
-  it("renders a submit button", () => {
-    render(<StudioInquiryForm />);
-
-    expect(screen.getByRole("button", { name: "Send Inquiry" })).toBeInTheDocument();
-  });
-
-  // ── Validation ──
-
-  it("shows field errors when submitting an empty form", async () => {
+  it("requires contact details and at least one service", async () => {
     const user = userEvent.setup();
     render(<StudioInquiryForm />);
-
     await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
-
-    await waitFor(() => {
-      expect(screen.getByText("Name is required")).toBeInTheDocument();
-    });
+    expect(await screen.findByText("Name is required")).toBeInTheDocument();
+    expect(screen.getByText("Please enter a valid email address")).toBeInTheDocument();
+    expect(screen.getByText("Choose at least one service")).toBeInTheDocument();
     expect(mockApiMutate).not.toHaveBeenCalled();
   });
 
-  it("shows email validation error for invalid email", async () => {
+  it("requires a phone number only after phone or SMS contact is selected", async () => {
     const user = userEvent.setup();
     render(<StudioInquiryForm />);
-
-    await user.type(screen.getByLabelText("Name"), "Jane");
-    await user.type(screen.getByLabelText("Email"), "not-an-email");
-    await user.type(screen.getByLabelText("Message"), "This is a valid message.");
-
+    await fillRequiredFields(user);
+    await user.selectOptions(screen.getByLabelText("Preferred contact method"), "sms");
     await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText("Please enter a valid email address"),
-      ).toBeInTheDocument();
-    });
+    expect(await screen.findByText(/Enter a phone number/)).toBeInTheDocument();
     expect(mockApiMutate).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText("Phone"), "123-4567");
+    await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
+    await waitFor(() => expect(mockApiMutate).toHaveBeenCalledOnce());
+    expect(mockApiMutate).toHaveBeenCalledWith("/api/studio/inquiries", expect.objectContaining({
+      body: expect.objectContaining({ phone: "123-4567", preferredContactMethod: "sms" }),
+    }));
   });
 
-  it("shows error when message is too short", async () => {
+  it("hides the free-demo prompt when disabled", () => {
+    render(<StudioInquiryForm freeDemoEnabled={false} />);
+    expect(screen.queryByText(/free introductory demo/)).not.toBeInTheDocument();
+  });
+
+  it("posts structured fields and active newsletter consent, then announces success", async () => {
     const user = userEvent.setup();
     render(<StudioInquiryForm />);
-
-    await user.type(screen.getByLabelText("Name"), "Jane");
-    await user.type(screen.getByLabelText("Email"), "jane@example.com");
-    await user.type(screen.getByLabelText("Message"), "Too short");
-
+    await fillRequiredFields(user);
+    await user.click(screen.getByLabelText("Mixing"));
+    await user.selectOptions(screen.getByLabelText("Project format / goal"), "ep");
+    await user.click(screen.getByRole("checkbox", { name: /occasional S\/NC Studio news/ }));
     await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
 
-    await waitFor(() => {
-      expect(
-        screen.getByText("Message must be at least 10 characters"),
-      ).toBeInTheDocument();
-    });
-    expect(mockApiMutate).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockApiMutate).toHaveBeenCalledWith("/api/studio/inquiries", {
+      method: "POST",
+      body: expect.objectContaining({
+        name: "Jane Smith",
+        email: "jane@example.com",
+        services: ["recording", "mixing"],
+        projectType: "ep",
+        newsletterOptIn: true,
+        newsletterConsentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+      }),
+    }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Inquiry Sent");
   });
 
-  // ── Submission ──
-
-  it("calls the API with valid form data", async () => {
-    const user = userEvent.setup();
-    render(<StudioInquiryForm />);
-
-    await fillValidForm(user);
-    await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
-
-    await waitFor(() => {
-      expect(mockApiMutate).toHaveBeenCalledWith(
-        "/api/studio/inquiry",
-        expect.objectContaining({
-          method: "POST",
-          body: expect.objectContaining({
-            name: "Jane Smith",
-            email: "jane@example.com",
-            service: "recording",
-          }),
-        }),
-      );
-    });
-  });
-
-  it("shows success state after successful submission", async () => {
-    const user = userEvent.setup();
-    render(<StudioInquiryForm />);
-
-    await fillValidForm(user);
-    await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("status")).toBeInTheDocument();
-      expect(screen.getByText("Inquiry Sent")).toBeInTheDocument();
-      expect(
-        screen.getByText(/thanks for getting in touch/i),
-      ).toBeInTheDocument();
-    });
-  });
-
-  it("shows server error message on API failure", async () => {
+  it("announces an accessible error when submission fails", async () => {
     mockApiMutate.mockRejectedValue(new Error("Network error"));
     const user = userEvent.setup();
     render(<StudioInquiryForm />);
-
-    await fillValidForm(user);
+    await fillRequiredFields(user);
     await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
-
-    await waitFor(() => {
-      expect(
-        screen.getByText(/something went wrong/i),
-      ).toBeInTheDocument();
-    });
-  });
-
-  it("submit button is disabled while submitting", async () => {
-    let resolveSubmit!: () => void;
-    mockApiMutate.mockReturnValue(
-      new Promise<{ success: true }>((resolve) => {
-        resolveSubmit = () => resolve({ success: true });
-      }),
-    );
-
-    const user = userEvent.setup();
-    render(<StudioInquiryForm />);
-
-    await fillValidForm(user);
-    await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /sending/i })).toBeDisabled();
-    });
-
-    resolveSubmit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
   });
 });

@@ -65,6 +65,7 @@ export const makeTestConfig = (overrides?: Partial<Config>): Config => (({
   FEATURE_MERCH: true,
   FEATURE_BOOKING: true,
   FEATURE_EMISSIONS: true,
+  STUDIO_FREE_DEMO_ENABLED: true,
   MEDIA_TEMP_DIR: "/tmp/snc-media",
   MEDIA_FFMPEG_CONCURRENCY: 2,
   FEDERATION_DOMAIN: "s-nc.test",

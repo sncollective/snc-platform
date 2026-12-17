@@ -10,6 +10,8 @@ describe("resolveRouteVoice", () => {
   it.each([
     ["/studio", "studio"],
     ["/studio/", "studio"],
+    ["/studio/inquire", "studio"],
+    ["/studio/inquiries", "studio"],
     ["/live", "tv"],
     ["/live///", "tv"],
     ["/creators/c1/press", "records"],

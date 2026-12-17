@@ -267,6 +267,13 @@
       "when": 1797509965736,
       "tag": "0037_ordinary_sentry",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797519581809,
+      "tag": "0038_colossal_norrin_radd",
+      "breakpoints": true
     }
   ]
 }

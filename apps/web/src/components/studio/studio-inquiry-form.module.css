@@ -11,18 +11,101 @@
 .subheading {
   color: var(--color-text-muted);
   margin: 0 0 var(--space-lg);
+  max-width: 60ch;
 }
 
 .form {
   display: flex;
   flex-direction: column;
+  gap: var(--space-lg);
+  max-width: 720px;
+}
+
+.fieldset,
+.nestedFieldset {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-md);
-  max-width: 600px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--space-lg);
+  min-width: 0;
+}
+
+.nestedFieldset {
+  border: 0;
+  padding: 0;
+}
+
+.legend {
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  font-weight: 600;
+  padding: 0 var(--space-xs);
+}
+
+.groupLabel {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+}
+
+.choiceGrid,
+.choiceRow {
+  display: flex;
+  gap: var(--space-sm) var(--space-lg);
+}
+
+.choiceGrid {
+  flex-direction: column;
+}
+
+.choiceRow {
+  flex-wrap: wrap;
+}
+
+.choice,
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  color: var(--color-text);
+  font-size: var(--font-size-base);
+}
+
+.choice input,
+.consent input {
+  margin-top: var(--space-xs);
+  accent-color: var(--color-accent);
+}
+
+.choice input:focus-visible,
+.consent input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.privacyLink {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.privacyLink:hover {
+  color: var(--color-link-hover);
+}
+
+.honeypot {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .success {
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-accent);
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success);
   border-radius: var(--radius-lg);
   padding: var(--space-xl);
   text-align: center;
@@ -31,11 +114,11 @@
 .successHeading {
   font-family: var(--font-display);
   font-size: var(--font-size-lg);
-  color: var(--color-accent);
+  color: var(--color-success);
   margin: 0 0 var(--space-sm);
 }
 
 .successMessage {
-  color: var(--color-text-muted);
+  color: var(--color-text);
   margin: 0;
 }

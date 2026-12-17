@@ -52,6 +52,7 @@ export const ENV_SCHEMA = z.object({
   SMTP_PASS: z.string().optional(),
   EMAIL_FROM: z.string().default("S/NC <noreply@s-nc.org>"),
   STUDIO_INQUIRY_EMAIL: z.string().email().optional(),
+  STUDIO_FREE_DEMO_ENABLED: booleanFlag,
   // Social Login — Google
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),

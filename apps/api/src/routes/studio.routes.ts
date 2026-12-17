@@ -2,69 +2,157 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 
 import {
-  StudioInquirySchema,
-  StudioInquiryResponseSchema,
-  AppError,
+  CreateStudioInquiryResponseSchema,
+  CreateStudioInquirySchema,
+  ListStudioInquiriesQuerySchema,
+  ListStudioInquiriesResponseSchema,
+  StudioConfigResponseSchema,
+  StudioInquiryResponseEnvelopeSchema,
+  UpdateStudioInquirySchema,
 } from "@snc/shared";
 
-import { validator } from "../lib/validator.js";
-import { sendEmail, isEmailConfigured } from "../email/send.js";
-import { formatInquiryEmail } from "../email/templates.js";
 import { config } from "../config.js";
-import { rateLimiter } from "../middleware/rate-limit.js";
+import {
+  ERROR_400,
+  ERROR_401,
+  ERROR_403,
+  ERROR_404,
+  ERROR_429,
+} from "../lib/openapi-errors.js";
+import { validator } from "../lib/validator.js";
 import { rootLogger } from "../logging/logger.js";
-import type { LoggingEnv } from "../middleware/logging-env.js";
-import { ERROR_400, ERROR_502 } from "../lib/openapi-errors.js";
-
-// ── Rate Limiter ──
+import type { AuthEnv } from "../middleware/auth-env.js";
+import { rateLimiter } from "../middleware/rate-limit.js";
+import { requireAuth } from "../middleware/require-auth.js";
+import { requireRole } from "../middleware/require-role.js";
+import {
+  getStudioInquiryById,
+  listStudioInquiries,
+  submitStudioInquiry,
+  updateStudioInquiry,
+} from "../services/studio-inquiries.js";
+import { IdParam } from "./route-params.js";
 
 const inquiryLimiter = rateLimiter({ windowMs: 60_000, max: 5 });
 
-// ── Public API ──
+export const studioRoutes = new Hono<AuthEnv>();
 
-export const studioRoutes = new Hono<LoggingEnv>();
-
-// POST /inquiry — public, no auth required
-studioRoutes.post(
-  "/inquiry",
-  inquiryLimiter,
+studioRoutes.get(
+  "/config",
   describeRoute({
-    description: "Submit a studio inquiry via email",
+    description: "Read public studio intake configuration",
     tags: ["studio"],
     responses: {
       200: {
-        description: "Inquiry sent",
-        content: {
-          "application/json": { schema: resolver(StudioInquiryResponseSchema) },
-        },
+        description: "Public studio configuration",
+        content: { "application/json": { schema: resolver(StudioConfigResponseSchema) } },
       },
-      400: ERROR_400,
-      502: ERROR_502,
     },
   }),
-  validator("json", StudioInquirySchema),
+  (c) => c.json({ freeDemoEnabled: config.STUDIO_FREE_DEMO_ENABLED }),
+);
+
+studioRoutes.post(
+  "/inquiries",
+  inquiryLimiter,
+  describeRoute({
+    description: "Submit a public studio client interest inquiry",
+    tags: ["studio"],
+    responses: {
+      201: {
+        description: "Inquiry accepted",
+        content: { "application/json": { schema: resolver(CreateStudioInquiryResponseSchema) } },
+      },
+      400: ERROR_400,
+      429: ERROR_429,
+    },
+  }),
+  validator("json", CreateStudioInquirySchema),
   async (c) => {
-    const inquiry = c.req.valid("json");
+    const result = await submitStudioInquiry(c.req.valid("json"), c.var?.logger ?? rootLogger);
+    if (!result.ok) throw result.error;
+    return c.json({ success: true as const }, 201);
+  },
+);
 
-    if (!isEmailConfigured()) {
-      (c.var?.logger ?? rootLogger).warn("SMTP not configured — skipping email send for studio inquiry");
-      return c.json({ success: true as const });
-    }
+studioRoutes.get(
+  "/inquiries",
+  requireAuth,
+  requireRole("stakeholder", "admin"),
+  describeRoute({
+    description: "List studio inquiries for stakeholder triage",
+    tags: ["studio"],
+    responses: {
+      200: {
+        description: "Paginated studio inquiries",
+        content: { "application/json": { schema: resolver(ListStudioInquiriesResponseSchema) } },
+      },
+      400: ERROR_400,
+      401: ERROR_401,
+      403: ERROR_403,
+    },
+  }),
+  validator("query", ListStudioInquiriesQuerySchema),
+  async (c) => {
+    const result = await listStudioInquiries(c.req.valid("query"));
+    if (!result.ok) throw result.error;
+    return c.json(result.value);
+  },
+);
 
-    const { subject, html, text } = formatInquiryEmail(inquiry);
+studioRoutes.get(
+  "/inquiries/:id",
+  requireAuth,
+  requireRole("stakeholder", "admin"),
+  describeRoute({
+    description: "Read one studio inquiry for stakeholder triage",
+    tags: ["studio"],
+    responses: {
+      200: {
+        description: "Studio inquiry detail",
+        content: { "application/json": { schema: resolver(StudioInquiryResponseEnvelopeSchema) } },
+      },
+      400: ERROR_400,
+      401: ERROR_401,
+      403: ERROR_403,
+      404: ERROR_404,
+    },
+  }),
+  validator("param", IdParam),
+  async (c) => {
+    const result = await getStudioInquiryById(c.req.valid("param").id);
+    if (!result.ok) throw result.error;
+    return c.json({ inquiry: result.value });
+  },
+);
 
-    try {
-      await sendEmail({
-        to: config.STUDIO_INQUIRY_EMAIL ?? config.EMAIL_FROM,
-        subject,
-        html,
-        text,
-      });
-    } catch (err) {
-      (c.var?.logger ?? rootLogger).error({ err }, "Failed to send studio inquiry email");
-      throw new AppError("EMAIL_SEND_FAILED", "Failed to send inquiry email", 502);
-    }
-
-    return c.json({ success: true as const });
+studioRoutes.patch(
+  "/inquiries/:id",
+  requireAuth,
+  requireRole("stakeholder", "admin"),
+  describeRoute({
+    description: "Update studio inquiry triage status or internal notes",
+    tags: ["studio"],
+    responses: {
+      200: {
+        description: "Updated studio inquiry",
+        content: { "application/json": { schema: resolver(StudioInquiryResponseEnvelopeSchema) } },
+      },
+      400: ERROR_400,
+      401: ERROR_401,
+      403: ERROR_403,
+      404: ERROR_404,
+    },
+  }),
+  validator("param", IdParam),
+  validator("json", UpdateStudioInquirySchema),
+  async (c) => {
+    const result = await updateStudioInquiry(
+      c.req.valid("param").id,
+      c.req.valid("json"),
+      c.get("user").id,
+    );
+    if (!result.ok) throw result.error;
+    return c.json({ inquiry: result.value });
   },
 );

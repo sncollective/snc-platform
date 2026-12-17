@@ -1,21 +1,55 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { StudioInquiryRecord } from "@snc/shared";
 
 import { setupRouteTest } from "../helpers/route-test-factory.js";
+import { makeTestConfig } from "../helpers/test-constants.js";
 
-// ── Hoisted Mocks ──
+const mockSubmit = vi.fn();
+const mockList = vi.fn();
+const mockGet = vi.fn();
+const mockUpdate = vi.fn();
+const mockConfig = makeTestConfig();
 
-const mockSendEmail = vi.fn();
-const mockIsEmailConfigured = vi.fn();
-
-// ── Test Setup ──
+const record: StudioInquiryRecord = {
+  id: "4b33c184-5965-4e3e-b06c-f7db0ebca848",
+  name: "Jane Smith",
+  bandOrProjectName: null,
+  email: "jane@example.com",
+  phone: null,
+  preferredContactMethod: "email",
+  musicLinks: null,
+  background: null,
+  services: ["recording"],
+  projectType: null,
+  projectDetails: null,
+  availability: null,
+  budgetRange: null,
+  demoInterest: null,
+  referralSource: null,
+  newsletterOptIn: false,
+  newsletterConsentTextVersion: null,
+  newsletterPolicyVersion: null,
+  status: "new",
+  internalNotes: "",
+  notifiedAt: null,
+  updatedBy: null,
+  createdAt: "2026-12-17T00:00:00.000Z",
+  updatedAt: "2026-12-17T00:00:00.000Z",
+};
 
 const ctx = setupRouteTest({
-  mockAuth: false,
-  mockRole: false,
+  defaultAuth: { roles: ["stakeholder"] },
   mocks: () => {
-    vi.doMock("../../src/email/send.js", () => ({
-      sendEmail: mockSendEmail,
-      isEmailConfigured: mockIsEmailConfigured,
+    vi.doMock("../../src/config.js", () => ({
+      config: mockConfig,
+      parseOrigins: (raw: string) => raw.split(",").map((origin) => origin.trim()).filter(Boolean),
+    }));
+    vi.doMock("../../src/services/studio-inquiries.js", () => ({
+      submitStudioInquiry: mockSubmit,
+      listStudioInquiries: mockList,
+      getStudioInquiryById: mockGet,
+      updateStudioInquiry: mockUpdate,
     }));
   },
   mountRoute: async (app) => {
@@ -23,127 +57,104 @@ const ctx = setupRouteTest({
     app.route("/api/studio", studioRoutes);
   },
   beforeEach: () => {
-    mockSendEmail.mockReset();
-    mockIsEmailConfigured.mockReset();
-    mockIsEmailConfigured.mockReturnValue(false);
-    mockSendEmail.mockResolvedValue(undefined);
+    for (const mock of [mockSubmit, mockList, mockGet, mockUpdate]) mock.mockReset();
+    mockConfig.STUDIO_FREE_DEMO_ENABLED = true;
+    mockSubmit.mockResolvedValue({ ok: true, value: { persisted: true, inquiry: record } });
+    mockList.mockResolvedValue({ ok: true, value: { items: [record], nextCursor: null } });
+    mockGet.mockResolvedValue({ ok: true, value: record });
+    mockUpdate.mockResolvedValue({ ok: true, value: { ...record, status: "contacted" } });
   },
 });
 
-// ── Helpers ──
+const validInquiry = { name: "Jane Smith", email: "jane@example.com", services: ["recording"] };
+const jsonRequest = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
-const validInquiry = {
-  name: "Jane Smith",
-  email: "jane@example.com",
-  service: "recording",
-  message: "This is a test inquiry message that is definitely long enough.",
-};
-
-// ── Tests ──
-
-describe("POST /api/studio/inquiry", () => {
-  it("returns 200 with success: true for a valid inquiry when SMTP not configured", async () => {
-    mockIsEmailConfigured.mockReturnValue(false);
-
-    const res = await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(validInquiry),
-    });
-
+describe("public studio intake routes", () => {
+  it("returns the public free-demo configuration", async () => {
+    const res = await ctx.app.request("/api/studio/config");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({ success: true });
-    expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(await res.json()).toEqual({ freeDemoEnabled: true });
+    mockConfig.STUDIO_FREE_DEMO_ENABLED = false;
+    const disabled = await ctx.app.request("/api/studio/config");
+    expect(await disabled.json()).toEqual({ freeDemoEnabled: false });
   });
 
-  it("sends email and returns 200 when SMTP is configured", async () => {
-    mockIsEmailConfigured.mockReturnValue(true);
+  it("accepts a valid inquiry and returns the same success shape for honeypot drops", async () => {
+    const res = await ctx.app.request("/api/studio/inquiries", jsonRequest("POST", validInquiry));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ success: true });
+    expect(mockSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ preferredContactMethod: "email", newsletterOptIn: false }),
+      expect.anything(),
+    );
 
-    const res = await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(validInquiry),
-    });
+    mockSubmit.mockResolvedValueOnce({ ok: true, value: { persisted: false } });
+    const honeypot = await ctx.app.request("/api/studio/inquiries", jsonRequest("POST", {
+      ...validInquiry,
+      contactRef: "automated",
+    }));
+    expect(honeypot.status).toBe(201);
+    expect(await honeypot.json()).toEqual({ success: true });
+  });
 
+  it("rejects invalid input before reaching the service", async () => {
+    const res = await ctx.app.request("/api/studio/inquiries", jsonRequest("POST", {
+      ...validInquiry,
+      services: [],
+    }));
+    expect(res.status).toBe(400);
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("stakeholder studio inquiry routes", () => {
+  it("lists inquiries with validated status and pagination parameters", async () => {
+    const res = await ctx.app.request("/api/studio/inquiries?status=new&limit=25");
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body).toEqual({ success: true });
-    expect(mockSendEmail).toHaveBeenCalledOnce();
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: expect.stringContaining("Studio Inquiry"),
-        html: expect.stringContaining("Jane Smith"),
-      }),
+    expect(await res.json()).toEqual({ items: [record], nextCursor: null });
+    expect(mockList).toHaveBeenCalledWith({ status: "new", limit: 25 });
+  });
+
+  it("reads and updates an inquiry as the authenticated actor", async () => {
+    const get = await ctx.app.request(`/api/studio/inquiries/${record.id}`);
+    expect(get.status).toBe(200);
+    expect(await get.json()).toEqual({ inquiry: record });
+
+    const patch = await ctx.app.request(
+      `/api/studio/inquiries/${record.id}`,
+      jsonRequest("PATCH", { status: "contacted", internalNotes: "Called" }),
     );
+    expect(patch.status).toBe(200);
+    expect(mockUpdate).toHaveBeenCalledWith(record.id, { status: "contacted", internalNotes: "Called" }, "user_test123");
   });
 
-  it("returns 400 for missing name", async () => {
-    const res = await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...validInquiry, name: "" }),
-    });
+  it("returns 404 for an unknown inquiry and 400 for an empty patch", async () => {
+    const { NotFoundError } = await import("@snc/shared");
+    mockGet.mockResolvedValueOnce({ ok: false, error: new NotFoundError("Studio inquiry not found") });
+    const missing = await ctx.app.request(`/api/studio/inquiries/${record.id}`);
+    expect(missing.status).toBe(404);
 
-    expect(res.status).toBe(400);
+    const emptyPatch = await ctx.app.request(`/api/studio/inquiries/${record.id}`, jsonRequest("PATCH", {}));
+    expect(emptyPatch.status).toBe(400);
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it("returns 400 for invalid email", async () => {
-    const res = await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...validInquiry, email: "not-an-email" }),
-    });
+  it.each([
+    ["GET", "/api/studio/inquiries"],
+    ["GET", `/api/studio/inquiries/${record.id}`],
+    ["PATCH", `/api/studio/inquiries/${record.id}`],
+  ])("refuses unauthenticated and ordinary users on %s %s", async (method, path) => {
+    ctx.auth.user = null;
+    const guest = await ctx.app.request(path, method === "PATCH" ? jsonRequest(method, { status: "new" }) : { method });
+    expect(guest.status).toBe(401);
 
-    expect(res.status).toBe(400);
-  });
-
-  it("returns 400 for message that is too short", async () => {
-    const res = await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...validInquiry, message: "Too short" }),
-    });
-
-    expect(res.status).toBe(400);
-  });
-
-  it("returns 400 for missing required fields", async () => {
-    const res = await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: "Jane" }),
-    });
-
-    expect(res.status).toBe(400);
-  });
-
-  it("returns 502 when email send fails", async () => {
-    mockIsEmailConfigured.mockReturnValue(true);
-    mockSendEmail.mockRejectedValue(new Error("SMTP connection failed"));
-
-    const res = await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(validInquiry),
-    });
-
-    expect(res.status).toBe(502);
-  });
-
-  it("includes service label in the email subject", async () => {
-    mockIsEmailConfigured.mockReturnValue(true);
-
-    await ctx.app.request("/api/studio/inquiry", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...validInquiry, service: "podcast" }),
-    });
-
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: expect.stringContaining("Podcast Production"),
-      }),
-    );
+    ctx.auth.user = (await import("../helpers/auth-fixtures.js")).makeMockUser();
+    ctx.auth.roles = [];
+    const forbidden = await ctx.app.request(path, method === "PATCH" ? jsonRequest(method, { status: "new" }) : { method });
+    expect(forbidden.status).toBe(403);
   });
 });

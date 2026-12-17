@@ -40,7 +40,24 @@ interface SendEmailOptions {
   subject: string;
   html: string;
   text?: string;
+  replyTo?: string;
 }
+
+const errorMetadata = (error: unknown): Readonly<Record<string, unknown>> => {
+  if (typeof error !== "object" || error === null) return {};
+  const candidate = error as Record<string, unknown>;
+  const errorCode =
+    typeof candidate.code === "string"
+      ? candidate.code
+      : typeof candidate.errorCode === "string"
+        ? candidate.errorCode
+        : undefined;
+  const meta: Record<string, unknown> = {};
+  if (errorCode !== undefined) meta.errorCode = errorCode;
+  if (typeof candidate.responseCode === "number") meta.responseCode = candidate.responseCode;
+  if (typeof candidate.command === "string") meta.command = candidate.command;
+  return meta;
+};
 
 /**
  * Returns whether email sending is configured.
@@ -53,9 +70,10 @@ export function isEmailConfigured(): boolean {
  * Sends an email via the configured SMTP transport.
  *
  * @throws {AppError} `EMAIL_NOT_CONFIGURED` (503) when no SMTP host is configured.
- * @throws {AppError} `EMAIL_SEND_FAILED` (502) when the transport fails. The transport's
- *   own message is logged server-side and never thrown: callers put `message` in front of
- *   users, and SMTP errors quote server responses and host details.
+ * @throws {AppError} `EMAIL_SEND_FAILED` (502) when the transport fails. Only non-PII
+ *   error metadata (`errorCode`, `responseCode`, `command`) is logged server-side;
+ *   transport messages are never logged or thrown because SMTP errors quote recipient
+ *   addresses and host details.
  */
 export async function sendEmail(opts: SendEmailOptions): Promise<void> {
   if (!isEmailConfigured()) {
@@ -65,7 +83,7 @@ export async function sendEmail(opts: SendEmailOptions): Promise<void> {
   // Never send to reserved test TLDs (RFC 2606)
   const recipientDomain = opts.to.split("@")[1];
   if (recipientDomain?.endsWith(".test")) {
-    rootLogger.info({ to: opts.to }, "Skipped email to reserved .test domain");
+    rootLogger.info({ event: "email_skipped_reserved_domain" });
     return;
   }
 
@@ -78,13 +96,11 @@ export async function sendEmail(opts: SendEmailOptions): Promise<void> {
       subject: opts.subject,
       html: opts.html,
       text: opts.text,
+      ...(opts.replyTo !== undefined && { replyTo: opts.replyTo }),
       messageId: `<${randomUUID()}@${domain}>`,
     });
   } catch (error) {
-    rootLogger.error(
-      { error: error instanceof Error ? error.message : String(error) },
-      "Email send failed",
-    );
+    rootLogger.error(errorMetadata(error), "Email send failed");
     throw new AppError("EMAIL_SEND_FAILED", "Failed to send email", 502);
   }
 }

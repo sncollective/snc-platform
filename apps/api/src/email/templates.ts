@@ -1,6 +1,23 @@
-import { type StudioInquiry, STUDIO_SERVICE_LABELS } from "@snc/shared";
+import {
+  STUDIO_BUDGET_RANGE_LABELS,
+  STUDIO_INQUIRY_SERVICE_LABELS,
+  STUDIO_PROJECT_TYPE_LABELS,
+  STUDIO_REFERRAL_SOURCE_LABELS,
+} from "@snc/shared";
+import type { StudioInquiryRecord, StudioInquiryService } from "@snc/shared";
 
-// ── Public Helpers ──
+/** Visitor- and stakeholder-facing studio inquiry email copy, centralized for copy review. */
+export const STUDIO_INQUIRY_EMAIL_COPY = {
+  notificationSubject: "New S/NC Studio client inquiry",
+  notificationHeading: "New S/NC Studio client inquiry",
+  notificationInboxLink: "Open in the stakeholder inbox",
+  confirmationSubject: "We received your S/NC Studio inquiry",
+  confirmationHeading: "Thanks for contacting S/NC Studio",
+  confirmationIntro: "We received your studio inquiry. A co-op member will review it and get back to you using your preferred contact method.",
+  confirmationServices: "You asked about:",
+  confirmationOutro: "You do not need to take any further action. We will be in touch soon.",
+  notProvided: "Not provided",
+} as const;
 
 /** Escape a user-supplied string for safe embedding in an HTML email body. */
 export const escapeHtml = (str: string): string =>
@@ -11,27 +28,71 @@ export const escapeHtml = (str: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-// ── Public API ──
+const display = (value: string | null): string => value ?? STUDIO_INQUIRY_EMAIL_COPY.notProvided;
 
-/** Format a studio inquiry into subject, HTML, and plain-text email parts. */
-export const formatInquiryEmail = (
-  inquiry: StudioInquiry,
+/** Format a complete inquiry for the trusted internal stakeholder notification email. */
+export const formatStudioInquiryNotificationEmail = (
+  inquiry: StudioInquiryRecord,
+  inboxUrl: string,
 ): { subject: string; html: string; text: string } => {
-  const serviceLabel = STUDIO_SERVICE_LABELS[inquiry.service];
-  const subject = `Studio Inquiry: ${serviceLabel} — ${inquiry.name}`;
+  const services = inquiry.services.map((service) => STUDIO_INQUIRY_SERVICE_LABELS[service]).join(", ");
+  const rows: ReadonlyArray<readonly [string, string]> = [
+    ["Name", inquiry.name],
+    ["Band / artist / project", display(inquiry.bandOrProjectName)],
+    ["Email", inquiry.email],
+    ["Phone", display(inquiry.phone)],
+    ["Preferred contact", inquiry.preferredContactMethod],
+    ["Music / project links", display(inquiry.musicLinks)],
+    ["Musical background", display(inquiry.background)],
+    ["Services", services],
+    ["Project type", inquiry.projectType === null ? STUDIO_INQUIRY_EMAIL_COPY.notProvided : STUDIO_PROJECT_TYPE_LABELS[inquiry.projectType]],
+    ["Project details", display(inquiry.projectDetails)],
+    ["Timeline & availability", display(inquiry.availability)],
+    ["Budget / access needs", inquiry.budgetRange === null ? STUDIO_INQUIRY_EMAIL_COPY.notProvided : STUDIO_BUDGET_RANGE_LABELS[inquiry.budgetRange]],
+    ["Free demo", display(inquiry.demoInterest)],
+    ["Referral source", inquiry.referralSource === null ? STUDIO_INQUIRY_EMAIL_COPY.notProvided : STUDIO_REFERRAL_SOURCE_LABELS[inquiry.referralSource]],
+    ["Newsletter opt-in", inquiry.newsletterOptIn ? "Yes" : "No"],
+    ["Newsletter consent text version", display(inquiry.newsletterConsentTextVersion)],
+    ["Privacy policy version", display(inquiry.newsletterPolicyVersion)],
+  ];
   const text = [
-    `Name: ${inquiry.name}`,
-    `Email: ${inquiry.email}`,
-    `Service: ${serviceLabel}`,
-    ``,
-    `Message:`,
-    inquiry.message,
+    STUDIO_INQUIRY_EMAIL_COPY.notificationHeading,
+    "",
+    ...rows.map(([label, value]) => `${label}: ${value}`),
+    "",
+    `${STUDIO_INQUIRY_EMAIL_COPY.notificationInboxLink}: ${inboxUrl}`,
   ].join("\n");
-  const html = `<h2>Studio Inquiry</h2>
-<p><strong>Name:</strong> ${escapeHtml(inquiry.name)}</p>
-<p><strong>Email:</strong> <a href="mailto:${escapeHtml(inquiry.email)}">${escapeHtml(inquiry.email)}</a></p>
-<p><strong>Service:</strong> ${escapeHtml(serviceLabel)}</p>
-<h3>Message</h3>
-<p>${escapeHtml(inquiry.message).replace(/\n/g, "<br>")}</p>`;
-  return { subject, html, text };
+  const htmlRows = rows.map(([label, value]) =>
+    `<p><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value).replace(/\n/g, "<br>")}</p>`
+  ).join("\n");
+  const html = `<h2>${STUDIO_INQUIRY_EMAIL_COPY.notificationHeading}</h2>
+${htmlRows}
+<p><a href="${escapeHtml(inboxUrl)}">${STUDIO_INQUIRY_EMAIL_COPY.notificationInboxLink}</a></p>`;
+  return { subject: STUDIO_INQUIRY_EMAIL_COPY.notificationSubject, html, text };
+};
+
+/**
+ * Format an abuse-hardened submitter confirmation using fixed copy and enumerated
+ * service labels only. No user-supplied free text is echoed to an unverified address.
+ */
+export const formatStudioInquiryConfirmationEmail = (
+  services: readonly StudioInquiryService[],
+): { subject: string; html: string; text: string } => {
+  const labels = services.map((service) => STUDIO_INQUIRY_SERVICE_LABELS[service]);
+  const text = [
+    STUDIO_INQUIRY_EMAIL_COPY.confirmationHeading,
+    "",
+    STUDIO_INQUIRY_EMAIL_COPY.confirmationIntro,
+    "",
+    STUDIO_INQUIRY_EMAIL_COPY.confirmationServices,
+    ...labels.map((label) => `- ${label}`),
+    "",
+    STUDIO_INQUIRY_EMAIL_COPY.confirmationOutro,
+  ].join("\n");
+  const html = `<h2>${STUDIO_INQUIRY_EMAIL_COPY.confirmationHeading}</h2>
+<p>${STUDIO_INQUIRY_EMAIL_COPY.confirmationIntro}</p>
+<p>${STUDIO_INQUIRY_EMAIL_COPY.confirmationServices}</p>
+<ul>${labels.map((label) => `<li>${label}</li>`).join("")}</ul>
+<p>${STUDIO_INQUIRY_EMAIL_COPY.confirmationOutro}</p>`;
+  return { subject: STUDIO_INQUIRY_EMAIL_COPY.confirmationSubject, html, text };
 };

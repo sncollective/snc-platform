@@ -90,6 +90,9 @@ describe("email/send", () => {
       });
 
       expect(mockSendMail).not.toHaveBeenCalled();
+      const { rootLogger } = await import("../../../src/logging/logger.js");
+      expect(rootLogger.info).toHaveBeenCalledWith({ event: "email_skipped_reserved_domain" });
+      expect(JSON.stringify(vi.mocked(rootLogger.info).mock.calls)).not.toContain("e2e-register-123");
     });
 
     it("sends mail via nodemailer when configured", async () => {
@@ -119,6 +122,7 @@ describe("email/send", () => {
         subject: "Test Subject",
         html: "<p>Hello</p>",
         text: "Hello",
+        replyTo: "artist@example.org",
       });
 
       expect(mockSendMail).toHaveBeenCalledWith({
@@ -127,6 +131,7 @@ describe("email/send", () => {
         subject: "Test Subject",
         html: "<p>Hello</p>",
         text: "Hello",
+        replyTo: "artist@example.org",
         messageId: expect.stringMatching(/^<[0-9a-f-]+@s-nc\.org>$/),
       });
     });
@@ -172,11 +177,38 @@ describe("email/send", () => {
         statusCode: 502,
       });
 
-      // The transport's own text is server-side diagnostic only.
       const { rootLogger } = await import("../../../src/logging/logger.js");
       expect(vi.mocked(rootLogger.error).mock.calls).toEqual([
-        [{ error: transportMessage }, expect.any(String)],
+        [{}, "Email send failed"],
       ]);
+      expect(JSON.stringify(vi.mocked(rootLogger.error).mock.calls)).not.toContain(transportMessage);
+    });
+
+    it("logs only non-PII transport metadata when an error quotes the recipient", async () => {
+      const transportError = Object.assign(
+        new Error("550 rejected user@example.com"),
+        { code: "EENVELOPE", responseCode: 550, command: "RCPT TO" },
+      );
+      vi.doMock("nodemailer", () => ({
+        default: { createTransport: () => ({ sendMail: vi.fn().mockRejectedValue(transportError) }) },
+      }));
+      vi.doMock("../../../src/config.js", () => ({
+        config: {
+          SMTP_HOST: "smtp.example.com", SMTP_PORT: 587, SMTP_USER: "user",
+          SMTP_PASS: "pass", EMAIL_FROM: "S/NC <noreply@s-nc.org>",
+        },
+      }));
+      mockLogger();
+      const { sendEmail } = await import("../../../src/email/send.js");
+
+      await expect(sendEmail({ to: "user@example.com", subject: "Test", html: "<p>Test</p>" })).rejects.toThrow();
+
+      const { rootLogger } = await import("../../../src/logging/logger.js");
+      expect(rootLogger.error).toHaveBeenCalledWith(
+        { errorCode: "EENVELOPE", responseCode: 550, command: "RCPT TO" },
+        "Email send failed",
+      );
+      expect(JSON.stringify(vi.mocked(rootLogger.error).mock.calls)).not.toContain("user@example.com");
     });
   });
 });

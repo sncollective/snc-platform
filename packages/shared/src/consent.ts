@@ -8,6 +8,7 @@ export const PRIVACY_POLICY_VERSION = "2026-06-15";
 /** Current consent-checkbox copy versions accepted by each capture surface. */
 export const CURRENT_JOIN_CONSENT_TEXT_VERSION = "join-email-contact-v1";
 export const CURRENT_NOTIFY_CONSENT_TEXT_VERSION = "notify-email-contact-v1";
+export const CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION = "studio-newsletter-v1";
 
 /**
  * Exact consent-checkbox copy keyed by the version persisted in the consent log.
@@ -22,6 +23,11 @@ export const CONSENT_TEXT_REGISTRY = {
   },
   [CURRENT_NOTIFY_CONSENT_TEXT_VERSION]: {
     text: "I agree to receive an email when this channel goes live.",
+  },
+  [CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION]: {
+    beforePrivacyPolicyLink: "I would like to receive occasional S/NC Studio news and updates by email. See our ",
+    privacyPolicyLinkText: "privacy policy",
+    afterPrivacyPolicyLink: ".",
   },
 } as const;
 

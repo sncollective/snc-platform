@@ -343,7 +343,8 @@ bun run --filter @snc/e2e test
 | `SMTP_USER` | — | SMTP username |
 | `SMTP_PASS` | — | SMTP password |
 | `EMAIL_FROM` | `S/NC <noreply@s-nc.org>` | Sender address for outbound email |
-| `STUDIO_INQUIRY_EMAIL` | — | Email address for studio booking inquiries |
+| `STUDIO_INQUIRY_EMAIL` | — | Email address for studio client inquiries |
+| `STUDIO_FREE_DEMO_ENABLED` | `true` | Toggle the free-demo promotional question on the studio intake form |
 | `FEATURE_SUBSCRIPTION`, `FEATURE_MERCH`, `FEATURE_BOOKING`, `FEATURE_EMISSIONS` | `true` | Feature flags for unshipped domains; the web reads the matching `VITE_FEATURE_*` variables — see [Feature Flags](docs/feature-flags.md) |
 | `FEATURE_FEDERATION` | `false` | ActivityPub federation flag, off until configured |
 | `VITE_API_URL` | `http://localhost:3000` | API URL for the frontend (in `apps/web/.env.local`) |
@@ -367,7 +368,7 @@ Outside production the API serves an OpenAPI 3.1 document at `/api/openapi.json`
 | Merch | `/api/merch/*` | Public | Product listing, detail, checkout |
 | Bookings | `/api/bookings/*` | Mixed | Services, booking requests, review |
 | Dashboard | `/api/dashboard/*` | Stakeholder | Revenue, subscribers, bookings KPIs |
-| Studio | `POST /api/studio/inquiry` | Public | Studio inquiry form, sent by email (rate-limited) |
+| Studio | `/api/studio/*` | Mixed | Public studio intake config & client inquiry form (rate-limited), plus stakeholder/admin triage inbox |
 | Emissions | `/api/emissions/*` | Stakeholder | Carbon tracking and reporting |
 | Streaming | `/api/streaming/*` | Mixed | Stream status, SRS callbacks, stream keys, simulcast targets |
 | Playout | `/api/playout/*` | Admin | Scheduled programming: channels, queues, editorial control (channel callbacks use a shared secret; creator routes live under `/api/creator/playout/*`) |
@@ -375,7 +376,7 @@ Outside production the API serves an OpenAPI 3.1 document at `/api/openapi.json`
 | Federation | `/` (`/ap/*`, `/.well-known/*`) | Public | ActivityPub federation endpoints |
 | Upload | `/api/uploads/*` | Authenticated | Presigned and multipart upload handling |
 
-Subscriptions and webhooks, merch, bookings and studio, emissions and federation are feature-flagged: their routes are mounted only while the flag is on and return 404 otherwise. See [Feature Flags](docs/feature-flags.md).
+Subscriptions and webhooks, merch, bookings (and the `/studio` marketing placeholder), emissions and federation are feature-flagged: their routes are mounted only while the flag is on and return 404 otherwise. Studio intake (`/api/studio/*`, `/studio/inquire`, and `/studio/inquiries`) always mounts. See [Feature Flags](docs/feature-flags.md).
 
 ## User Roles
 

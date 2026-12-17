@@ -198,6 +198,7 @@ jobs:
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
           EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           STUDIO_INQUIRY_EMAIL: ${{ secrets.STUDIO_INQUIRY_EMAIL }}
+          STUDIO_FREE_DEMO_ENABLED: ${{ vars.STUDIO_FREE_DEMO_ENABLED || 'true' }}
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
@@ -266,6 +267,7 @@ jobs:
           set_env_line SMTP_PASS "$SMTP_PASS"
           set_env_line EMAIL_FROM "$EMAIL_FROM"
           set_env_line STUDIO_INQUIRY_EMAIL "$STUDIO_INQUIRY_EMAIL"
+          set_env_line STUDIO_FREE_DEMO_ENABLED "$STUDIO_FREE_DEMO_ENABLED"
           set_env_line GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
           set_env_line GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
           set_env_line APPLE_CLIENT_ID "$APPLE_CLIENT_ID"

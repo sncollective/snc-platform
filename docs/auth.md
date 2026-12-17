@@ -82,7 +82,7 @@ Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message
 | `GET /api/join/:handleOrId` | 60 | Join-page payload; a fixed value that no profile relaxes. |
 | `/api/streaming/callbacks/*` (SRS) | 30 | `1_000` under `TEST_CONTROL_PROFILE=e2e`. |
 | `GET /api/sse` | 30 | Per subscription request; a reconnect counts again. |
-| `POST /api/studio/inquiry` | 5 | Public inquiry form. |
+| `POST /api/studio/inquiries` | 5 | Public inquiry form. |
 | Press PDF renders (`one-pager.pdf`, `one-sheet.pdf`, release `one-sheet.pdf` and `epk.pdf` under `/api/creators/:creatorId/press/`) | 6 | Chromium PDF rendering is expensive. |
 
 The profile-aware caps resolve through `getAuthStrictRateLimitMax()` and `getScopedRateLimitMax()` in `apps/api/src/middleware/rate-limit.ts`:

@@ -224,6 +224,7 @@ app.route("/api/playout", playoutRoutes);
 app.route("/api/playout", playoutChannelRoutes);
 app.route("/api/creator/playout", creatorPlayoutRoutes);
 app.route("/api/simulcast", simulcastRoutes);
+app.route("/api/studio", studioRoutes);
 
 // Feature-gated routes (unshipped)
 if (features.subscription) {
@@ -232,7 +233,6 @@ if (features.subscription) {
 }
 if (features.merch) app.route("/api/merch", merchRoutes);
 if (features.booking) app.route("/api", bookingRoutes);
-if (features.booking) app.route("/api/studio", studioRoutes);
 if (features.emissions) app.route("/api/emissions", emissionsRoutes);
 // Federation routes mount at root (not /api/) because /.well-known/* and /ap/* paths live there
 if (features.federation) {

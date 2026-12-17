@@ -25,7 +25,7 @@ const RouteVoiceContext = createContext<RouteVoiceContextValue>(PARENT_ROUTE_VOI
 export function resolveRouteVoice(pathname: string): RouteVoice {
   const normalizedPathname = pathname.replace(/\/+$/, "") || "/";
 
-  if (normalizedPathname === "/studio") return "studio";
+  if (normalizedPathname === "/studio" || normalizedPathname.startsWith("/studio/")) return "studio";
   if (normalizedPathname === "/live") return "tv";
   if (/^\/creators\/[^/]+\/press(?:\/|$)/.test(normalizedPathname)) return "records";
 

@@ -62,6 +62,7 @@ describe("parseConfig", () => {
       STRIPE_WEBHOOK_SECRET: TEST_STRIPE_WEBHOOK_SECRET,
       SMTP_PORT: 587,
       EMAIL_FROM: "S/NC <noreply@s-nc.org>",
+      STUDIO_FREE_DEMO_ENABLED: true,
       AUTH_RATE_LIMIT_PROFILE: "strict",
       TEST_CONTROL_PROFILE: "disabled",
       FEATURE_SUBSCRIPTION: true,
