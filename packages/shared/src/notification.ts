@@ -12,6 +12,13 @@ export const NOTIFICATION_EVENT_TYPES = [
 /** Delivery channels for notifications. */
 export const NOTIFICATION_CHANNELS = ["email"] as const;
 
+/**
+ * Days a signed email-unsubscribe token stays valid. The API signs tokens for this long and the
+ * unsubscribe page names the same number, so the two cannot drift. Must stay above CAN-SPAM's
+ * 30-day floor for an opt-out link.
+ */
+export const EMAIL_UNSUBSCRIBE_TOKEN_TTL_DAYS = 90;
+
 /** Job processing statuses. */
 export const NOTIFICATION_JOB_STATUSES = [
   "pending",

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import type { SendMailOptions } from "nodemailer";
 
 // ── Tests ──
 
@@ -209,6 +210,138 @@ describe("email/send", () => {
         "Email send failed",
       );
       expect(JSON.stringify(vi.mocked(rootLogger.error).mock.calls)).not.toContain("user@example.com");
+    });
+  });
+
+  describe("List-Unsubscribe headers", () => {
+    const SMTP_CONFIG = {
+      SMTP_HOST: "smtp.example.com",
+      SMTP_PORT: 587,
+      SMTP_USER: "user",
+      SMTP_PASS: "pass",
+      EMAIL_FROM: "S/NC <noreply@s-nc.org>",
+    };
+    const ONE_CLICK_URL =
+      "https://snc.test/api/email/unsubscribe?token=eyJ2IjoxfQ.sig-nature_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+
+    const setupTransport = async () => {
+      const mockSendMail = vi.fn().mockResolvedValue({ messageId: "abc" });
+      vi.doMock("nodemailer", () => ({
+        default: { createTransport: () => ({ sendMail: mockSendMail }) },
+      }));
+      vi.doMock("../../../src/config.js", () => ({ config: SMTP_CONFIG }));
+      mockLogger();
+      const { sendEmail } = await import("../../../src/email/send.js");
+      return { sendEmail, mockSendMail };
+    };
+
+    it("emits List-Unsubscribe and List-Unsubscribe-Post for an email that opts in", async () => {
+      const { sendEmail, mockSendMail } = await setupTransport();
+
+      await sendEmail({
+        to: "user@example.com",
+        subject: "Test Subject",
+        html: "<p>Hello</p>",
+        unsubscribeUrl: ONE_CLICK_URL,
+      });
+
+      expect(mockSendMail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: {
+            "List-Unsubscribe": `<${ONE_CLICK_URL}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
+        }),
+      );
+    });
+
+    it("leaves both headers off a transactional email", async () => {
+      const { sendEmail, mockSendMail } = await setupTransport();
+
+      await sendEmail({
+        to: "user@example.com",
+        subject: "Your S/NC sign-in code",
+        html: "<p>123456</p>",
+        text: "123456",
+      });
+
+      const [mail] = mockSendMail.mock.calls[0] ?? [];
+      expect(mail).not.toHaveProperty("headers");
+      expect(JSON.stringify(mail)).not.toContain("List-Unsubscribe");
+    });
+
+    it("refuses an unsubscribe URL that is not absolute http(s) before anything is sent", async () => {
+      const { sendEmail, mockSendMail } = await setupTransport();
+      const { AppError } = await import("@snc/shared");
+
+      for (const unsubscribeUrl of [
+        "/api/email/unsubscribe?token=abc",
+        "javascript:alert(1)",
+        "data:text/html,hello",
+        "https://snc.test/unsubscribe?token=abc\r\nBcc: victim@example.com",
+        "https://snc.test/unsubscribe?token=abc Bcc",
+        "https://snc.test/unsubscribe?token=abc\t",
+        "",
+      ]) {
+        const rejection = await sendEmail({
+          to: "user@example.com",
+          subject: "Test Subject",
+          html: "<p>Hello</p>",
+          unsubscribeUrl,
+        }).then(
+          () => undefined,
+          (error: unknown) => error,
+        );
+
+        expect(rejection).toBeInstanceOf(AppError);
+        expect(rejection).toMatchObject({
+          code: "EMAIL_INVALID_UNSUBSCRIBE_URL",
+          statusCode: 500,
+        });
+        // A refused value is never echoed: the header it was destined for could carry anything.
+        expect(String((rejection as Error).message)).not.toContain("victim");
+      }
+
+      expect(mockSendMail).not.toHaveBeenCalled();
+    });
+
+    it("gets both headers onto the wire intact through Nodemailer's own MIME assembly", async () => {
+      // Real Nodemailer, but a stream transport: the message is rendered to a buffer instead of
+      // an SMTP connection, so the test reads exactly the bytes a mail server would receive.
+      const rendered: string[] = [];
+      vi.doMock("nodemailer", async (importOriginal) => {
+        const actual = await importOriginal<typeof import("nodemailer")>();
+        return {
+          default: {
+            createTransport: () => ({
+              sendMail: async (mail: SendMailOptions) => {
+                const info = await actual
+                  .createTransport({ streamTransport: true, buffer: true })
+                  .sendMail(mail);
+                rendered.push(info.message.toString());
+                return info;
+              },
+            }),
+          },
+        };
+      });
+      vi.doMock("../../../src/config.js", () => ({ config: SMTP_CONFIG }));
+      mockLogger();
+      const { sendEmail } = await import("../../../src/email/send.js");
+
+      await sendEmail({
+        to: "user@example.com",
+        subject: "Creator is live!",
+        html: "<p>Live!</p>",
+        unsubscribeUrl: ONE_CLICK_URL,
+      });
+
+      expect(rendered).toHaveLength(1);
+      // Unfold the way a receiver does (CRLF followed by whitespace is removed) and read the
+      // headers: RFC 5322 folds a long header after the colon; the address itself is unbroken.
+      const unfolded = (rendered[0] ?? "").replace(/\r?\n(?=[ \t])/g, "");
+      expect(unfolded).toContain(`List-Unsubscribe: <${ONE_CLICK_URL}>`);
+      expect(unfolded).toMatch(/^List-Unsubscribe-Post: List-Unsubscribe=One-Click$/m);
     });
   });
 });

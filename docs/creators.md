@@ -11,7 +11,7 @@ The creator domain has three creator-owned tables, plus the shared consent log u
 - **`creator_profiles`** -- the creator entity itself (display name, bio, avatar, banner, social links, handle, status).
 - **`creator_members`** -- a join table linking users to creator profiles with a team role. The composite primary key is `(creator_id, user_id)`.
 - **`creator_join_configs`** -- optional per-creator join-page settings. Absence means the default join config is used.
-- **`consent_log`** -- append-only records of captured consent, including join-page email-contact consent.
+- **`consent_log`** -- append-only records of consent given and withdrawn, including join-page email-contact consent and email unsubscribes.
 
 The child tables use `ON DELETE CASCADE` foreign keys from the creator or user rows they depend on: deleting a creator cascades to its members and join config, and deleting a user cascades their memberships and consent-log rows.
 
@@ -164,15 +164,17 @@ Primary key: `(creator_id, user_id)`. Indexes: `(user_id, role)` and `(creator_i
 |---|---|---|
 | `id` | `text` PK | UUID, generated application-side via `randomUUID()` |
 | `user_id` | `text` NOT NULL FK | References `users.id` ON DELETE CASCADE |
-| `consent_type` | `text` NOT NULL | Join-page completion writes `email-contact`. |
-| `policy_version` | `text` NOT NULL | Must match the submitted privacy-policy version. |
-| `consent_text_version` | `text` | Nullable. Key of the exact consent-checkbox copy the user was shown, resolved through `CONSENT_TEXT_REGISTRY`. Null only for captures recorded before the registry existed. |
-| `source` | `text` NOT NULL | Join-page completion writes `join:<creatorId>`. |
+| `consent_type` | `text` NOT NULL | Join-page completion writes `email-contact`. The unsubscribe endpoints write `email_unsubscribe`. |
+| `policy_version` | `text` NOT NULL | Must match the submitted privacy-policy version. A withdrawal records the current `PRIVACY_POLICY_VERSION`. |
+| `consent_text_version` | `text` | Nullable. Key of the exact consent-checkbox copy the user was shown, resolved through `CONSENT_TEXT_REGISTRY`. Null for a withdrawal (`email_unsubscribe`), which was not consent to any checkbox copy, and for captures recorded before the registry existed. |
+| `source` | `text` NOT NULL | Join-page completion writes `join:<creatorId>`. An unsubscribe writes `one_click_unsubscribe` or `web_unsubscribe`. |
 | `captured_at` | `timestamptz` NOT NULL | |
 
 Index: `consent_log_user_idx` on `user_id`.
 
 `CONSENT_TEXT_REGISTRY` (`packages/shared/src/consent.ts`) maps each version key to the copy the consent checkbox renders, so the web UIs and the log share one source and a row can be reconstructed as the text that was shown. Join-page completion writes `CURRENT_JOIN_CONSENT_TEXT_VERSION` with `source = "join:<creatorId>"`; the live-page notify-me flow (`POST /api/notify-when-live`) writes `CURRENT_NOTIFY_CONSENT_TEXT_VERSION` with `source = "notify:<channelId>"`. Each surface accepts only its own current key: a registered key that belongs to the other surface is refused with a 400 `VALIDATION_ERROR` by the route schema and again by the service, before anything is read or written. Validating registry membership alone is rejected because it would record consent to copy that surface never showed.
+
+Withdrawing consent writes no text version, because nobody agreed to checkbox copy. The unsubscribe endpoints append one `email_unsubscribe` row per accepted request, with `policy_version` set to the current `PRIVACY_POLICY_VERSION` and `source = "one_click_unsubscribe"` for an RFC 8058 request or `"web_unsubscribe"` for the confirmation page. The flow is described in [email.md](email.md).
 
 Schema sources: `apps/api/src/db/schema/creator.schema.ts`, `apps/api/src/db/schema/consent.schema.ts`
 

@@ -42,7 +42,7 @@ snc/
 │   │   │   ├── config.ts     # Zod-validated env config (60+ fields)
 │   │   │   ├── auth/         # Better Auth instance, role service, OIDC seeding
 │   │   │   ├── db/           # Drizzle connection + schema definitions
-│   │   │   ├── email/        # SMTP sending + inquiry templates
+│   │   │   ├── email/        # SMTP sending, templates, unsubscribe links
 │   │   │   ├── lib/          # Shared helpers (cursor, file utils, OpenAPI errors)
 │   │   │   ├── logging/      # Structured pino logger
 │   │   │   ├── middleware/    # Auth, CORS, error handling, rate limiting, request logging
@@ -294,7 +294,7 @@ bun run --filter @snc/e2e test
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | PostgreSQL connection string |
-| `BETTER_AUTH_SECRET` | Auth secret, min 32 characters (`openssl rand -base64 32`) |
+| `BETTER_AUTH_SECRET` | Auth secret, min 32 characters (`openssl rand -base64 32`). Also derives the email unsubscribe-token key: rotating it invalidates unsubscribe links already sent (see [docs/email.md](docs/email.md)) |
 
 ### Optional (with defaults)
 
@@ -302,7 +302,7 @@ bun run --filter @snc/e2e test
 |----------|---------|-------------|
 | `PORT` | `3000` | API server port |
 | `LOG_LEVEL` | `info` | pino log level (`fatal`, `error`, `warn`, `info`, `debug`, `trace`) |
-| `CORS_ORIGIN` | `http://localhost:3080` | Allowed CORS origin(s), comma-separated |
+| `CORS_ORIGIN` | `http://localhost:3080` | Allowed CORS origin(s), comma-separated. The first is the web address embedded in emails (invite and unsubscribe links) |
 | `BETTER_AUTH_URL` | `http://localhost:3080` | Auth service base URL |
 | `STORAGE_TYPE` | `local` | Storage backend (`local` or `s3`) |
 | `STORAGE_LOCAL_DIR` | `./uploads` | Upload directory for local storage |
@@ -472,6 +472,7 @@ Domain-specific documentation lives in `docs/`:
 | [Content](docs/content.md) | Publishing lifecycle, storage backends, access gating |
 | [Creators](docs/creators.md) | Creator profiles, team membership |
 | [Direction](docs/direction.md) | What the platform is for, who uses it, and the Now / Next / Later horizons |
+| [Email](docs/email.md) | Sending, marketing vs transactional classification, one-click unsubscribe |
 | [Feature Flags](docs/feature-flags.md) | Domain-level feature flag system |
 | [Job Queues](docs/job-queues.md) | pg-boss background jobs (media processing, playout) |
 | [Logging](docs/logging.md) | Structured logging conventions |

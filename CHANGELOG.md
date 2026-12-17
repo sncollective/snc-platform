@@ -38,9 +38,25 @@ tracked as operator tasks in `.work/`, not here.
   the API derives one from `SIMULCAST_ENCRYPTION_KEY`, so rotating that secret makes stored
   Bandsintown keys unreadable until each is re-entered. Set both as Forgejo repository secrets
   to pass them through the deploy workflows. See [docs/bandsintown.md](docs/bandsintown.md).
+- Marketing email now points its one-click unsubscribe at the first `CORS_ORIGIN` origin, so that
+  origin must route `/api/*` to the API (Caddy does) and be HTTPS in production for Gmail and
+  Yahoo to honor the one-click request. Rotating `BETTER_AUTH_SECRET` invalidates every
+  unsubscribe link already sent: those recipients then see the expired-link message and are pointed
+  at their notification preferences. See [docs/email.md](docs/email.md).
 
 ### Added
 
+- Marketing email can be opted out of in one click. The three notification emails (creator
+  go-live, channel go-live and new content) carry the RFC 8058 `List-Unsubscribe` and
+  `List-Unsubscribe-Post` headers and end with a plain "Unsubscribe from all emails" link;
+  transactional email (sign-in and password-reset codes, invitations, studio inquiry mail) carries
+  neither. A public `POST /api/email/unsubscribe` that needs no session accepts both the one-click
+  form post and a JSON `{ token }`, switches off every email notification preference for the user in
+  one transaction and appends a `consent_log` withdrawal row; it answers `200 { "unsubscribed": true }`
+  again for a repeat request or a user who no longer exists. `GET /api/email/unsubscribe` only
+  redirects to the new `/unsubscribe` confirmation page, which needs no sign-in. The token is
+  HMAC-signed under a key derived from `BETTER_AUTH_SECRET` and lives 90 days.
+  See [docs/email.md](docs/email.md).
 - Bandsintown is the source of truth for a creator's upcoming shows. A creator manager connects
   an artist under the creator's Calendar page (artist URL, `id_<number>` or name, plus an
   optional per-artist API key stored AES-256-GCM encrypted), and the API validates the artist,

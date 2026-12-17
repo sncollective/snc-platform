@@ -92,6 +92,37 @@ describe("createRootLogger", () => {
     expect(logged.url).toBe("https://rest.bandsintown.com/artists/id_1?app_id=platform-app-id");
   });
 
+  it("redacts email unsubscribe tokens wherever they are logged", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({
+      unsubscribeToken: "top-level-token",
+      job: { unsubscribeToken: "nested-token", jobId: "kept" },
+      req: { body: { token: "json-body-token" }, query: { token: "query-token" } },
+    }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    expect(logged.unsubscribeToken).toBe("[REDACTED]");
+    expect(logged.job).toEqual({ unsubscribeToken: "[REDACTED]", jobId: "kept" });
+    expect(logged.req.body.token).toBe("[REDACTED]");
+    expect(logged.req.query.token).toBe("[REDACTED]");
+    expect(JSON.stringify(logged)).not.toMatch(/top-level-token|nested-token|json-body-token|query-token/);
+  });
+
+  it("does not redact a token under an unrelated key: redaction is by path, which is why routes log ids only", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({ token: "some-other-token", url: "/unsubscribe?token=inside-a-string" }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    // Key-based redaction cannot see inside a string, and an arbitrary `token` key is not
+    // covered: the unsubscribe route therefore never logs a token or a query string.
+    expect(logged.token).toBe("some-other-token");
+    expect(logged.url).toBe("/unsubscribe?token=inside-a-string");
+  });
+
   it("info-level messages appear in output when level is info", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

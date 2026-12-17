@@ -114,5 +114,7 @@ describe("email verification configuration", () => {
         subject: expect.stringContaining("Verify"),
       }),
     );
+    // Transactional: a verification link never opts in to the List-Unsubscribe headers.
+    expect(mockSendEmail.mock.calls[0]![0]).not.toHaveProperty("unsubscribeUrl");
   });
 });

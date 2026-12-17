@@ -1,4 +1,4 @@
-import { escapeHtml } from "../templates.js";
+import { escapeHtml, formatUnsubscribeFooter } from "../templates.js";
 
 // ── Public Types ──
 
@@ -6,6 +6,8 @@ export interface NewContentEmailData {
   readonly creatorName: string;
   readonly contentTitle: string;
   readonly contentUrl: string;
+  /** Confirmation page behind the "Unsubscribe from all emails" link. */
+  readonly unsubscribeUrl: string;
 }
 
 // ── Public API ──
@@ -17,6 +19,10 @@ export const formatNewContentEmail = (
   const name = escapeHtml(data.creatorName);
   const title = escapeHtml(data.contentTitle);
   const url = escapeHtml(data.contentUrl);
+  const footer = formatUnsubscribeFooter(
+    `You received this because you follow ${name} on S/NC.`,
+    data.unsubscribeUrl,
+  );
   return {
     subject: `New from ${data.creatorName}: ${data.contentTitle}`,
     html: `
@@ -29,11 +35,9 @@ export const formatNewContentEmail = (
           Watch / Listen
         </a>
       </p>
-      <p style="color: #666; font-size: 12px; margin-top: 24px;">
-        You received this because you follow ${name} on S/NC.
-      </p>
+      ${footer.html}
     </div>
   `,
-    text: `New from ${data.creatorName}: ${data.contentTitle}\n\n${data.contentUrl}`,
+    text: `New from ${data.creatorName}: ${data.contentTitle}\n\n${data.contentUrl}\n\n${footer.text}`,
   };
 };

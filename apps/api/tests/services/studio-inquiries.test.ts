@@ -137,6 +137,10 @@ describe("submitStudioInquiry", () => {
       replyTo: "jane@example.com",
     }));
     expect(mockSendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "jane@example.com" }));
+    // Both deliveries are transactional: neither opts in to the List-Unsubscribe headers.
+    for (const [sent] of mockSendEmail.mock.calls) {
+      expect(sent).not.toHaveProperty("unsubscribeUrl");
+    }
     expect(mockUpdateWhere).toHaveBeenCalledOnce();
   });
 

@@ -166,6 +166,8 @@ describe("createInvite", () => {
     expect(mockSendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "invitee@example.com" }),
     );
+    // An invite is transactional: it must not opt in to the List-Unsubscribe headers.
+    expect(mockSendEmail.mock.calls[0]![0]).not.toHaveProperty("unsubscribeUrl");
     expect(mockLogger.info).toHaveBeenCalledWith(
       {
         event: "invite_created",

@@ -27,6 +27,7 @@ import { photoTreatmentRoutes } from "./routes/photo-treatment.routes.js";
 import { libraryRoutes } from "./routes/library.routes.js";
 import { libraryRawRoutes } from "./routes/library-raw.routes.js";
 import { creatorMemberRoutes } from "./routes/creator-members.routes.js";
+import { emailUnsubscribeRoutes } from "./routes/email-unsubscribe.routes.js";
 import { subscriptionRoutes } from "./routes/subscription.routes.js";
 import { webhookRoutes } from "./routes/webhook.routes.js";
 import { merchRoutes } from "./routes/merch.routes.js";
@@ -176,6 +177,8 @@ app.route("/api/auth/mastodon", mastodonAuthRoutes);
 app.route("/api/me", meRoutes);
 app.route("/api/me/creators", meCreatorsRoutes);
 app.route("/api/me/notifications", notificationPreferencesRoutes);
+// Public: the signed token in the request is the only credential (CAN-SPAM opt-out).
+app.route("/api/email", emailUnsubscribeRoutes);
 app.route("/api/uploads", uploadRoutes);
 app.route("/api/tusd", tusdHookRoutes);
 

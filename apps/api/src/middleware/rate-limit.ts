@@ -23,6 +23,8 @@ export const OAUTH_CALLBACK_RATE_LIMIT_MAX = 60;
 export const UPLOAD_RATE_LIMIT_MAX = 300;
 export const CHAT_REST_RATE_LIMIT_MAX = 120;
 export const INVITE_MUTATION_RATE_LIMIT_MAX = 10;
+/** Public unsubscribe endpoint: one click per email, so a burst from one address is abuse. */
+export const EMAIL_UNSUBSCRIBE_RATE_LIMIT_MAX = 30;
 
 // ── Private State ──
 

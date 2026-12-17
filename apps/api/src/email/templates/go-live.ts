@@ -1,10 +1,12 @@
-import { escapeHtml } from "../templates.js";
+import { escapeHtml, formatUnsubscribeFooter } from "../templates.js";
 
 // ── Public Types ──
 
 export interface GoLiveEmailData {
   readonly creatorName: string;
   readonly liveUrl: string;
+  /** Confirmation page behind the "Unsubscribe from all emails" link. */
+  readonly unsubscribeUrl: string;
 }
 
 // ── Public API ──
@@ -15,6 +17,10 @@ export const formatGoLiveEmail = (
 ): { subject: string; html: string; text: string } => {
   const name = escapeHtml(data.creatorName);
   const url = escapeHtml(data.liveUrl);
+  const footer = formatUnsubscribeFooter(
+    `You received this because you follow ${name} on S/NC.`,
+    data.unsubscribeUrl,
+  );
   return {
     subject: `${data.creatorName} is live on S/NC!`,
     html: `
@@ -27,11 +33,9 @@ export const formatGoLiveEmail = (
           Watch now
         </a>
       </p>
-      <p style="color: #666; font-size: 12px; margin-top: 24px;">
-        You received this because you follow ${name} on S/NC.
-      </p>
+      ${footer.html}
     </div>
   `,
-    text: `${data.creatorName} is live on S/NC! Watch now: ${data.liveUrl}`,
+    text: `${data.creatorName} is live on S/NC! Watch now: ${data.liveUrl}\n\n${footer.text}`,
   };
 };

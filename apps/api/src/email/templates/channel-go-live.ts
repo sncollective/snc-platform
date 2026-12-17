@@ -1,10 +1,12 @@
-import { escapeHtml } from "../templates.js";
+import { escapeHtml, formatUnsubscribeFooter } from "../templates.js";
 
 // ── Public Types ──
 
 export interface ChannelGoLiveEmailData {
   readonly channelName: string;
   readonly liveUrl: string;
+  /** Confirmation page behind the "Unsubscribe from all emails" link. */
+  readonly unsubscribeUrl: string;
 }
 
 // ── Public API ──
@@ -15,6 +17,10 @@ export const formatChannelGoLiveEmail = (
 ): { subject: string; html: string; text: string } => {
   const name = escapeHtml(data.channelName);
   const url = escapeHtml(data.liveUrl);
+  const footer = formatUnsubscribeFooter(
+    `You received this because you asked to be notified when ${name} goes live on S/NC.`,
+    data.unsubscribeUrl,
+  );
   return {
     subject: `${data.channelName} is live on S/NC!`,
     html: `
@@ -27,11 +33,9 @@ export const formatChannelGoLiveEmail = (
           Watch now
         </a>
       </p>
-      <p style="color: #666; font-size: 12px; margin-top: 24px;">
-        You received this because you asked to be notified when ${name} goes live on S/NC.
-      </p>
+      ${footer.html}
     </div>
   `,
-    text: `${data.channelName} is live on S/NC! Watch now: ${data.liveUrl}`,
+    text: `${data.channelName} is live on S/NC! Watch now: ${data.liveUrl}\n\n${footer.text}`,
   };
 };

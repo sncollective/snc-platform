@@ -36,6 +36,8 @@ describe("sendOtpEmail", () => {
     expect(payload.subject).toBe("Your S/NC sign-in code");
     expect(payload.html).toContain("123456");
     expect(payload.text).toContain("123456");
+    // A code the recipient just asked for is transactional: no unsubscribe headers.
+    expect(payload).not.toHaveProperty("unsubscribeUrl");
   });
 
   it("sends a password-reset code email (unchanged)", async () => {

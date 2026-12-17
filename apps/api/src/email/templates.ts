@@ -28,6 +28,26 @@ export const escapeHtml = (str: string): string =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+/** Link text of the plain opt-out every marketing email carries. */
+export const UNSUBSCRIBE_LINK_TEXT = "Unsubscribe from all emails";
+
+/**
+ * Footer of a marketing email: why the recipient is being written to, then the plain
+ * "Unsubscribe from all emails" link, in the HTML and the plain-text body alike. One link to
+ * opt out of everything, so no reader has to sign in or walk a preference center.
+ *
+ * @param reasonHtml - The "you received this because" sentence, already HTML-escaped.
+ */
+export const formatUnsubscribeFooter = (
+  reasonHtml: string,
+  unsubscribeUrl: string,
+): { html: string; text: string } => ({
+  html: `<p style="color: #666; font-size: 12px; margin-top: 24px;">
+        ${reasonHtml} <a href="${escapeHtml(unsubscribeUrl)}">${UNSUBSCRIBE_LINK_TEXT}</a>
+      </p>`,
+  text: `${UNSUBSCRIBE_LINK_TEXT}: ${unsubscribeUrl}`,
+});
+
 const display = (value: string | null): string => value ?? STUDIO_INQUIRY_EMAIL_COPY.notProvided;
 
 /** Format a complete inquiry for the trusted internal stakeholder notification email. */

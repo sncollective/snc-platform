@@ -30,6 +30,9 @@ const { route: checkoutCancelRoute } = extractRoute(
 const { route: inviteRoute } = extractRoute(
   () => import("../../../src/routes/invite/$token.js"),
 );
+const { route: unsubscribeRoute } = extractRoute(
+  () => import("../../../src/routes/unsubscribe.js"),
+);
 
 // ── Types ──
 
@@ -83,6 +86,12 @@ describe("auth and utility page metadata", () => {
       head: () => staticHead(inviteRoute)(),
       title: "Accept Invite — S/NC",
       description: "Accept your invite to set up a creator profile or join a creator team on S/NC.",
+    },
+    {
+      page: "unsubscribe",
+      head: () => staticHead(unsubscribeRoute)(),
+      title: "Unsubscribe — S/NC",
+      description: "Confirm that you want to stop receiving every notification email from S/NC.",
     },
   ])(
     "$page page carries its own title, description and Open Graph tags",

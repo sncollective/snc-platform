@@ -30,6 +30,12 @@ const buildLoggerOptions = (cfg: Pick<Config, "LOG_LEVEL">): pino.LoggerOptions 
         "req.body.apiKey",
         "app_id",
         "*.app_id",
+        // Email unsubscribe tokens: a signed token opts its holder out, so it is treated like
+        // a credential wherever it is logged (request body, query string, nested object).
+        "req.body.token",
+        "req.query.token",
+        "*.unsubscribeToken",
+        "unsubscribeToken",
       ],
       censor: "[REDACTED]",
     },

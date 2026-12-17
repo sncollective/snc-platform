@@ -5,6 +5,7 @@ import {
   CHAT_REST_RATE_LIMIT_MAX,
   E2E_AUTH_RATE_LIMIT_MAX,
   E2E_SRS_CALLBACK_RATE_LIMIT_MAX,
+  EMAIL_UNSUBSCRIBE_RATE_LIMIT_MAX,
   getAuthStrictRateLimitMax,
   getScopedRateLimitMax,
   getSrsCallbackRateLimitMax,
@@ -67,6 +68,7 @@ describe("getScopedRateLimitMax", () => {
     ["upload", UPLOAD_RATE_LIMIT_MAX, 300],
     ["chat REST", CHAT_REST_RATE_LIMIT_MAX, 120],
     ["invite mutation", INVITE_MUTATION_RATE_LIMIT_MAX, 10],
+    ["email unsubscribe", EMAIL_UNSUBSCRIBE_RATE_LIMIT_MAX, 30],
   ] as const;
 
   it.each(scopedCaps)("keeps the %s limiter at its documented strict cap", (_name, cap, strict) => {

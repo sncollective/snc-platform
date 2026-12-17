@@ -1,0 +1,42 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--space-2xl) var(--space-md) var(--space-section-fluid);
+  text-align: center;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--font-size-2xl);
+}
+
+.intro {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* Always-mounted live regions: no box of their own, so an empty one takes no space. */
+.region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.region > p {
+  margin: 0;
+}
+
+.progress {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.preferences {
+  margin: 0;
+  font-size: var(--font-size-sm);
+}
