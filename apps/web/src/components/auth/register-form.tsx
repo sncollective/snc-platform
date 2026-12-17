@@ -87,14 +87,11 @@ export function RegisterForm(): React.ReactElement {
   return (
     <>
       <form className={styles.form} onSubmit={handleSubmit} noValidate>
-        <div
-          className={formStyles.serverError}
-          role={serverError ? "alert" : undefined}
-          aria-live="polite"
-          style={serverError ? undefined : { visibility: "hidden" }}
-        >
-          {serverError || "\u00A0"}
-        </div>
+        {serverError && (
+          <div className={formStyles.serverError} role="alert">
+            {serverError}
+          </div>
+        )}
 
         <FormField
           id="register-name"

@@ -9,7 +9,8 @@
 }
 
 .subheading {
-  color: var(--color-text-muted);
+  color: var(--color-text);
+  line-height: 1.65;
   margin: 0 0 var(--space-lg);
   max-width: 60ch;
 }

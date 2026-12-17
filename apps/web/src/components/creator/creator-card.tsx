@@ -13,6 +13,30 @@ export interface CreatorCardProps {
   readonly viewMode?: "grid" | "list";
 }
 
+// ── Private Helpers ──
+
+const MAX_CARD_BIO_LENGTH = 105;
+
+function getCreatorInitials(displayName: string): string {
+  const words = displayName
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase();
+  return `${words[0]![0] ?? ""}${words[words.length - 1]![0] ?? ""}`.toUpperCase();
+}
+
+function truncateBioOnWord(bio: string, maxLength = MAX_CARD_BIO_LENGTH): string {
+  const normalized = bio.trim().replace(/\s+/g, " ");
+  if (normalized.length <= maxLength) return normalized;
+
+  const sliced = normalized.slice(0, maxLength);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const boundary = lastSpace > Math.floor(maxLength * 0.5) ? sliced.slice(0, lastSpace) : sliced;
+  return `${boundary.replace(/[\s,.;:–-]+$/, "")}…`;
+}
+
 // ── Public API ──
 
 /** Render a creator in grid card or list row format with avatar, display name, bio, and content count. */
@@ -20,8 +44,12 @@ export function CreatorCard({ creator, viewMode = "grid" }: CreatorCardProps): R
   const avatarSrc = creator.avatar?.src ?? creator.avatarUrl;
   const avatarSrcSet = creator.avatar?.srcSet ?? null;
   const creatorSlug = creator.handle ?? creator.id;
+  const initials = getCreatorInitials(creator.displayName);
 
-  const postLabel = `${creator.contentCount} ${creator.contentCount === 1 ? "post" : "posts"}`;
+  const postLabel =
+    creator.contentCount === 0
+      ? "No posts yet"
+      : `${creator.contentCount} ${creator.contentCount === 1 ? "post" : "posts"}`;
 
   const subscribedBadge = creator.isSubscribed ? (
     <span className={styles.subscribedStar} aria-label="Subscribed">
@@ -43,6 +71,7 @@ export function CreatorCard({ creator, viewMode = "grid" }: CreatorCardProps): R
               alt={`${creator.displayName} avatar`}
               className={styles.listAvatar!}
               placeholderClassName={styles.listAvatarPlaceholder!}
+              placeholderContent={initials}
               loading="lazy"
               width={40}
               height={40}
@@ -91,6 +120,7 @@ export function CreatorCard({ creator, viewMode = "grid" }: CreatorCardProps): R
             alt={`${creator.displayName} avatar`}
             className={styles.avatar!}
             placeholderClassName={styles.avatarPlaceholder!}
+            placeholderContent={initials}
             loading="lazy"
             width={80}
             height={80}
@@ -103,7 +133,7 @@ export function CreatorCard({ creator, viewMode = "grid" }: CreatorCardProps): R
             {subscribedBadge}
           </h3>
           {creator.bio && (
-            <p className={styles.bio}>{creator.bio}</p>
+            <p className={styles.bio}>{truncateBioOnWord(creator.bio)}</p>
           )}
           <span className={styles.contentCount}>
             {postLabel}

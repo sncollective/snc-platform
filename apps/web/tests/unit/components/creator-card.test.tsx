@@ -44,12 +44,38 @@ describe("CreatorCard", () => {
     );
   });
 
-  it("renders placeholder when avatarUrl is null", () => {
-    const creator = makeMockCreatorListItem({ avatarUrl: null });
+  it("renders decorative initials monogram when avatarUrl is null", () => {
+    const creator = makeMockCreatorListItem({
+      displayName: "Animal Future",
+      avatarUrl: null,
+    });
+
+    const { container } = render(<CreatorCard creator={creator} />);
+
+    expect(screen.queryByRole("img")).toBeNull();
+    const monogram = container.querySelector('[aria-hidden="true"]');
+    expect(monogram).toHaveTextContent("AF");
+  });
+
+  it("renders 'No posts yet' when contentCount is 0", () => {
+    const creator = makeMockCreatorListItem({ contentCount: 0 });
 
     render(<CreatorCard creator={creator} />);
 
-    expect(screen.queryByRole("img")).toBeNull();
+    expect(screen.getByText("No posts yet")).toBeInTheDocument();
+    expect(screen.queryByText("0 posts")).toBeNull();
+  });
+
+  it("truncates long bios on word boundaries without mid-word breaks", () => {
+    const creator = makeMockCreatorListItem({
+      bio: "Electronic and ambient music producer exploring the intersection of sound design and generative art. Co-op founding member.",
+    });
+
+    render(<CreatorCard creator={creator} />);
+
+    const bio = screen.getByText(/Electronic and ambient music producer/);
+    expect(bio.textContent).not.toContain("Co-o…");
+    expect(bio.textContent?.endsWith("…")).toBe(true);
   });
 
   it("renders content count with plural form", () => {

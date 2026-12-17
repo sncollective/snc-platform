@@ -47,7 +47,18 @@
 .avatarPlaceholder {
   width: 100%;
   height: 100%;
-  background: linear-gradient(135deg, var(--color-bg) 0%, var(--color-border) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg-input);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  user-select: none;
 }
 
 /* ── Info Section ── */
@@ -71,11 +82,9 @@
 .bio {
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
-  line-height: 1.4;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+  word-break: normal;
   margin: 0;
 }
 
@@ -153,7 +162,18 @@
 .listAvatarPlaceholder {
   width: 100%;
   height: 100%;
-  background: linear-gradient(135deg, var(--color-bg) 0%, var(--color-border) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-bg-input);
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  user-select: none;
 }
 
 .listDisplayName {

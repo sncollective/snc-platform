@@ -29,6 +29,7 @@ export function RecentContent({ items }: RecentContentProps): React.ReactElement
               <ContentCard
                 item={items[0]!}
                 itemVoice={resolveContentItemVoice(items[0]!.type)}
+                featured
               />
             </div>
           )}

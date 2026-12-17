@@ -8,8 +8,10 @@
 }
 
 .heading {
-  margin-bottom: var(--space-xl);
-  text-align: center;
+  width: 100%;
+  max-width: 400px;
+  margin-bottom: var(--space-lg);
+  text-align: left;
 }
 
 .form {

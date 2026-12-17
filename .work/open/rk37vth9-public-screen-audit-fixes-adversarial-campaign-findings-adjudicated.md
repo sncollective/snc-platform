@@ -31,8 +31,8 @@ adjudication. Screenshots in /tmp/screens (regenerable via the harness).
 - [x] Mobile channel selector wrapping: resolved (`flex-wrap: wrap` + full-width `.channelControl`, verified in 390px BEFORE capture).
 
 **Press page:**
-- [ ] Light hero: title + location + banner credit over dark scrim / variable imagery — use `--color-on-media` / `--color-on-media-muted` ink, accent bar punctuation on location, and ensure banner photo credit sits above the scrim.
-- [ ] Duplicate full-PDF actions (floating `PressDownloadAction` pin + contact-section link, both `fullPressPdfUrl`) — remove redundant floating pin; keep one grouped pair in `PressFooter` (primary filled Full Press PDF + secondary outlined One-Sheet PDF).
+- [x] Light hero: title + location + banner credit over dark scrim / variable imagery — use `--color-on-media` / `--color-on-media-muted` ink, accent bar punctuation on location, and ensure banner photo credit sits above the scrim.
+- [x] Duplicate full-PDF actions (floating `PressDownloadAction` pin + contact-section link, both `fullPressPdfUrl`) — remove redundant floating pin; keep one grouped pair in `PressFooter` (primary filled Full Press PDF + secondary outlined One-Sheet PDF).
 
 **Studio:** dark-mode body legibility (small Newsreader faint on indigo cards) + mobile line-height/density polish.
 
@@ -47,8 +47,8 @@ adjudication. Screenshots in /tmp/screens (regenerable via the harness).
 
 ## Tool follow-ups (harness)
 
-- [ ] Authed-surface captures (`--storage-state <path>` in `apps/e2e/scripts/capture-screens.mjs`).
-- [ ] State captures (`--states` in `apps/e2e/scripts/capture-screens.mjs` for focused-field and invalid-submit states on `/login` and `/register`).
+- [x] Authed-surface captures (`--storage-state <path>` in `apps/e2e/scripts/capture-screens.mjs`).
+- [x] State captures (`--states` in `apps/e2e/scripts/capture-screens.mjs` for focused-field and invalid-submit states on `/login` and `/register`).
 
 ## Acceptance
 

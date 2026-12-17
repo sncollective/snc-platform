@@ -235,12 +235,7 @@ export function ListenSection({
   );
 }
 
-/** Render the fixed full-kit download action used by both templates. */
-export function PressDownloadAction({ fullPressPdfUrl }: Pick<PressTemplateProps, "fullPressPdfUrl">): React.ReactElement {
-  return <a className={styles.downloadPin} href={fullPressPdfUrl} download>Full press PDF ↓</a>;
-}
-
-/** Render press contact and distinct full-kit and one-sheet downloads. */
+/** Render press contact and grouped primary full-kit + secondary one-sheet downloads. */
 export function PressFooter({
   email,
   bookingEmail,
@@ -267,7 +262,7 @@ export function PressFooter({
         {photographyCredits ? <span className={styles.photoCredits}>Photography: {photographyCredits}</span> : null}
       </div>
       <div className={styles.pdfActions}>
-        <a className={styles.pdf} href={fullPressPdfUrl} download>Download full press PDF ↓</a>
+        <a className={styles.pdfPrimary} href={fullPressPdfUrl} download>Download full press PDF ↓</a>
         <a className={styles.pdf} href={oneSheetUrl} download>Download one-sheet PDF ↓</a>
       </div>
     </footer>

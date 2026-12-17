@@ -21,9 +21,9 @@
 .subheading {
   font-family: var(--font-body);
   font-size: var(--font-size-base);
-  color: var(--color-text-muted);
+  color: var(--color-text);
   margin: 0;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 @media (min-width: 768px) {

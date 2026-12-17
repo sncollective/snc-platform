@@ -13,6 +13,7 @@
 }
 
 .input {
+  min-height: 44px;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-input);
   border: 1px solid var(--color-border);
@@ -20,12 +21,17 @@
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: var(--font-size-base);
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, background 0.15s;
 }
 
 .input:focus {
   border-color: var(--color-focus);
-  outline: none;
+}
+
+.input:focus-visible {
+  border-color: var(--color-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .textarea {
@@ -36,16 +42,22 @@
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: var(--font-size-base);
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, background 0.15s;
   resize: vertical;
 }
 
 .textarea:focus {
   border-color: var(--color-focus);
-  outline: none;
+}
+
+.textarea:focus-visible {
+  border-color: var(--color-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .select {
+  min-height: 44px;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-input);
   border: 1px solid var(--color-border);
@@ -53,16 +65,22 @@
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: var(--font-size-base);
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, background 0.15s;
 }
 
 .select:focus {
   border-color: var(--color-focus);
-  outline: none;
+}
+
+.select:focus-visible {
+  border-color: var(--color-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .inputError {
   border-color: var(--color-error);
+  background: var(--color-error-bg);
 }
 
 .fieldError {
@@ -96,6 +114,7 @@
 }
 
 .submitButton {
+  min-height: 44px;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-accent);
   color: var(--color-on-accent);
@@ -112,7 +131,20 @@
   background: var(--color-accent-hover);
 }
 
+.submitButton:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 .submitButton:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+@media (max-width: 767px) {
+  .input,
+  .select,
+  .submitButton {
+    min-height: 46px;
+  }
 }

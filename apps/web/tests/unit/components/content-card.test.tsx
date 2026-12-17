@@ -231,4 +231,19 @@ describe("ContentCard", () => {
 
     expect(screen.getByText("POST")).toBeInTheDocument();
   });
+
+  it("renders excerpt and type CTA when featured is true", () => {
+    mockFormatRelativeDate.mockReturnValue("1d ago");
+    const item = makeMockFeedItem({
+      type: "audio",
+      description: "Live studio session recorded with local musicians in Fort Collins.",
+    });
+
+    render(<ContentCard item={item} featured />);
+
+    expect(
+      screen.getByText("Live studio session recorded with local musicians in Fort Collins."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Listen →")).toBeInTheDocument();
+  });
 });

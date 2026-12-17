@@ -18,26 +18,57 @@ const TYPE_BADGE_CLASSES: Record<FeedItem["type"], string> = {
   written: styles.badgeWritten!,
 };
 
+const FEATURED_CTA_LABELS: Record<FeedItem["type"], string> = {
+  video: "Watch →",
+  audio: "Listen →",
+  written: "Read →",
+};
+
+const MAX_EXCERPT_LENGTH = 180;
+
+function extractFeaturedExcerpt(item: FeedItem): string | null {
+  const raw = item.description?.trim() || item.body?.trim() || "";
+  if (!raw) return null;
+
+  const plain = raw
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_`~]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (!plain) return null;
+  if (plain.length <= MAX_EXCERPT_LENGTH) return plain;
+
+  const sliced = plain.slice(0, MAX_EXCERPT_LENGTH);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const boundary = lastSpace > Math.floor(MAX_EXCERPT_LENGTH * 0.5) ? sliced.slice(0, lastSpace) : sliced;
+  return `${boundary.replace(/[\s,.;:–-]+$/, "")}…`;
+}
+
 // ── Public Types ──
 
 export interface ContentCardProps {
   readonly item: FeedItem;
   readonly itemVoice?: ShowcaseItemVoice;
+  readonly featured?: boolean;
 }
 
 // ── Public API ──
 
-export function ContentCard({ item, itemVoice }: ContentCardProps): React.ReactElement {
+export function ContentCard({ item, itemVoice, featured = false }: ContentCardProps): React.ReactElement {
   const thumbnailSrc = item.thumbnail?.src ?? item.thumbnailUrl;
   const thumbnailSrcSet = item.thumbnail?.srcSet ?? null;
   const thumbnailSizes = item.thumbnail?.sizes ?? null;
 
   const badgeClass = TYPE_BADGE_CLASSES[item.type];
   const hasThumbnail = thumbnailSrc !== null;
+  const featuredExcerpt = featured ? extractFeaturedExcerpt(item) : null;
 
   const cardClass = clsx(
     styles.card,
     !hasThumbnail && styles.cardNoThumbnail,
+    featured && styles.cardFeatured,
     itemVoice !== undefined && styles.showcaseItem,
   );
   const voiceStyle = itemVoice === undefined ? undefined : itemUnitStyle(itemVoice);
@@ -78,9 +109,17 @@ export function ContentCard({ item, itemVoice }: ContentCardProps): React.ReactE
       )}
       <div className={styles.info}>
         <h3 className={styles.title}>{item.title}</h3>
-        <span className={styles.creator}>{item.creatorName}</span>
-        {item.publishedAt && (
-          <RelativeTime dateTime={item.publishedAt} className={styles.date} />
+        <div className={featured ? styles.featuredMeta : styles.meta}>
+          <span className={styles.creator}>{item.creatorName}</span>
+          {item.publishedAt && (
+            <RelativeTime dateTime={item.publishedAt} className={styles.date} />
+          )}
+        </div>
+        {featuredExcerpt && (
+          <p className={styles.excerpt}>{featuredExcerpt}</p>
+        )}
+        {featured && (
+          <span className={styles.featuredCta}>{FEATURED_CTA_LABELS[item.type]}</span>
         )}
       </div>
     </>

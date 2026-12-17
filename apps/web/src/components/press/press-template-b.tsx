@@ -7,7 +7,6 @@ import {
   ListenSection,
   LiveDatesSection,
   MembersSection,
-  PressDownloadAction,
   PressFooter,
   QuotesSection,
   PressHero,
@@ -20,7 +19,6 @@ export function PressTemplateB(props: PressTemplateProps): React.ReactElement {
   const { creator, content, fullPressPdfUrl, oneSheetUrl, liveDates } = props;
   return (
     <div className={styles.template} data-press-template="B">
-      <PressDownloadAction fullPressPdfUrl={fullPressPdfUrl} />
       <PressHero creator={creator} content={content} />
       <article className={styles.editorial}>
         <AboutSection content={content} />

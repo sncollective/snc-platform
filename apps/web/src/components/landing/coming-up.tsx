@@ -18,11 +18,11 @@ export interface ComingUpProps {
 export function ComingUp({ events, onToggleRemind, remindingEventId }: ComingUpProps): React.ReactElement {
   if (events.length === 0) {
     return (
-      <section className={sectionStyles.section}>
+      <section className={styles.compactSection}>
         <h2 className={sectionStyles.heading}>Coming Up</h2>
-        <div className={sectionStyles.empty}>
-          <Calendar size={32} aria-hidden="true" />
-          <p>No upcoming events — stay tuned!</p>
+        <div className={styles.emptyBand}>
+          <Calendar size={18} aria-hidden="true" className={styles.emptyIcon} />
+          <p className={styles.emptyText}>No upcoming events — stay tuned!</p>
         </div>
       </section>
     );

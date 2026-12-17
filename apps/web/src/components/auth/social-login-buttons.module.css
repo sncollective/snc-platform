@@ -36,6 +36,7 @@
 }
 
 .button {
+  min-height: 44px;
   padding: var(--space-sm) var(--space-md);
   background: var(--color-bg-input);
   color: var(--color-text);
@@ -51,4 +52,15 @@
 .button:hover {
   border-color: var(--color-accent);
   background: var(--color-bg-elevated, var(--color-bg-input));
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 767px) {
+  .button {
+    min-height: 46px;
+  }
 }

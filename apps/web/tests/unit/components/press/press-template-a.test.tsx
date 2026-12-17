@@ -25,6 +25,7 @@ describe("PressTemplateA", () => {
       "href",
       "/api/creators/creator-1/press/one-sheet.pdf",
     );
+    expect(screen.queryByRole("link", { name: "Full press PDF ↓" })).toBeNull();
   });
 
   it("keeps a text-only hero and collapses every absent image wrapper", () => {

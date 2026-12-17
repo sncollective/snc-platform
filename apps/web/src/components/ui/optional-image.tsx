@@ -14,6 +14,8 @@ export interface OptionalImageProps {
   readonly srcSet?: string | null;
   /** Sizes attribute for width-descriptor srcSet. */
   readonly sizes?: string | null;
+  /** Optional decorative content rendered inside the fallback placeholder. */
+  readonly placeholderContent?: React.ReactNode;
 }
 
 // ── Public API ──
@@ -35,6 +37,7 @@ export function OptionalImage({
   height,
   srcSet,
   sizes,
+  placeholderContent,
 }: OptionalImageProps): React.ReactElement {
   if (src) {
     return (
@@ -52,5 +55,12 @@ export function OptionalImage({
     );
   }
 
-  return <div className={placeholderClassName} />;
+  return (
+    <div
+      className={placeholderClassName}
+      aria-hidden={placeholderContent ? "true" : undefined}
+    >
+      {placeholderContent}
+    </div>
+  );
 }
