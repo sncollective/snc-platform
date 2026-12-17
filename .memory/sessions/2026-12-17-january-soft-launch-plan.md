@@ -9,11 +9,11 @@ Public website + Animal Future press kit & show dates + live-show fan capture (`
 ## Already Shipped (2026-12-17)
 
 - [x] **S/NC Studio client interest intake form and stakeholder inbox** (`0rtgd4b6`, `closed/done`, pushed to `main`) — standalone `/studio/inquire`, Postgres `studio_inquiries`, abuse-hardened emails, `/studio/inquiries` stakeholder/admin triage inbox, restored preamble & free-demo copy.
+- [x] **Events integration — pull show data from Bandsintown as source of truth** (`98jhcbsv`, `closed/done`, pushed to `main`) — per-creator encrypted API key + optional `BANDSINTOWN_APP_ID` fallback, SSRF-pinned client, fenced Postgres sync, Press Live Dates, Creator profile shows, Landing *Coming Up* merge, and Manage Calendar UI.
 - [x] **Site-wide public copy pass prep packet** (`13wwh50d`, `operator/waiting`) — audited every public route, standing page, fan-capture step, and outbound email; rendered stakeholder review packet in `.memory/scratchpad/snc-site-copy-review.{html,png,pdf}`.
 
 ## Tier A — Agent-Runnable Pre-Launch Pickups
 
-- [ ] **Events integration — pull show data from Bandsintown as source of truth** (`98jhcbsv`, `dev/backlog`) — server-fetch + cache Bandsintown public artist-events API (`app_id`), reusable across press pages, creator profiles, and landing *Coming Up* so bands enter shows once.
 - [ ] **Marketing emails: List-Unsubscribe + List-Unsubscribe-Post headers** (`1cytkwxh`, `dev/backlog`) — RFC 8058 one-click unsubscribe + CAN-SPAM compliance for Gmail/Yahoo deliverability on go-live / new-content / marketing emails.
 - [ ] **Align logged-in one-tap join and notify consent copy with `consent_text_version`** (`z54syg5y`, `dev/backlog`) — ensure logged-in consent UI matches the exact stored `CONSENT_TEXT_REGISTRY` string.
 - [ ] **Clear the critical and high dependency advisories** (`axb5sd2g`, `dev/backlog`) — clear `bun audit --audit-level=high` before cutting the soft-launch release.
@@ -33,6 +33,7 @@ Public website + Animal Future press kit & show dates + live-show fan capture (`
 - [ ] **Select empty-state pattern direction for production rollout** (`wsxzze9d`, `operator/waiting`) — review `.mockups/design-system/empty-states/index.html` to unblock `pxpbjnh2`.
 - [ ] **Pre-prod copy pass and sign-off: S/NC Studio client interest intake form** (`x10hvbyq`, `operator/waiting`) — finalize `/studio/inquire` copy, confirmation email, `/privacy` inquiry retention/deletion section + `PRIVACY_POLICY_VERSION` bump, and live SMTP test.
 - [ ] **Site-wide public copy pass and brand-voice QA** (`13wwh50d`, `operator/waiting`) — settle `/privacy`, `/emissions` draft wording, `/` hero, `/join/$handle` explainer, co-op terminology, `FEATURE_LABELS` contradictions, and canonical domain (`s-nc.org` vs. `snc.coop`).
+- [ ] **Prod verification: connect Animal Future Bandsintown API key and verify show sync** (`dw6y6dy6`, `operator/waiting`) — generate Animal Future's per-artist Bandsintown API key, connect under `/creators/animal-future/manage/calendar`, and verify live shows on Press, Creator profile, and Landing *Coming Up*.
 - [ ] **Prod verification: SMTP relay, invites, show OTP, and follower notifications** (`2f9mb9mq`, `operator/waiting`).
 - [ ] **UAT release/0.4.1 on Demo and ship to Production** (`k4gxetfq`, `operator/waiting`) — or roll forward into the January soft-launch release tag.
 - [ ] *(Optional when studio assets are ready)* **Studio Landing Page Polish and Content Details** (`rzec0bke`, `dev/backlog`) — human-authored `/studio` marketing copy and studio photography; `/studio/inquire` already launches independently.
