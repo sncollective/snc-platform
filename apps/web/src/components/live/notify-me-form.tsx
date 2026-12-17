@@ -111,11 +111,16 @@ export function NotifyMeForm({
   }
 
   if (isLoggedIn) {
+    const consentId = `notify-authed-consent-${channelId}`;
     return (
       <div className={styles.form}>
+        <p id={consentId} className={styles.consent}>
+          {NOTIFY_CONSENT_TEXT}
+        </p>
         <button
           type="button"
           className={styles.submit}
+          aria-describedby={consentId}
           onClick={() => void handleOneClick()}
           disabled={busy}
         >

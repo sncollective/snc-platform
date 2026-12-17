@@ -299,7 +299,22 @@ function AuthedJoinStep({
   return (
     <div className={styles.step}>
       <p className={styles.lead}>Follow {displayName} and we'll keep you in the loop.</p>
-      <button type="button" className={styles.submit} onClick={onJoin} disabled={busy}>
+      <p id="authed-join-consent" className={styles.consent}>
+        <span>
+          {JOIN_CONSENT_TEXT.beforePrivacyPolicyLink}
+          <a href="/privacy" target="_blank" rel="noopener noreferrer">
+            {JOIN_CONSENT_TEXT.privacyPolicyLinkText}
+          </a>
+          {JOIN_CONSENT_TEXT.afterPrivacyPolicyLink}
+        </span>
+      </p>
+      <button
+        type="button"
+        className={styles.submit}
+        aria-describedby="authed-join-consent"
+        onClick={onJoin}
+        disabled={busy}
+      >
         {busy ? "…" : `Follow ${displayName}`}
       </button>
       {error && <p className={styles.error}>{error}</p>}

@@ -198,11 +198,22 @@ describe("Join flow", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 
-  it("authed visitor short-circuits to one-tap follow", async () => {
+  it("authed visitor short-circuits to one-tap follow with exact consent copy", async () => {
     mockUseSession.mockReturnValue({ data: { user: { id: "u1" } }, isPending: false });
     render(<JoinPage />);
 
-    await userEvent.click(screen.getByRole("button", { name: /Follow The Band/ }));
+    const consentText = CONSENT_TEXT_REGISTRY[CURRENT_JOIN_CONSENT_TEXT_VERSION];
+    const expectedCopy =
+      `${consentText.beforePrivacyPolicyLink}${consentText.privacyPolicyLinkText}${consentText.afterPrivacyPolicyLink}`;
+    const followButton = screen.getByRole("button", { name: /Follow The Band/ });
+    const describedById = followButton.getAttribute("aria-describedby");
+    expect(describedById).toBe("authed-join-consent");
+    expect(document.getElementById(describedById!)?.textContent).toBe(expectedCopy);
+
+    const privacyLink = screen.getByRole("link", { name: consentText.privacyPolicyLinkText });
+    expect(privacyLink).toHaveAttribute("href", "/privacy");
+
+    await userEvent.click(followButton);
     await waitFor(() =>
       expect(mockApiMutate).toHaveBeenCalledWith("/api/join/c1/complete", {
         body: {

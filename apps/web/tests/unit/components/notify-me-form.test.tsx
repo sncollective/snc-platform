@@ -41,13 +41,16 @@ const renderForm = () =>
   render(<NotifyMeForm channelId="ch-1" channelName="S/NC TV" />);
 
 describe("NotifyMeForm", () => {
-  it("logged-in: one-click subscribe calls the API and confirms", async () => {
+  it("logged-in: one-click subscribe displays exact consent copy, calls the API, and confirms", async () => {
     mockUseSession.mockReturnValue({ data: { user: { id: "u1" } } });
     renderForm();
 
-    await userEvent.click(
-      screen.getByRole("button", { name: /Notify me when S\/NC TV is live/ }),
-    );
+    const expectedCopy = CONSENT_TEXT_REGISTRY[CURRENT_NOTIFY_CONSENT_TEXT_VERSION].text;
+    const button = screen.getByRole("button", { name: /Notify me when S\/NC TV is live/ });
+    expect(button).toHaveAccessibleDescription(expectedCopy);
+    expect(screen.getByText(expectedCopy)).toBeInTheDocument();
+
+    await userEvent.click(button);
 
     await waitFor(() =>
       expect(mockApiMutate).toHaveBeenCalledWith(
