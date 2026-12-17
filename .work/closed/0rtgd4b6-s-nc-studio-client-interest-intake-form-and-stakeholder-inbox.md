@@ -2,11 +2,11 @@
 id: "0rtgd4b6-s-nc-studio-client-interest-intake-form-and-stakeholder-inbox"
 title: "S/NC Studio client interest intake form and stakeholder inbox"
 created: "2026-12-17T14:34:50Z"
-updated: "2026-12-17T14:52:23Z"
+updated: "2026-12-17T15:44:56Z"
 workflow: "dev"
 tags: ["design-review","security"]
 surfaces: ["code","schema","api","ui","docs"]
-stage: "implementing"
+stage: "done"
 kind: "feature"
 domain: ["studio"]
 ---
