@@ -2,9 +2,9 @@
 id: "98jhcbsv-events-integration-pull-show-data-from-bandsintown-as-source-of-truth"
 title: "Events integration — pull show data from Bandsintown as source of truth"
 created: "2026-12-01T01:07:44Z"
-updated: "2026-12-17T18:22:31Z"
+updated: "2026-12-17T20:31:11Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["calendar","creators","press"]
 kind: "feature"
 tags: ["design-review","security"]
