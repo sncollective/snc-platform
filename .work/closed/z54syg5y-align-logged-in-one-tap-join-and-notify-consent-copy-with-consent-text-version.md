@@ -2,10 +2,10 @@
 id: "z54syg5y-align-logged-in-one-tap-join-and-notify-consent-copy-with-consent-text-version"
 title: "Align logged-in one-tap join and notify consent copy with consent_text_version"
 created: "2026-12-16T15:52:31Z"
-updated: "2026-12-17T21:41:39Z"
+updated: "2026-12-17T21:50:06Z"
 workflow: "dev"
 tags: ["security","review","integration"]
-stage: "implementing"
+stage: "done"
 domain: ["community"]
 surfaces: ["ui","api"]
 kind: "story"

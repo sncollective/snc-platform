@@ -10,12 +10,12 @@ Public website + Animal Future press kit & show dates + live-show fan capture (`
 
 - [x] **S/NC Studio client interest intake form and stakeholder inbox** (`0rtgd4b6`, `closed/done`, pushed to `main`) — standalone `/studio/inquire`, Postgres `studio_inquiries`, abuse-hardened emails, `/studio/inquiries` stakeholder/admin triage inbox, restored preamble & free-demo copy.
 - [x] **Events integration — pull show data from Bandsintown as source of truth** (`98jhcbsv`, `closed/done`, pushed to `main`) — per-creator encrypted API key + optional `BANDSINTOWN_APP_ID` fallback, SSRF-pinned client, fenced Postgres sync, Press Live Dates, Creator profile shows, Landing *Coming Up* merge, and Manage Calendar UI.
-- [x] **Marketing emails: List-Unsubscribe + List-Unsubscribe-Post headers** (`1cytkwxh`, `closed/done`) — RFC 8058 one-click headers, HKDF/HMAC-SHA256 90-day stateless tokens, public `POST`/`GET /api/email/unsubscribe`, plain email footers on marketing templates, and zero-login `/unsubscribe` page.
+- [x] **Marketing emails: List-Unsubscribe + List-Unsubscribe-Post headers** (`1cytkwxh`, `closed/done`, pushed to `main`) — RFC 8058 one-click headers, HKDF/HMAC-SHA256 90-day stateless tokens, public `POST`/`GET /api/email/unsubscribe`, plain email footers on marketing templates, and zero-login `/unsubscribe` page.
+- [x] **Align logged-in one-tap join and notify consent copy with `consent_text_version`** (`z54syg5y`, `closed/done`) — Option A exact `CONSENT_TEXT_REGISTRY` copy + `/privacy` link + `aria-describedby` on logged-in `/join/$handle` and `NotifyMeForm`, plus real-Postgres `consent_log.consent_text_version` integration tests.
 - [x] **Site-wide public copy pass prep packet** (`13wwh50d`, `operator/waiting`) — audited every public route, standing page, fan-capture step, and outbound email; rendered stakeholder review packet in `.memory/scratchpad/snc-site-copy-review.{html,png,pdf}`.
 
 ## Tier A — Agent-Runnable Pre-Launch Pickups
 
-- [ ] **Align logged-in one-tap join and notify consent copy with `consent_text_version`** (`z54syg5y`, `dev/backlog`) — ensure logged-in consent UI matches the exact stored `CONSENT_TEXT_REGISTRY` string.
 - [ ] **Clear the critical and high dependency advisories** (`axb5sd2g`, `dev/backlog`) — clear `bun audit --audit-level=high` before cutting the soft-launch release.
 - [ ] **Public screen audit fixes** (`rk37vth9`, `dev/backlog`) + **Empty-state pattern rollout** (`pxpbjnh2`, blocked on operator decision `wsxzze9d`) — press light-hero contrast & duplicate PDF links, dark-mode studio contrast, monogram avatars, home card balance, mobile auth alignment, and intentional empty states.
 - [ ] **Creator Studio photo-treatment workflow, interactive subject picker, and composable asset export** (`64y40abe`, `open/designing`) — final child of the Animal Future rembg/printmaking pipeline (`hjd3trga`; pairs with operator LXC provisioning `grc1hgaw`).
