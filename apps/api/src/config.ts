@@ -104,6 +104,12 @@ export const ENV_SCHEMA = z.object({
   // Media processing
   MEDIA_TEMP_DIR: z.string().default("/tmp/snc-media"),
   MEDIA_FFMPEG_CONCURRENCY: z.coerce.number().int().min(1).default(2),
+  // Authenticated API-to-LXC photo-treatment bridge (optional until configured).
+  PHOTO_WORKER_URL: z.string().url().optional(),
+  PHOTO_WORKER_SECRET: z.string().min(32).optional(),
+  PHOTO_WORKER_ALLOW_INSECURE_HTTP: z.string().default("false").transform((value) => value === "true"),
+  PHOTO_WORKER_WALL_SECONDS: z.coerce.number().int().min(10).max(600).default(120),
+  PHOTO_WORKER_LOCK_TIMEOUT_S: z.coerce.number().int().min(0).max(300).default(30),
   // Phase 11: ActivityPub federation (off by default — domain must be configured)
   FEDERATION_DOMAIN: z.string().min(1).default("s-nc.org"),
   FEATURE_FEDERATION: z
@@ -111,6 +117,35 @@ export const ENV_SCHEMA = z.object({
     .default("false")
     .transform((v) => v === "true"),
 }).superRefine((cfg, ctx) => {
+  if (cfg.PHOTO_WORKER_URL && !cfg.PHOTO_WORKER_SECRET) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["PHOTO_WORKER_SECRET"],
+      message: "PHOTO_WORKER_SECRET is required when PHOTO_WORKER_URL is set",
+    });
+  }
+  if (cfg.PHOTO_WORKER_LOCK_TIMEOUT_S >= cfg.PHOTO_WORKER_WALL_SECONDS) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["PHOTO_WORKER_LOCK_TIMEOUT_S"],
+      message: "PHOTO_WORKER_LOCK_TIMEOUT_S must be less than PHOTO_WORKER_WALL_SECONDS",
+    });
+  }
+  if (cfg.PHOTO_WORKER_URL) {
+    const workerUrl = new URL(cfg.PHOTO_WORKER_URL);
+    const localHttp = ["127.0.0.1", "localhost", "::1"].includes(workerUrl.hostname)
+      && cfg.NODE_ENV !== "production";
+    if (workerUrl.protocol !== "https:" && !localHttp
+      && !(cfg.NODE_ENV === "production" && cfg.PHOTO_WORKER_ALLOW_INSECURE_HTTP
+        && workerUrl.protocol === "http:")) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PHOTO_WORKER_URL"],
+        message: "PHOTO_WORKER_URL requires HTTPS except local development or an explicit encrypted-LAN HTTP opt-in",
+      });
+    }
+  }
+
   // SRS callback authentication fails open only in development, so this gate
   // keys on "not development" rather than on production like the two below:
   // an unset NODE_ENV (the default under node and bun), `staging` and `test`

@@ -21,6 +21,13 @@ import { orchestrator } from "../routes/playout-channels.init.js";
 import { writeConfigOnly, waitForHealth } from "../services/liquidsoap-config.js";
 import { ensureBroadcastEditorialConfig } from "../services/editorial-config.js";
 import { JOB_QUEUES } from "./queue-names.js";
+import {
+  handlePhotoDeadLetter,
+  handlePhotoSegment,
+  handlePhotoTreat,
+} from "./handlers/photo-treatment.js";
+import { photoQueueOptions } from "../services/photo-treatment.js";
+import { probePhotoWorker } from "../services/photo-treatment-bridge.js";
 
 // ── Public API ──
 
@@ -30,6 +37,42 @@ import { JOB_QUEUES } from "./queue-names.js";
  */
 export const registerWorkers = async (boss: PgBoss): Promise<void> => {
   const concurrency = config.MEDIA_FFMPEG_CONCURRENCY;
+
+  // The dead-letter queue must exist before either photo queue references it.
+  await boss.createQueue(JOB_QUEUES.PHOTO_DEAD_LETTER, {
+    retryLimit: 0,
+    expireInSeconds: 60,
+    deleteAfterSeconds: 60 * 60 * 24 * 30,
+  });
+  const photoOptions = photoQueueOptions();
+  for (const queue of [JOB_QUEUES.PHOTO_SEGMENT, JOB_QUEUES.PHOTO_TREAT] as const) {
+    await boss.createQueue(queue, {
+      ...photoOptions,
+      deleteAfterSeconds: 60 * 60 * 24 * 7,
+    });
+    // createQueue is ON CONFLICT DO NOTHING; updateQueue makes env timing
+    // changes effective on existing deployments as well.
+    await boss.updateQueue(queue, {
+      ...photoOptions,
+      deleteAfterSeconds: 60 * 60 * 24 * 7,
+    });
+  }
+  await boss.work(JOB_QUEUES.PHOTO_SEGMENT, { localConcurrency: 1 }, (jobs) =>
+    handlePhotoSegment(jobs as [Parameters<typeof handlePhotoSegment>[0][0]], boss));
+  await boss.work(JOB_QUEUES.PHOTO_TREAT, { localConcurrency: 1 }, (jobs) =>
+    handlePhotoTreat(jobs as [Parameters<typeof handlePhotoTreat>[0][0]], boss));
+  await boss.work(JOB_QUEUES.PHOTO_DEAD_LETTER, { localConcurrency: 1 }, (jobs) =>
+    handlePhotoDeadLetter(jobs as [Parameters<typeof handlePhotoDeadLetter>[0][0]]));
+  if (config.PHOTO_WORKER_URL) {
+    try {
+      await probePhotoWorker(config);
+    } catch (error) {
+      rootLogger.warn(
+        { error: error instanceof Error ? error.message : String(error) },
+        "Photo worker is configured but its initial health probe failed",
+      );
+    }
+  }
 
   // Create queues with per-queue options
   await boss.createQueue(JOB_QUEUES.PROBE_CODEC, {

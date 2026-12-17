@@ -55,6 +55,21 @@ describe("createRootLogger", () => {
     expect(parsed.req.headers.cookie).toBe("[REDACTED]");
   });
 
+  it("redacts photo-worker authentication headers", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({ req: { headers: {
+      "x-photo-worker-signature": "request-signature",
+      "x-photo-worker-response-signature": "response-signature",
+      "x-photo-worker-secret": "worker-secret",
+    } } }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+    const headers = JSON.parse(lines[0]!).req.headers;
+    expect(headers["x-photo-worker-signature"]).toBe("[REDACTED]");
+    expect(headers["x-photo-worker-response-signature"]).toBe("[REDACTED]");
+    expect(headers["x-photo-worker-secret"]).toBe("[REDACTED]");
+  });
+
   it("info-level messages appear in output when level is info", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

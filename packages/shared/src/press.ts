@@ -2,9 +2,28 @@ import { z } from "zod";
 
 // ── Press Config ──
 
-/** Return whether a Garage key belongs to a creator's dedicated press namespace. */
-export const isOwnedPressKey = (key: string, creatorId: string): boolean =>
-  key.startsWith(`creators/${creatorId}/press/`);
+const PRESS_RASTER_EXT_RE = /\.(?:png|jpe?g|webp)$/i;
+
+/** Return whether a key is a display raster in the creator's press namespace. */
+export const isOwnedPressKey = (key: string, creatorId: string): boolean => {
+  const prefix = `creators/${creatorId}/press/`;
+  if (!key.startsWith(prefix)) return false;
+  const relative = key.slice(prefix.length);
+  if (relative.includes("\\") || relative.split("/").includes("..")) return false;
+  if (relative.startsWith("vectors/") || relative.startsWith("masks/")) return false;
+  if (relative.endsWith("/active-mask.png") || /(?:^|\/)raw-[^/]+\.png$/i.test(relative)) {
+    return false;
+  }
+  return PRESS_RASTER_EXT_RE.test(relative);
+};
+
+/** Return whether a key is a creator-owned, attachment-only press vector. */
+export const isOwnedPressVectorKey = (key: string, creatorId: string): boolean => {
+  const prefix = `creators/${creatorId}/press/vectors/`;
+  if (!key.startsWith(prefix) || !key.toLowerCase().endsWith(".svg")) return false;
+  const relative = key.slice(prefix.length);
+  return relative.length > 4 && !relative.includes("\\") && !relative.split("/").includes("..");
+};
 
 /** Streaming service identifiers used by press-page templates. */
 export const PressStreamingServiceSchema = z.enum([

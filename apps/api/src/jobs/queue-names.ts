@@ -16,4 +16,7 @@ export const JOB_QUEUES = {
   PLAYOUT_INGEST: "playout/ingest",
   NOTIFICATION_SEND: "notification/send",
   CLEANUP_INCOMPLETE_UPLOADS: "storage/cleanup-incomplete-uploads",
+  PHOTO_SEGMENT: "photo/segment",
+  PHOTO_TREAT: "photo/treat",
+  PHOTO_DEAD_LETTER: "photo/dead-letter",
 } as const;

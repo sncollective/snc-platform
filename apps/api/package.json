@@ -35,6 +35,7 @@
     "@snc/shared": "workspace:*",
     "better-auth": "~1.6.23",
     "drizzle-orm": "^0.45.1",
+    "fast-xml-parser": "^5.7.0",
     "hono": "^4.12.30",
     "hono-openapi": "^1.2.0",
     "hono-pino": "^0.10.3",

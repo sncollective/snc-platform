@@ -10,6 +10,8 @@ import {
   PressImageSchema,
   PressImageSlotSchema,
   inferService,
+  isOwnedPressKey,
+  isOwnedPressVectorKey,
 } from "../src/index.js";
 
 const release = {
@@ -39,6 +41,33 @@ const v1Content = {
   photos: ["creators/creator-1/press/hero.jpg"],
   releases: [release],
 };
+
+describe("owned press artifact keys", () => {
+  it.each([
+    "creators/creator-1/press/banner.jpg",
+    "creators/creator-1/press/treatments/job-1/subject-cutout.png",
+    "creators/creator-1/press/gallery/photo.webp",
+  ])("accepts display raster %s", (key) => {
+    expect(isOwnedPressKey(key, "creator-1")).toBe(true);
+  });
+
+  it.each([
+    "creators/creator-1/press/vectors/job-1/cutpath.svg",
+    "creators/creator-1/press/treatments/job-1/manifest.json",
+    "creators/creator-1/press/masks/asset-1.png",
+    "creators/creator-1/press/treatments/job-1/active-mask.png",
+    "creators/creator-1/press/treatments/job-1/raw-u2net.png",
+    "creators/creator-2/press/banner.jpg",
+  ])("rejects non-display or foreign press key %s", (key) => {
+    expect(isOwnedPressKey(key, "creator-1")).toBe(false);
+  });
+
+  it("recognizes only creator-owned SVG vectors for attachment delivery", () => {
+    expect(isOwnedPressVectorKey("creators/creator-1/press/vectors/job-1/cutpath.svg", "creator-1")).toBe(true);
+    expect(isOwnedPressVectorKey("creators/creator-1/press/treatments/job-1/cutpath.svg", "creator-1")).toBe(false);
+    expect(isOwnedPressVectorKey("creators/creator-2/press/vectors/job-1/cutpath.svg", "creator-1")).toBe(false);
+  });
+});
 
 describe("PressContentSchema", () => {
   it.each(["", "Not A Slug", "has_underscore"])(

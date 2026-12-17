@@ -330,6 +330,11 @@ bun run --filter @snc/e2e test
 | `TUSD_HOOK_SECRET` | — | Shared secret tusd appends to its hook URL; required in production for resumable uploads |
 | `MEDIA_TEMP_DIR` | `/tmp/snc-media` | Temp directory for media processing jobs |
 | `MEDIA_FFMPEG_CONCURRENCY` | `2` | Max parallel FFmpeg processes for job queue |
+| `PHOTO_WORKER_URL` | — | Authenticated LAN photo-worker bridge URL; photo dispatch returns 503 without it |
+| `PHOTO_WORKER_SECRET` | — | HMAC secret for the photo-worker bridge; min 32 characters and required when the URL is set |
+| `PHOTO_WORKER_WALL_SECONDS` | `120` | Maximum supervised worker-attempt duration (10–600 seconds) |
+| `PHOTO_WORKER_LOCK_TIMEOUT_S` | `30` | Bounded worker lock wait; must be less than the wall deadline |
+| `PHOTO_WORKER_ALLOW_INSECURE_HTTP` | `false` | Production-only opt-in for HTTP over an encrypted private LAN; HTTPS is otherwise required |
 | `FEDERATION_DOMAIN` | `s-nc.org` | ActivityPub federation domain |
 | `SEAFILE_OIDC_CLIENT_ID` | — | Seafile OIDC client ID (OIDC provider inactive without it) |
 | `SEAFILE_OIDC_CLIENT_SECRET` | — | Seafile OIDC client secret |

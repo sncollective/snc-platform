@@ -70,10 +70,36 @@ describe("parseConfig", () => {
       FEATURE_EMISSIONS: true,
       MEDIA_TEMP_DIR: "/tmp/snc-media",
       MEDIA_FFMPEG_CONCURRENCY: 2,
+      PHOTO_WORKER_ALLOW_INSECURE_HTTP: false,
+      PHOTO_WORKER_WALL_SECONDS: 120,
+      PHOTO_WORKER_LOCK_TIMEOUT_S: 30,
       FEDERATION_DOMAIN: "s-nc.org",
       FEATURE_FEDERATION: false,
       LIQUIDSOAP_RTMP_URL: "rtmp://snc-liquidsoap:1936/live/stream",
     });
+  });
+
+  it("fails closed when the worker URL has no secret", () => {
+    expect(() => parseConfig({ ...BASE_ENV, PHOTO_WORKER_URL: "http://127.0.0.1:8787" }))
+      .toThrow("PHOTO_WORKER_SECRET");
+  });
+
+  it("requires HTTPS in production unless encrypted-LAN HTTP is explicitly enabled", () => {
+    const worker = {
+      PHOTO_WORKER_URL: "http://10.0.0.8:8787",
+      PHOTO_WORKER_SECRET: "photo-worker-secret-that-is-at-least-32-chars",
+    };
+    expect(() => parseConfig({ ...PRODUCTION_ENV, ...worker })).toThrow("PHOTO_WORKER_URL");
+    expect(parseConfig({ ...PRODUCTION_ENV, ...worker, PHOTO_WORKER_ALLOW_INSECURE_HTTP: "true" })
+      .PHOTO_WORKER_ALLOW_INSECURE_HTTP).toBe(true);
+  });
+
+  it("rejects a worker lock timeout that meets or exceeds its wall deadline", () => {
+    expect(() => parseConfig({
+      ...BASE_ENV,
+      PHOTO_WORKER_WALL_SECONDS: "120",
+      PHOTO_WORKER_LOCK_TIMEOUT_S: "120",
+    })).toThrow("PHOTO_WORKER_LOCK_TIMEOUT_S");
   });
 
   it("does not supply a shared Garage admin token outside production", () => {

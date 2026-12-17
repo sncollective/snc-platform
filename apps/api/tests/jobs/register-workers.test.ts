@@ -5,11 +5,13 @@ import { JOB_QUEUES } from "../../src/jobs/queue-names.js";
 // ── Mock pg-boss ──
 
 const mockCreateQueue = vi.fn().mockResolvedValue(undefined);
+const mockUpdateQueue = vi.fn().mockResolvedValue(undefined);
 const mockWork = vi.fn().mockResolvedValue(undefined);
 const mockSchedule = vi.fn().mockResolvedValue(undefined);
 
 const mockBoss = {
   createQueue: mockCreateQueue,
+  updateQueue: mockUpdateQueue,
   work: mockWork,
   schedule: mockSchedule,
 };
@@ -26,6 +28,8 @@ const setupRegisterWorkers = async () => {
   vi.doMock("../../src/config.js", () => ({
     config: {
       MEDIA_FFMPEG_CONCURRENCY: 2,
+      PHOTO_WORKER_WALL_SECONDS: 120,
+      PHOTO_WORKER_LOCK_TIMEOUT_S: 30,
     },
   }));
 
@@ -63,6 +67,27 @@ const setupRegisterWorkers = async () => {
     handlePlayoutQueueCleanup: vi.fn(),
   }));
 
+  vi.doMock("../../src/jobs/handlers/photo-treatment.js", () => ({
+    handlePhotoSegment: vi.fn(),
+    handlePhotoTreat: vi.fn(),
+    handlePhotoDeadLetter: vi.fn(),
+  }));
+
+  vi.doMock("../../src/services/photo-treatment.js", () => ({
+    photoQueueOptions: () => ({
+      expireInSeconds: 300,
+      heartbeatSeconds: 30,
+      retryLimit: 2,
+      retryDelay: 15,
+      retryBackoff: true,
+      deadLetter: JOB_QUEUES.PHOTO_DEAD_LETTER,
+    }),
+  }));
+
+  vi.doMock("../../src/services/photo-treatment-bridge.js", () => ({
+    probePhotoWorker: vi.fn(),
+  }));
+
   vi.doMock("../../src/routes/playout-channels.init.js", () => ({
     orchestrator: {
       initialize: mockInitialize,
@@ -97,6 +122,22 @@ describe("register-workers", () => {
       expect(createdQueues).toContain(JOB_QUEUES.TRANSCODE);
       expect(createdQueues).toContain(JOB_QUEUES.EXTRACT_THUMBNAIL);
       expect(createdQueues).toContain(JOB_QUEUES.PLAYOUT_INGEST);
+    });
+
+    it("creates the photo dead-letter queue first and refreshes both stage timings", async () => {
+      const { registerWorkers } = await setupRegisterWorkers();
+      await registerWorkers(mockBoss as never);
+      expect(mockCreateQueue.mock.calls[0]?.[0]).toBe(JOB_QUEUES.PHOTO_DEAD_LETTER);
+      expect(mockUpdateQueue.mock.calls.map((call: unknown[]) => call[0])).toEqual([
+        JOB_QUEUES.PHOTO_SEGMENT,
+        JOB_QUEUES.PHOTO_TREAT,
+      ]);
+      expect(mockUpdateQueue.mock.calls[0]?.[1]).toMatchObject({
+        expireInSeconds: 300,
+        heartbeatSeconds: 30,
+        retryLimit: 2,
+        deadLetter: JOB_QUEUES.PHOTO_DEAD_LETTER,
+      });
     });
 
     it("registers workers for PROBE_CODEC, TRANSCODE, EXTRACT_THUMBNAIL, and PLAYOUT_INGEST", async () => {
