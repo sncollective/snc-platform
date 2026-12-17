@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-05
+updated: 2026-12-17
 ---
 
 # Platform AGENTS.md
@@ -19,6 +19,9 @@ over this file.
   for upstream docs (see Tech References).
 - Keep secrets opaque. Do not open `.env*`; let dev scripts and test runners load them as
   subprocess inputs.
+- Be respectful to third-party APIs: never call live external APIs from automated tests or ad-hoc
+  dev/agent verification loops (use mocks, fixtures, Mailpit, or vendor sandboxes), and follow the
+  cache-first, `User-Agent`, timeout, rate-limit, and backoff discipline in `.work/briefs/api.md`.
 
 ## Build & Test
 

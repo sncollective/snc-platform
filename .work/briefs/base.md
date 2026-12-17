@@ -39,6 +39,10 @@ conventions, NextUp substrate). This brief adds what every assignee needs on ite
   tenured manual verification.
 - Prod-only checks (OAuth, SMTP, real followers, RTMP ingest) are not CI. They route to a
   `workflows.operator` `kind = "task"` item for the operator-at-station and never block delivery.
+- **Respectful third-party APIs:** automated tests (`test:unit`, `test:integration`, e2e) and ad-hoc
+  dev/agent verification loops never call live third-party APIs or burn real vendor quotas — use
+  mocked transports, fixtures, Mailpit, or vendor sandboxes. Runtime outbound clients follow the
+  cache-first, `User-Agent`, timeout, rate-limit, and backoff rules in `briefs/api.md`.
 - Tests are hermetic and deterministic; concurrency tests synchronise by rendezvous, not sleeps.
 
 ## Documentation discipline (current state, not history)

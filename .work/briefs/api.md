@@ -40,6 +40,31 @@ backend. Read with the base brief.
   (`dual-layer-fixtures`). No magic strings, no speculative abstractions, no type assertions where
   a guard narrows.
 
+## Third-party API discipline
+
+Respectful use of external APIs applies across local dev, automated tests, and production runtime:
+
+- **No live third-party calls in dev/test loops.** Unit tests, integration tests, Playwright e2e,
+  and ad-hoc agent checks never call live third-party HTTP APIs or burn production vendor quotas.
+  Use injected/mocked transports, checked-in fixtures, local emulators (Mailpit, local
+  PostgreSQL/Garage), or explicit vendor sandboxes (e.g., Stripe test mode). Do not leave dev
+  polling crons hammering live external accounts; live credential/API checks belong in
+  `workflows.operator` tasks.
+- **Cache-first reads.** Public and user-facing reads serve cached rows from PostgreSQL or local
+  storage rather than proxying upstream per request (rejecting live proxy-on-read, which couples
+  site uptime and upstream rate limits to visitor traffic).
+- **Polite client defaults.** Outbound clients send an identifying `User-Agent` (platform name +
+  site/contact rather than a bare runtime default) where appropriate, enforce explicit request
+  timeouts and response-body size caps, use conditional requests (`ETag` / `If-Modified-Since`)
+  when upstream supports them, and follow the SSRF / `redirect: "manual"` rules in
+  `briefs/security.md`.
+- **Rate limits, cooldowns, and failure restraint.** Honor `429` and `Retry-After` headers, bound
+  batch size and concurrency, and enforce cooldowns on both manual refresh triggers and scheduled
+  syncs. Back off with jitter on transient `5xx`/network errors, and never hot-loop retries on
+  `401`/`403`/`404` — cool down until credentials or configuration change.
+- **Terms and minimal retention.** Store only the fields the product needs, preserve required
+  upstream attribution/links, and never scrape or circumvent documented API limits.
+
 ## Documentation contract
 
 - Every exported service function, and every function returning `Result<T>`, carries a `/** */`
