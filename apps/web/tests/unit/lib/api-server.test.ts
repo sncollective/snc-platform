@@ -7,15 +7,15 @@ vi.mock("@tanstack/react-start/server", () => ({
 }));
 
 // createServerFn is a chained builder. fetchApiServer uses
-// createServerFn().inputValidator().handler(fn), while fetchAuthStateServer
+// createServerFn().validator().handler(fn), while fetchAuthStateServer
 // uses createServerFn().handler(fn). We distinguish them structurally:
-// the one that calls inputValidator before handler is fetchApiServer.
+// the one that calls validator before handler is fetchApiServer.
 const capturedHandlers: Record<string, (...args: unknown[]) => Promise<unknown>> = {};
 
 vi.mock("@tanstack/react-start", () => ({
   createServerFn: () => {
     const obj = {
-      inputValidator: () => ({
+      validator: () => ({
         handler: (fn: (...args: unknown[]) => Promise<unknown>) => {
           capturedHandlers.fetchApiServer = fn;
           return fn;

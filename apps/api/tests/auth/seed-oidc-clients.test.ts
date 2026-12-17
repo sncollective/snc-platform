@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 // ── Mock DB Chains ──
@@ -17,7 +18,7 @@ const setupSeedOidcClients = async (
   vi.doMock("../../src/db/connection.js", () => ({ db: mockDb }));
 
   vi.doMock("../../src/db/schema/oidc.schema.js", () => ({
-    oauthApplications: {
+    oauthClients: {
       clientId: {},
     },
   }));
@@ -63,14 +64,17 @@ describe("seedOidcClients", () => {
     expect(mockInsert).not.toHaveBeenCalled();
   });
 
-  it("inserts or upserts the Seafile OIDC client when both credentials are configured", async () => {
+  it("inserts or upserts the Seafile OIDC client with hashed secret, optional PKCE, and skipConsent", async () => {
     mockInsert.mockReturnValue({ values: mockValues });
     mockValues.mockReturnValue({ onConflictDoUpdate: mockOnConflictDoUpdate });
     mockOnConflictDoUpdate.mockResolvedValue(undefined);
 
+    const rawSecret = "seafile-client-secret";
+    const expectedHash = createHash("sha256").update(rawSecret).digest("base64url");
+
     const { seedOidcClients } = await setupSeedOidcClients(
       "seafile-client-id",
-      "seafile-client-secret",
+      rawSecret,
     );
 
     await seedOidcClients();
@@ -79,14 +83,21 @@ describe("seedOidcClients", () => {
     expect(mockValues).toHaveBeenCalledWith(
       expect.objectContaining({
         clientId: "seafile-client-id",
-        clientSecret: "seafile-client-secret",
+        clientSecret: expectedHash,
         name: "Seafile",
+        redirectUris: ["https://files.s-nc.org/oauth/callback/"],
+        applicationType: "web",
+        disabled: false,
+        skipConsent: true,
+        requirePKCE: false,
       }),
     );
     expect(mockOnConflictDoUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
         set: expect.objectContaining({
-          clientSecret: "seafile-client-secret",
+          clientSecret: expectedHash,
+          skipConsent: true,
+          requirePKCE: false,
         }),
       }),
     );

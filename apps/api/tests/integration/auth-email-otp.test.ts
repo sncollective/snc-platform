@@ -26,8 +26,8 @@ const setupAuthModule = async () => {
   vi.doMock("better-auth/plugins/jwt", () => ({
     jwt: vi.fn(() => ({ id: "jwt" })),
   }));
-  vi.doMock("better-auth/plugins/oidc-provider", () => ({
-    oidcProvider: vi.fn(() => ({ id: "oidc" })),
+  vi.doMock("@better-auth/oauth-provider", () => ({
+    oauthProvider: vi.fn(() => ({ id: "oauth-provider" })),
   }));
   vi.doMock("better-auth/plugins/email-otp", () => ({
     emailOTP: mockEmailOTP,

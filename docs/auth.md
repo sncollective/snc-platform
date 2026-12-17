@@ -1,6 +1,6 @@
 # Authentication & Authorization
 
-S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authentication with email/password credentials, backed by a Drizzle/PostgreSQL adapter. The API server also acts as an **OIDC identity provider** (via Better Auth's `oidcProvider` plugin), allowing external services like Seafile to authenticate against S/NC. Authorization is role-based: platform roles (`admin`, `stakeholder`) are stored in a custom `user_roles` join table and loaded into every authenticated request's Hono context. Users without any platform role are registered users; paying users with an active platform subscription are patrons. "Creator" is an entity type, not a role — users participate in creator teams (see [creators.md](creators.md)).
+S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authentication with email/password credentials, backed by a Drizzle/PostgreSQL adapter. The API server also acts as an **OIDC identity provider** (via `@better-auth/oauth-provider`'s `oauthProvider` plugin), allowing external services like Seafile to authenticate against S/NC. Authorization is role-based: platform roles (`admin`, `stakeholder`) are stored in a custom `user_roles` join table and loaded into every authenticated request's Hono context. Users without any platform role are registered users; paying users with an active platform subscription are patrons. "Creator" is an entity type, not a role — users participate in creator teams (see [creators.md](creators.md)).
 
 ## How It Works
 
@@ -17,7 +17,7 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 4. **Typed Hono env** (`middleware/auth-env.ts`) defines `AuthEnv` with `Variables: { user, session, roles, logger }` so route handlers get full type safety via `c.get("user")` etc. `OptionalAuthEnv` (in `optional-auth.ts`) makes `user` and `session` nullable.
 
-5. **OIDC provider** — S/NC acts as an identity provider. The `oidcProvider` plugin issues JWTs with `roles` in the user info claim (via `getAdditionalUserInfoClaim`). Trusted clients are declared in the Better Auth config and seeded into the database at startup by `seed-oidc-clients.ts` (upsert on `clientId`). PKCE is optional, not disabled: a client that sends a challenge gets it verified (see Key Decisions). Consent is skipped for trusted clients. A signed-out authorize request lands on the login page with the request's query string; after sign-in the page resumes it with only the authorization-request parameters (`client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`, `max_age`), forwarding the first value of each when it is non-empty and at most 2048 characters.
+5. **OIDC provider** — S/NC acts as an identity provider. The `oauthProvider` plugin (`@better-auth/oauth-provider`) issues JWTs with `roles` in the user info claim (via `customUserInfoClaims`). Trusted clients are cached via `cachedTrustedClients` in the Better Auth config and seeded into `oauth_clients` at startup by `seed-oidc-clients.ts` (upsert on `clientId` with SHA-256 base64url hashed client secret). PKCE is optional per client (`requirePKCE: false` on Seafile; a client that sends a challenge still gets it verified; see Key Decisions). Consent is skipped for trusted clients (`skipConsent: true`). A signed-out authorize request lands on the login page with the request's query string; after sign-in the page resumes it with only the authorization-request parameters (`client_id`, `redirect_uri`, `response_type`, `scope`, `state`, `nonce`, `code_challenge`, `code_challenge_method`, `prompt`, `max_age`), forwarding the first value of each when it is non-empty and at most 2048 characters.
 
 6. **Role lookup** (`auth/user-roles.ts`) provides `getUserRoles(userId)` and `batchGetUserRoles(userIds)` for single and batch role queries against the `user_roles` table.
 
@@ -167,7 +167,7 @@ Composite primary key on `(user_id, role)`.
 
 ### OIDC tables
 
-Better Auth's `oidcProvider` plugin manages its own tables (defined in `db/schema/oidc.schema.ts`), including `oauth_applications` for registered clients.
+`@better-auth/oauth-provider` manages its own tables (defined in `db/schema/oidc.schema.ts`), including `oauth_clients`, `oauth_resources`, `oauth_client_resources`, `oauth_refresh_tokens`, `oauth_provider_access_tokens`, `oauth_provider_consents`, and `oauth_client_assertions` (legacy `oauth_applications`, `oauth_access_tokens`, and `oauth_consents` tables are retained for expand-migrate-contract compatibility).
 
 ## Configuration
 

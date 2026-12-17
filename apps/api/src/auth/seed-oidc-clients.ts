@@ -1,7 +1,18 @@
+import { createHash } from "node:crypto";
+
 import { db } from "../db/connection.js";
-import { oauthApplications } from "../db/schema/oidc.schema.js";
+import { oauthClients } from "../db/schema/oidc.schema.js";
 import { config } from "../config.js";
 import { rootLogger } from "../logging/logger.js";
+
+// ── Private Helpers ──
+
+/**
+ * Hash an OAuth client secret using `@better-auth/oauth-provider`'s default
+ * SHA-256 unpadded base64url digest so seeded secrets verify cleanly at runtime.
+ */
+const hashOAuthClientSecret = (secret: string): string =>
+  createHash("sha256").update(secret).digest("base64url");
 
 // ── Public API ──
 
@@ -16,30 +27,40 @@ export async function seedOidcClients(): Promise<void> {
   }
 
   const now = new Date();
+  const hashedSecret = hashOAuthClientSecret(config.SEAFILE_OIDC_CLIENT_SECRET);
 
   await db
-    .insert(oauthApplications)
+    .insert(oauthClients)
     .values({
       id: config.SEAFILE_OIDC_CLIENT_ID,
       clientId: config.SEAFILE_OIDC_CLIENT_ID,
-      clientSecret: config.SEAFILE_OIDC_CLIENT_SECRET,
+      clientSecret: hashedSecret,
       name: "Seafile",
-      redirectUrls: "https://files.s-nc.org/oauth/callback/",
-      type: "web",
+      redirectUris: ["https://files.s-nc.org/oauth/callback/"],
+      grantTypes: ["authorization_code", "refresh_token"],
+      responseTypes: ["code"],
+      applicationType: "web",
       disabled: false,
+      skipConsent: true,
+      requirePKCE: false,
       metadata: null,
       userId: null,
       createdAt: now,
       updatedAt: now,
     })
     .onConflictDoUpdate({
-      target: oauthApplications.clientId,
+      target: oauthClients.clientId,
       set: {
         id: config.SEAFILE_OIDC_CLIENT_ID,
-        clientSecret: config.SEAFILE_OIDC_CLIENT_SECRET,
+        clientSecret: hashedSecret,
         name: "Seafile",
-        redirectUrls: "https://files.s-nc.org/oauth/callback/",
+        redirectUris: ["https://files.s-nc.org/oauth/callback/"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        responseTypes: ["code"],
+        applicationType: "web",
         disabled: false,
+        skipConsent: true,
+        requirePKCE: false,
         updatedAt: now,
       },
     });

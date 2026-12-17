@@ -47,7 +47,7 @@ function forwardCookies(): HeadersInit {
  * reach the API without routing through the public domain / reverse proxy.
  */
 export const fetchApiServer = createServerFn({ method: "GET" })
-  .inputValidator((endpoint: string) => endpoint)
+  .validator((endpoint: string) => endpoint)
   .handler(async ({ data: endpoint }) => {
     const res = await fetch(`${getServerBaseUrl()}${endpoint}`, {
       headers: forwardCookies(),

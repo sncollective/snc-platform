@@ -2,13 +2,13 @@
 id: "axb5sd2g-clear-the-critical-and-high-dependency-advisories"
 title: "Clear the critical and high dependency advisories"
 created: "2026-12-01T15:17:10Z"
-updated: "2026-12-17T21:51:13Z"
+updated: "2026-12-17T22:07:54Z"
 workflow: "dev"
 tags: ["security","integration"]
 stage: "implementing"
 kind: "feature"
 domain: ["ops"]
-surfaces: ["code","api","ui"]
+surfaces: ["code","api","ui","schema","docs"]
 ---
 ## Intent
 
@@ -54,10 +54,10 @@ Apply minimal same-major (or single-major where required by advisory fixes, i.e.
   - `undici` MUST stay on major 7 (`^7.30.5`) because Node 24.21 bundles `undici` 7.x and `undici` 8 breaks Nitro's SSR Dispatcher Interceptor (`scripts/dev/check-undici-alignment.mjs`).
   - `vite` stays on major 7 (`^7.3.8`) to clear both critical/high advisories without taking Vite 8 plugin breakage across `@vitejs/plugin-react`, `nitro`, and `vitest`.
 - **Direct workspace upgrades:**
-  - `apps/api/package.json` & `apps/web/package.json`: `better-auth` → `^1.7.30` (verify all auth routes, OIDC provider, email-OTP, and session/type contracts).
+  - `apps/api/package.json` & `apps/web/package.json`: `better-auth` → `^1.7.30` and `@better-auth/oauth-provider` → `^1.7.30` in `apps/api` (Better Auth 1.7 removed built-in `better-auth/plugins/oidc-provider` and added nullable `alg`/`crv` columns to `jwks`; migrate `auth.ts`, `seed-oidc-clients.ts`, `oidc.schema.ts` with additive Drizzle migration `0040_jazzy_zarek.sql` keeping legacy `oauth_*` tables intact, auth tests, and `docs/auth.md`).
   - `apps/api/package.json`: `nodemailer` → `^10.6.7` (verify `send.ts` transport options and unit tests).
   - `packages/shared/package.json`, `apps/api/package.json`, `apps/web/package.json`: `zod` → `^4.6.7`.
-  - `apps/web/package.json`: `@tanstack/react-router` → `^1.171.0`, `@tanstack/react-start` → `^1.170.1`, `@tanstack/router-generator` → `^1.169.1` (and ensure `@tanstack/start-server-core` resolves `>=1.169.46`), `vite` → `^7.3.8`.
+  - `apps/web/package.json`: `@tanstack/react-router` → `~1.170.42`, `@tanstack/react-start` → `~1.168.61` (patched Vite 7 line — `@tanstack/react-start@1.169+` requires Vite 8/Rolldown; `~1.168.61` keeps `vite@7.3.8` while resolving patched `@tanstack/start-server-core@1.169.40`), `@tanstack/router-generator` → `^1.169.1`, `vite` → `^7.3.8`. Update `.inputValidator(...)` → `.validator(...)` in `apps/web/src/lib/api-server.ts` (and its unit test) for `@tanstack/start-client-core@1.170.35`.
 - **Root `package.json` `resolutions` updates:**
   - `undici`: `^7.30.5`
   - `vite`: `^7.3.8`
@@ -65,7 +65,7 @@ Apply minimal same-major (or single-major where required by advisory fixes, i.e.
   - `ws`: `^8.23.3`
   - `browserslist`: `^4.29.6`
   - `source-map-js`: `^1.3.0`
-  - If `@tanstack/start-server-core` does not automatically float to `>=1.169.39` from `@tanstack/react-start@^1.170.1`, add `@tanstack/start-server-core: "^1.169.46"` to `resolutions`.
+  - `zod`: `^4.6.7` (ensures transitive consumers such as `@tanstack/router-generator` and `hono-openapi` do not retain `<4.6.6`).
 
 ### Verification Plan
 

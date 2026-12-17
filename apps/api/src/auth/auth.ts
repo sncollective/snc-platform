@@ -1,7 +1,7 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins/jwt";
-import { oidcProvider } from "better-auth/plugins/oidc-provider";
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { emailOTP } from "better-auth/plugins/email-otp";
 
 import { db } from "../db/connection.js";
@@ -100,6 +100,7 @@ export const auth = betterAuth({
   secret: config.BETTER_AUTH_SECRET,
   baseURL: config.BETTER_AUTH_URL,
   basePath: "/api/auth",
+  disabledPaths: ["/token"],
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
@@ -150,25 +151,17 @@ export const auth = betterAuth({
         issuer: `${config.BETTER_AUTH_URL}/api/auth`,
       },
     }),
-    oidcProvider({
+    oauthProvider({
       loginPage: "/login",
-      requirePKCE: false,
-      useJWTPlugin: true,
-      trustedClients: config.SEAFILE_OIDC_CLIENT_ID
-        ? [
-            {
-              clientId: config.SEAFILE_OIDC_CLIENT_ID,
-              clientSecret: config.SEAFILE_OIDC_CLIENT_SECRET!,
-              name: "Seafile",
-              metadata: null,
-              redirectUrls: ["https://files.s-nc.org/oauth/callback/"],
-              type: "web",
-              disabled: false,
-              skipConsent: true,
-            },
-          ]
-        : [],
-      async getAdditionalUserInfoClaim(user) {
+      consentPage: "/consent",
+      ...(config.SEAFILE_OIDC_CLIENT_ID
+        ? { cachedTrustedClients: new Set([config.SEAFILE_OIDC_CLIENT_ID]) }
+        : {}),
+      schema: {
+        oauthAccessToken: { modelName: "oauthProviderAccessToken" },
+        oauthConsent: { modelName: "oauthProviderConsent" },
+      },
+      async customUserInfoClaims({ user }) {
         const roles = await getUserRoles(user.id);
         return { roles };
       },
