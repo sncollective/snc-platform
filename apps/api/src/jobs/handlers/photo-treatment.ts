@@ -90,7 +90,10 @@ const upload = async (key: string, bytes: Uint8Array, contentType: string): Prom
 const download = async (key: string, maximum: number): Promise<Uint8Array> => {
   const result = await storage.download(key);
   if (!result.ok) throw result.error;
-  if (result.value.size > maximum) throw new AppError("IMAGE_TOO_LARGE", "Stored image exceeds its byte bound");
+  if (result.value.size > maximum) {
+    await result.value.stream.cancel();
+    throw new AppError("IMAGE_TOO_LARGE", "Stored image exceeds its byte bound");
+  }
   const reader = result.value.stream.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -515,7 +518,7 @@ const handle = async (
       await rescheduleBusy(boss, queue, payload);
       return;
     }
-    if (isTransientPhotoWorkerFailure(code) || !(error instanceof AppError)) {
+    if (isTransientPhotoWorkerFailure(code)) {
       rootLogger.error(
         {
           photoJobId: row.id,
@@ -530,7 +533,7 @@ const handle = async (
     await markFailed(
       [row.id, ...(payload.chainTreatJobId ? [payload.chainTreatJobId] : [])],
       code,
-      error.message,
+      error instanceof Error ? error.message : String(error),
     );
   } finally {
     clearTimeout(timeout);

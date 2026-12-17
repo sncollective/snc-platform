@@ -115,7 +115,10 @@ const validateSourceAsset = async (source: SourceAsset): Promise<void> => {
   if (source.blob.size > 32 * 1024 * 1024) throw new ValidationError("Source image exceeds the 32 MiB limit");
   const downloaded = await storage.download(source.blob.storageKey);
   if (!downloaded.ok) throw downloaded.error;
-  if (downloaded.value.size > 32 * 1024 * 1024) throw new ValidationError("Source image exceeds the 32 MiB limit");
+  if (downloaded.value.size > 32 * 1024 * 1024) {
+    await downloaded.value.stream.cancel();
+    throw new ValidationError("Source image exceeds the 32 MiB limit");
+  }
   const reader = downloaded.value.stream.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -192,6 +195,7 @@ const writePalette = async (
   creatorId: string,
   input: PaletteInput,
   paletteId: string = randomUUID(),
+  requireExisting = false,
 ): Promise<PaletteRow> => {
   return db.transaction(async (tx) => {
     if (input.isDefault) {
@@ -208,6 +212,7 @@ const writePalette = async (
     };
     const [existing] = await tx.select({ id: creatorBandPalettes.id }).from(creatorBandPalettes)
       .where(and(eq(creatorBandPalettes.id, paletteId), eq(creatorBandPalettes.creatorId, creatorId)));
+    if (!existing && requireExisting) throw new NotFoundError("Palette not found");
     if (existing) {
       const [updated] = await tx.update(creatorBandPalettes).set(values)
         .where(and(eq(creatorBandPalettes.id, paletteId), eq(creatorBandPalettes.creatorId, creatorId)))
@@ -239,11 +244,8 @@ export const updateCreatorBandPalette = async (
   paletteId: string,
   input: PaletteInput,
 ): Promise<Result<CreatorBandPaletteResponse>> => {
-  const [owned] = await db.select({ id: creatorBandPalettes.id }).from(creatorBandPalettes)
-    .where(and(eq(creatorBandPalettes.id, paletteId), eq(creatorBandPalettes.creatorId, creatorId)));
-  if (!owned) return err(new NotFoundError("Palette not found"));
   try {
-    return ok(serializePalette(await writePalette(creatorId, input, paletteId)));
+    return ok(serializePalette(await writePalette(creatorId, input, paletteId, true)));
   } catch (error) {
     return err(asError(error));
   }
@@ -416,13 +418,21 @@ const resolvePalette = async (creatorId: string, paletteId?: string): Promise<Pa
   return palette;
 };
 
-const resolveRecipe = (recipe: LookRecipe, palette: BandPalette, sourceSha256: string): LookRecipe =>
-  LookRecipeSchema.parse({
-    ...recipe,
-    palette,
-    palette_ref: palette.id,
-    seed_input: { ...recipe.seed_input, source_sha256: sourceSha256 },
-  });
+const resolveRecipe = (recipe: LookRecipe, palette: BandPalette, sourceSha256: string): LookRecipe => {
+  try {
+    return LookRecipeSchema.parse({
+      ...recipe,
+      palette,
+      palette_ref: palette.id,
+      seed_input: { ...recipe.seed_input, source_sha256: sourceSha256 },
+    });
+  } catch (error) {
+    if (error instanceof z.ZodError) {
+      throw new ValidationError("Treatment recipe does not match the resolved creator palette", error.issues);
+    }
+    throw error;
+  }
+};
 
 /** Dispatch treatment directly or through a canonical segment-to-treat chain. */
 export const createPhotoTreatmentJob = async (
@@ -437,18 +447,20 @@ export const createPhotoTreatmentJob = async (
     await validateSourceAsset(source);
     const palette = await resolvePalette(actor.creatorId, input.paletteId);
     const recipe = resolveRecipe(input.recipe, palette.palette, source.blob.sha256);
-    const [override] = await db.select().from(photoMaskOverrides).where(and(
-      eq(photoMaskOverrides.creatorId, actor.creatorId),
-      eq(photoMaskOverrides.assetId, input.assetId),
-      ...(input.maskOverrideId ? [eq(photoMaskOverrides.id, input.maskOverrideId)] : []),
-    )).orderBy(desc(photoMaskOverrides.updatedAt)).limit(1);
+    const [[override], [segmentation]] = await Promise.all([
+      db.select().from(photoMaskOverrides).where(and(
+        eq(photoMaskOverrides.creatorId, actor.creatorId),
+        eq(photoMaskOverrides.assetId, input.assetId),
+        ...(input.maskOverrideId ? [eq(photoMaskOverrides.id, input.maskOverrideId)] : []),
+      )).orderBy(desc(photoMaskOverrides.updatedAt)).limit(1),
+      db.select().from(photoSegmentations).where(and(
+        eq(photoSegmentations.sourceSha256, source.blob.sha256),
+        eq(photoSegmentations.modelProfile, recipe.model_profile),
+        eq(photoSegmentations.segmentationProvider, recipe.segmentation_provider),
+        eq(photoSegmentations.requestedCutProfile, recipe.cut_profile),
+      )).limit(1),
+    ]);
     if (input.maskOverrideId && !override) throw new NotFoundError("Mask override not found");
-    const [segmentation] = await db.select().from(photoSegmentations).where(and(
-      eq(photoSegmentations.sourceSha256, source.blob.sha256),
-      eq(photoSegmentations.modelProfile, recipe.model_profile),
-      eq(photoSegmentations.segmentationProvider, recipe.segmentation_provider),
-      eq(photoSegmentations.requestedCutProfile, recipe.cut_profile),
-    )).limit(1);
     await enforceAdmission(actor.creatorId);
     const treatId = randomUUID();
     const chained = !segmentation && !override && recipe.cut_profile !== "frame";
@@ -460,7 +472,7 @@ export const createPhotoTreatmentJob = async (
       paletteId: palette.id,
       segmentationId: segmentation?.id ?? null,
       maskOverrideId: override?.id ?? null,
-      chainTreatJobId: chained ? treatId : null,
+      chainTreatJobId: null,
       op: "treat",
       status: "queued",
       requestPayload: { recipe },
@@ -476,6 +488,7 @@ export const createPhotoTreatmentJob = async (
       assetId: input.assetId,
       sourceSha256: source.blob.sha256,
       paletteId: palette.id,
+      chainTreatJobId: treatId,
       op: "segment",
       status: "queued",
       requestPayload: {
@@ -642,12 +655,15 @@ export const deletePhotoMaskOverride = async (
 ): Promise<Result<void>> => {
   try {
     await findSourceAsset(actor, assetId);
-    const [row] = await db.delete(photoMaskOverrides).where(and(
-      eq(photoMaskOverrides.creatorId, actor.creatorId), eq(photoMaskOverrides.assetId, assetId),
-    )).returning({ maskKey: photoMaskOverrides.maskKey });
-    if (!row) return err(new NotFoundError("Mask override not found"));
-    const deleted = await storage.delete(row.maskKey);
-    if (!deleted.ok) return deleted;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${actor.creatorId}), hashtext(${assetId}))`);
+      const [row] = await tx.delete(photoMaskOverrides).where(and(
+        eq(photoMaskOverrides.creatorId, actor.creatorId), eq(photoMaskOverrides.assetId, assetId),
+      )).returning({ maskKey: photoMaskOverrides.maskKey });
+      if (!row) throw new NotFoundError("Mask override not found");
+      const deleted = await storage.delete(row.maskKey);
+      if (!deleted.ok) throw deleted.error;
+    });
     return ok(undefined);
   } catch (error) {
     return err(asError(error));

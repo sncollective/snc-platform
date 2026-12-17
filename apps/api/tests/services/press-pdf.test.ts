@@ -1090,6 +1090,9 @@ describe("press PDF rendering", () => {
     const unauthorizedKeys = [
       { kind: "a private library asset", key: privateLibraryKey, consultsLibrary: true },
       { kind: "a foreign press key", key: foreignPressKey, consultsLibrary: false },
+      { kind: "a staged vector", key: `creators/${creator.id}/press/vectors/job-1/cutpath.svg`, consultsLibrary: false },
+      { kind: "a staged mask", key: `creators/${creator.id}/press/masks/asset-1.png`, consultsLibrary: false },
+      { kind: "a treatment manifest", key: `creators/${creator.id}/press/treatments/job-1/manifest.json`, consultsLibrary: false },
     ] as const;
     const refusals = renderings.flatMap((rendering) =>
       unauthorizedKeys.map((unauthorized) => ({ ...rendering, ...unauthorized })));

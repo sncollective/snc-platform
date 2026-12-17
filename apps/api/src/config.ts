@@ -133,7 +133,8 @@ export const ENV_SCHEMA = z.object({
   }
   if (cfg.PHOTO_WORKER_URL) {
     const workerUrl = new URL(cfg.PHOTO_WORKER_URL);
-    const localHttp = ["127.0.0.1", "localhost", "::1"].includes(workerUrl.hostname)
+    const localHttp = workerUrl.protocol === "http:"
+      && ["127.0.0.1", "localhost", "::1", "[::1]"].includes(workerUrl.hostname)
       && cfg.NODE_ENV !== "production";
     if (workerUrl.protocol !== "https:" && !localHttp
       && !(cfg.NODE_ENV === "production" && cfg.PHOTO_WORKER_ALLOW_INSECURE_HTTP

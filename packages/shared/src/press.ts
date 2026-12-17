@@ -9,9 +9,12 @@ export const isOwnedPressKey = (key: string, creatorId: string): boolean => {
   const prefix = `creators/${creatorId}/press/`;
   if (!key.startsWith(prefix)) return false;
   const relative = key.slice(prefix.length);
-  if (relative.includes("\\") || relative.split("/").includes("..")) return false;
-  if (relative.startsWith("vectors/") || relative.startsWith("masks/")) return false;
-  if (relative.endsWith("/active-mask.png") || /(?:^|\/)raw-[^/]+\.png$/i.test(relative)) {
+  const segments = relative.split("/");
+  if (relative.includes("\\") || segments.some((segment) => !segment || segment === "." || segment === "..")) {
+    return false;
+  }
+  if (/^(?:vectors|masks)\//i.test(relative)) return false;
+  if (/(?:^|\/)active-mask\.png$/i.test(relative) || /(?:^|\/)raw-[^/]+\.png$/i.test(relative)) {
     return false;
   }
   return PRESS_RASTER_EXT_RE.test(relative);
@@ -22,7 +25,9 @@ export const isOwnedPressVectorKey = (key: string, creatorId: string): boolean =
   const prefix = `creators/${creatorId}/press/vectors/`;
   if (!key.startsWith(prefix) || !key.toLowerCase().endsWith(".svg")) return false;
   const relative = key.slice(prefix.length);
-  return relative.length > 4 && !relative.includes("\\") && !relative.split("/").includes("..");
+  const segments = relative.split("/");
+  return relative.length > 4 && !relative.includes("\\")
+    && segments.every((segment) => Boolean(segment) && segment !== "." && segment !== "..");
 };
 
 /** Streaming service identifiers used by press-page templates. */

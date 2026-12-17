@@ -2,12 +2,12 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { PgBoss } from "pg-boss";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { LookRecipeSchema } from "@snc/shared";
+import { DEFAULT_PRESS_CONTENT, LookRecipeSchema } from "@snc/shared";
 import type { BandPalette, PhotoTreatmentJobResponse } from "@snc/shared";
 
 const SECRET = "integration-photo-worker-secret-at-least-32-chars";
@@ -23,6 +23,8 @@ const PNG = Uint8Array.from(Buffer.from(
 ));
 const SOURCE_BYTES = Uint8Array.from([...PNG, ...new TextEncoder().encode(randomUUID())]);
 const SOURCE_SHA256 = createHash("sha256").update(SOURCE_BYTES).digest("hex");
+const FOREIGN_BYTES = Uint8Array.from([...PNG, ...new TextEncoder().encode(randomUUID())]);
+const FOREIGN_SHA256 = createHash("sha256").update(FOREIGN_BYTES).digest("hex");
 const creatorId = randomUUID();
 const otherCreatorId = randomUUID();
 const ownerId = randomUUID();
@@ -37,6 +39,11 @@ let boss: PgBoss;
 let bridge: Server;
 let bridgeUrl: string;
 let nextFailureCode: string | null = null;
+let nextRuntimeOverride: Record<string, unknown> | null = null;
+let healthBusy = false;
+let nextHttpStatus: number | null = null;
+let treatBarrier: Promise<void> | null = null;
+const workerJobs: Array<Record<string, unknown>> = [];
 let app: Hono;
 let db: typeof import("../../src/db/connection.js").db;
 let auth: typeof import("../../src/auth/auth.js").auth;
@@ -49,6 +56,8 @@ let creatorSchema: typeof import("../../src/db/schema/creator.schema.js");
 let userSchema: typeof import("../../src/db/schema/user.schema.js");
 let sourceAssetId: string;
 let sourceKey: string;
+let foreignSourceAssetId: string;
+let foreignSourceKey: string;
 const palette: BandPalette = {
   schema: "snc.band-palette/v1",
   id: "integration-palette",
@@ -65,6 +74,16 @@ const palette: BandPalette = {
     { id: "white", label: "White", $type: "color", $value: { colorSpace: "srgb", components: [1, 1, 1], hex: "#FFFFFF" } },
   ],
 };
+
+const makeRecipe = (overrides: Record<string, unknown> = {}) => LookRecipeSchema.parse({
+  schema: "snc.look-recipe/v1", recipe_id: "integration-treatment", tier: "print_promo_hero", max_px: 256,
+  model_profile: "fast-union", segmentation_provider: "rembg", cut_profile: "stage", medium: "brand-photo",
+  medium_color: "auto", medium_engine: "numpy", cut_mode: "scissor", matte_mode: "none", matte_color: "auto",
+  emit_svg: true, palette_ref: "treatment-default",
+  seed_input: { user_seed: 42, source_sha256: SOURCE_SHA256, canonical_variant_key: "integration-treatment" },
+  dials: {},
+  ...overrides,
+});
 
 const sign = (value: string): string => createHmac("sha256", SECRET).update(value).digest("hex");
 const stream = (bytes: Uint8Array): ReadableStream<Uint8Array> => new ReadableStream({
@@ -100,6 +119,8 @@ const responseBundle = (job: { job_id: string; op: "segment" | "treat"; detect_c
   const payloads: Uint8Array[] = job.op === "segment"
     ? job.detect_candidates ? [candidates] : [PNG, PNG, telemetry]
     : [PNG, manifest, svg];
+  const runtimeOverride = nextRuntimeOverride;
+  nextRuntimeOverride = null;
   const report = {
     status: "ok",
     job_id: job.job_id,
@@ -109,6 +130,7 @@ const responseBundle = (job: { job_id: string; op: "segment" | "treat"; detect_c
     runtime: {
       python_version: "3.12", resolved_cut_profile: "stage", resolved_mask_source: "stub",
       resolved_medium_engine: job.op === "treat" ? "numpy" : null, vmhwm_mib: 1, duration_ms: 1,
+      ...runtimeOverride,
     },
     artifacts: declarations,
     failure: null,
@@ -152,6 +174,7 @@ const startBridge = async (): Promise<void> => {
     const chunks: Buffer[] = [];
     request.on("data", (chunk: Buffer) => chunks.push(chunk));
     request.on("end", () => {
+      void (async () => {
       const body = Buffer.concat(chunks);
       const timestamp = String(request.headers["x-photo-worker-timestamp"]);
       const nonce = String(request.headers["x-photo-worker-nonce"]);
@@ -167,7 +190,7 @@ const startBridge = async (): Promise<void> => {
       if (request.url === "/v1/health") {
         respond(200, Buffer.from(JSON.stringify({
           status: "ok", worker_version: "integration-stub", strict_native_engines: true,
-          busy: false, max_wall_seconds: 120, lock_timeout_s: 30,
+          busy: healthBusy, max_wall_seconds: 120, lock_timeout_s: 30,
         })), "application/json");
         return;
       }
@@ -178,13 +201,29 @@ const startBridge = async (): Promise<void> => {
       const job = JSON.parse(text.slice(jsonStart, jsonEnd)) as {
         job_id: string; op: "segment" | "treat"; detect_candidates?: boolean;
       };
+      workerJobs.push(job);
+      if (nextHttpStatus) {
+        const status = nextHttpStatus;
+        nextHttpStatus = null;
+        respond(status, Buffer.from(JSON.stringify({ code: "WORKER_MUTEX_BUSY" })), "application/json");
+        return;
+      }
       if (nextFailureCode) {
         const code = nextFailureCode;
         nextFailureCode = null;
         respond(200, failureBundle(job, code), "application/octet-stream");
         return;
       }
+      if (job.op === "treat" && treatBarrier) {
+        const barrier = treatBarrier;
+        treatBarrier = null;
+        await barrier;
+      }
       respond(200, responseBundle(job), "application/octet-stream");
+      })().catch(() => {
+        if (!response.headersSent) response.writeHead(500);
+        response.end();
+      });
     });
   });
   await new Promise<void>((resolve) => bridge.listen(0, "127.0.0.1", resolve));
@@ -298,12 +337,25 @@ beforeAll(async () => {
   });
   if (!uploaded.ok) throw uploaded.error;
   sourceKey = uploaded.value.key;
+  const foreignUploaded = await storage.upload(`library/${FOREIGN_SHA256.slice(0, 2)}/${FOREIGN_SHA256}.png`, stream(FOREIGN_BYTES), {
+    contentType: "image/png", contentLength: FOREIGN_BYTES.byteLength,
+  });
+  if (!foreignUploaded.ok) throw foreignUploaded.error;
+  foreignSourceKey = foreignUploaded.value.key;
   sourceAssetId = randomUUID();
   await db.insert(librarySchema.contentBlobs).values({
     sha256: SOURCE_SHA256, storageKey: sourceKey, mimeType: "image/png", size: SOURCE_BYTES.byteLength, width: 1, height: 1,
   });
   await db.insert(librarySchema.contentAssets).values({
     id: sourceAssetId, blobSha256: SOURCE_SHA256, creatorId, sharing: "private",
+  });
+  await db.insert(librarySchema.contentBlobs).values({
+    sha256: FOREIGN_SHA256, storageKey: foreignSourceKey, mimeType: "image/png",
+    size: FOREIGN_BYTES.byteLength, width: 1, height: 1,
+  });
+  foreignSourceAssetId = randomUUID();
+  await db.insert(librarySchema.contentAssets).values({
+    id: foreignSourceAssetId, blobSha256: FOREIGN_SHA256, creatorId: otherCreatorId, sharing: "private",
   });
 }, 30_000);
 
@@ -323,7 +375,7 @@ afterAll(async () => {
     .where(inArray(schema.photoMaskOverrides.creatorId, [creatorId, otherCreatorId]));
   const cached = await db.select({ active: schema.photoSegmentations.activeMaskKey, raw: schema.photoSegmentations.rawMaskKeys })
     .from(schema.photoSegmentations).where(eq(schema.photoSegmentations.sourceSha256, SOURCE_SHA256));
-  const keys = new Set<string>([sourceKey, ...masks.map((row) => row.key)]);
+  const keys = new Set<string>([sourceKey, foreignSourceKey, ...masks.map((row) => row.key)]);
   for (const row of artifactRows) for (const item of row.artifacts) keys.add(item.key);
   for (const row of cached) {
     keys.add(row.active);
@@ -331,7 +383,8 @@ afterAll(async () => {
   }
   for (const key of keys) await storage.delete(key);
   await db.delete(creatorSchema.creatorProfiles).where(inArray(creatorSchema.creatorProfiles.id, [creatorId, otherCreatorId]));
-  await db.delete(librarySchema.contentBlobs).where(eq(librarySchema.contentBlobs.sha256, SOURCE_SHA256));
+  await db.delete(librarySchema.contentBlobs)
+    .where(inArray(librarySchema.contentBlobs.sha256, [SOURCE_SHA256, FOREIGN_SHA256]));
   await db.delete(userSchema.users).where(inArray(userSchema.users.id, userIds));
   await boss.stop();
   for (const queue of Object.values(QUEUES)) await boss.deleteQueue(queue);
@@ -384,26 +437,88 @@ describe("photo-treatment real-service integration", () => {
     expect(crossTenant).toMatchObject({ ok: false, error: { statusCode: 404 } });
   });
 
+  it("applies the real-session role matrix to every photo-treatment route", async () => {
+    const readableJobId = randomUUID();
+    const displayKey = `creators/${creatorId}/press/treatments/${readableJobId}/subject-cutout.png`;
+    const uploaded = await storage.upload(displayKey, stream(PNG), {
+      contentType: "image/png", contentLength: PNG.byteLength,
+    });
+    if (!uploaded.ok) throw uploaded.error;
+    await db.insert(schema.photoTreatmentJobs).values({
+      id: readableJobId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+      op: "treat", status: "completed", requestPayload: {}, completedAt: new Date(),
+      artifacts: [{
+        kind: "subject_cutout", key: displayKey, fileName: "subject-cutout.png", contentType: "image/png",
+        sha256: createHash("sha256").update(PNG).digest("hex"), bytes: PNG.byteLength,
+      }],
+    });
+    const base = `/api/creators/${creatorId}/photo-treatments`;
+    const reads = [
+      ["list palettes", `${base}/palettes`],
+      ["read mask state", `${base}/assets/${sourceAssetId}/mask`],
+      ["list jobs", `${base}/jobs`],
+      ["read job", `${base}/jobs/${readableJobId}`],
+      ["read artifact", `${base}/jobs/${readableJobId}/artifacts/0`],
+    ] as const;
+    for (const [name, path] of reads) {
+      for (const [user, status] of [[null, 401], [viewerId, 200], [editorId, 200], [outsiderId, 404], [foreignOwnerId, 404], [adminId, 200]] as const) {
+        signInAs(user);
+        const response = await app.request(path, { headers: { "x-forwarded-for": randomUUID() } });
+        expect(response.status, `${name} as ${user ?? "anonymous"}`).toBe(status);
+      }
+    }
+
+    const validPalette = { slug: "role-matrix", label: "Role matrix", palette, isDefault: false };
+    const prompts = { prompts: { include_boxes: [[0, 0, 1, 1]], exclude_boxes: [], positive_points: [], negative_points: [] } };
+    const maskBody = (): FormData => {
+      const body = new FormData();
+      body.set("file", new File([PNG], "mask.png", { type: "image/png" }));
+      return body;
+    };
+    const mutations: Array<readonly [string, string, string, () => RequestInit]> = [
+      ["create palette", "POST", `${base}/palettes`, () => ({ headers: { "content-type": "application/json" }, body: JSON.stringify(validPalette) })],
+      ["update palette", "PUT", `${base}/palettes/${randomUUID()}`, () => ({ headers: { "content-type": "application/json" }, body: JSON.stringify(validPalette) })],
+      ["delete palette", "DELETE", `${base}/palettes/${randomUUID()}`, () => ({})],
+      ["dispatch segment", "POST", `${base}/segment`, () => ({ headers: { "content-type": "application/json" }, body: JSON.stringify({ assetId: sourceAssetId }) })],
+      ["dispatch candidates", "POST", `${base}/assets/${sourceAssetId}/candidates`, () => ({ headers: { "content-type": "application/json" }, body: "{}" })],
+      ["dispatch prompts", "POST", `${base}/assets/${sourceAssetId}/prompts`, () => ({ headers: { "content-type": "application/json" }, body: JSON.stringify(prompts) })],
+      ["upload mask", "PUT", `${base}/assets/${sourceAssetId}/mask`, () => ({ body: maskBody() })],
+      ["delete mask", "DELETE", `${base}/assets/${sourceAssetId}/mask`, () => ({})],
+      ["dispatch treatment", "POST", `${base}/jobs`, () => ({ headers: { "content-type": "application/json" }, body: JSON.stringify({ assetId: sourceAssetId, recipe: makeRecipe() }) })],
+    ];
+    for (const [name, method, path, init] of mutations) {
+      for (const user of [null, viewerId, outsiderId, foreignOwnerId]) {
+        signInAs(user);
+        const requestInit = init();
+        const response = await app.request(path, {
+          ...requestInit,
+          method,
+          headers: { ...requestInit.headers, "x-forwarded-for": randomUUID() },
+        });
+        expect(response.status, `${name} as ${user ?? "anonymous"}`).toBe(user === null ? 401 : 403);
+      }
+    }
+  }, 20_000);
+
   it("runs cold chaining, cache reuse, candidates, prompts, and SVG delivery through real queues and storage", async () => {
     const createdPalette = await services.createCreatorBandPalette(creatorId, {
       slug: "treatment-default", label: "Treatment default", palette, isDefault: true,
     });
     expect(createdPalette.ok).toBe(true);
-    const recipe = LookRecipeSchema.parse({
-      schema: "snc.look-recipe/v1", recipe_id: "integration-treatment", tier: "print_promo_hero", max_px: 256,
-      model_profile: "fast-union", segmentation_provider: "rembg", cut_profile: "stage", medium: "brand-photo",
-      medium_color: "auto", medium_engine: "numpy", cut_mode: "scissor", matte_mode: "none", matte_color: "auto",
-      emit_svg: true, palette_ref: "treatment-default",
-      seed_input: { user_seed: 42, source_sha256: SOURCE_SHA256, canonical_variant_key: "integration-treatment" },
-      dials: {},
-    });
+    const recipe = makeRecipe();
     const actor = { creatorId, isAdmin: false };
+    await db.insert(creatorSchema.creatorPressConfigs).values({ creatorId, content: DEFAULT_PRESS_CONTENT });
+    const [pressBefore] = await db.select().from(creatorSchema.creatorPressConfigs)
+      .where(eq(creatorSchema.creatorPressConfigs.creatorId, creatorId));
     const cold = await services.createPhotoTreatmentJob(boss, actor, ownerId, { assetId: sourceAssetId, recipe });
     expect(cold.ok).toBe(true);
     if (!cold.ok) return;
     const [chainedRow] = await db.select({ chain: schema.photoTreatmentJobs.chainTreatJobId })
       .from(schema.photoTreatmentJobs).where(eq(schema.photoTreatmentJobs.id, cold.value.id));
-    expect(chainedRow?.chain).toBe(cold.value.id);
+    expect(chainedRow?.chain).toBeNull();
+    const [segmentRow] = await db.select().from(schema.photoTreatmentJobs)
+      .where(eq(schema.photoTreatmentJobs.chainTreatJobId, cold.value.id));
+    expect(segmentRow).toMatchObject({ op: "segment", chainTreatJobId: cold.value.id });
     const completed = await waitForJob(cold.value.id, "completed");
     expect(completed.artifacts.map((entry) => entry.kind)).toEqual(
       expect.arrayContaining(["subject_cutout", "active_mask", "manifest", "cutout_svg"]),
@@ -434,8 +549,35 @@ describe("photo-treatment real-service integration", () => {
       eq(schema.photoMaskOverrides.creatorId, creatorId), eq(schema.photoMaskOverrides.assetId, sourceAssetId),
     ));
     expect(override).toMatchObject({ origin: "prompts", maskSha256: createHash("sha256").update(PNG).digest("hex") });
+    if (!override) throw new Error("Prompted mask override was not persisted");
     expect(await db.select().from(schema.photoSegmentations).where(eq(schema.photoSegmentations.sourceSha256, SOURCE_SHA256)))
       .toHaveLength(1);
+
+    const frameRecipe = makeRecipe({
+      recipe_id: "integration-frame", cut_profile: "frame",
+      seed_input: { user_seed: 42, source_sha256: SOURCE_SHA256, canonical_variant_key: "integration-frame" },
+    });
+    const frame = await services.createPhotoTreatmentJob(boss, actor, ownerId, { assetId: sourceAssetId, recipe: frameRecipe });
+    expect(frame.ok).toBe(true);
+    if (!frame.ok) return;
+    expect(frame.value.segmentationId).toBeNull();
+    expect(frame.value.maskOverrideId).toBe(override.id);
+    await waitForJob(frame.value.id, "completed");
+    expect(workerJobs.at(-1)).toMatchObject({ job_id: frame.value.id, op: "treat" });
+
+    const overrideTreatment = await services.createPhotoTreatmentJob(boss, actor, ownerId, { assetId: sourceAssetId, recipe });
+    expect(overrideTreatment.ok).toBe(true);
+    if (!overrideTreatment.ok) return;
+    expect(overrideTreatment.value.maskOverrideId).toBe(override.id);
+    expect(overrideTreatment.value.segmentationId).not.toBeNull();
+    await waitForJob(overrideTreatment.value.id, "completed");
+    expect(workerJobs.at(-1)).toMatchObject({
+      job_id: overrideTreatment.value.id, op: "treat", mask_override_rel_path: "mask-override.png",
+    });
+
+    const [pressAfter] = await db.select().from(creatorSchema.creatorPressConfigs)
+      .where(eq(creatorSchema.creatorPressConfigs.creatorId, creatorId));
+    expect(pressAfter).toEqual(pressBefore);
 
     const svgIndex = completed.artifacts.findIndex((entry) => entry.kind === "cutout_svg");
     signInAs(viewerId);
@@ -444,8 +586,10 @@ describe("photo-treatment real-service integration", () => {
     expect(svg.headers.get("content-disposition")).toBe("attachment; filename=\"subject-cutout-cutpath.svg\"");
     expect(svg.headers.get("content-security-policy")).toBe("default-src 'none'; sandbox");
     expect(svg.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(svg.headers.get("cache-control")).toBe("private, no-store");
     signInAs(foreignOwnerId);
     expect((await app.request(`/api/creators/${creatorId}/photo-treatments/jobs/${completed.id}`)).status).toBe(404);
+    expect((await app.request(`/api/creators/${creatorId}/photo-treatments/jobs/${completed.id}/artifacts/${svgIndex}`)).status).toBe(404);
   }, 30_000);
 
   it("marks deterministic worker failures without retrying and recovers dead-letter rows", async () => {
@@ -461,10 +605,10 @@ describe("photo-treatment real-service integration", () => {
     const chainedId = randomUUID();
     await db.insert(schema.photoTreatmentJobs).values([{
       id: rootId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
-      op: "segment", status: "running", requestPayload: {},
+      chainTreatJobId: chainedId, op: "segment", status: "running", requestPayload: {},
     }, {
       id: chainedId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
-      chainTreatJobId: chainedId, op: "treat", status: "queued", requestPayload: {},
+      op: "treat", status: "queued", requestPayload: {},
     }]);
     await handlers.handlePhotoDeadLetter([{
       id: randomUUID(), data: { photoJobId: rootId, creatorId, chainTreatJobId: chainedId, busyReschedules: 0 },
@@ -472,6 +616,19 @@ describe("photo-treatment real-service integration", () => {
     const recovered = await db.select().from(schema.photoTreatmentJobs)
       .where(inArray(schema.photoTreatmentJobs.id, [rootId, chainedId]));
     expect(recovered.every((row) => row.status === "failed" && row.errorCode === "JOB_EXPIRED_OR_EXHAUSTED")).toBe(true);
+
+    const terminalId = randomUUID();
+    const terminalDate = new Date("2026-01-01T00:00:00.000Z");
+    await db.insert(schema.photoTreatmentJobs).values({
+      id: terminalId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+      op: "segment", status: "completed", requestPayload: {}, completedAt: terminalDate,
+    });
+    await handlers.handlePhotoDeadLetter([{
+      id: randomUUID(), data: { photoJobId: terminalId, creatorId, busyReschedules: 0 },
+    } as Parameters<typeof handlers.handlePhotoDeadLetter>[0][0]]);
+    const [terminal] = await db.select().from(schema.photoTreatmentJobs)
+      .where(eq(schema.photoTreatmentJobs.id, terminalId));
+    expect(terminal).toMatchObject({ status: "completed", errorCode: null, completedAt: terminalDate });
   }, 15_000);
 
   it("cleans queued rows when enqueue returns null and enforces the root in-flight cap", async () => {
@@ -496,6 +653,242 @@ describe("photo-treatment real-service integration", () => {
     expect(limited).toMatchObject({ ok: false, error: { code: "PHOTO_TREATMENT_IN_FLIGHT_LIMIT", statusCode: 429 } });
     await db.update(schema.photoTreatmentJobs).set({ status: "failed", completedAt: new Date() })
       .where(inArray(schema.photoTreatmentJobs.id, seeded));
+  });
+
+  it("counts one cold chain as one admission slot before and after segmentation", async () => {
+    const actor = { creatorId, isAdmin: false };
+    const segmentId = randomUUID();
+    const treatId = randomUUID();
+    const helperIds = [randomUUID(), randomUUID()];
+    const ids = [segmentId, treatId, ...helperIds];
+    try {
+      await db.insert(schema.photoTreatmentJobs).values([{
+        id: segmentId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+        chainTreatJobId: treatId, op: "segment", status: "running", requestPayload: {},
+      }, {
+        id: treatId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+        op: "treat", status: "queued", requestPayload: {},
+      }, ...helperIds.map((id) => ({
+        id, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+        op: "segment" as const, status: "queued" as const, requestPayload: {},
+      }))]);
+      const duringSegment = await services.createPhotoCandidateJob(boss, actor, ownerId, sourceAssetId, false);
+      expect(duringSegment).toMatchObject({ ok: false, error: { code: "PHOTO_TREATMENT_IN_FLIGHT_LIMIT" } });
+      const [duringCount] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.photoTreatmentJobs)
+        .where(and(
+          eq(schema.photoTreatmentJobs.creatorId, creatorId),
+          inArray(schema.photoTreatmentJobs.status, ["queued", "running"]),
+          isNull(schema.photoTreatmentJobs.chainTreatJobId),
+          inArray(schema.photoTreatmentJobs.id, ids),
+        ));
+      expect(duringCount?.count).toBe(3);
+
+      await db.update(schema.photoTreatmentJobs).set({ status: "completed", completedAt: new Date() })
+        .where(eq(schema.photoTreatmentJobs.id, segmentId));
+      await db.update(schema.photoTreatmentJobs).set({ status: "running" })
+        .where(eq(schema.photoTreatmentJobs.id, treatId));
+      const duringTreat = await services.createPhotoCandidateJob(boss, actor, ownerId, sourceAssetId, false);
+      expect(duringTreat).toMatchObject({ ok: false, error: { code: "PHOTO_TREATMENT_IN_FLIGHT_LIMIT" } });
+      const [treatCount] = await db.select({ count: sql<number>`count(*)::int` }).from(schema.photoTreatmentJobs)
+        .where(and(
+          eq(schema.photoTreatmentJobs.creatorId, creatorId),
+          inArray(schema.photoTreatmentJobs.status, ["queued", "running"]),
+          isNull(schema.photoTreatmentJobs.chainTreatJobId),
+          inArray(schema.photoTreatmentJobs.id, ids),
+        ));
+      expect(treatCount?.count).toBe(3);
+    } finally {
+      await db.update(schema.photoTreatmentJobs).set({ status: "failed", completedAt: new Date() })
+        .where(inArray(schema.photoTreatmentJobs.id, ids));
+    }
+  });
+
+  it("reschedules every busy signal without consuming retries and preserves rows on reschedule failure", async () => {
+    const { photoWorkerGate, maxBusyReschedules } = await import("../../src/services/photo-treatment-bridge.js");
+    const testHandlers = await import("../../src/jobs/handlers/photo-treatment.js");
+    const ids: string[] = [];
+    try {
+      for (const mode of ["local", "health", "http", "framed"] as const) {
+        photoWorkerGate.release();
+        const id = randomUUID();
+        ids.push(id);
+        await db.insert(schema.photoTreatmentJobs).values({
+          id, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+          op: "segment", status: "queued", requestPayload: { detectCandidates: true },
+        });
+        const send = vi.fn().mockResolvedValue(`rescheduled-${mode}`);
+        const fakeBoss = { send } as unknown as PgBoss;
+        if (mode === "local") expect(photoWorkerGate.tryAcquire()).toBe(true);
+        if (mode === "health") healthBusy = true;
+        if (mode === "http") nextHttpStatus = 409;
+        if (mode === "framed") nextFailureCode = "WORKER_MUTEX_BUSY";
+        await testHandlers.handlePhotoSegment([{
+          id: `original-${mode}`, data: { photoJobId: id, creatorId, busyReschedules: 0 },
+        } as Parameters<typeof testHandlers.handlePhotoSegment>[0][0]], fakeBoss);
+        expect(send, `busy mode ${mode}`).toHaveBeenCalledWith(QUEUES.segment, {
+          photoJobId: id, creatorId, busyReschedules: 1,
+        }, expect.objectContaining({ startAfter: 15, retryLimit: 2 }));
+        const [row] = await db.select().from(schema.photoTreatmentJobs).where(eq(schema.photoTreatmentJobs.id, id));
+        expect(row).toMatchObject({
+          status: mode === "local" ? "queued" : "running", bossJobId: `rescheduled-${mode}`,
+        });
+        photoWorkerGate.release();
+        healthBusy = false;
+      }
+
+      const failedSendId = randomUUID();
+      ids.push(failedSendId);
+      await db.insert(schema.photoTreatmentJobs).values({
+        id: failedSendId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+        op: "segment", status: "queued", requestPayload: { detectCandidates: true },
+      });
+      healthBusy = true;
+      await expect(testHandlers.handlePhotoSegment([{
+        id: "failed-reschedule", data: { photoJobId: failedSendId, creatorId, busyReschedules: 0 },
+      } as Parameters<typeof testHandlers.handlePhotoSegment>[0][0]], { send: vi.fn().mockResolvedValue(null) } as unknown as PgBoss))
+        .rejects.toMatchObject({ code: "ENQUEUE_FAILED" });
+      const [unsent] = await db.select().from(schema.photoTreatmentJobs)
+        .where(eq(schema.photoTreatmentJobs.id, failedSendId));
+      expect(unsent).toMatchObject({ status: "running", bossJobId: null });
+      healthBusy = false;
+
+      const cappedId = randomUUID();
+      ids.push(cappedId);
+      await db.insert(schema.photoTreatmentJobs).values({
+        id: cappedId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+        op: "segment", status: "running", requestPayload: { detectCandidates: true },
+      });
+      expect(photoWorkerGate.tryAcquire()).toBe(true);
+      const capSend = vi.fn();
+      await testHandlers.handlePhotoSegment([{
+        id: "capped-reschedule",
+        data: { photoJobId: cappedId, creatorId, busyReschedules: maxBusyReschedules(120) },
+      } as Parameters<typeof testHandlers.handlePhotoSegment>[0][0]], { send: capSend } as unknown as PgBoss);
+      expect(capSend).not.toHaveBeenCalled();
+      const [capped] = await db.select().from(schema.photoTreatmentJobs).where(eq(schema.photoTreatmentJobs.id, cappedId));
+      expect(capped).toMatchObject({ status: "failed", errorCode: "WORKER_MUTEX_BUSY" });
+    } finally {
+      healthBusy = false;
+      nextHttpStatus = null;
+      nextFailureCode = null;
+      photoWorkerGate.release();
+      if (ids.length) await db.update(schema.photoTreatmentJobs).set({ status: "failed", completedAt: new Date() })
+        .where(and(inArray(schema.photoTreatmentJobs.id, ids), inArray(schema.photoTreatmentJobs.status, ["queued", "running"])));
+    }
+  }, 20_000);
+
+  it("does not let an older prompted completion overwrite a newer human mask", async () => {
+    const id = randomUUID();
+    const createdAt = new Date(Date.now() - 60_000);
+    await db.insert(schema.photoTreatmentJobs).values({
+      id, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+      op: "segment", status: "queued", createdAt,
+      requestPayload: { prompts: { include_boxes: [[0, 0, 1, 1]], exclude_boxes: [], positive_points: [], negative_points: [] } },
+    });
+    const uploaded = await services.putPhotoMaskOverride({ creatorId, isAdmin: false }, ownerId, sourceAssetId, PNG);
+    expect(uploaded.ok).toBe(true);
+    await handlers.handlePhotoSegment([{
+      id: "stale-prompt", data: { photoJobId: id, creatorId, busyReschedules: 0 },
+    } as Parameters<typeof handlers.handlePhotoSegment>[0][0]], { send: vi.fn() } as unknown as PgBoss);
+    const [override] = await db.select().from(schema.photoMaskOverrides).where(and(
+      eq(schema.photoMaskOverrides.creatorId, creatorId), eq(schema.photoMaskOverrides.assetId, sourceAssetId),
+    ));
+    expect(override).toMatchObject({ origin: "upload", updatedByUserId: ownerId });
+    const [job] = await db.select().from(schema.photoTreatmentJobs).where(eq(schema.photoTreatmentJobs.id, id));
+    expect(job).toMatchObject({ status: "completed", maskOverrideId: null });
+  });
+
+  it("fails invalid worker runtime enums and programming errors permanently without poisoning reads", async () => {
+    const actor = { creatorId, isAdmin: false };
+    nextRuntimeOverride = { resolved_cut_profile: "not-a-cut-profile" };
+    const dispatched = await services.createPhotoCandidateJob(boss, actor, ownerId, sourceAssetId, false);
+    expect(dispatched.ok).toBe(true);
+    if (!dispatched.ok) return;
+    const failed = await waitForJob(dispatched.value.id, "failed");
+    expect(failed.errorCode).toBe("WORKER_PROTOCOL_INVALID");
+    signInAs(viewerId);
+    expect((await app.request(`/api/creators/${creatorId}/photo-treatments/jobs`)).status).toBe(200);
+    expect((await app.request(`/api/creators/${creatorId}/photo-treatments/jobs/${dispatched.value.id}`)).status).toBe(200);
+
+    const invalidId = randomUUID();
+    await db.insert(schema.photoTreatmentJobs).values({
+      id: invalidId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+      op: "treat", status: "queued", requestPayload: { recipe: { invalid: true } },
+    });
+    await expect(handlers.handlePhotoTreat([{
+      id: "programming-error", data: { photoJobId: invalidId, creatorId, busyReschedules: 0 },
+    } as Parameters<typeof handlers.handlePhotoTreat>[0][0]], { send: vi.fn() } as unknown as PgBoss))
+      .resolves.toBeUndefined();
+    const [invalid] = await db.select().from(schema.photoTreatmentJobs).where(eq(schema.photoTreatmentJobs.id, invalidId));
+    expect(invalid).toMatchObject({ status: "failed", errorCode: "WORKER_FAILED" });
+  }, 15_000);
+
+  it("fails both chained rows when the treatment enqueue cannot be written", async () => {
+    const segmentId = randomUUID();
+    const treatId = randomUUID();
+    await db.insert(schema.photoTreatmentJobs).values([{
+      id: segmentId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+      chainTreatJobId: treatId, op: "segment", status: "queued",
+      requestPayload: { modelProfile: "fast-union", segmentationProvider: "rembg", cutProfile: "stage", canonical: true },
+    }, {
+      id: treatId, creatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+      op: "treat", status: "queued", requestPayload: { recipe: makeRecipe() },
+    }]);
+    await handlers.handlePhotoSegment([{
+      id: "chain-enqueue-failure", data: { photoJobId: segmentId, creatorId, chainTreatJobId: treatId, busyReschedules: 0 },
+    } as Parameters<typeof handlers.handlePhotoSegment>[0][0]], { send: vi.fn().mockResolvedValue(null) } as unknown as PgBoss);
+    const rows = await db.select().from(schema.photoTreatmentJobs)
+      .where(inArray(schema.photoTreatmentJobs.id, [segmentId, treatId]));
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.status === "failed" && row.errorCode === "ENQUEUE_FAILED")).toBe(true);
+  });
+
+  it("refuses foreign and deleted sources, foreign references, and invalid resolved recipes", async () => {
+    const actor = { creatorId, isAdmin: false };
+    const foreign = await services.createPhotoCandidateJob(boss, actor, ownerId, foreignSourceAssetId, false);
+    expect(foreign).toMatchObject({ ok: false, error: { code: "NOT_FOUND", statusCode: 404 } });
+
+    await db.update(librarySchema.contentAssets).set({ deletedAt: new Date() })
+      .where(eq(librarySchema.contentAssets.id, sourceAssetId));
+    try {
+      const deleted = await services.createPhotoCandidateJob(boss, actor, ownerId, sourceAssetId, false);
+      expect(deleted).toMatchObject({ ok: false, error: { code: "NOT_FOUND", statusCode: 404 } });
+    } finally {
+      await db.update(librarySchema.contentAssets).set({ deletedAt: null })
+        .where(eq(librarySchema.contentAssets.id, sourceAssetId));
+    }
+
+    const defaultPalette = await services.createCreatorBandPalette(creatorId, {
+      slug: `authorization-${randomUUID()}`, label: "Authorization", palette, isDefault: true,
+    });
+    expect(defaultPalette.ok).toBe(true);
+    const foreignPalette = await services.createCreatorBandPalette(otherCreatorId, {
+      slug: `foreign-${randomUUID()}`, label: "Foreign", palette, isDefault: false,
+    });
+    expect(foreignPalette.ok).toBe(true);
+    if (foreignPalette.ok) {
+      const wrongPalette = await services.createPhotoTreatmentJob(boss, actor, ownerId, {
+        assetId: sourceAssetId, paletteId: foreignPalette.value.id, recipe: makeRecipe(),
+      });
+      expect(wrongPalette).toMatchObject({ ok: false, error: { code: "NOT_FOUND", statusCode: 404 } });
+    }
+
+    const foreignOverrideId = randomUUID();
+    await db.insert(schema.photoMaskOverrides).values({
+      id: foreignOverrideId, creatorId: otherCreatorId, assetId: sourceAssetId, sourceSha256: SOURCE_SHA256,
+      maskKey: `creators/${otherCreatorId}/press/masks/${sourceAssetId}.png`,
+      maskSha256: createHash("sha256").update(PNG).digest("hex"), origin: "upload",
+    });
+    const wrongOverride = await services.createPhotoTreatmentJob(boss, actor, ownerId, {
+      assetId: sourceAssetId, recipe: makeRecipe(), maskOverrideId: foreignOverrideId,
+    });
+    expect(wrongOverride).toMatchObject({ ok: false, error: { code: "NOT_FOUND", statusCode: 404 } });
+
+    const invalidRecipe = makeRecipe({ matte_mode: "silhouette", matte_color: "missing-swatch" });
+    const invalid = await services.createPhotoTreatmentJob(boss, actor, ownerId, {
+      assetId: sourceAssetId, recipe: invalidRecipe,
+    });
+    expect(invalid).toMatchObject({ ok: false, error: { code: "VALIDATION_ERROR", statusCode: 400 } });
   });
 
   it("validates real PNG mask uploads and removes both the row and object", async () => {

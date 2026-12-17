@@ -552,6 +552,21 @@ describe("GET /api/creators/:creatorId/press/photos/:index", () => {
     expect(mockStorageDownload).not.toHaveBeenCalled();
   });
 
+  it.each([
+    `creators/${profile.id}/press/vectors/job-1/cutpath.svg`,
+    `creators/${profile.id}/press/masks/asset-1.png`,
+    `creators/${profile.id}/press/treatments/job-1/manifest.json`,
+    `creators/${profile.id}/press/treatments/job-1/ACTIVE-MASK.PNG`,
+    `creators/${profile.id}/press//masks/asset-1.png`,
+  ])("does not stream staged non-display artifact %s as a public press photo", async (key) => {
+    mockGetPressConfig.mockResolvedValueOnce(ok({ ...content, photos: [key] }));
+
+    const res = await json("GET", "/api/creators/test-creator/press/photos/0");
+
+    expect(res.status).toBe(404);
+    expect(mockStorageDownload).not.toHaveBeenCalled();
+  });
+
   it("returns 404 cleanly when the creator has no press photos", async () => {
     const res = await json("GET", "/api/creators/test-creator/press/photos/0");
 
@@ -577,6 +592,20 @@ describe("GET /api/creators/:creatorId/press/image-source", () => {
       [],
     );
     expect(mockStorageDownload).toHaveBeenCalledWith(key);
+  });
+
+  it.each([
+    `creators/${profile.id}/press/vectors/job-1/cutpath.svg`,
+    `creators/${profile.id}/press/masks/asset-1.png`,
+    `creators/${profile.id}/press/treatments/job-1/manifest.json`,
+  ])("does not stream staged non-display artifact %s through image-source", async (key) => {
+    const res = await json(
+      "GET",
+      `/api/creators/test-creator/press/image-source?key=${encodeURIComponent(key)}`,
+    );
+
+    expect(res.status).toBe(404);
+    expect(mockStorageDownload).not.toHaveBeenCalled();
   });
 
   it("does not stream a foreign legacy key", async () => {

@@ -243,7 +243,7 @@ export const parseBridgeBundle = (bytes: Uint8Array): PhotoBridgeResult => {
     if (declaration.rel_path !== relPath || declaration.bytes !== payloadLength || declaration.sha256 !== sha256(payload)) {
       throw bridgeError("BRIDGE_HASH_MISMATCH", "Photo worker artifact integrity check failed");
     }
-    if (payloadLength > 0 && relPath.toLowerCase().endsWith(".png") && !detectImage(payload)) {
+    if (relPath.toLowerCase().endsWith(".png") && detectImage(payload)?.type !== "png") {
       throw bridgeError("IMAGE_DECODE_FAILED", "Photo worker returned an invalid PNG artifact");
     }
     if (relPath.toLowerCase().endsWith(".svg")) sanitizePhotoSvg(payload);
@@ -267,10 +267,10 @@ export const sanitizePhotoSvg = (bytes: Uint8Array): string => {
     || /<!DOCTYPE|<!ENTITY/i.test(source)) {
     throw bridgeError("SVG_UNSAFE_CONTENT", "SVG document is not well formed");
   }
-  if (/<(?:script|foreignObject)(?=[\s>/])/i.test(source)
+  if (/<(?:[a-z0-9_-]+:)?(?:script|foreignObject)(?=[\s>/])/i.test(source)
     || /\son[a-z]+\s*=/i.test(source)
     || /javascript\s*:/i.test(source)
-    || /(?:xlink:)?href\s*=\s*["']\s*(?:https?:|data:)/i.test(source)) {
+    || /(?:xlink:)?href\s*=\s*["']\s*(?:https?:|data:|\/\/)/i.test(source)) {
     throw bridgeError("SVG_UNSAFE_CONTENT", "SVG contains active or external content");
   }
   return source;

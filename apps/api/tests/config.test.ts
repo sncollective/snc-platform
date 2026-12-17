@@ -94,6 +94,25 @@ describe("parseConfig", () => {
       .PHOTO_WORKER_ALLOW_INSECURE_HTTP).toBe(true);
   });
 
+  it.each([
+    "ftp://127.0.0.1:8787/worker",
+    "file://localhost/worker",
+  ])("rejects non-HTTP local worker protocols: %s", (PHOTO_WORKER_URL) => {
+    expect(() => parseConfig({
+      ...BASE_ENV,
+      PHOTO_WORKER_URL,
+      PHOTO_WORKER_SECRET: "photo-worker-secret-that-is-at-least-32-chars",
+    })).toThrow("PHOTO_WORKER_URL");
+  });
+
+  it("accepts HTTP on bracketed IPv6 loopback outside production", () => {
+    expect(parseConfig({
+      ...BASE_ENV,
+      PHOTO_WORKER_URL: "http://[::1]:8787",
+      PHOTO_WORKER_SECRET: "photo-worker-secret-that-is-at-least-32-chars",
+    }).PHOTO_WORKER_URL).toBe("http://[::1]:8787");
+  });
+
   it("rejects a worker lock timeout that meets or exceeds its wall deadline", () => {
     expect(() => parseConfig({
       ...BASE_ENV,

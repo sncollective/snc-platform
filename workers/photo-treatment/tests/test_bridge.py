@@ -5,6 +5,7 @@ import hmac
 import http.client
 import json
 import os
+import socket
 import struct
 import tempfile
 import threading
@@ -82,6 +83,50 @@ class BridgeTests(unittest.TestCase):
         self.assertFalse(health["busy"])
         self._assert_signed(status, response_headers, payload, headers)
 
+    def test_expired_timestamp_never_takes_the_worker_slot(self) -> None:
+        headers = self._headers(
+            "POST", "/v1/jobs", b"unread", timestamp=str(int(time.time()) - bridge.REPLAY_WINDOW_S - 1),
+        )
+        with mock.patch.object(bridge, "_BRIDGE_SLOT") as slot:
+            status, response_headers, _ = self._request("POST", "/v1/jobs", b"unread", headers=headers)
+            self.assertEqual(status, 401)
+            self.assertEqual(response_headers.get("Connection"), "close")
+            slot.acquire.assert_not_called()
+
+    def test_oversized_request_is_refused_before_authentication_or_slot_admission(self) -> None:
+        headers = {
+            **self._headers("POST", "/v1/jobs", b"x"),
+            "Content-Length": str(bridge.MAX_BRIDGE_REQUEST_BYTES + 1),
+        }
+        with mock.patch.object(bridge, "_BRIDGE_SLOT") as slot:
+            status, response_headers, _ = self._request("POST", "/v1/jobs", b"x", headers=headers)
+            self.assertEqual(status, 413)
+            self.assertEqual(response_headers.get("Connection"), "close")
+            slot.acquire.assert_not_called()
+
+    def test_mismatched_content_digest_is_rejected_after_bounded_body_read(self) -> None:
+        body = b"digest-mismatch"
+        headers = self._headers("POST", "/v1/jobs", body)
+        expected_hash = hashlib.sha256(b"different-body").hexdigest()
+        headers["x-photo-worker-content-sha256"] = expected_hash
+        headers["x-photo-worker-signature"] = hmac.new(
+            self.secret.encode(),
+            f"req|v1|POST|/v1/jobs|{headers['x-photo-worker-timestamp']}|{headers['x-photo-worker-nonce']}|{expected_hash}".encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        status, response_headers, _ = self._request("POST", "/v1/jobs", body, headers=headers)
+        self.assertEqual(status, 401)
+        self.assertEqual(response_headers.get("Connection"), "close")
+        self.assertFalse(bridge._BRIDGE_SLOT.locked())
+
+    def test_health_nonce_record_race_returns_auth_failure(self) -> None:
+        headers = self._headers("GET", "/v1/health", b"")
+        self.assertEqual(self._request("GET", "/v1/health", headers=headers)[0], 200)
+        with mock.patch.object(bridge, "_nonce_seen", return_value=False):
+            status, response_headers, _ = self._request("GET", "/v1/health", headers=headers)
+        self.assertEqual(status, 401)
+        self.assertEqual(response_headers.get("Connection"), "close")
+
     def test_bad_and_replayed_auth_never_take_the_worker_slot(self) -> None:
         with mock.patch.object(bridge, "_BRIDGE_SLOT") as slot:
             status, _, _ = self._request("POST", "/v1/jobs", b"not-read", headers={
@@ -99,16 +144,58 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(bridge._BRIDGE_SLOT.acquire(blocking=False))
         try:
             with mock.patch("snc_photo_treatment.bridge._stage_multipart") as stage:
-                status, _, payload = self._request("POST", "/v1/jobs", b"unread")
+                status, response_headers, payload = self._request("POST", "/v1/jobs", b"unread")
                 self.assertEqual(status, 409)
+                self.assertEqual(response_headers.get("Connection"), "close")
                 self.assertEqual(json.loads(payload)["code"], "WORKER_MUTEX_BUSY")
                 stage.assert_not_called()
         finally:
             bridge._BRIDGE_SLOT.release()
 
+    def test_unread_busy_body_cannot_desynchronize_a_reused_connection(self) -> None:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=3)
+        self.assertTrue(bridge._BRIDGE_SLOT.acquire(blocking=False))
+        try:
+            body = b"A" * 64
+            headers = self._headers("POST", "/v1/jobs", body)
+            connection.request("POST", "/v1/jobs", body=body, headers=headers)
+            busy = connection.getresponse()
+            self.assertEqual(busy.status, 409)
+            busy.read()
+            self.assertEqual(busy.getheader("Connection"), "close")
+        finally:
+            bridge._BRIDGE_SLOT.release()
+        health_headers = self._headers("GET", "/v1/health", b"")
+        connection.request("GET", "/v1/health", headers=health_headers)
+        health = connection.getresponse()
+        self.assertEqual(health.status, 200)
+        self.assertEqual(json.loads(health.read())["status"], "ok")
+        connection.close()
+
+    def test_body_read_deadline_returns_408_and_closes_connection(self) -> None:
+        headers = self._headers("POST", "/v1/jobs", b"0123456789")
+        headers["Content-Type"] = "multipart/form-data; boundary=timeout"
+        request = (
+            "POST /v1/jobs HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            + "".join(f"{name}: {value}\r\n" for name, value in headers.items())
+            + "\r\n"
+        ).encode()
+        with mock.patch.object(bridge, "BODY_READ_TIMEOUT_S", 0.05):
+            with socket.create_connection(("127.0.0.1", self.port), timeout=3) as connection:
+                connection.sendall(request)
+                response = b""
+                while True:
+                    chunk = connection.recv(4096)
+                    if not chunk:
+                        break
+                    response += chunk
+        self.assertIn(b" 408 ", response.split(b"\r\n", 1)[0])
+        self.assertIn(b"Connection: close", response)
+        self.assertFalse(bridge._BRIDGE_SLOT.locked())
+
     def test_multipart_staging_and_framed_bundle(self) -> None:
         boundary = "----photo-test-boundary"
-        job = json.dumps({"schema": "snc.photo-job/v1", "job_id": "job-one", "op": "segment", "source_rel_path": "source.png", "masks_rel_dir": "masks"}).encode()
+        job = json.dumps({"schema": "snc.photo-job/v1", "job_id": "job-one", "op": "segment", "source_rel_path": "source.png", "mask_override_rel_path": "mask-override.png", "masks_rel_dir": "masks"}).encode()
 
         def field(name: str, filename: str, content_type: str, payload: bytes) -> bytes:
             return (
@@ -119,6 +206,7 @@ class BridgeTests(unittest.TestCase):
         body = b"".join((
             field("job", "job.json", "application/json", job),
             field("source", "source.png", "application/octet-stream", b"source-bytes"),
+            field("mask_override", "mask-override.png", "image/png", b"override-bytes"),
             field("mask:active-mask", "active-mask.png", "image/png", b"mask-bytes"),
             f"--{boundary}--\r\n".encode(),
         ))
@@ -128,9 +216,13 @@ class BridgeTests(unittest.TestCase):
             "artifacts": [{"kind": "active_mask", "rel_path": "artifacts/active-mask.png", "sha256": hashlib.sha256(b"result").hexdigest(), "bytes": 6}],
         }
 
+        staged_directories: list[Path] = []
+
         def attempt(work_dir: Path, output_dir: Path, **kwargs: object):
+            staged_directories.extend((work_dir, output_dir))
             self.assertEqual((work_dir / "job.json").read_bytes(), job)
             self.assertEqual((work_dir / "input" / "source.png").read_bytes(), b"source-bytes")
+            self.assertEqual((work_dir / "input" / "mask-override.png").read_bytes(), b"override-bytes")
             self.assertEqual((work_dir / "input" / "masks" / "active-mask.png").read_bytes(), b"mask-bytes")
             artifact = output_dir / "artifacts" / "active-mask.png"
             artifact.parent.mkdir(parents=True)
@@ -156,6 +248,32 @@ class BridgeTests(unittest.TestCase):
         offset += path_length
         self.assertEqual(struct.unpack(">Q", payload[offset:offset + 8])[0], 6)
         self.assertEqual(payload[offset + 8:], b"result")
+        # The signed response is flushed just before the handler exits its
+        # temporary-directory contexts; slot release is the cleanup rendezvous.
+        self.assertTrue(bridge._BRIDGE_SLOT.acquire(timeout=3))
+        bridge._BRIDGE_SLOT.release()
+        self.assertTrue(all(not path.exists() for path in staged_directories))
+
+    def test_duplicate_safe_mask_names_are_refused(self) -> None:
+        boundary = "duplicate-mask-boundary"
+
+        def field(name: str, content_type: str, payload: bytes) -> bytes:
+            return (
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"{name}.png\"\r\nContent-Type: {content_type}\r\n\r\n".encode()
+                + payload + b"\r\n"
+            )
+
+        job = json.dumps({"source_rel_path": "source.png", "masks_rel_dir": "masks"}).encode()
+        body = b"".join((
+            field("job", "application/json", job),
+            field("source", "application/octet-stream", b"source"),
+            field("mask:duplicate", "image/png", b"first"),
+            field("mask:duplicate", "image/png", b"second"),
+            f"--{boundary}--\r\n".encode(),
+        ))
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(ValueError, "duplicate"):
+                bridge._stage_multipart(body, f"multipart/form-data; boundary={boundary}", Path(temporary))
 
     def test_path_traversal_mask_name_is_refused(self) -> None:
         self.assertIsNone(bridge._SAFE_MASK_RE.fullmatch("../escape"))

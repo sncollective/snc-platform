@@ -138,7 +138,7 @@ def _stage_multipart(body: bytes, content_type: str, work_dir: Path) -> None:
     mask_parts: dict[str, bytes] = {}
     for part in parts:
         name = _part_name(part)
-        if not isinstance(name, str) or name in by_name or name in mask_parts:
+        if not isinstance(name, str) or name in by_name:
             raise ValueError("Invalid or duplicate multipart field")
         expected_types = {
             "job": "application/json",
@@ -153,8 +153,8 @@ def _stage_multipart(body: bytes, content_type: str, work_dir: Path) -> None:
             raise ValueError("Multipart field is not binary")
         if name.startswith("mask:"):
             safe_name = name[5:]
-            if not _SAFE_MASK_RE.fullmatch(safe_name) or len(payload) > MAX_MASK_BYTES:
-                raise ValueError("Unsafe or oversized mask field")
+            if safe_name in mask_parts or not _SAFE_MASK_RE.fullmatch(safe_name) or len(payload) > MAX_MASK_BYTES:
+                raise ValueError("Unsafe, duplicate, or oversized mask field")
             mask_parts[safe_name] = payload
         else:
             by_name[name] = payload
@@ -216,6 +216,12 @@ class PhotoBridgeHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Photo-Worker-Response-Signature", signature)
+        # Error responses can be emitted before the request body is consumed.
+        # Closing the HTTP/1.1 connection prevents those bytes from being parsed
+        # as the next request on a pooled keep-alive socket.
+        if status >= 400:
+            self.close_connection = True
+            self.send_header("Connection", "close")
         if status == 409:
             self.send_header("Retry-After", "5")
         self.end_headers()
@@ -258,7 +264,11 @@ class PhotoBridgeHandler(BaseHTTPRequestHandler):
         except PermissionError:
             self._error(401, "BRIDGE_AUTH_FAILED")
             return
-        _record_nonce(self.headers["x-photo-worker-nonce"], time.time())
+        try:
+            _record_nonce(self.headers["x-photo-worker-nonce"], time.time())
+        except PermissionError:
+            self._error(401, "BRIDGE_AUTH_FAILED")
+            return
         self._json_response(200, {
             "status": "ok",
             "worker_version": __version__,
@@ -291,11 +301,12 @@ class PhotoBridgeHandler(BaseHTTPRequestHandler):
             return
         try:
             previous_timeout = self.connection.gettimeout()
-            self.connection.settimeout(BODY_READ_TIMEOUT_S)
             digest = hashlib.sha256()
             remaining = length
             chunks: list[bytes] = []
+            deadline = time.monotonic() + BODY_READ_TIMEOUT_S
             while remaining:
+                self.connection.settimeout(max(0.001, deadline - time.monotonic()))
                 chunk = self.rfile.read(min(1024 * 1024, remaining))
                 if not chunk:
                     raise ConnectionError("Truncated request body")

@@ -109,6 +109,21 @@ export const PhotoTreatmentWorkerReportSchema = z.strictObject({
   if (report.status === "failure" && (report.failure === null || report.artifacts.length > 0)) {
     context.addIssue({ code: "custom", message: "Failure reports require a failure and no artifacts" });
   }
+  if (report.status === "ok" && !z.enum(CUT_PROFILES).safeParse(report.runtime.resolved_cut_profile).success) {
+    context.addIssue({
+      code: "custom",
+      path: ["runtime", "resolved_cut_profile"],
+      message: "Successful reports require a supported resolved cut profile",
+    });
+  }
+  if (report.status === "ok" && report.runtime.resolved_medium_engine !== null
+    && !z.enum(MEDIUM_ENGINES).safeParse(report.runtime.resolved_medium_engine).success) {
+    context.addIssue({
+      code: "custom",
+      path: ["runtime", "resolved_medium_engine"],
+      message: "Successful reports require a supported resolved medium engine",
+    });
+  }
 });
 export type PhotoTreatmentWorkerReport = z.infer<typeof PhotoTreatmentWorkerReportSchema>;
 export type PhotoTreatmentWorkerArtifact = z.infer<typeof PhotoTreatmentWorkerArtifactSchema>;
@@ -116,7 +131,7 @@ export type PhotoTreatmentWorkerArtifact = z.infer<typeof PhotoTreatmentWorkerAr
 export const PhotoTreatmentJobStatusSchema = z.enum(["queued", "running", "completed", "failed"]);
 export type PhotoTreatmentJobStatus = z.infer<typeof PhotoTreatmentJobStatusSchema>;
 
-/** Public creator-scoped job representation; storage keys remain server-side. */
+/** Public creator-scoped job representation, including staged artifact keys for the Studio UI. */
 export const PhotoTreatmentJobResponseSchema = z.strictObject({
   id: z.string().uuid(),
   creatorId: z.string(),

@@ -57,6 +57,12 @@ describe("owned press artifact keys", () => {
     "creators/creator-1/press/masks/asset-1.png",
     "creators/creator-1/press/treatments/job-1/active-mask.png",
     "creators/creator-1/press/treatments/job-1/raw-u2net.png",
+    "creators/creator-1/press/active-mask.png",
+    "creators/creator-1/press/treatments/job-1/ACTIVE-MASK.PNG",
+    "creators/creator-1/press/Vectors/job-1/cutpath.png",
+    "creators/creator-1/press//masks/asset-1.png",
+    "creators/creator-1/press/./masks/asset-1.png",
+    "creators/creator-1/press/gallery/../masks/asset-1.png",
     "creators/creator-2/press/banner.jpg",
   ])("rejects non-display or foreign press key %s", (key) => {
     expect(isOwnedPressKey(key, "creator-1")).toBe(false);
@@ -66,6 +72,12 @@ describe("owned press artifact keys", () => {
     expect(isOwnedPressVectorKey("creators/creator-1/press/vectors/job-1/cutpath.svg", "creator-1")).toBe(true);
     expect(isOwnedPressVectorKey("creators/creator-1/press/treatments/job-1/cutpath.svg", "creator-1")).toBe(false);
     expect(isOwnedPressVectorKey("creators/creator-2/press/vectors/job-1/cutpath.svg", "creator-1")).toBe(false);
+    for (const key of [
+      "creators/creator-1/press/vectors//cutpath.svg",
+      "creators/creator-1/press/vectors/./cutpath.svg",
+      "creators/creator-1/press/vectors/job-1/../cutpath.svg",
+      "creators/creator-1/press/vectors/job-1\\cutpath.svg",
+    ]) expect(isOwnedPressVectorKey(key, "creator-1")).toBe(false);
   });
 });
 

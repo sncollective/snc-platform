@@ -150,6 +150,29 @@ describe("source-bound press template reporting", () => {
   });
 
   it.each([
+    "creators/creator-1/press/vectors/job-1/cutpath.svg",
+    "creators/creator-1/press/masks/asset-1.png",
+    "creators/creator-1/press/treatments/job-1/active-mask.png",
+    "creators/creator-1/press/treatments/job-1/manifest.json",
+    "creators/creator-1/press//masks/asset-1.png",
+  ])("rejects staged non-display artifact %s before storage or browser work", async (key) => {
+    const result = await renderPressTemplate({
+      package: { descriptor, digest, approval: {} as never, assetSnapshot: {} as never, readAsset: vi.fn() } as never,
+      inputJson: new TextEncoder().encode(JSON.stringify({ ...DEFAULT_PRESS_CONTENT, banner: { key, alt: "Unsafe artifact" } })),
+      variantId: "horizontal",
+      mode: "layout",
+      requirements: { observations: [], guarantees: [] },
+      parameters: {},
+    }, context);
+
+    expect(result).toMatchObject({ ok: false, error: { reason: "INPUT_FORBIDDEN" } });
+    expect(mockCanUseAsset).not.toHaveBeenCalled();
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(mockStorageDownload).not.toHaveBeenCalled();
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ["band-sheet", "releases[0].photos[0].key", descriptor, (key: string) => ({
       ...DEFAULT_PRESS_CONTENT,
       releases: [releaseInput({ photos: [{ key, alt: "Private release photo" }] })],

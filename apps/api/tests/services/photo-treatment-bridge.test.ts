@@ -22,7 +22,7 @@ const PNG = Buffer.from(
 );
 const EMPTY_SHA256 = createHash("sha256").update(new Uint8Array()).digest("hex");
 
-const report = (artifacts: unknown[] = []) => ({
+const report = (artifacts: unknown[] = [], runtimeOverrides: Record<string, unknown> = {}) => ({
   status: "ok",
   job_id: "job-one",
   op: "segment",
@@ -35,13 +35,18 @@ const report = (artifacts: unknown[] = []) => ({
     resolved_medium_engine: null,
     vmhwm_mib: 1,
     duration_ms: 1,
+    ...runtimeOverrides,
   },
   artifacts,
   failure: null,
 });
 
-const bundle = (declarations: Array<Record<string, unknown>>, payloads: Uint8Array[]): Uint8Array => {
-  const reportBytes = new TextEncoder().encode(JSON.stringify(report(declarations)));
+const bundle = (
+  declarations: Array<Record<string, unknown>>,
+  payloads: Uint8Array[],
+  runtimeOverrides: Record<string, unknown> = {},
+): Uint8Array => {
+  const reportBytes = new TextEncoder().encode(JSON.stringify(report(declarations, runtimeOverrides)));
   const chunks: Uint8Array[] = [];
   const head = new Uint8Array(4);
   new DataView(head.buffer).setUint32(0, reportBytes.byteLength, false);
@@ -93,26 +98,36 @@ const startServer = async (
   return `http://127.0.0.1:${address.port}`;
 };
 
-const signedJson = (
+const signedPayload = (
   request: import("node:http").IncomingMessage,
   response: import("node:http").ServerResponse,
   status: number,
-  value: unknown,
+  body: Buffer,
+  contentType: string,
   tamper = false,
 ) => {
-  const body = Buffer.from(JSON.stringify(value));
   const timestamp = request.headers["x-photo-worker-timestamp"];
   const nonce = request.headers["x-photo-worker-nonce"];
   const digest = createHash("sha256").update(body).digest("hex");
   const signature = createHmac("sha256", SECRET)
     .update(`res|v1|${status}|${timestamp}|${nonce}|${digest}`).digest("hex");
   response.writeHead(status, {
-    "content-type": "application/json",
+    "content-type": contentType,
     "content-length": body.byteLength,
     "x-photo-worker-response-signature": tamper ? "0".repeat(64) : signature,
   });
   response.end(body);
 };
+
+const signedJson = (
+  request: import("node:http").IncomingMessage,
+  response: import("node:http").ServerResponse,
+  status: number,
+  value: unknown,
+  tamper = false,
+) => signedPayload(
+  request, response, status, Buffer.from(JSON.stringify(value)), "application/json", tamper,
+);
 
 describe("photo-treatment framed bridge", () => {
   it("parses a bounded report and verifies each artifact digest and PNG magic", () => {
@@ -120,6 +135,34 @@ describe("photo-treatment framed bridge", () => {
     expect(parsed.report.job_id).toBe("job-one");
     expect(parsed.artifacts).toHaveLength(1);
     expect(parsed.artifacts[0]!.bytes).toEqual(new Uint8Array(PNG));
+  });
+
+  it("requires every PNG artifact to be non-empty and genuinely PNG encoded", () => {
+    const empty = new Uint8Array();
+    expect(() => parseBridgeBundle(bundle([{
+      ...validDeclaration(), sha256: createHash("sha256").update(empty).digest("hex"), bytes: 0,
+    }], [empty]))).toThrow(expect.objectContaining({ code: "IMAGE_DECODE_FAILED" }));
+
+    const jpeg = Uint8Array.from([0xff, 0xd8, 0xff]);
+    expect(() => parseBridgeBundle(bundle([{
+      ...validDeclaration(), sha256: createHash("sha256").update(jpeg).digest("hex"), bytes: jpeg.byteLength,
+    }], [jpeg]))).toThrow(expect.objectContaining({ code: "IMAGE_DECODE_FAILED" }));
+  });
+
+  it("sanitizes SVG artifacts inside the framed bundle", () => {
+    const svg = new TextEncoder().encode("<svg><script>alert(1)</script></svg>");
+    expect(() => parseBridgeBundle(bundle([{
+      kind: "cutout_svg", rel_path: "artifacts/cutpath.svg",
+      sha256: createHash("sha256").update(svg).digest("hex"), bytes: svg.byteLength,
+    }], [svg]))).toThrow(expect.objectContaining({ code: "SVG_UNSAFE_CONTENT" }));
+  });
+
+  it.each([
+    [{ resolved_cut_profile: "unknown" }],
+    [{ resolved_medium_engine: "unregistered-engine" }],
+  ])("rejects unvalidated successful worker runtime enums: %o", (runtime) => {
+    expect(() => parseBridgeBundle(bundle([], [], runtime)))
+      .toThrow(expect.objectContaining({ code: "WORKER_PROTOCOL_INVALID" }));
   });
 
   it("fails closed on digest tampering and traversal", () => {
@@ -137,6 +180,9 @@ describe("photo-treatment framed bridge", () => {
       "<svg onload=\"alert(1)\"></svg>",
       "<svg><a href=\"https://example.com\"/></svg>",
       "<svg><image xlink:href=\"data:image/png;base64,AA\"/></svg>",
+      "<svg><svg:script>alert(1)</svg:script></svg>",
+      "<svg><xhtml:foreignObject/></svg>",
+      "<svg><a href=\"//evil.example/tracking\"/></svg>",
       "<svg><path></svg>",
     ]) {
       expect(() => sanitizePhotoSvg(new TextEncoder().encode(source)))
@@ -193,6 +239,56 @@ describe("photo-treatment framed bridge", () => {
       PHOTO_WORKER_WALL_SECONDS: 120,
       PHOTO_WORKER_LOCK_TIMEOUT_S: 30,
     })).rejects.toMatchObject({ code: "BRIDGE_AUTH_FAILED" });
+  });
+
+  it("verifies the response HMAC on job execution, not only health probes", async () => {
+    const url = await startServer((request, response) => {
+      if (request.url === "/v1/health") {
+        signedJson(request, response, 200, {
+          status: "ok", worker_version: "test", strict_native_engines: true,
+          busy: false, max_wall_seconds: 120, lock_timeout_s: 30,
+        });
+        return;
+      }
+      signedPayload(
+        request, response, 200, Buffer.from(bundle([], [])), "application/octet-stream", true,
+      );
+    });
+    await expect(runPhotoWorker({
+      job: { schema: "snc.photo-job/v1", job_id: "job-one", op: "segment", source_rel_path: "source.png" },
+      source: PNG,
+      sourceExtension: ".png",
+    }, {
+      PHOTO_WORKER_URL: url,
+      PHOTO_WORKER_SECRET: SECRET,
+      PHOTO_WORKER_WALL_SECONDS: 120,
+      PHOTO_WORKER_LOCK_TIMEOUT_S: 30,
+    })).rejects.toMatchObject({ code: "BRIDGE_AUTH_FAILED" });
+  });
+
+  it("classifies a signed unread-body 409 as busy without consuming retries", async () => {
+    const url = await startServer((request, response) => {
+      if (request.url === "/v1/health") {
+        signedJson(request, response, 200, {
+          status: "ok", worker_version: "test", strict_native_engines: true,
+          busy: false, max_wall_seconds: 120, lock_timeout_s: 30,
+        });
+        return;
+      }
+      const body = Buffer.from(JSON.stringify({ code: "WORKER_MUTEX_BUSY" }));
+      response.setHeader("Connection", "close");
+      signedPayload(request, response, 409, body, "application/json");
+    });
+    await expect(runPhotoWorker({
+      job: { schema: "snc.photo-job/v1", job_id: "job-one", op: "segment", source_rel_path: "source.png" },
+      source: PNG,
+      sourceExtension: ".png",
+    }, {
+      PHOTO_WORKER_URL: url,
+      PHOTO_WORKER_SECRET: SECRET,
+      PHOTO_WORKER_WALL_SECONDS: 120,
+      PHOTO_WORKER_LOCK_TIMEOUT_S: 30,
+    })).rejects.toMatchObject({ code: "WORKER_MUTEX_BUSY", statusCode: 409 });
   });
 
   it("turns an ambiguous disconnected upload followed by busy health into a busy result", async () => {
