@@ -2,10 +2,10 @@
 id: "rk37vth9-public-screen-audit-fixes-adversarial-campaign-findings-adjudicated"
 title: "Public screen audit fixes (adversarial campaign findings, adjudicated)"
 created: "2026-12-01T01:06:34Z"
-updated: "2026-12-17T22:26:09Z"
+updated: "2026-12-17T22:40:09Z"
 workflow: "dev"
 surfaces: ["ui"]
-stage: "implementing"
+stage: "done"
 parent: "yw8z1mp7-visual-identity-exploration-audit-the-public-surface-build-the-agent-tooling-brainstorm-directions"
 kind: "feature"
 domain: ["design-system"]
