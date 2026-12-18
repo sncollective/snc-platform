@@ -2,7 +2,11 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import type React from "react";
 
-import type { NotificationPreference } from "@snc/shared";
+import type {
+  NotificationChannel,
+  NotificationEventType,
+  NotificationPreference,
+} from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { fetchAuthStateServer, fetchApiServer } from "../../lib/api-server.js";
@@ -10,15 +14,17 @@ import { apiMutate } from "../../lib/fetch-utils.js";
 import { buildLoginRedirect } from "../../lib/return-to.js";
 import settingsStyles from "../../styles/settings-page.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
+import styles from "./notifications.module.css";
 
 // ── Private Constants ──
 
-const EVENT_TYPE_LABELS: Record<string, string> = {
+const EVENT_TYPE_LABELS: Record<NotificationEventType, string> = {
   go_live: "Creator goes live",
   new_content: "New content published",
+  channel_go_live: "Channel goes live",
 };
 
-const CHANNEL_LABELS: Record<string, string> = {
+const CHANNEL_LABELS: Record<NotificationChannel, string> = {
   email: "Email",
 };
 
@@ -84,7 +90,7 @@ function NotificationPreferencesPage(): React.ReactElement {
   return (
     <div className={settingsStyles.page}>
       <h1 className={listingStyles.heading}>Notification Preferences</h1>
-      <table>
+      <table className={styles.table}>
         <thead>
           <tr>
             <th>Event</th>
@@ -97,11 +103,12 @@ function NotificationPreferencesPage(): React.ReactElement {
             const key = `${pref.eventType}-${pref.channel}`;
             return (
               <tr key={key}>
-                <td>{EVENT_TYPE_LABELS[pref.eventType] ?? pref.eventType}</td>
-                <td>{CHANNEL_LABELS[pref.channel] ?? pref.channel}</td>
+                <td>{EVENT_TYPE_LABELS[pref.eventType]}</td>
+                <td>{CHANNEL_LABELS[pref.channel]}</td>
                 <td>
                   <button
                     type="button"
+                    className={styles.toggle}
                     onClick={() => { void handleToggle(pref); }}
                     disabled={saving === key}
                     aria-pressed={pref.enabled}

@@ -33,6 +33,9 @@ const { route: inviteRoute } = extractRoute(
 const { route: unsubscribeRoute } = extractRoute(
   () => import("../../../src/routes/unsubscribe.js"),
 );
+const { route: privacyRoute } = extractRoute(
+  () => import("../../../src/routes/privacy.js"),
+);
 
 // ── Types ──
 
@@ -92,6 +95,13 @@ describe("auth and utility page metadata", () => {
       head: () => staticHead(unsubscribeRoute)(),
       title: "Unsubscribe — S/NC",
       description: "Confirm that you want to stop receiving every notification email from S/NC.",
+    },
+    {
+      page: "privacy policy",
+      head: () => staticHead(privacyRoute)(),
+      title: "Privacy Policy — S/NC",
+      description:
+        "How S/NC collects, uses, and protects your email address and notification preferences.",
     },
   ])(
     "$page page carries its own title, description and Open Graph tags",

@@ -114,7 +114,8 @@ a:hover {
   margin: 0 auto;
   padding: var(--space-section-fluid) var(--space-layout-fluid);
   padding-bottom: calc(var(--space-section-fluid) + var(--tab-bar-height) + var(--mini-player-height) + var(--mini-upload-height));
-  min-height: calc(100vh - var(--nav-height) - 120px);
+  min-height: calc(100vh - var(--nav-height) - var(--tab-bar-height) - 180px);
+  min-height: calc(100dvh - var(--nav-height) - var(--tab-bar-height) - 180px);
   container-type: inline-size;
   container-name: main-content;
 }

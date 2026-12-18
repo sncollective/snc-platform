@@ -71,7 +71,10 @@ type Step = "capture" | "code" | "welcome" | "preferences" | "explainer" | "done
 function JoinPage(): React.ReactElement {
   const payload = Route.useLoaderData();
   const session = useSession();
-  const isLoggedIn = session.data?.user != null;
+  const sessionUser = session.data?.user as
+    | { id?: string; email?: string; emailVerified?: boolean }
+    | undefined;
+  const isLoggedIn = sessionUser != null;
   // useSession resolves AFTER mount (no SSR priming), so derive the entry branch
   // live during render — never seed it into useState, or a logged-in fan whose
   // session resolves post-mount gets stranded on a stale initial step.
@@ -86,8 +89,14 @@ function JoinPage(): React.ReactElement {
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   const { creator, config } = payload;
+  const emailUnverified = sessionUser?.emailVerified === false || needsVerification;
+  const sessionEmail = typeof sessionUser?.email === "string" ? sessionUser.email : null;
 
   // The follow + consent server action.
   const completeJoin = async (): Promise<void> => {
@@ -148,10 +157,39 @@ function JoinPage(): React.ReactElement {
     try {
       await completeJoin();
       setStep("preferences");
-    } catch {
-      setError("Couldn't follow. Please try again.");
+    } catch (err) {
+      if (
+        isApiServerError(err) &&
+        err.statusCode === 403 &&
+        err instanceof Error &&
+        /email not verified/i.test(err.message)
+      ) {
+        setNeedsVerification(true);
+      } else {
+        setError("Couldn't follow. Please try again.");
+      }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleResendVerification = async (): Promise<void> => {
+    if (!sessionEmail) return;
+    setResendBusy(true);
+    setResendError(null);
+    setResendSent(false);
+    try {
+      const callbackSlug = encodeURIComponent(creator.handle ?? creator.id);
+      const { error: sendError } = await authClient.sendVerificationEmail({
+        email: sessionEmail,
+        callbackURL: `/join/${callbackSlug}`,
+      });
+      if (sendError) throw new Error(sendError.message);
+      setResendSent(true);
+    } catch {
+      setResendError("Couldn't resend the verification email. Please try again.");
+    } finally {
+      setResendBusy(false);
     }
   };
 
@@ -175,7 +213,13 @@ function JoinPage(): React.ReactElement {
           displayName={creator.displayName}
           busy={busy}
           error={error}
+          emailUnverified={emailUnverified}
+          userEmail={sessionEmail}
+          resendBusy={resendBusy}
+          resendSent={resendSent}
+          resendError={resendError}
           onJoin={handleOneTapJoin}
+          onResendVerification={handleResendVerification}
         />
       )}
 
@@ -298,10 +342,58 @@ function CodeStep({
 }
 
 function AuthedJoinStep({
-  displayName, busy, error, onJoin,
+  displayName,
+  busy,
+  error,
+  emailUnverified,
+  userEmail,
+  resendBusy,
+  resendSent,
+  resendError,
+  onJoin,
+  onResendVerification,
 }: {
-  displayName: string; busy: boolean; error: string | null; onJoin: () => void;
+  displayName: string;
+  busy: boolean;
+  error: string | null;
+  emailUnverified: boolean;
+  userEmail: string | null;
+  resendBusy: boolean;
+  resendSent: boolean;
+  resendError: string | null;
+  onJoin: () => void;
+  onResendVerification: () => void;
 }): React.ReactElement {
+  if (emailUnverified) {
+    return (
+      <div className={styles.step}>
+        <div className={styles.verifyNotice} role="alert">
+          <p className={styles.verifyText}>
+            {userEmail
+              ? `Verify ${userEmail} before following ${displayName}. Check your inbox for the verification link, then return here.`
+              : `Verify your email address before following ${displayName}. Check your inbox for the verification link, then return here.`}
+          </p>
+          {userEmail && (
+            <button
+              type="button"
+              className={styles.secondaryButton}
+              onClick={onResendVerification}
+              disabled={resendBusy}
+            >
+              {resendBusy ? "Sending…" : "Resend verification email"}
+            </button>
+          )}
+          {resendSent && (
+            <p className={styles.verifySent} role="status">
+              Verification email sent. Check your inbox and open the link to finish.
+            </p>
+          )}
+          {resendError && <p className={styles.error}>{resendError}</p>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.step}>
       <p className={styles.lead}>Follow {displayName} and we'll keep you in the loop.</p>

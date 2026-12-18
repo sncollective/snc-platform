@@ -3,7 +3,19 @@ import type React from "react";
 
 import { PRIVACY_POLICY_VERSION } from "@snc/shared";
 
+const DESCRIPTION =
+  "How S/NC collects, uses, and protects your email address and notification preferences.";
+
 export const Route = createFileRoute("/privacy")({
+  head: () => ({
+    meta: [
+      { title: "Privacy Policy — S/NC" },
+      { name: "description", content: DESCRIPTION },
+      { property: "og:title", content: "Privacy Policy — S/NC" },
+      { property: "og:description", content: DESCRIPTION },
+      { property: "og:type", content: "website" },
+    ],
+  }),
   component: PrivacyPage,
 });
 

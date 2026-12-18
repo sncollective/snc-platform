@@ -16,13 +16,14 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 
 const {
   mockUseLoaderData, mockUseSession, mockFetchApiServer,
-  mockSendVerificationOtp, mockSignInEmailOtp, mockUpdateUser,
+  mockSendVerificationOtp, mockSendVerificationEmail, mockSignInEmailOtp, mockUpdateUser,
   mockApiMutate, mockHandleCheckout,
 } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
   mockUseSession: vi.fn(),
   mockFetchApiServer: vi.fn(),
   mockSendVerificationOtp: vi.fn(),
+  mockSendVerificationEmail: vi.fn(),
   mockSignInEmailOtp: vi.fn(),
   mockUpdateUser: vi.fn(),
   mockApiMutate: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("../../../src/lib/auth.js", () => ({ useSession: mockUseSession }));
 vi.mock("../../../src/lib/auth-client.js", () => ({
   authClient: {
     emailOtp: { sendVerificationOtp: mockSendVerificationOtp },
+    sendVerificationEmail: mockSendVerificationEmail,
     signIn: { emailOtp: mockSignInEmailOtp },
     updateUser: mockUpdateUser,
   },
@@ -73,6 +75,7 @@ beforeEach(() => {
   mockUseSession.mockReturnValue({ data: null, isPending: false });
   mockUseLoaderData.mockReturnValue(PAYLOAD());
   mockSendVerificationOtp.mockResolvedValue({ error: null });
+  mockSendVerificationEmail.mockResolvedValue({ error: null });
   mockSignInEmailOtp.mockResolvedValue({ error: null });
   mockUpdateUser.mockResolvedValue({});
   mockApiMutate.mockResolvedValue({ ok: true });
@@ -266,5 +269,40 @@ describe("Join flow", () => {
     await expect(loader({ params: { handle: "nonexistent-band" } })).rejects.toMatchObject({
       isNotFound: true,
     });
+  });
+
+  it("shows email-verification guidance and working resend button when signed-in user is unverified", async () => {
+    mockUseSession.mockReturnValue({
+      data: { user: { id: "u1", email: "fan@example.com", emailVerified: false } },
+      isPending: false,
+    });
+    render(<JoinPage />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(/Verify fan@example\.com before following The Band/);
+    expect(screen.queryByRole("button", { name: /Follow The Band/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
+    await waitFor(() =>
+      expect(mockSendVerificationEmail).toHaveBeenCalledWith({
+        email: "fan@example.com",
+        callbackURL: "/join/band",
+      }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(/Verification email sent/);
+  });
+
+  it("switches to email-verification guidance when completeJoin returns 403 Email not verified", async () => {
+    const { ApiServerError } = await import("../../../src/lib/errors.js");
+    mockUseSession.mockReturnValue({
+      data: { user: { id: "u1", email: "fan@example.com" } },
+      isPending: false,
+    });
+    mockApiMutate.mockRejectedValueOnce(new ApiServerError("Email not verified", 403));
+    render(<JoinPage />);
+
+    await userEvent.click(screen.getByRole("button", { name: /Follow The Band/ }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Verify fan@example\.com before following The Band/);
+    expect(screen.queryByText(/Couldn't follow/)).not.toBeInTheDocument();
   });
 });
