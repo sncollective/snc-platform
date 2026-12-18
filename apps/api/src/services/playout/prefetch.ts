@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { config } from "../../config.js";
 import { db } from "../../db/connection.js";
@@ -14,6 +14,39 @@ type PlayoutOrchestratorLogger = {
 };
 
 const PREFETCH_DEPTH = 3;
+
+/** Remove queued creator-content rows whose content has been soft-deleted. */
+export const retireSoftDeletedQueued = async (
+  channelId: string,
+  logger: PlayoutOrchestratorLogger,
+): Promise<void> => {
+  const deleted = await db
+    .select({
+      id: playoutQueue.id,
+      channelId: playoutQueue.channelId,
+      status: playoutQueue.status,
+    })
+    .from(playoutQueue)
+    .innerJoin(content, eq(playoutQueue.contentId, content.id))
+    .where(
+      and(
+        eq(playoutQueue.channelId, channelId),
+        eq(playoutQueue.status, "queued"),
+        isNotNull(content.deletedAt),
+      ),
+    )
+    .orderBy(asc(playoutQueue.position));
+
+  for (const entry of deleted) {
+    const removal = await removeQueued(entry);
+    if (!removal.ok) {
+      logger.warn(
+        { channelId, entryId: entry.id, error: removal.error },
+        "Failed to retire soft-deleted queued track",
+      );
+    }
+  }
+};
 
 /**
  * Resolve the S3 URI a queue entry is pushed to Liquidsoap under: the best rendition of a
@@ -113,36 +146,47 @@ export const resolveContentUris = async (
  */
 const resolvePlayableContent = async (
   entry: { playoutItemId: string | null; contentId: string | null },
-): Promise<{ uri: string; title: string | null } | null> => {
+): Promise<{
+  playable: { uri: string; title: string | null } | null;
+  softDeleted: boolean;
+}> => {
   if (entry.playoutItemId) {
     const [item] = await db
       .select()
       .from(playoutItems)
       .where(eq(playoutItems.id, entry.playoutItemId));
-    if (!item) return null;
+    if (!item) return { playable: null, softDeleted: false };
     const uri = selectPlayoutRenditionUri(item);
-    return uri === null ? null : { uri, title: item.title };
+    return {
+      playable: uri === null ? null : { uri, title: item.title },
+      softDeleted: false,
+    };
   }
-  if (!entry.contentId) return null;
+  if (!entry.contentId) return { playable: null, softDeleted: false };
 
   const [item] = await db
     .select()
     .from(content)
-    .where(and(eq(content.id, entry.contentId), isNull(content.deletedAt)));
-  if (!item) return null;
+    .where(eq(content.id, entry.contentId));
+  if (!item) return { playable: null, softDeleted: false };
+  if (item.deletedAt != null) return { playable: null, softDeleted: true };
   const key = item.transcodedMediaKey ?? item.mediaKey;
-  return key
-    ? { uri: `s3://${config.S3_BUCKET ?? "snc-storage"}/${key}`, title: item.title }
-    : null;
+  return {
+    playable: key
+      ? { uri: `s3://${config.S3_BUCKET ?? "snc-storage"}/${key}`, title: item.title }
+      : null,
+    softDeleted: false,
+  };
 };
 
 /**
  * Push playable unpushed queue items up to the prefetch depth.
  *
- * Unplayable queued rows are retired and the selection is refilled so deleted
- * entries cannot starve the buffer or be promoted next. An unplayable playing
- * row is only skipped: startup can reset its pushed flag while its already-
- * buffered media finishes, and removing a playing row is not a valid transition.
+ * Soft-deleted queued content rows are retired and the selection is refilled so
+ * they cannot starve the buffer. Rows without playable media yet stay queued for
+ * a later transcode. An unplayable playing row is only skipped: startup can reset
+ * its pushed flag while its already-buffered media finishes, and removing a
+ * playing row is not a valid transition.
  */
 export const pushPrefetchBuffer = async (
   channelId: string,
@@ -150,6 +194,7 @@ export const pushPrefetchBuffer = async (
   logger: PlayoutOrchestratorLogger,
 ): Promise<void> => {
   const attemptedEntryIds = new Set<string>();
+  let pushedCount = 0;
   let removedQueuedEntry: boolean;
 
   do {
@@ -174,15 +219,16 @@ export const pushPrefetchBuffer = async (
       .limit(PREFETCH_DEPTH);
 
     for (const entry of unpushed) {
+      if (pushedCount >= PREFETCH_DEPTH) break;
       if (attemptedEntryIds.has(entry.id)) continue;
       attemptedEntryIds.add(entry.id);
 
-      const playable = await resolvePlayableContent({
+      const { playable, softDeleted } = await resolvePlayableContent({
         playoutItemId: entry.playoutItemId ?? null,
         contentId: entry.contentId ?? null,
       });
       if (!playable) {
-        if (entry.status === "playing") continue;
+        if (entry.status === "playing" || !softDeleted) continue;
 
         const removal = await removeQueued({
           id: entry.id,
@@ -206,6 +252,7 @@ export const pushPrefetchBuffer = async (
         playable.title,
       );
       if (result.ok) {
+        pushedCount += 1;
         await db
           .update(playoutQueue)
           .set({ pushedToLiquidsoap: true })
@@ -217,5 +264,5 @@ export const pushPrefetchBuffer = async (
         );
       }
     }
-  } while (removedQueuedEntry);
+  } while (removedQueuedEntry && pushedCount < PREFETCH_DEPTH);
 };

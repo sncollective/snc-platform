@@ -183,7 +183,7 @@ describe("playout prefetch eligibility", () => {
     );
   });
 
-  it("retires a queued row whose source has no playable media", async () => {
+  it("keeps a non-deleted queued row whose media is not transcoded yet", async () => {
     const store: Store = {
       queue: [queuedContent("missing-media", 1)],
       content: [{ ...contentEntry("missing-media"), mediaKey: null }],
@@ -193,9 +193,44 @@ describe("playout prefetch eligibility", () => {
 
     await pushPrefetchBuffer("channel-1", client, logger);
 
-    expect(mockRemoveQueued).toHaveBeenCalledWith(expect.objectContaining({ id: "queue-missing-media" }));
-    expect(store.queue).toEqual([]);
+    expect(mockRemoveQueued).not.toHaveBeenCalled();
+    expect(store.queue).toHaveLength(1);
+    expect(store.queue[0]?.pushedToLiquidsoap).toBe(false);
     expect(client.pushTrack).not.toHaveBeenCalled();
+  });
+
+  it("pushes at most the prefetch depth after retiring deleted rows", async () => {
+    const deletedAt = new Date("2026-12-01T00:00:00Z");
+    const playableIds = ["playable-1", "playable-2", "playable-3", "playable-4", "playable-5"];
+    const store: Store = {
+      queue: [
+        queuedContent("deleted-1", 1),
+        queuedContent("deleted-2", 2),
+        queuedContent("deleted-3", 3),
+        ...playableIds.map((id, index) => queuedContent(id, index + 4)),
+      ],
+      content: [
+        contentEntry("deleted-1", deletedAt),
+        contentEntry("deleted-2", deletedAt),
+        contentEntry("deleted-3", deletedAt),
+        ...playableIds.map((id) => contentEntry(id)),
+      ],
+    };
+    const client = makeClient();
+    const { pushPrefetchBuffer } = await setupModule(store);
+
+    await pushPrefetchBuffer("channel-1", client, logger);
+
+    expect(mockRemoveQueued).toHaveBeenCalledTimes(3);
+    expect(client.pushTrack).toHaveBeenCalledTimes(3);
+    expect(store.queue.map((entry) => entry.contentId)).toEqual(playableIds);
+    expect(store.queue.map((entry) => entry.pushedToLiquidsoap)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("keeps URI resolution deletion-agnostic for track-event identity", async () => {

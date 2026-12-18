@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { AppError, ForbiddenError, NotFoundError, err, ok } from "@snc/shared";
 import type { PlayoutQueueEntry, Result } from "@snc/shared";
 
@@ -20,7 +20,11 @@ import {
 import type { QueueRow, QueueSource } from "../playout-queue-transitions.js";
 import { autoFill } from "./auto-fill.js";
 import { resolvePoolScope } from "./pool-scope.js";
-import { pushPrefetchBuffer, resolveContentUri } from "./prefetch.js";
+import {
+  pushPrefetchBuffer,
+  resolveContentUri,
+  retireSoftDeletedQueued,
+} from "./prefetch.js";
 import { toQueueEntry } from "./queue-projections.js";
 
 type QueueControlLogger = {
@@ -30,6 +34,30 @@ type QueueControlLogger = {
 };
 
 // ── Private helpers ──
+
+const channelQueueTails = new Map<string, Promise<void>>();
+
+/** Serialize queue transitions for one channel without blocking other channels. */
+const withChannelQueueLock = async <T>(
+  channelId: string,
+  fn: () => Promise<T>,
+): Promise<T> => {
+  const previous = channelQueueTails.get(channelId) ?? Promise.resolve();
+  const run = previous.then(fn);
+  const tail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  channelQueueTails.set(channelId, tail);
+
+  try {
+    return await run;
+  } finally {
+    if (channelQueueTails.get(channelId) === tail) {
+      channelQueueTails.delete(channelId);
+    }
+  }
+};
 
 /**
  * Whether the transition a track-started event announces has been applied already: the
@@ -66,53 +94,54 @@ export const onTrackStarted = async (
   uri: string,
   client: LiquidsoapClient,
   logger: QueueControlLogger,
-): Promise<Result<void, AppError>> => {
-  logger.info({ channelId, uri }, "Track started event received");
+): Promise<Result<void, AppError>> =>
+  withChannelQueueLock(channelId, async () => {
+    logger.info({ channelId, uri }, "Track started event received");
 
-  const [playing] = await db
-    .select()
-    .from(playoutQueue)
-    .where(
-      and(
-        eq(playoutQueue.channelId, channelId),
-        eq(playoutQueue.status, "playing"),
-      ),
-    );
+    const [playing] = await db
+      .select()
+      .from(playoutQueue)
+      .where(
+        and(
+          eq(playoutQueue.channelId, channelId),
+          eq(playoutQueue.status, "playing"),
+        ),
+      );
 
-  if (playing && (await eventAlreadyApplied(channelId, uri, playing))) {
-    logger.info(
-      { channelId, uri, entryId: playing.id },
-      "Track started event already applied; queue left unchanged",
-    );
+    if (playing && (await eventAlreadyApplied(channelId, uri, playing))) {
+      logger.info(
+        { channelId, uri, entryId: playing.id },
+        "Track started event already applied; queue left unchanged",
+      );
+      return ok(undefined);
+    }
+
+    if (playing) {
+      await markPlayed(playing.id, playing.channelId);
+
+      const poolMatch = playing.playoutItemId
+        ? eq(channelContent.playoutItemId, playing.playoutItemId)
+        : eq(channelContent.contentId, playing.contentId!);
+
+      await db
+        .update(channelContent)
+        .set({
+          lastPlayedAt: new Date(),
+          playCount: sql`${channelContent.playCount} + 1`,
+        })
+        .where(and(eq(channelContent.channelId, channelId), poolMatch));
+    }
+
+    // Establish the next playing row before refilling or prefetching. A
+    // concurrent event can then recognize this transition as already applied.
+    await retireSoftDeletedQueued(channelId, logger);
+    await promoteNext(channelId);
+
+    await autoFill(channelId, logger);
+    await pushPrefetchBuffer(channelId, client, logger);
+
     return ok(undefined);
-  }
-
-  if (playing) {
-    await markPlayed(playing.id, playing.channelId);
-
-    const poolMatch = playing.playoutItemId
-      ? eq(channelContent.playoutItemId, playing.playoutItemId)
-      : eq(channelContent.contentId, playing.contentId!);
-
-    await db
-      .update(channelContent)
-      .set({
-        lastPlayedAt: new Date(),
-        playCount: sql`${channelContent.playCount} + 1`,
-      })
-      .where(and(eq(channelContent.channelId, channelId), poolMatch));
-  }
-
-  // Refill and retire unplayable queued rows before promotion. Promotion does
-  // not change active depth, so this preserves auto-fill's threshold semantics.
-  await autoFill(channelId, logger);
-
-  await pushPrefetchBuffer(channelId, client, logger);
-
-  await promoteNext(channelId);
-
-  return ok(undefined);
-};
+  });
 
 /** Insert an item into the queue at a given position (default: end). */
 export const insertIntoQueue = async (
@@ -227,31 +256,34 @@ export const skip = async (
   channelId: string,
   client: LiquidsoapClient,
   logger: QueueControlLogger,
-): Promise<Result<void, AppError>> => {
-  const [playing] = await db
-    .select()
-    .from(playoutQueue)
-    .where(
-      and(
-        eq(playoutQueue.channelId, channelId),
-        eq(playoutQueue.status, "playing"),
-      ),
-    );
+): Promise<Result<void, AppError>> =>
+  withChannelQueueLock(channelId, async () => {
+    const [playing] = await db
+      .select()
+      .from(playoutQueue)
+      .where(
+        and(
+          eq(playoutQueue.channelId, channelId),
+          eq(playoutQueue.status, "playing"),
+        ),
+      );
 
-  if (playing) {
-    await markPlayed(playing.id, playing.channelId);
-  }
+    if (playing) {
+      await markPlayed(playing.id, playing.channelId);
+    }
 
-  const skipResult = await client.skipTrack(channelId);
-  if (!skipResult.ok) {
-    logger.warn({ channelId, error: skipResult.error }, "Liquidsoap skipTrack failed");
-  }
+    const skipResult = await client.skipTrack(channelId);
+    if (!skipResult.ok) {
+      logger.warn({ channelId, error: skipResult.error }, "Liquidsoap skipTrack failed");
+    }
 
-  await autoFill(channelId, logger);
+    // Promote while this channel is locked. The track-started event triggered
+    // by skipTrack then observes the promoted row instead of advancing again.
+    await retireSoftDeletedQueued(channelId, logger);
+    await promoteNext(channelId);
 
-  await pushPrefetchBuffer(channelId, client, logger);
+    await autoFill(channelId, logger);
+    await pushPrefetchBuffer(channelId, client, logger);
 
-  await promoteNext(channelId);
-
-  return ok(undefined);
-};
+    return ok(undefined);
+  });

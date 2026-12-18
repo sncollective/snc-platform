@@ -151,6 +151,7 @@ const createDb = (store: Store) => {
  */
 const setupModule = async (store: Store) => {
   const pushPrefetchBuffer = vi.fn();
+  const retireSoftDeletedQueued = vi.fn();
   const publish = vi.fn();
   const db = createDb(store);
 
@@ -184,13 +185,21 @@ const setupModule = async (store: Store) => {
         typeof import("../../../src/services/playout/prefetch.js")
       >()),
       pushPrefetchBuffer,
+      retireSoftDeletedQueued,
     }),
   );
 
   const { onTrackStarted, skip } = await import(
     "../../../src/services/playout/queue-control.js"
   );
-  return { onTrackStarted, skip, db, pushPrefetchBuffer, publish };
+  return {
+    onTrackStarted,
+    skip,
+    db,
+    pushPrefetchBuffer,
+    retireSoftDeletedQueued,
+    publish,
+  };
 };
 
 /** `<depth reads, candidate queries>` a delivery made while offering a refill. */
@@ -267,6 +276,14 @@ const queueState = (store: Store): string[] =>
 
 const playCounts = (store: Store): number[] =>
   store.pool.map((row) => row.playCount);
+
+const deferred = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+};
 
 /** `a` playing, then `b` and `c` queued — the queue as it stands while `a` airs. */
 const playingAThenBAndC = (): Store =>
@@ -363,6 +380,43 @@ describe("playout queue-control track-started events", () => {
     await onTrackStarted(CHANNEL_ID, pushedUri("track-b"), client, logger);
 
     expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+  });
+
+  it("serializes a track-started event triggered while skip is advancing the queue", async () => {
+    const store = playingAThenBAndC();
+    const { onTrackStarted, skip } = await setupModule(store);
+    const skipEntered = deferred();
+    const finishSkip = deferred();
+    let trackEvent!: Promise<unknown>;
+    const racingClient: LiquidsoapClient = {
+      ...client,
+      skipTrack: async () => {
+        // Liquidsoap starts b while skip still holds its channel transition.
+        trackEvent = onTrackStarted(
+          CHANNEL_ID,
+          pushedUri("track-b"),
+          racingClient,
+          logger,
+        );
+        skipEntered.resolve();
+        await finishSkip.promise;
+        return ok(undefined);
+      },
+    };
+
+    const skipping = skip(CHANNEL_ID, racingClient, logger);
+    await skipEntered.promise;
+    // Let an unserialized event run through the in-memory DB before allowing
+    // skipTrack to return; the lock instead keeps it queued behind skip.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(queueState(store)).toEqual(["a played", "b queued", "c queued"]);
+
+    finishSkip.resolve();
+    await Promise.all([skipping, trackEvent]);
+
+    expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+    expect(store.queue.filter((row) => row.status === "playing")).toHaveLength(1);
+    expect(playCounts(store)).toEqual([0, 0, 0]);
   });
 
   it("still advances when the next queued entry is another copy of the playing track", async () => {

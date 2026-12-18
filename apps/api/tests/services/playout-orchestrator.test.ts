@@ -163,6 +163,11 @@ const setupModule = async (configOverrides: Record<string, unknown> = {}) => {
     findChannelCreatorId: mockFindChannelCreatorId,
   }));
 
+  vi.doMock("../../src/services/playout/prefetch.js", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../src/services/playout/prefetch.js")>()),
+    retireSoftDeletedQueued: vi.fn(),
+  }));
+
   const { createPlayoutOrchestrator } = await import(
     "../../src/services/playout-orchestrator.js"
   );
@@ -836,27 +841,19 @@ describe("playout orchestrator", () => {
 
       // Select calls in order:
       // 1. Find playing entry → [playing row]
-      // 2. Queue depth check → 5 (at threshold, no auto-fill)
-      // 3. pushPrefetchBuffer unpushed → []
-      // 4. Find next queued → []
+      // 2. Find next queued → []
+      // 3. Queue depth check → 5 (at threshold, no auto-fill)
+      // 4. pushPrefetchBuffer unpushed → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([makeQueueRow({ status: "playing" })]),
           }),
         })
+        .mockReturnValueOnce(buildSelectChain([]))
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([{ count: 5 }]),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([]),
-              }),
-            }),
           }),
         })
         .mockReturnValue({
@@ -884,34 +881,26 @@ describe("playout orchestrator", () => {
 
       // Select calls in order:
       // 1. Find playing entry
-      // 2. Queue depth → above threshold
-      // 3. pushPrefetchBuffer unpushed → []
-      // 4. Find next queued → nextEntry
+      // 2. Find next queued → nextEntry
+      // 3. Queue depth → above threshold
+      // 4. pushPrefetchBuffer unpushed → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([makeQueueRow({ status: "playing" })]),
           }),
         })
+        .mockReturnValueOnce(buildSelectChain([nextEntry]))
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([{ count: 8 }]),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([]),
-              }),
-            }),
           }),
         })
         .mockReturnValue({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
               orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([nextEntry]),
+                limit: vi.fn().mockResolvedValue([]),
               }),
             }),
           }),
@@ -940,9 +929,9 @@ describe("playout orchestrator", () => {
       // Select calls in order:
       // 1. Find playing entry → [playingEntry]
       // 2. Resolve the playing entry's track (item-1) → [item row]
-      // 3. autoFill depth check → at threshold, so no candidates are queried
-      // 4. pushPrefetchBuffer unpushed → []
-      // 5. Find next queued → []
+      // 3. Find next queued → []
+      // 4. autoFill depth check → at threshold, so no candidates are queried
+      // 5. pushPrefetchBuffer unpushed → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
@@ -954,6 +943,7 @@ describe("playout orchestrator", () => {
             where: vi.fn().mockResolvedValue([makeItemRow()]),
           }),
         })
+        .mockReturnValueOnce(buildSelectChain([]))
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([{ count: 6 }]),
@@ -1002,6 +992,7 @@ describe("playout orchestrator", () => {
             where: vi.fn().mockResolvedValue([makeItemRow()]),
           }),
         })
+        .mockReturnValueOnce(buildSelectChain([]))
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([{ count: 6 }]),
@@ -1041,28 +1032,20 @@ describe("playout orchestrator", () => {
 
       // Select calls in order:
       // 1. Find playing entry → none
-      // 2. autoFill: depth check → below threshold (2)
-      // 3. pushPrefetchBuffer unpushed → []
-      // 4. Find next queued → none
+      // 2. Find next queued → none
+      // 3. autoFill: depth check → below threshold (2)
+      // 4. pushPrefetchBuffer unpushed → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([]),
           }),
         })
+        .mockReturnValueOnce(buildSelectChain([]))
         .mockReturnValueOnce({
           // autoFill depth check
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([{ count: 2 }]),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([]),
-              }),
-            }),
           }),
         })
         .mockReturnValue({
