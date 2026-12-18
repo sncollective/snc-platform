@@ -41,27 +41,43 @@ test.describe("Live streaming page (authenticated)", () => {
     ).toBeVisible();
   });
 
-  test("chat panel input mounts", async ({ page }, testInfo) => {
+  test("chat surface reflects channel airing state", async ({ page, request }, testInfo) => {
     test.skip(PLAYOUT_SPECS_SKIPPED, PLAYOUT_SKIP_REASON);
+    const statusRes = await request.get("/api/streaming/status");
+    expect(statusRes.ok()).toBe(true);
+    const statusBody = (await statusRes.json()) as {
+      channels: Array<{ id: string; name: string; liveState: string }>;
+      defaultChannelId: string | null;
+    };
+    const defaultChannel =
+      statusBody.channels.find((ch) => ch.id === statusBody.defaultChannelId) ??
+      statusBody.channels[0];
+    expect(defaultChannel).toBeDefined();
+
     await page.goto("/live");
-    // Chat input has aria-label="Chat message" — render-level check only.
-    // WebSocket connectivity is out of scope for this test; the input
-    // should be present even in a disconnected state.
-    //
-    // On mobile the chat panel lives behind a "Chat" tab that the live page
-    // only renders while a channel is actively streaming. With no publisher on
-    // the test stack the tab is absent and chat is intentionally collapsed, so
-    // the input is only assertable at desktop. Open the tab when it is present.
-    if (isMobile(testInfo)) {
-      const chatTab = page.getByRole("tab", { name: "Chat" });
-      test.skip(
-        !(await chatTab.isVisible().catch(() => false)),
-        "Mobile chat tab only renders while a channel is streaming (no publisher on the test stack)",
-      );
-      await chatTab.click();
+
+    if (defaultChannel?.liveState === "live-creator") {
+      if (isMobile(testInfo)) {
+        const chatTab = page.getByRole("tab", { name: "Chat" });
+        await chatTab.click();
+      }
+      await expect(
+        page.getByRole("textbox", { name: "Chat message" }),
+      ).toBeVisible();
+    } else if (defaultChannel?.liveState === "scheduled-playout") {
+      // Scheduled playout mounts the live player without opening live chat.
+      await expect(page.locator("video")).toBeAttached({ timeout: 15_000 });
+      await expect(
+        page.getByText(new RegExp(`Chat opens when .* is live\\.`)),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("textbox", { name: "Chat message" }),
+      ).toHaveCount(0);
+    } else {
+      await expect(page.getByText("OFF AIR")).toBeVisible();
+      await expect(
+        page.getByRole("textbox", { name: "Chat message" }),
+      ).toHaveCount(0);
     }
-    await expect(
-      page.getByRole("textbox", { name: "Chat message" }),
-    ).toBeVisible();
   });
 });
