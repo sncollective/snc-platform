@@ -19,9 +19,6 @@ over this file.
   for upstream docs (see Tech References).
 - Keep secrets opaque. Do not open `.env*`; let dev scripts and test runners load them as
   subprocess inputs.
-- Be respectful to third-party APIs: never call live external APIs from automated tests or ad-hoc
-  dev/agent verification loops (use mocks, fixtures, Mailpit, or vendor sandboxes), and follow the
-  cache-first, `User-Agent`, timeout, rate-limit, and backoff discipline in `.work/briefs/api.md`.
 
 ## Build & Test
 
@@ -59,7 +56,7 @@ Design/scoping briefs are **not** a separate tier — item matter lives inline i
 Work is tracked by **NextUp**. Items are Markdown files carrying `kind` (`epic` / `feature` / `story`), `surfaces`, `tags`, `domain`, an optional `release` and a `parent`, positioned in one of three directories:
 
 - **`backlog/`** — parked intent, not a commitment to execute.
-- **`open/`** — in flight: the `dev` workflow stages `architecting`, `designing`, `coordinating`, `implementing`; the `operator` workflow stages `framing`, `waiting`; the `research` workflow stages `scouting`, `coordinating`, `researching`; and the `ux` workflow stage `exploring`.
+- **`open/`** — in flight: the `dev` workflow stages `architecting`, `designing`, `coordinating`, `implementing`; the `operator` workflow stages `framing`, `waiting`; the `research` workflow stages `scouting`, `coordinating`, `researching`; the `ux` workflow stage `exploring`; and the `qa` workflow stages `auditing`, `triaging`.
 - **`closed/`** — `done` or `withdrawn`, with the retained reason.
 - **`records/`** — NextUp's append-only history (reports, verdicts, observations); never edited by hand.
 
@@ -191,7 +188,11 @@ research, scouting, review and empirical briefs for cited investigations. When
 the operator pack is installed, read `operator.md` for the human
 `framing -> waiting` inbox; keep it separate from agent pickup. When the ux
 pack is installed, follow its ux and exploring briefs for visual direction,
-mockups with captured screenshots, and person sign-off.
+mockups with captured screenshots, and person sign-off. When the qa pack is
+installed, route cold exploratory QA and UAT through its qa, auditing and
+triaging briefs: dispatch auditing in a fresh session against a read-only
+product checkout and an isolated target, then let the orchestrator record
+triage and route accepted follow-up work.
 
 Installed packs are project-editable, copy-once files. Project edits and
 deletions persist across ordinary commands. Locate project direction through

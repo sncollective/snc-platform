@@ -30,7 +30,7 @@ Settle routine internal mechanisms, local conventions, and clear implications
 of accepted `Intent`/`Acceptance` autonomously in the item. Surface changes to
 intent, acceptance, or appetite; unratified user-facing contracts (external
 formats, syntaxes, schemas, workflows, or user-visible defaults not fixed by
-`Intent`/`Acceptance`); and genuine near-tie (`50/50`) direction forks that
-materially reshape product behavior or sibling seams to the operator. Keep the
-architecture, decisions and remaining uncertainty in the item, and report what
-was actually completed.
+`Intent`/`Acceptance`); unratified third-party service dependencies; and
+genuine near-tie (`50/50`) direction forks that materially reshape product
+behavior or sibling seams to the operator. Keep the architecture, decisions and
+remaining uncertainty in the item, and report what was actually completed.

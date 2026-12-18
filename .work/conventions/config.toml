@@ -31,6 +31,10 @@ cold-read-review = "briefs/cold-read-review.md"
 ux = "briefs/ux.md"
 exploring = "briefs/exploring.md"
 ux-signoff = "briefs/ux-signoff.md"
+external-apis = "briefs/external-apis.md"
+qa = "briefs/qa.md"
+auditing = "briefs/auditing.md"
+triaging = "briefs/triaging.md"
 
 [workflows.dev]
 base_brief = "dev"
@@ -85,7 +89,7 @@ round_limit = 3
 
 [workflows.dev.checks.tests]
 stage = "implementing"
-command = "node scripts/dev/check-undici-alignment.mjs && bun run typecheck && bun run test:unit"
+command = "HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1,::1 node scripts/dev/check-undici-alignment.mjs && HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1,::1 bun run typecheck && HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 NO_PROXY=localhost,127.0.0.1,::1 bun run test:unit"
 subject = { paths = ["apps/api/src", "apps/api/tests", "apps/web/src", "apps/web/tests", "apps/web/public", "packages/shared/src", "packages/shared/tests", "workers/template-render/src", "scripts", "package.json", "apps/api/package.json", "apps/web/package.json", "packages/shared/package.json", "tsconfig.json"], exclude = ["**/node_modules/**", "**/dist/**", "**/build/**", "apps/web/src/routeTree.gen.ts", "scripts/**/__pycache__/**", "workers/**/__pycache__/**", "scripts/experiments/**/results/**"] }
 time_limit = 1800
 round_limit = 3
@@ -338,6 +342,17 @@ checks = [{ name = "e2e", entering = "done", enforcement = "refuse" }]
 [[workflows.dev.rules]]
 when = { surfaces = ["api"] }
 briefs = [{ at = "designing", name = "api" }, { at = "implementing", name = "api" }, { review = "design", name = "api" }, { review = "closing", name = "api" }]
+
+[[workflows.dev.rules]]
+when = { surfaces = ["api"] }
+briefs = [
+  { at = "architecting", name = "external-apis" },
+  { at = "designing", name = "external-apis" },
+  { at = "implementing", name = "external-apis" },
+  { review = "architecture", name = "external-apis" },
+  { review = "design", name = "external-apis" },
+  { review = "closing", name = "external-apis" },
+]
 
 [[workflows.dev.rules]]
 when = { surfaces = ["ui"] }
@@ -637,3 +652,61 @@ sections = [{ name = "Mockups", entering = "done", enforcement = "refuse" }]
 fields = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
 checks = [{ name = "mockups", entering = "done", enforcement = "refuse" }]
 reviews = [{ name = "signoff", entering = "done", enforcement = "refuse" }]
+
+# Cold exploratory QA keeps discovery separate from implementation. A sweep
+# may decompose into probes; either kind can also sit beneath a dev epic.
+[workflows.qa]
+base_brief = "qa"
+
+[workflows.qa.stages]
+backlog = ["backlog"]
+open = ["auditing", "triaging"]
+closed = ["done", "withdrawn"]
+
+[workflows.qa.stage_briefs]
+auditing = "auditing"
+triaging = "triaging"
+
+[workflows.qa.requires]
+descendants = [{ name = "closed", entering = "done", enforcement = "refuse" }]
+
+# Read the canonical section and item-pin manifests. Require a real Findings
+# body with test-oracle and clean-journey evidence, plus non-empty story files
+# when the optional stories pin is used.
+[workflows.qa.checks.findings]
+stage = "auditing"
+subject = { sections = ["Charter", "Findings"], item_pins = "stories" }
+command = "awk -f \"$NEXTUP_ROOT/checks/validate-qa-findings.awk\""
+time_limit = 60
+
+[workflows.qa.fields.kind]
+cardinality = "one"
+order = "unordered"
+required_from = "open"
+required_enforcement = "refuse"
+
+[[workflows.qa.fields.kind.values]]
+name = "sweep"
+description = "A multi-story exploratory UAT audit for a composed wave or milestone, optionally decomposed into child probes."
+stages = ["auditing", "triaging"]
+sections = [
+  { name = "Charter", from = "open", enforcement = "refuse" },
+  { name = "Charter", entering = "done", enforcement = "refuse" },
+  { name = "Findings", from = "triaging", enforcement = "refuse" },
+  { name = "Findings", entering = "done", enforcement = "refuse" },
+  { name = "Triage", entering = "done", enforcement = "refuse" },
+]
+checks = [{ name = "findings", entering = "triaging", enforcement = "refuse" }]
+
+[[workflows.qa.fields.kind.values]]
+name = "probe"
+description = "A bounded cold check of one user journey, surface, or suspected cross-feature seam."
+stages = ["auditing", "triaging"]
+sections = [
+  { name = "Charter", from = "open", enforcement = "refuse" },
+  { name = "Charter", entering = "done", enforcement = "refuse" },
+  { name = "Findings", from = "triaging", enforcement = "refuse" },
+  { name = "Findings", entering = "done", enforcement = "refuse" },
+  { name = "Triage", entering = "done", enforcement = "refuse" },
+]
+checks = [{ name = "findings", entering = "triaging", enforcement = "refuse" }]

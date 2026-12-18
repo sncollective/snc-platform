@@ -23,6 +23,11 @@ or stating what search found none; one under the `empirical` guard gives it
 one `## Local probes` section. Write each as a level-two heading outside
 fenced code: the workflow's checks require them there.
 
+Pin each synthesis with its own flag: repeat `--field artifacts=<path>` on
+`new` or `set` for every file. Never join paths with a comma;
+`--field artifacts=a.md,b.md` is one pattern that names no file, so the checks
+that pin `artifacts` cannot resolve their subject.
+
 A study or campaign synthesis cites source-card spans directly as its primary
 evidence. A source card is `.research/sources/<handle>.md` with frontmatter
 like this:

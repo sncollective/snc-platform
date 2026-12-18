@@ -5,6 +5,11 @@ accepted intent and artifact boundaries, verify the behavior changed, and
 report evidence separately from inference or remaining uncertainty. Preserve
 useful discoveries and unfinished context in the durable item.
 
+Automated tests, dev verification loops, and cold QA probes stay hermetic
+against live third-party endpoints and vendor quotas. Use injected fakes,
+checked-in fixtures, local emulators, or explicit vendor sandboxes; route live
+account or credential checks to `operator` tasks or `### Needs prerequisites`.
+
 ## Delegation and splitting
 
 Anyone may create a needed item with caller attribution and relevant context.
