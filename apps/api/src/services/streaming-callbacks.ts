@@ -3,6 +3,9 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 
+import { CHANNEL_ROLES } from "@snc/shared";
+import type { ChannelRole } from "@snc/shared";
+
 import { config } from "../config.js";
 import { db } from "../db/connection.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";
@@ -81,10 +84,10 @@ const redactSrsCallbackPayload = (payload: Record<string, unknown>): Record<stri
   return safePayload;
 };
 
-/** Check if a stream name belongs to an active playout or broadcast channel (never forward these). */
-const isPlayoutStream = async (streamName: string): Promise<boolean> => {
+/** Resolve the role of an active channel publishing under an SRS stream name. */
+const lookupActiveChannelRole = async (streamName: string): Promise<ChannelRole | null> => {
   const [channel] = await db
-    .select({ id: channels.id })
+    .select({ role: channels.role })
     .from(channels)
     .where(
       and(
@@ -92,7 +95,9 @@ const isPlayoutStream = async (streamName: string): Promise<boolean> => {
         eq(channels.isActive, true),
       ),
     );
-  return channel !== undefined;
+
+  if (!channel) return null;
+  return CHANNEL_ROLES.find((role) => role === channel.role) ?? null;
 };
 
 /** Validate an SRS publish callback, open creator sessions, and fan out go-live side effects. */
@@ -236,20 +241,31 @@ export const handleSrsOnForward = async (
     return { status: 200, body: { code: 0, data: { urls } } };
   }
 
-  // No session — Liquidsoap publishing a playout channel. Platform destinations only; no Liquidsoap URL (loop prevention).
-  if (await isPlayoutStream(body.stream)) {
+  // No session — Liquidsoap publishes an internal channel. Only the broadcast
+  // channel fans out to platform destinations; background playout and creator
+  // live-ingest channels must not duplicate those third-party pushes.
+  const role = await lookupActiveChannelRole(body.stream);
+  if (role === "broadcast") {
     const urls = await getActiveSimulcastUrls();
     rootLogger.info(
-      { event: "on_forward_playout", clientId: body.client_id, stream: body.stream, urlCount: urls.length },
-      "on_forward playout branch",
+      { event: "on_forward_broadcast", clientId: body.client_id, stream: body.stream, urlCount: urls.length },
+      "on_forward broadcast branch",
     );
     return { status: 200, body: { code: 0, data: { urls } } };
   }
 
-  // Unknown publish — no session, not a known playout stream. SRS still serves native HLS.
+  if (role !== null) {
+    rootLogger.debug(
+      { event: "on_forward_internal_no_simulcast", clientId: body.client_id, stream: body.stream, role },
+      "on_forward internal channel has no platform simulcast",
+    );
+    return { status: 200, body: { code: 0, data: { urls: [] } } };
+  }
+
+  // Unknown publish — no session and no active channel match. SRS still serves native HLS.
   rootLogger.warn(
     { event: "on_forward_unknown", clientId: body.client_id, stream: body.stream },
-    "on_forward received for publish with no session and no playout match",
+    "on_forward received for publish with no session and no active channel match",
   );
   return { status: 200, body: { code: 0, data: { urls: [] } } };
 };

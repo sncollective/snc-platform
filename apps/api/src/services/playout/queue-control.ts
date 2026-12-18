@@ -103,11 +103,13 @@ export const onTrackStarted = async (
       .where(and(eq(channelContent.channelId, channelId), poolMatch));
   }
 
-  await promoteNext(channelId);
-
+  // Refill and retire unplayable queued rows before promotion. Promotion does
+  // not change active depth, so this preserves auto-fill's threshold semantics.
   await autoFill(channelId, logger);
 
   await pushPrefetchBuffer(channelId, client, logger);
+
+  await promoteNext(channelId);
 
   return ok(undefined);
 };
@@ -245,11 +247,11 @@ export const skip = async (
     logger.warn({ channelId, error: skipResult.error }, "Liquidsoap skipTrack failed");
   }
 
-  await promoteNext(channelId);
-
   await autoFill(channelId, logger);
 
   await pushPrefetchBuffer(channelId, client, logger);
+
+  await promoteNext(channelId);
 
   return ok(undefined);
 };

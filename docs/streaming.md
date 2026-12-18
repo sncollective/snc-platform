@@ -154,7 +154,7 @@ live creator > snc-tv queue > S/NC Classics (carried) > silence
 
 This is S/NC TV's editorial config rendered as a fallback chain. Live creator input comes via RTMP on port 1936 (the broadcast live tier) — when a creator stream arrives it takes over automatically as the highest-priority ready source. The S/NC TV queue lets admins push items directly to the broadcast channel. When nothing is live or queued, it carries whatever S/NC Classics is playing (a `channel-as-source` tier). A small telemetry hook posts each source switch to the API so the live-state view stays current.
 
-Both channels encode to H.264/AAC (2500k video, 128k audio, ultrafast preset) and push RTMP to SRS. The playout stream key (`PLAYOUT_STREAM_KEY` env var) authenticates the connection.
+Both channels encode to H.264/AAC (2500k video, 128k audio, ultrafast preset) and push RTMP to SRS. The playout stream key (`PLAYOUT_STREAM_KEY` env var) authenticates the connection. RTMP outputs use a five-second reconnect delay so an SRS or API interruption does not produce a publish retry storm.
 
 **Metadata propagation.** Operator queue pushes use Liquidsoap's `annotate:` prefix to carry `s3_uri` through the pipeline. Generated now-playing endpoints report the current URI/title refs, elapsed/remaining time, and the selected source label from `switch.selected()`.
 
@@ -187,7 +187,9 @@ Liquidsoap configuration is generated from database state. The API writes `playo
 
 **Rendering channel rows as data.** A channel row reaches `playout.liq` only as data. A channel id that is not a plain token (`[A-Za-z0-9_-]`) is refused when the topology is built, because ids are rendered verbatim into Liquidsoap identifiers, where nothing can be escaped. Channel names are kept to a single comment line; values rendered into string literals have `#{` interpolation openers and control characters escaped; and the runtime webhook payloads (track events, input switches) are built with `json.stringify` instead of by interpolating metadata into a JSON template.
 
-**Pool selection.** The generated pool source calls `GET /api/playout/channels/:channelId/pool/next` with bearer authentication. The API selects the next least-recently-played pool item, applies the channel's ownership scope, resolves a playable S3 URI, updates `lastPlayedAt`/`playCount`, and returns the URI as plain text. For platform playout items, URI preference is 1080p → 720p → 480p → source; for creator content, the transcoded media key is preferred over the original media key.
+**Pool selection.** The generated pool source calls `GET /api/playout/channels/:channelId/pool/next` with bearer authentication and a three-second timeout. It accepts only a non-empty `200` response, catches transport failures, and waits five seconds before retrying an empty, failed, or unresolvable request. The API selects the next least-recently-played pool item, applies the channel's ownership scope, excludes soft-deleted content for both platform and creator channels, resolves a playable S3 URI, updates `lastPlayedAt`/`playCount`, and returns the URI as plain text. For platform playout items, URI preference is 1080p → 720p → 480p → source; for creator content, the transcoded media key is preferred over the original media key.
+
+Prefetch applies the same deletion guard to unpushed queue rows. It retires unplayable queued rows and backfills the prefetch window before promoting the next row; an unplayable row already marked `playing` is skipped rather than removed. URI resolution for track-event identity remains deletion-agnostic so media already buffered by Liquidsoap can finish and its events can still be matched.
 
 **Live vs structural control.** Queue push, skip, now-playing, and arm are live Harbor calls; queue push, skip, and arm are secret-guarded mutating calls and now-playing is read-only. Mode changes, manual pins, and tier topology changes are structural: they persist to the database and take effect through `regenerateAndRestart()`.
 
@@ -195,7 +197,7 @@ Liquidsoap configuration is generated from database state. The API writes `playo
 
 Skip and queue go through the platform API, which proxies to Liquidsoap's Harbor endpoints. Every route names its channel in the path: `/api/playout/channels/:channelId/…` for admins and `/api/creator/playout/channels/:channelId/…` for creators. No operation resolves a channel on its own — with several active playout channels there is no "default" one to fall back on — so a request that omits the channel matches no route.
 
-**Skip** (`POST …/channels/:channelId/skip`) delegates to the shared playout orchestrator. The orchestrator marks that channel's playing queue row as played, calls Liquidsoap's bearer-authenticated `/channels/{channelId}/skip`, promotes the channel's next queued row, auto-fills if the queue depth is low, and pushes the prefetch buffer.
+**Skip** (`POST …/channels/:channelId/skip`) delegates to the shared playout orchestrator. The orchestrator marks that channel's playing queue row as played, calls Liquidsoap's bearer-authenticated `/channels/{channelId}/skip`, auto-fills if the queue depth is low, pushes the prefetch buffer while retiring unplayable queued rows, and then promotes the channel's next queued row.
 
 **Queue** (`POST …/channels/:channelId/queue/items`) inserts a playout item or a piece of creator content into that channel's durable queue through the shared playout orchestrator. The orchestrator validates the source, writes a `playout_queue` row, and prefetches queued items to Liquidsoap's bearer-authenticated `/channels/{channelId}/queue` endpoint.
 
@@ -232,9 +234,11 @@ SRS calls back to the platform API on three events:
 |----------|---------|-------------------|
 | `on_publish` | Stream starts | Validates stream key, opens session, creates live channel |
 | `on_unpublish` | Stream ends | Closes session, deactivates live channel |
-| `on_forward` | Stream needs forwarding | Returns RTMP destination URLs (Liquidsoap for creator streams, simulcast destinations for playout) |
+| `on_forward` | Stream needs forwarding | Returns RTMP destination URLs (Liquidsoap plus creator destinations for creator streams; platform destinations only for the broadcast channel) |
 
-Each callback URL in `srs.conf` carries `?secret=<SRS_CALLBACK_SECRET>`. The API compares the value in constant time and answers 403 when it is missing or wrong. The secret is optional only in development, where startup logs a warning and callbacks pass without it. Under any other `NODE_ENV`, including an unset one, the API refuses to start unless `SRS_CALLBACK_SECRET` is set to at least 32 characters.
+Each callback URL in `srs.conf` carries `?secret=<SRS_CALLBACK_SECRET>`. The API compares the value in constant time before rate limiting and answers 403 when it is missing or wrong. Valid authenticated SRS callbacks bypass the per-IP limiter, preventing publisher retries from keeping their own limiter bucket saturated; unauthenticated and bad-secret requests remain limited. The secret is optional only in development, where startup logs a warning and callbacks pass through the limiter without authentication. Under any other `NODE_ENV`, including an unset one, the API refuses to start unless `SRS_CALLBACK_SECRET` is set to at least 32 characters.
+
+Changing platform simulcast destinations restarts forwarding only for the active broadcast publisher. Background playout and creator live-ingest publishers receive no platform destinations and are not kicked. Successful pool-next, track-event, and broadcast input-switch callbacks log at debug; other responses retain their normal request log levels.
 
 ### Stream Keys
 

@@ -10,7 +10,6 @@ import { corsMiddleware } from "./middleware/cors.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import {
   getAuthStrictRateLimitMax,
-  getSrsCallbackRateLimitMax,
   rateLimiter,
 } from "./middleware/rate-limit.js";
 import { requestIdMiddleware, requestLogger } from "./middleware/request-logger.js";
@@ -104,10 +103,6 @@ const authStrictLimiter = rateLimiter({
   max: getAuthStrictRateLimitMax(config),
 });
 const authGeneralLimiter = rateLimiter({ windowMs: 60_000, max: 60 });
-const srsCallbackLimiter = rateLimiter({
-  windowMs: 60_000,
-  max: getSrsCallbackRateLimitMax(config),
-});
 app.use("/api/auth/*", (c, next) => {
   const path = c.req.path;
   if (
@@ -220,7 +215,6 @@ app.route("/api/calendar", calendarFeedRoutes);
 app.route("/api/calendar", calendarEventTypeRoutes);
 app.route("/api/events/upcoming", upcomingEventsRoutes);
 app.route("/api/projects", projectRoutes);
-app.use("/api/streaming/callbacks/*", srsCallbackLimiter);
 app.route("/api/streaming", streamingRoutes);
 app.route("/api/streaming/connect", streamingConnectRoutes);
 app.route("/api/sse", sseRoutes);

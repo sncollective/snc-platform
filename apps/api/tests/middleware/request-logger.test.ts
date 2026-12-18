@@ -36,7 +36,7 @@ describe("requestLogger middleware", () => {
 
   const setupApp = async () => {
     const { stream, lines } = captureOutput();
-    const mockRootLogger = pino({ level: "info" }, stream);
+    const mockRootLogger = pino({ level: "debug" }, stream);
 
     vi.doMock("../../src/logging/logger.js", () => ({
       rootLogger: mockRootLogger,
@@ -53,6 +53,17 @@ describe("requestLogger middleware", () => {
       const logger = (c.var as { logger?: unknown }).logger;
       return c.json({ hasLogger: logger !== undefined });
     });
+    app.get("/api/playout/channels/:channelId/pool/next", (c) =>
+      c.req.header("x-test-unauthorized")
+        ? c.json({ error: "unauthorized" }, 401)
+        : c.text(""),
+    );
+    app.post("/api/playout/channels/:channelId/track-event", (c) => c.json({ ok: true }));
+    app.post("/api/playout/broadcast/input-switch", (c) => c.json({ ok: true }));
+    app.get("/throws", () => {
+      throw new Error("test failure");
+    });
+    app.onError((_error, c) => c.json({ error: "failed" }, 500));
 
     return { app, lines };
   };
@@ -109,5 +120,53 @@ describe("requestLogger middleware", () => {
     const resLog = entries.find((e) => e["statusCode"] !== undefined);
     expect(resLog).toBeDefined();
     expect(resLog!["statusCode"]).toBe(200);
+  });
+
+  it.each([
+    ["GET", "/api/playout/channels/channel-1/pool/next"],
+    ["POST", "/api/playout/channels/channel-1/track-event"],
+    ["POST", "/api/playout/broadcast/input-switch"],
+  ])("logs successful routine callback %s %s at debug", async (method, path) => {
+    const { app, lines } = await setupApp();
+    const response = await app.request(path, { method });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(response.status).toBe(200);
+    const responseLog = parseLines(lines).find(
+      (entry) => entry["path"] === path && entry["statusCode"] === 200,
+    );
+    expect(responseLog, JSON.stringify(parseLines(lines), null, 2)).toMatchObject({ level: 20 });
+  });
+
+  it("keeps non-2xx callback responses at info", async () => {
+    const { app, lines } = await setupApp();
+
+    await app.request("/api/playout/channels/channel-1/pool/next", {
+      headers: { "x-test-unauthorized": "true" },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const responseLog = parseLines(lines).find((entry) => entry["statusCode"] === 401);
+    expect(responseLog).toMatchObject({ level: 30 });
+  });
+
+  it("keeps ordinary successful routes at info", async () => {
+    const { app, lines } = await setupApp();
+
+    await app.request("/test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const responseLog = parseLines(lines).find((entry) => entry["statusCode"] === 200);
+    expect(responseLog).toMatchObject({ level: 30 });
+  });
+
+  it("logs thrown request errors at error", async () => {
+    const { app, lines } = await setupApp();
+
+    await app.request("/throws");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const responseLog = parseLines(lines).find((entry) => entry["statusCode"] === 500);
+    expect(responseLog).toMatchObject({ level: 50 });
   });
 });

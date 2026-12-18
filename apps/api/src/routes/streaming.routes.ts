@@ -13,6 +13,12 @@ import {
 } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
+import { config } from "../config.js";
+import {
+  getSrsCallbackRateLimitMax,
+  rateLimiter,
+} from "../middleware/rate-limit.js";
+import { createSrsCallbackGuard } from "../middleware/verify-srs-callback.js";
 import { getChannelList } from "../services/srs.js";
 import {
   createStreamKey,
@@ -35,7 +41,6 @@ import {
 } from "../services/streaming-callbacks.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { optionalAuth } from "../middleware/optional-auth.js";
-import { verifySrsCallback } from "../middleware/verify-srs-callback.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import {
   ERROR_400,
@@ -71,6 +76,12 @@ const getRoles = (c: { get: (key: "roles") => unknown }): string[] =>
 
 /** SRS streaming callbacks and viewer count SSE. */
 export const streamingRoutes = new Hono<AuthEnv>();
+
+const srsCallbackLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getSrsCallbackRateLimitMax(config),
+});
+const srsCallbackGuard = createSrsCallbackGuard(srsCallbackLimiter);
 
 // ── Status Endpoint ──
 
@@ -129,7 +140,7 @@ streamingRoutes.post(
       403: ERROR_403,
     },
   }),
-  verifySrsCallback,
+  srsCallbackGuard,
   validator("json", SrsOnPublishSchema),
   async (c) => {
     const body = c.req.valid("json");
@@ -150,7 +161,7 @@ streamingRoutes.post(
       400: ERROR_400,
     },
   }),
-  verifySrsCallback,
+  srsCallbackGuard,
   validator("json", SrsOnUnpublishSchema),
   async (c) => {
     const body = c.req.valid("json");
@@ -172,7 +183,7 @@ streamingRoutes.post(
       400: ERROR_400,
     },
   }),
-  verifySrsCallback,
+  srsCallbackGuard,
   validator("json", SrsOnForwardSchema),
   async (c) => {
     const body = c.req.valid("json");

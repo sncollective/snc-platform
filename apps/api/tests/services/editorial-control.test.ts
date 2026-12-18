@@ -363,6 +363,7 @@ describe("editorial-control service", () => {
       expect(orderSql.toUpperCase()).toContain("ASC NULLS FIRST");
       expect(whereSql).toContain("pi.processing_status = 'ready'");
       expect(whereSql).toContain("c.type = 'video'");
+      expect(whereSql).toContain("c.deleted_at IS NULL");
       expect(whereSql).toContain("c.processing_status = 'ready'");
     });
 

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 import { ValidationError } from "@snc/shared";
 import type { CreateSimulcastDestination } from "@snc/shared";
@@ -283,6 +285,19 @@ describe("createSimulcastDestination", () => {
     expect(restartFetch()).toBeDefined();
     expect(mockInsert.mock.invocationCallOrder[0]).toBeLessThan(spies.derive.mock.invocationCallOrder[0]!);
     expect(spies.derive.mock.invocationCallOrder[0]).toBeLessThan(mockFetch.mock.invocationCallOrder[0]!);
+  });
+
+  it("scopes publisher kicks to the active broadcast channel", async () => {
+    const { createSimulcastDestination } = await setupModule({ SRS_API_URL: "http://srs.invalid:1985" });
+    armPlayoutRestart();
+
+    await createSimulcastDestination(CREATE_INPUT);
+
+    const condition = mockSelectWhere.mock.calls.at(-1)?.[0] as SQL;
+    const query = new PgDialect().sqlToQuery(condition);
+    expect(query.sql).toContain("is_active");
+    expect(query.sql).toContain("role");
+    expect(query.params).toContain("broadcast");
   });
 
   it("does not restart playout forward when forming the response fails", async () => {

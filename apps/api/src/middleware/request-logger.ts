@@ -2,6 +2,7 @@ import { pinoLogger } from "hono-pino";
 import { requestId } from "hono/request-id";
 
 import { rootLogger } from "../logging/logger.js";
+import { BROADCAST_INPUT_SWITCH_PATH } from "../services/playout-topology.js";
 
 // ── Private Helpers ──
 
@@ -10,6 +11,12 @@ const getUserId = (c: { get: (key: string) => unknown }): string | undefined => 
   const user = c.get("user") as { id: string } | undefined;
   return user?.id;
 };
+
+const ROUTINE_CHANNEL_CALLBACK_PATH =
+  /^\/api\/playout\/channels\/[^/]+\/(?:pool\/next|track-event)$/;
+
+const isRoutinePlayoutCallback = (path: string): boolean =>
+  path === BROADCAST_INPUT_SWITCH_PATH || ROUTINE_CHANNEL_CALLBACK_PATH.test(path);
 
 // ── Public API ──
 
@@ -44,6 +51,17 @@ export const requestLogger = pinoLogger({
       statusCode: c.res.status,
       userId: getUserId(c),
     }),
+    onResLevel: (c) => {
+      if (c.error) return "error";
+      if (
+        c.res.status >= 200 &&
+        c.res.status < 300 &&
+        isRoutinePlayoutCallback(c.req.path)
+      ) {
+        return "debug";
+      }
+      return "info";
+    },
     responseTime: true,
   },
 });

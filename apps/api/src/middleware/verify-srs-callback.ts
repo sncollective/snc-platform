@@ -4,6 +4,7 @@ import type { MiddlewareHandler } from "hono";
 import { rootLogger } from "../logging/logger.js";
 import { config } from "../config.js";
 import { getClientIp } from "../lib/request-helpers.js";
+import { getSrsCallbackRateLimitMax, rateLimiter } from "./rate-limit.js";
 
 // Warn once at startup if callback auth is disabled. Only development gets
 // here without a secret: ENV_SCHEMA refuses to load anywhere else.
@@ -15,27 +16,25 @@ if (!config.SRS_CALLBACK_SECRET) {
 }
 
 /**
- * Verify that an SRS callback request carries the correct shared secret.
+ * Authenticate an SRS callback before applying abuse rate limiting.
  *
- * SRS appends query params from the configured callback URL, so we pass
- * `?secret=<SRS_CALLBACK_SECRET>` in srs.conf and verify it here.
- * SRS 6 does not support custom headers on callbacks — query param is the
- * standard approach. Use `srs_log_level warn` in production to suppress
- * callback URL logging.
- *
- * Only development can run without `SRS_CALLBACK_SECRET`: `ENV_SCHEMA` refuses
- * to load anywhere else. There, all requests pass and startup logs a warning.
- * When configured, a missing or wrong secret returns 403.
+ * A valid shared secret identifies the trusted SRS caller and bypasses the
+ * limiter entirely, so publisher retries cannot keep their own callback bucket
+ * saturated. Missing and invalid secrets consume the limiter before returning
+ * 403; exceeding the cap propagates the limiter's 429 to the app error handler.
+ * Development without a secret remains fail-open behind the limiter, while
+ * production without one fails closed.
  */
-export const verifySrsCallback: MiddlewareHandler = async (c, next) => {
+export const createSrsCallbackGuard = (
+  limiter: MiddlewareHandler,
+): MiddlewareHandler => async (c, next) => {
   const expected = config.SRS_CALLBACK_SECRET;
 
-  // No secret configured — reject in production, skip in dev
   if (!expected) {
     if (process.env.NODE_ENV === "production") {
       return c.json({ code: 1 }, 403);
     }
-    await next();
+    await limiter(c, next);
     return;
   }
 
@@ -50,18 +49,29 @@ export const verifySrsCallback: MiddlewareHandler = async (c, next) => {
     expectedBuf.length === providedBuf.length &&
     timingSafeEqual(expectedBuf, providedBuf);
 
-  if (!valid) {
-    rootLogger.warn(
-      {
-        event: "srs_callback_rejected",
-        path: c.req.path,
-        ip: getClientIp(c),
-        reason: provided ? "invalid_secret" : "missing_secret",
-      },
-      "SRS callback authentication failed",
-    );
-    return c.json({ code: 1 }, 403);
+  if (valid) {
+    await next();
+    return;
   }
 
-  await next();
+  await limiter(c, async () => {});
+  rootLogger.warn(
+    {
+      event: "srs_callback_rejected",
+      path: c.req.path,
+      ip: getClientIp(c),
+      reason: provided ? "invalid_secret" : "missing_secret",
+    },
+    "SRS callback authentication failed",
+  );
+  return c.json({ code: 1 }, 403);
 };
+
+/**
+ * Standalone authenticated callback guard. The composed streaming routes use
+ * `createSrsCallbackGuard` with their shared callback limiter.
+ */
+export const verifySrsCallback = createSrsCallbackGuard(rateLimiter({
+  windowMs: 60_000,
+  max: getSrsCallbackRateLimitMax(config),
+}));

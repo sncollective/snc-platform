@@ -73,8 +73,7 @@ export const autoFill = async (
 `;
 
   const autoFillContentOwnershipFilter = autoFillCreatorScoped
-    ? sql`AND c.creator_id = ${autoFillScope.creatorId}
-        AND c.deleted_at IS NULL`
+    ? sql`AND c.creator_id = ${autoFillScope.creatorId}`
     : sql``;
 
   const candidateRows = (await db.execute(sql`
@@ -86,6 +85,7 @@ export const autoFill = async (
         AND cc.content_id IS NOT NULL
         AND (c.processing_status = 'ready' OR c.processing_status IS NULL)
         AND c.type = 'video'
+        AND c.deleted_at IS NULL
         ${autoFillContentOwnershipFilter}
         AND cc.content_id NOT IN (
           SELECT content_id FROM playout_queue

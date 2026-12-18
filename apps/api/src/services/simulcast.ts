@@ -485,28 +485,28 @@ export async function getActiveSimulcastUrls(
 // ── SRS Forward Restart ──
 
 /**
- * Restart SRS forward for playout streams by kicking their publishers.
+ * Restart SRS forward for the broadcast stream by kicking its publisher.
  *
  * SRS on_forward fires once per publish and is not re-triggered by config reload.
- * Kicking the publisher causes Liquidsoap to auto-reconnect (~1-2s), which
- * fires a fresh on_forward that picks up the latest simulcast destinations.
+ * Kicking the broadcast publisher causes Liquidsoap to reconnect, which fires a
+ * fresh on_forward that picks up the latest platform simulcast destinations.
+ * Background playout and creator live-ingest publishers are left untouched.
  */
 async function restartPlayoutForward(): Promise<void> {
   const srsApiUrl = config.SRS_API_URL;
   if (!srsApiUrl) return;
 
   try {
-    // Get playout stream names from the channels table (data-driven, matches isPlayoutStream)
-    const playoutChannels = await db
+    const broadcastChannels = await db
       .select({ srsStreamName: channels.srsStreamName })
       .from(channels)
-      .where(eq(channels.isActive, true));
+      .where(and(eq(channels.isActive, true), eq(channels.role, "broadcast")));
 
-    const playoutStreams = new Set(
-      playoutChannels.map((c) => c.srsStreamName),
+    const broadcastStreams = new Set(
+      broadcastChannels.map((c) => c.srsStreamName),
     );
 
-    if (playoutStreams.size === 0) return;
+    if (broadcastStreams.size === 0) return;
 
     const res = await fetch(`${srsApiUrl}/api/v1/streams?count=100`, {
       signal: AbortSignal.timeout(5_000),
@@ -522,11 +522,11 @@ async function restartPlayoutForward(): Promise<void> {
 
     for (const stream of data.streams ?? []) {
       if (
-        playoutStreams.has(stream.name) &&
+        broadcastStreams.has(stream.name) &&
         stream.publish?.active &&
         stream.publish.cid
       ) {
-        logger.info({ stream: stream.name }, "Kicking playout publisher to restart forward");
+        logger.info({ stream: stream.name }, "Kicking broadcast publisher to restart forward");
         await fetch(`${srsApiUrl}/api/v1/clients/${stream.publish.cid}`, {
           method: "DELETE",
           signal: AbortSignal.timeout(5_000),
@@ -536,7 +536,7 @@ async function restartPlayoutForward(): Promise<void> {
   } catch (e) {
     logger.warn(
       { error: e instanceof Error ? e.message : String(e) },
-      "Failed to restart playout forward — destinations won't update until next publish",
+      "Failed to restart broadcast forward — destinations won't update until next publish",
     );
   }
 }

@@ -56,9 +56,14 @@ end)
 # ── Channel: Channel A (playout) ──
 
 ch_aaaaaaaa_0000_0000_0000_000000000001_queue = request.queue(id="channel-aaaaaaaa-0000-0000-0000-000000000001")
-ch_aaaaaaaa_0000_0000_0000_000000000001_pool = request.dynamic(fun() -> begin
-  uri = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], "http://#{api_host}:#{api_port}/api/playout/channels/aaaaaaaa-0000-0000-0000-000000000001/pool/next")
-  if uri == "" then null() else request.create(uri) end
+ch_aaaaaaaa_0000_0000_0000_000000000001_pool = request.dynamic(id="ch_aaaaaaaa_0000_0000_0000_000000000001_pool", retry_delay=5.0, fun() -> begin
+  try
+    res = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], timeout=3.0, "http://#{api_host}:#{api_port}/api/playout/channels/aaaaaaaa-0000-0000-0000-000000000001/pool/next")
+    body = string.trim(res)
+    if res.status_code == 200 and body != "" then request.create(body) else null end
+  catch _ do
+    null
+  end
 end)
 ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program = fallback(track_sensitive=true, [ch_aaaaaaaa_0000_0000_0000_000000000001_queue, ch_aaaaaaaa_0000_0000_0000_000000000001_pool])
 
@@ -85,7 +90,7 @@ ch_aaaaaaaa_0000_0000_0000_000000000001_queue.on_metadata(synchronous=false, fun
   ))
 end)
 
-output.url(url="rtmp://#{srs_host}:1935/live/channel-a?key=#{playout_key}", enc, ch_aaaaaaaa_0000_0000_0000_000000000001_source)
+output.url(restart_delay=5.0, url="rtmp://#{srs_host}:1935/live/channel-a?key=#{playout_key}", enc, ch_aaaaaaaa_0000_0000_0000_000000000001_source)
 
 harbor.http.register(port=8888, method="POST", "/channels/aaaaaaaa-0000-0000-0000-000000000001/queue", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
@@ -145,9 +150,14 @@ end)
 # ── Channel: Channel B (playout) ──
 
 ch_bbbbbbbb_0000_0000_0000_000000000002_queue = request.queue(id="channel-bbbbbbbb-0000-0000-0000-000000000002")
-ch_bbbbbbbb_0000_0000_0000_000000000002_pool = request.dynamic(fun() -> begin
-  uri = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], "http://#{api_host}:#{api_port}/api/playout/channels/bbbbbbbb-0000-0000-0000-000000000002/pool/next")
-  if uri == "" then null() else request.create(uri) end
+ch_bbbbbbbb_0000_0000_0000_000000000002_pool = request.dynamic(id="ch_bbbbbbbb_0000_0000_0000_000000000002_pool", retry_delay=5.0, fun() -> begin
+  try
+    res = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], timeout=3.0, "http://#{api_host}:#{api_port}/api/playout/channels/bbbbbbbb-0000-0000-0000-000000000002/pool/next")
+    body = string.trim(res)
+    if res.status_code == 200 and body != "" then request.create(body) else null end
+  catch _ do
+    null
+  end
 end)
 ch_bbbbbbbb_0000_0000_0000_000000000002_queue_program = fallback(track_sensitive=true, [ch_bbbbbbbb_0000_0000_0000_000000000002_queue, ch_bbbbbbbb_0000_0000_0000_000000000002_pool])
 
@@ -174,7 +184,7 @@ ch_bbbbbbbb_0000_0000_0000_000000000002_queue.on_metadata(synchronous=false, fun
   ))
 end)
 
-output.url(url="rtmp://#{srs_host}:1935/live/channel-b?key=#{playout_key}", enc, ch_bbbbbbbb_0000_0000_0000_000000000002_source)
+output.url(restart_delay=5.0, url="rtmp://#{srs_host}:1935/live/channel-b?key=#{playout_key}", enc, ch_bbbbbbbb_0000_0000_0000_000000000002_source)
 
 harbor.http.register(port=8888, method="POST", "/channels/bbbbbbbb-0000-0000-0000-000000000002/queue", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
@@ -235,9 +245,14 @@ end)
 
 ch_f0f0f0f0_0000_0000_0000_000000000001_live = input.rtmp(listen=true, "rtmp://0.0.0.0:1936/live/stream")
 ch_f0f0f0f0_0000_0000_0000_000000000001_queue = request.queue(id="channel-f0f0f0f0-0000-0000-0000-000000000001")
-ch_f0f0f0f0_0000_0000_0000_000000000001_pool = request.dynamic(fun() -> begin
-  uri = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], "http://#{api_host}:#{api_port}/api/playout/channels/f0f0f0f0-0000-0000-0000-000000000001/pool/next")
-  if uri == "" then null() else request.create(uri) end
+ch_f0f0f0f0_0000_0000_0000_000000000001_pool = request.dynamic(id="ch_f0f0f0f0_0000_0000_0000_000000000001_pool", retry_delay=5.0, fun() -> begin
+  try
+    res = http.get(headers=[("Authorization", "Bearer #{callback_secret}")], timeout=3.0, "http://#{api_host}:#{api_port}/api/playout/channels/f0f0f0f0-0000-0000-0000-000000000001/pool/next")
+    body = string.trim(res)
+    if res.status_code == 200 and body != "" then request.create(body) else null end
+  catch _ do
+    null
+  end
 end)
 ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program = fallback(track_sensitive=true, [ch_f0f0f0f0_0000_0000_0000_000000000001_queue, ch_f0f0f0f0_0000_0000_0000_000000000001_pool])
 
@@ -285,7 +300,7 @@ ch_f0f0f0f0_0000_0000_0000_000000000001_source.on_metadata(synchronous=false, fu
   ch_f0f0f0f0_0000_0000_0000_000000000001_title := m["title"]
 end)
 
-output.url(url="rtmp://#{srs_host}:1935/live/snc-tv?key=#{playout_key}", enc, ch_f0f0f0f0_0000_0000_0000_000000000001_source)
+output.url(restart_delay=5.0, url="rtmp://#{srs_host}:1935/live/snc-tv?key=#{playout_key}", enc, ch_f0f0f0f0_0000_0000_0000_000000000001_source)
 
 harbor.http.register(port=8888, method="POST", "/channels/f0f0f0f0-0000-0000-0000-000000000001/queue", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")

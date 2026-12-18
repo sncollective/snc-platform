@@ -294,6 +294,7 @@ export const resolvePoolNextUri = async (
                   SELECT 1 FROM content c
                   WHERE c.id = ${channelContent.contentId}
                     AND c.type = 'video'
+                    AND c.deleted_at IS NULL
                     AND (c.processing_status = 'ready' OR c.processing_status IS NULL)
                 )
               )

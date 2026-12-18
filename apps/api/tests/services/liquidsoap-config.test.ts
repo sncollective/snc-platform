@@ -197,8 +197,16 @@ describe("generateLiquidsoapConfig", () => {
     expect(config).toContain("/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/skip");
     expect(config).toContain("/channels/903e6a20-0dea-42b1-8dd5-86afbec496ac/now-playing");
 
-    // output.url with srsStreamName
+    // RTMP output and dynamic-pool callbacks back off instead of retrying in a hot loop.
     expect(config).toContain("channel-classics");
+    expect(config).toContain("output.url(restart_delay=5.0,");
+    expect(config).toContain("request.dynamic(id=\"ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_pool\", retry_delay=5.0");
+    expect(config).toContain("timeout=3.0");
+    expect(config).toContain("res.status_code == 200 and body != \"\"");
+    expect(config).toContain("body = string.trim(res)");
+    expect(config).toContain("try");
+    expect(config).toContain("catch _ do");
+    expect(config).toContain("else null end");
 
     // Static sections
     expect(config).toContain("harbor.http.register(port=8888, method=\"GET\", \"/health\"");

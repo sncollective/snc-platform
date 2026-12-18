@@ -11,9 +11,9 @@ import {
 
 const mockGetChannelList = vi.fn();
 
-// ── Mock DB (for isPlayoutStream channel lookup) ──
+// ── Mock DB (for active channel-role lookup) ──
 // Default: no channels found (all streams treated as creator streams).
-// Tests that need a playout stream recognized should call mockDbSelectWhere.mockResolvedValue([{ id: "..." }]).
+// Tests queue session and channel-role results through mockDbSelectWhere.
 const mockDbSelectWhere = vi.fn();
 const mockLookupCreatorByKeyHash = vi.fn();
 const mockOpenSession = vi.fn();
@@ -96,7 +96,7 @@ const ctx = setupRouteTest({
     }));
     vi.doMock("../../src/db/connection.js", () => {
       const makeWhere = (): Promise<unknown[]> & { orderBy: () => { limit: () => Promise<unknown[]> } } => {
-        // Use mockDbSelectWhere to allow per-test control (e.g., returning channel rows for isPlayoutStream)
+        // Use mockDbSelectWhere to control session and active channel-role lookups.
         const resolved = mockDbSelectWhere();
         const p = Promise.resolve(resolved ?? []) as Promise<unknown[]> & { orderBy: () => { limit: () => Promise<unknown[]> } };
         p.orderBy = vi.fn().mockReturnValue({
@@ -117,7 +117,7 @@ const ctx = setupRouteTest({
     });
     vi.doMock("../../src/db/schema/streaming.schema.js", () => ({
       streamSessions: { srsClientId: "srsClientId", endedAt: "endedAt", id: "id" },
-      channels: { id: "id", srsStreamName: "srs_stream_name", isActive: "is_active" },
+      channels: { id: "id", role: "role", srsStreamName: "srs_stream_name", isActive: "is_active" },
       simulcastDestinations: { isActive: "isActive", rtmpUrl: "rtmpUrl", streamKey: "streamKey", creatorId: "creatorId" },
     }));
     vi.doMock("../../src/db/schema/creator.schema.js", () => ({
@@ -601,11 +601,11 @@ describe("streaming routes", () => {
       param: "",
     });
 
-    it("returns active simulcast URLs for snc-tv (playout stream, no session)", async () => {
-      // Liquidsoap publishes with no session row; channel lookup identifies snc-tv as playout.
+    it("returns active platform simulcast URLs for the broadcast stream", async () => {
+      // Liquidsoap publishes with no session row; the channel role selects forwarding.
       mockDbSelectWhere
         .mockReturnValueOnce([]) // session lookup: no session
-        .mockReturnValueOnce([{ id: "channel-snctv" }]); // channel lookup: is playout
+        .mockReturnValueOnce([{ role: "broadcast" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([
         "rtmp://live.twitch.tv/app/live_sk_test",
       ]);
@@ -632,7 +632,7 @@ describe("streaming routes", () => {
       const info = vi.spyOn(rootLogger, "info");
       mockDbSelectWhere
         .mockReturnValueOnce([])
-        .mockReturnValueOnce([{ id: "channel-snctv" }]);
+        .mockReturnValueOnce([{ role: "broadcast" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([
         "rtmp://live.twitch.tv/app/live_sk_test",
       ]);
@@ -648,8 +648,8 @@ describe("streaming routes", () => {
 
       expect(res.status).toBe(200);
       expect(info).toHaveBeenCalledWith(
-        { event: "on_forward_playout", clientId: "client-123", stream: "snc-tv", urlCount: 1 },
-        "on_forward playout branch",
+        { event: "on_forward_broadcast", clientId: "client-123", stream: "snc-tv", urlCount: 1 },
+        "on_forward broadcast branch",
       );
       const logged = JSON.stringify(info.mock.calls);
       expect(logged).not.toContain("rtmp://");
@@ -659,7 +659,7 @@ describe("streaming routes", () => {
     it("returns empty array for snc-tv when no active destinations", async () => {
       mockDbSelectWhere
         .mockReturnValueOnce([])
-        .mockReturnValueOnce([{ id: "channel-snctv" }]);
+        .mockReturnValueOnce([{ role: "broadcast" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([]);
 
       const res = await ctx.app.request(
@@ -677,10 +677,13 @@ describe("streaming routes", () => {
       expect(body.data.urls).toStrictEqual([]);
     });
 
-    it("returns active simulcast URLs for channel-classics (playout stream, no session)", async () => {
+    it("returns no platform simulcast URLs for a background playout stream", async () => {
+      const { rootLogger } = await import("../../src/logging/logger.js");
+      const debug = vi.spyOn(rootLogger, "debug");
+      const warn = vi.spyOn(rootLogger, "warn");
       mockDbSelectWhere
         .mockReturnValueOnce([])
-        .mockReturnValueOnce([{ id: "channel-classics" }]);
+        .mockReturnValueOnce([{ role: "playout" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([
         "rtmp://a.rtmp.youtube.com/live2/yt_sk_test",
       ]);
@@ -696,12 +699,20 @@ describe("streaming routes", () => {
 
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.code).toBe(0);
-      expect(body.data.urls).toStrictEqual(["rtmp://a.rtmp.youtube.com/live2/yt_sk_test"]);
+      expect(body).toEqual({ code: 0, data: { urls: [] } });
+      expect(mockGetActiveSimulcastUrls).not.toHaveBeenCalled();
+      expect(debug).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "on_forward_internal_no_simulcast", role: "playout" }),
+        "on_forward internal channel has no platform simulcast",
+      );
+      expect(warn).not.toHaveBeenCalledWith(
+        expect.objectContaining({ event: "on_forward_unknown" }),
+        expect.any(String),
+      );
     });
 
     it("returns Liquidsoap + creator simulcast URLs when session matches creator", async () => {
-      // Session lookup finds creator — early return, isPlayoutStream never consulted.
+      // Session lookup finds creator — early return, channel role is never consulted.
       mockDbSelectWhere.mockReturnValueOnce([{ creatorId: "creator-1" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([
         "rtmp://live.twitch.tv/app/sk_creator",
@@ -726,7 +737,7 @@ describe("streaming routes", () => {
 
     it("session-first classifier ignores colliding playout channel name for creator publish", async () => {
       // Regression: ensureLiveChannelWithChat auto-creates a channels row per creator go-live.
-      // isPlayoutStream would return true against that row; session-first must win.
+      // A colliding active channel row must not override the creator session.
       mockDbSelectWhere.mockReturnValueOnce([{ creatorId: "creator-1" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([
         "rtmp://live.twitch.tv/app/sk_creator",

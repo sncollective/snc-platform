@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { PgDialect } from "drizzle-orm/pg-core";
+import type { SQL } from "drizzle-orm";
 
 import type { LiquidsoapClient } from "../../src/services/liquidsoap-client.js";
 
@@ -117,7 +119,7 @@ const setupModule = async (configOverrides: Record<string, unknown> = {}) => {
   }));
 
   vi.doMock("../../src/db/schema/content.schema.js", () => ({
-    content: { id: {}, title: {}, duration: {}, type: {}, processingStatus: {}, mediaKey: {}, transcodedMediaKey: {}, creatorId: {} },
+    content: { id: {}, title: {}, duration: {}, type: {}, processingStatus: {}, mediaKey: {}, transcodedMediaKey: {}, creatorId: {}, deletedAt: {} },
   }));
 
   vi.doMock("../../src/db/schema/creator.schema.js", () => ({
@@ -834,13 +836,18 @@ describe("playout orchestrator", () => {
 
       // Select calls in order:
       // 1. Find playing entry → [playing row]
-      // 2. Find next queued → []
-      // 3. Queue depth check → 5 (at threshold, no auto-fill)
-      // 4. pushPrefetchBuffer unpushed → []
+      // 2. Queue depth check → 5 (at threshold, no auto-fill)
+      // 3. pushPrefetchBuffer unpushed → []
+      // 4. Find next queued → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([makeQueueRow({ status: "playing" })]),
+          }),
+        })
+        .mockReturnValueOnce({
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ count: 5 }]),
           }),
         })
         .mockReturnValueOnce({
@@ -850,11 +857,6 @@ describe("playout orchestrator", () => {
                 limit: vi.fn().mockResolvedValue([]),
               }),
             }),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ count: 5 }]),
           }),
         })
         .mockReturnValue({
@@ -882,9 +884,9 @@ describe("playout orchestrator", () => {
 
       // Select calls in order:
       // 1. Find playing entry
-      // 2. Find next queued → nextEntry
-      // 3. Queue depth → above threshold
-      // 4. pushPrefetchBuffer unpushed → []
+      // 2. Queue depth → above threshold
+      // 3. pushPrefetchBuffer unpushed → []
+      // 4. Find next queued → nextEntry
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
@@ -893,23 +895,23 @@ describe("playout orchestrator", () => {
         })
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([nextEntry]),
-              }),
-            }),
+            where: vi.fn().mockResolvedValue([{ count: 8 }]),
           }),
         })
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ count: 8 }]),
+            where: vi.fn().mockReturnValue({
+              orderBy: vi.fn().mockReturnValue({
+                limit: vi.fn().mockResolvedValue([]),
+              }),
+            }),
           }),
         })
         .mockReturnValue({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockReturnValue({
               orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([]),
+                limit: vi.fn().mockResolvedValue([nextEntry]),
               }),
             }),
           }),
@@ -938,9 +940,9 @@ describe("playout orchestrator", () => {
       // Select calls in order:
       // 1. Find playing entry → [playingEntry]
       // 2. Resolve the playing entry's track (item-1) → [item row]
-      // 3. Find next queued → []
-      // 4. autoFill depth check → at threshold, so no candidates are queried
-      // 5. pushPrefetchBuffer unpushed → []
+      // 3. autoFill depth check → at threshold, so no candidates are queried
+      // 4. pushPrefetchBuffer unpushed → []
+      // 5. Find next queued → []
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
@@ -950,15 +952,6 @@ describe("playout orchestrator", () => {
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([makeItemRow()]),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([]),
-              }),
-            }),
           }),
         })
         .mockReturnValueOnce({
@@ -1011,15 +1004,6 @@ describe("playout orchestrator", () => {
         })
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
-            where: vi.fn().mockReturnValue({
-              orderBy: vi.fn().mockReturnValue({
-                limit: vi.fn().mockResolvedValue([]),
-              }),
-            }),
-          }),
-        })
-        .mockReturnValueOnce({
-          from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([{ count: 6 }]),
           }),
         })
@@ -1057,13 +1041,19 @@ describe("playout orchestrator", () => {
 
       // Select calls in order:
       // 1. Find playing entry → none
-      // 2. Find next queued → none
-      // 3. autoFill: depth check → below threshold (2)
-      // 4. pushPrefetchBuffer unpushed → []
+      // 2. autoFill: depth check → below threshold (2)
+      // 3. pushPrefetchBuffer unpushed → []
+      // 4. Find next queued → none
       mockDbSelect
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([]),
+          }),
+        })
+        .mockReturnValueOnce({
+          // autoFill depth check
+          from: vi.fn().mockReturnValue({
+            where: vi.fn().mockResolvedValue([{ count: 2 }]),
           }),
         })
         .mockReturnValueOnce({
@@ -1073,12 +1063,6 @@ describe("playout orchestrator", () => {
                 limit: vi.fn().mockResolvedValue([]),
               }),
             }),
-          }),
-        })
-        .mockReturnValueOnce({
-          // autoFill depth check
-          from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ count: 2 }]),
           }),
         })
         .mockReturnValue({
@@ -1365,10 +1349,12 @@ describe("playout orchestrator", () => {
       // Candidate rows now carry their REAL source type + id (a content row's id is
       // NOT aliased into playout_item_id — the FK-violation fix). Auto-fill must map
       // each to the correct QueueSource column so the one-source CHECK holds.
-      mockDbExecute.mockResolvedValue([
-        { source_type: "playout", source_id: "item-1" },
-        { source_type: "content", source_id: "content-1" },
-      ]);
+      mockDbExecute
+        .mockResolvedValueOnce([{ ownership: "platform", creatorId: null }])
+        .mockResolvedValueOnce([
+          { source_type: "playout", source_id: "item-1" },
+          { source_type: "content", source_id: "content-1" },
+        ]);
 
       const insertChain = {
         values: vi.fn().mockResolvedValue(undefined),
@@ -1394,6 +1380,10 @@ describe("playout orchestrator", () => {
       // Positions should be sequential starting from max+1
       expect(inserted[0]?.position).toBe(2);
       expect(inserted[1]?.position).toBe(3);
+
+      const candidateQuery = mockDbExecute.mock.calls[1]?.[0] as SQL;
+      const candidateSql = new PgDialect().sqlToQuery(candidateQuery).sql;
+      expect(candidateSql).toContain("AND c.deleted_at IS NULL");
     });
   });
 

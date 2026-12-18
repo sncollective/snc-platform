@@ -75,9 +75,14 @@ const renderTierSource = (
       const poolNextUrl = `http://\#{api_host}:\#{api_port}/api/playout/channels/${ch.id}/pool/next`;
       const decls = [
         `${queueVar} = request.queue(id="${tier.queueId}")`,
-        `${poolVar} = request.dynamic(fun() -> begin`,
-        `  uri = http.get(headers=[("Authorization", "Bearer \#{callback_secret}")], "${poolNextUrl}")`,
-        `  if uri == "" then null() else request.create(uri) end`,
+        `${poolVar} = request.dynamic(id="${poolVar}", retry_delay=5.0, fun() -> begin`,
+        `  try`,
+        `    res = http.get(headers=[("Authorization", "Bearer \#{callback_secret}")], timeout=3.0, "${poolNextUrl}")`,
+        `    body = string.trim(res)`,
+        `    if res.status_code == 200 and body != "" then request.create(body) else null end`,
+        `  catch _ do`,
+        `    null`,
+        `  end`,
         `end)`,
         `${programVar} = fallback(track_sensitive=true, [${queueVar}, ${poolVar}])`,
       ].join("\n");
@@ -382,7 +387,7 @@ ${vid}_source = ${sourceExpr}
 ${vid}_uri = ref("")
 ${vid}_title = ref("")${queueWebhookBlock}${broadcastNowPlayingBlock}
 
-output.url(url="rtmp://#{srs_host}:${t.srsRtmpPort}/live/${escLiq(ch.srsStreamName)}?key=#{playout_key}", enc, ${vid}_source)
+output.url(restart_delay=5.0, url="rtmp://#{srs_host}:${t.srsRtmpPort}/live/${escLiq(ch.srsStreamName)}?key=#{playout_key}", enc, ${vid}_source)
 
 harbor.http.register(port=${t.harborPort}, method="POST", "${ch.harborPaths.queue}", fun(req, res) -> begin
   secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
