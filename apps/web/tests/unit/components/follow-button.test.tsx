@@ -30,6 +30,7 @@ function defaultStatus(overrides?: { isFollowing?: boolean; followerCount?: numb
 // ── Test Lifecycle ──
 
 beforeEach(() => {
+  vi.clearAllMocks();
   mockApiGet.mockResolvedValue(defaultStatus());
   mockApiMutate.mockResolvedValue(undefined);
 });
@@ -70,14 +71,14 @@ describe("FollowButton", () => {
     });
   });
 
-  it("keeps the unavailable action in the tab order for unauthenticated users", async () => {
+  it("keeps the unavailable action in the tab order for unauthenticated users without calling the follow API", async () => {
     const user = userEvent.setup();
-    mockApiGet.mockResolvedValue(defaultStatus({ isFollowing: false }));
     render(<FollowButton creatorId="creator-1" isAuthenticated={false} />);
 
     const button = await screen.findByRole("button", { name: "Follow" });
     expect(button).not.toBeDisabled();
     expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(mockApiGet).not.toHaveBeenCalled();
 
     await user.tab();
     expect(button).toHaveFocus();
@@ -85,13 +86,19 @@ describe("FollowButton", () => {
     expect(mockApiMutate).not.toHaveBeenCalled();
   });
 
-  it("shows sign in hint title for unauthenticated users", async () => {
-    mockApiGet.mockResolvedValue(defaultStatus({ isFollowing: false }));
+  it("shows sign in hint title for unauthenticated users without firing a 401 request", async () => {
     render(<FollowButton creatorId="creator-1" isAuthenticated={false} />);
     await waitFor(() => {
       const button = screen.getByRole("button", { name: "Follow" });
       expect(button).toHaveAttribute("title", "Sign in to follow");
     });
+    expect(mockApiGet).not.toHaveBeenCalled();
+  });
+
+  it("degrades cleanly if the authenticated follow-status check rejects", async () => {
+    mockApiGet.mockRejectedValueOnce(new Error("Unauthorized"));
+    render(<FollowButton creatorId="creator-1" isAuthenticated={true} />);
+    expect(await screen.findByRole("button", { name: "Follow" })).toBeInTheDocument();
   });
 
   it("optimistically increments count when following", async () => {

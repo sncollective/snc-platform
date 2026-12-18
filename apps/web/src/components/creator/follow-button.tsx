@@ -24,20 +24,33 @@ export function FollowButton({
   const [isToggling, setIsToggling] = useState(false);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      setIsFollowing(false);
+      setIsLoading(false);
+      return;
+    }
+
+    let cancelled = false;
     const fetchStatus = async () => {
       try {
         const status = await apiGet<{
           isFollowing: boolean;
           followerCount: number;
         }>(`/api/creators/${creatorId}/follow`);
+        if (cancelled) return;
         setIsFollowing(status.isFollowing);
         setFollowerCount(status.followerCount);
+      } catch {
+        // Degrade gracefully rather than emitting an unhandled rejection
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     };
     void fetchStatus();
-  }, [creatorId]);
+    return () => {
+      cancelled = true;
+    };
+  }, [creatorId, isAuthenticated]);
 
   const handleToggle = async () => {
     if (!isAuthenticated || isToggling) return;
@@ -53,6 +66,8 @@ export function FollowButton({
         setIsFollowing(true);
         setFollowerCount((c) => c + 1);
       }
+    } catch {
+      // Keep previous follow state if the mutation fails
     } finally {
       setIsToggling(false);
     }

@@ -77,7 +77,8 @@ describe("NAV_LINKS", () => {
     const feedLink = NAV_LINKS.find((l) => l.label === "Feed");
 
     expect(merchLink?.disabled).toBe(true);
-    expect(studioLink?.disabled).toBe(true);
+    // Studio inquiry intake is live even when Phase 2 self-serve booking is off.
+    expect(studioLink?.disabled).toBe(false);
     // Emissions is a standing-copy page now — always enabled regardless of the flag.
     expect(emissionsLink?.disabled).toBe(false);
     expect(feedLink?.disabled).toBe(false);

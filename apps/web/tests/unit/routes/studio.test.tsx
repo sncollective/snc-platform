@@ -81,6 +81,10 @@ describe("StudioPage", () => {
     const heading = screen.getByRole("heading", { level: 1, name: "Studio — Coming Soon" });
     expect(heading).toBeInTheDocument();
     expect(heading.closest("[data-route]")).toHaveAttribute("data-route", "studio");
+    expect(screen.getByRole("link", { name: "Submit a Studio inquiry" })).toHaveAttribute(
+      "href",
+      "/studio/inquire",
+    );
     expect(screen.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/");
   });
 });

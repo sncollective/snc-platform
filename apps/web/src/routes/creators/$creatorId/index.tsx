@@ -24,6 +24,7 @@ import { fetchApiServer } from "../../../lib/api-server.js";
 import { useCursorPagination } from "../../../hooks/use-cursor-pagination.js";
 import { useSession, fetchAuthState, GUEST_AUTH_STATE } from "../../../lib/auth.js";
 import { apiGet } from "../../../lib/fetch-utils.js";
+import { isFeatureEnabled } from "../../../lib/config.js";
 import { buildContentListUrl } from "../../../lib/content-url.js";
 import { fetchProducts } from "../../../lib/merch.js";
 import { fetchPlans, fetchMySubscriptions } from "../../../lib/subscription.js";
@@ -76,15 +77,21 @@ function CreatorDetailPage(): React.ReactElement | null {
     let cancelled = false;
 
     const loadSupplementary = async () => {
+      const subscriptionEnabled = isFeatureEnabled("subscription");
+      const merchEnabled = isFeatureEnabled("merch");
       const [plansResult, subscriptionsResult, merchResult, authResult, membershipsResult] =
         await Promise.allSettled([
-          fetchPlans({ creatorId }),
-          session.data
+          subscriptionEnabled
+            ? fetchPlans({ creatorId })
+            : Promise.resolve([] as SubscriptionPlan[]),
+          subscriptionEnabled && session.data
             ? fetchMySubscriptions()
             : Promise.resolve(
                 [] as Awaited<ReturnType<typeof fetchMySubscriptions>>,
               ),
-          fetchProducts({ creatorId, limit: 6 }),
+          merchEnabled
+            ? fetchProducts({ creatorId, limit: 6 })
+            : Promise.resolve({ items: [] as MerchProduct[] }),
           session.data
             ? fetchAuthState()
             : Promise.resolve(GUEST_AUTH_STATE),

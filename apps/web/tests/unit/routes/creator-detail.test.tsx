@@ -737,4 +737,16 @@ describe("CreatorDetailPage shows loader", () => {
   it("does not change how the page is titled: the route adds no head of its own", () => {
     expect("head" in creatorDetailRoute).toBe(false);
   });
+
+  it("skips merch and subscription API calls when those feature flags are disabled", async () => {
+    mockIsFeatureEnabled.mockReturnValue(false);
+    render(<CreatorDetailPage />);
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
+    });
+    expect(mockFetchProducts).not.toHaveBeenCalled();
+    expect(mockFetchPlans).not.toHaveBeenCalled();
+    expect(mockFetchMySubscriptions).not.toHaveBeenCalled();
+  });
 });

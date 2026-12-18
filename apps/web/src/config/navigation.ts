@@ -23,7 +23,7 @@ const ALL_NAV_LINKS: readonly Omit<NavLink, "disabled">[] = [
   { to: "/feed", label: "Feed", icon: Rss },
   { to: "/creators", label: "Creators", icon: Users },
   { to: "/live", label: "Live", icon: Radio },
-  { to: "/studio", label: "Studio", feature: "booking", icon: Mic },
+  { to: "/studio", label: "Studio", icon: Mic }, // client inquiry intake is live; Phase 2 self-serve booking stays gated on /studio
   { to: "/merch", label: "Merch", feature: "merch", icon: ShoppingBag },
   { to: "/emissions", label: "Emissions", icon: Leaf }, // standing-copy page: always on (ledger rebuild tracked separately)
 ];

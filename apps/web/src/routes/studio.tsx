@@ -26,7 +26,14 @@ export const Route = createFileRoute("/studio")({
 });
 
 function StudioPage(): React.ReactElement {
-  if (!isFeatureEnabled("booking")) return <ComingSoon feature="booking" />;
+  if (!isFeatureEnabled("booking")) {
+    return (
+      <ComingSoon
+        feature="booking"
+        cta={{ to: "/studio/inquire", label: "Submit a Studio inquiry" }}
+      />
+    );
+  }
 
   return (
     <div className={styles.studioPage}>
