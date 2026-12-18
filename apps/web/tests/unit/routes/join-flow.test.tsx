@@ -15,12 +15,13 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 // ── Hoisted Mocks ──
 
 const {
-  mockUseLoaderData, mockUseSession,
+  mockUseLoaderData, mockUseSession, mockFetchApiServer,
   mockSendVerificationOtp, mockSignInEmailOtp, mockUpdateUser,
   mockApiMutate, mockHandleCheckout,
 } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
   mockUseSession: vi.fn(),
+  mockFetchApiServer: vi.fn(),
   mockSendVerificationOtp: vi.fn(),
   mockSignInEmailOtp: vi.fn(),
   mockUpdateUser: vi.fn(),
@@ -40,7 +41,7 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
   },
 }));
 vi.mock("../../../src/lib/fetch-utils.js", () => ({ apiMutate: mockApiMutate }));
-vi.mock("../../../src/lib/api-server.js", () => ({ fetchApiServer: vi.fn() }));
+vi.mock("../../../src/lib/api-server.js", () => ({ fetchApiServer: mockFetchApiServer }));
 vi.mock("../../../src/hooks/use-checkout.js", () => ({
   useCheckout: () => ({ checkoutLoading: false, handleCheckout: mockHandleCheckout }),
 }));
@@ -255,5 +256,15 @@ describe("Join flow", () => {
     // both flags off → skip explainer straight to done
     expect(await screen.findByText(/all set/)).toBeInTheDocument();
     expect(screen.queryByText(/What is S\/NC/)).not.toBeInTheDocument();
+  });
+
+  it("loader converts 404 ApiServerError into notFound()", async () => {
+    const { ApiServerError } = await import("../../../src/lib/errors.js");
+    mockFetchApiServer.mockRejectedValueOnce(new ApiServerError("Creator not found", 404));
+    const loader = RouteObject.loader as (ctx: { params: { handle: string } }) => Promise<unknown>;
+
+    await expect(loader({ params: { handle: "nonexistent-band" } })).rejects.toMatchObject({
+      isNotFound: true,
+    });
   });
 });

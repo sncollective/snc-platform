@@ -1,4 +1,4 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, notFound, Outlet, redirect } from "@tanstack/react-router";
 import type React from "react";
 
 import type { CreatorProfileResponse, CreatorMemberRole } from "@snc/shared";
@@ -9,7 +9,7 @@ import { ContextShell } from "../../../components/layout/context-shell.js";
 import { CreatorSwitcher } from "../../../components/layout/creator-switcher.js";
 import type { ContextNavConfig, ContextNavItem } from "../../../config/context-nav.js";
 import { fetchApiServer, fetchAuthStateServer } from "../../../lib/api-server.js";
-import { AccessDeniedError } from "../../../lib/errors.js";
+import { AccessDeniedError, isApiServerError } from "../../../lib/errors.js";
 import { buildLoginRedirect } from "../../../lib/return-to.js";
 
 // ── Types ──
@@ -47,14 +47,23 @@ export const Route = createFileRoute("/creators/$creatorId/manage")({
 
     if (!roles.includes("admin")) {
       // Non-admin: check team membership for this specific creator
-      const [membershipsRes, creatorRes] = await Promise.all([
-        fetchApiServer({ data: "/api/me/creators" }) as Promise<{
-          creators: Array<{ id: string; displayName: string; handle: string; role: string; avatarUrl: string | null }>;
-        }>,
-        fetchApiServer({
-          data: `/api/creators/${encodeURIComponent(params.creatorId)}`,
-        }) as Promise<import("@snc/shared").CreatorProfileResponse>,
-      ]);
+      let membershipsRes: {
+        creators: Array<{ id: string; displayName: string; handle: string; role: string; avatarUrl: string | null }>;
+      };
+      let creatorRes: CreatorProfileResponse;
+      try {
+        [membershipsRes, creatorRes] = await Promise.all([
+          fetchApiServer({ data: "/api/me/creators" }) as Promise<{
+            creators: Array<{ id: string; displayName: string; handle: string; role: string; avatarUrl: string | null }>;
+          }>,
+          fetchApiServer({
+            data: `/api/creators/${encodeURIComponent(params.creatorId)}`,
+          }) as Promise<CreatorProfileResponse>,
+        ]);
+      } catch (error) {
+        if (isApiServerError(error) && error.statusCode === 404) throw notFound();
+        throw error;
+      }
 
       const isMember = membershipsRes.creators.some((m) => m.id === creatorRes.id);
       if (!isMember) {

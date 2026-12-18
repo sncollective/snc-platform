@@ -171,6 +171,9 @@ export function createRouterMock(options: RouterMockOptions = {}): Record<string
     });
   }
 
+  // notFound — default sentinel matching TanStack Router's notFound()
+  mock.notFound = () => ({ isNotFound: true });
+
   // Arbitrary additional exports
   if (options.extras) {
     Object.assign(mock, options.extras);

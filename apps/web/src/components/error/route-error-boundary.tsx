@@ -1,6 +1,6 @@
 import type { ErrorComponentProps } from "@tanstack/react-router";
 
-import { AccessDeniedError } from "../../lib/errors.js";
+import { isAccessDeniedError } from "../../lib/errors.js";
 import { logClientError } from "../../lib/client-logger.js";
 import { ErrorPage } from "./error-page.js";
 
@@ -13,15 +13,7 @@ export const UNEXPECTED_ERROR_DESCRIPTION =
   "An unexpected error occurred. Please try again.";
 
 export function RouteErrorBoundary({ error, reset }: ErrorComponentProps) {
-  logClientError({
-    source: "error-boundary",
-    location: "RouteErrorBoundary",
-    error: error instanceof Error ? error.message : String(error),
-    errorType: error instanceof Error ? error.name : undefined,
-    url: typeof window !== "undefined" ? window.location.href : undefined,
-  });
-
-  if (error instanceof AccessDeniedError) {
+  if (isAccessDeniedError(error)) {
     return (
       <ErrorPage
         statusCode={403}
@@ -30,6 +22,14 @@ export function RouteErrorBoundary({ error, reset }: ErrorComponentProps) {
       />
     );
   }
+
+  logClientError({
+    source: "error-boundary",
+    location: "RouteErrorBoundary",
+    error: error instanceof Error ? error.message : String(error),
+    errorType: error instanceof Error ? error.name : undefined,
+    url: typeof window !== "undefined" ? window.location.href : undefined,
+  });
 
   return (
     <ErrorPage

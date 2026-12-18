@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import type React from "react";
 
@@ -13,6 +13,7 @@ import { RouteErrorBoundary } from "../../components/error/route-error-boundary.
 import { fetchApiServer } from "../../lib/api-server.js";
 import { authClient } from "../../lib/auth-client.js";
 import { useSession } from "../../lib/auth.js";
+import { isApiServerError } from "../../lib/errors.js";
 import { apiMutate } from "../../lib/fetch-utils.js";
 import { useCheckout } from "../../hooks/use-checkout.js";
 import styles from "./join.module.css";
@@ -21,9 +22,14 @@ const JOIN_CONSENT_TEXT = CONSENT_TEXT_REGISTRY[CURRENT_JOIN_CONSENT_TEXT_VERSIO
 
 export const Route = createFileRoute("/join/$handle")({
   loader: async ({ params }): Promise<JoinPagePayload> => {
-    return (await fetchApiServer({
-      data: `/api/join/${params.handle}`,
-    })) as JoinPagePayload;
+    try {
+      return (await fetchApiServer({
+        data: `/api/join/${encodeURIComponent(params.handle)}`,
+      })) as JoinPagePayload;
+    } catch (error) {
+      if (isApiServerError(error) && error.statusCode === 404) throw notFound();
+      throw error;
+    }
   },
   head: ({ loaderData }) => {
     if (!loaderData) return {};

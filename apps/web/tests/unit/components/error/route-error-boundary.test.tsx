@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { logClientError } from "../../../../src/lib/client-logger.js";
-import { AccessDeniedError } from "../../../../src/lib/errors.js";
+import { ACCESS_DENIED_MESSAGE, AccessDeniedError } from "../../../../src/lib/errors.js";
 
 // ── Mocks ──
 
@@ -23,7 +23,7 @@ describe("RouteErrorBoundary", () => {
     vi.mocked(logClientError).mockClear();
   });
 
-  it("renders 403 for AccessDeniedError", () => {
+  it("renders 403 for AccessDeniedError without logging as an unexpected crash", () => {
     const error = new AccessDeniedError();
     render(<RouteErrorBoundary error={error} reset={vi.fn()} />);
 
@@ -37,6 +37,29 @@ describe("RouteErrorBoundary", () => {
     expect(
       screen.queryByRole("button", { name: "Try again" }),
     ).not.toBeInTheDocument();
+    expect(logClientError).not.toHaveBeenCalled();
+  });
+
+  it("renders 403 when AccessDeniedError dehydrates to a plain Error across SSR serialization", () => {
+    // TanStack Start SSR error dehydration strips subclass prototype and statusCode,
+    // leaving a plain Error instance with only the message.
+    const serialized = new Error(ACCESS_DENIED_MESSAGE);
+    render(<RouteErrorBoundary error={serialized} reset={vi.fn()} />);
+
+    expect(screen.getByText("403")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "Access denied" }),
+    ).toBeInTheDocument();
+    expect(logClientError).not.toHaveBeenCalled();
+  });
+
+  it("renders 403 for plain structural statusCode 403 error objects", () => {
+    const plain = { statusCode: 403, message: "Forbidden" } as unknown as Error;
+    render(<RouteErrorBoundary error={plain} reset={vi.fn()} />);
+
+    expect(screen.getByText("403")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Access denied" })).toBeInTheDocument();
+    expect(logClientError).not.toHaveBeenCalled();
   });
 
   it("renders fixed copy with retry for other errors, logging the message instead", () => {

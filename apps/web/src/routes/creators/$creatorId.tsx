@@ -1,9 +1,10 @@
-import { createFileRoute, Outlet } from "@tanstack/react-router";
+import { createFileRoute, notFound, Outlet } from "@tanstack/react-router";
 import type React from "react";
 import type { CreatorProfileResponse } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { fetchApiServer } from "../../lib/api-server.js";
+import { isApiServerError } from "../../lib/errors.js";
 import { buildCreatorJsonLd } from "../../lib/json-ld.js";
 
 // ── Route ──
@@ -11,9 +12,14 @@ import { buildCreatorJsonLd } from "../../lib/json-ld.js";
 export const Route = createFileRoute("/creators/$creatorId")({
   errorComponent: RouteErrorBoundary,
   loader: async ({ params }): Promise<CreatorProfileResponse | null> => {
-    return fetchApiServer({
-      data: `/api/creators/${encodeURIComponent(params.creatorId)}`,
-    }) as Promise<CreatorProfileResponse>;
+    try {
+      return (await fetchApiServer({
+        data: `/api/creators/${encodeURIComponent(params.creatorId)}`,
+      })) as CreatorProfileResponse;
+    } catch (error) {
+      if (isApiServerError(error) && error.statusCode === 404) throw notFound();
+      throw error;
+    }
   },
   head: ({ loaderData }) => {
     if (!loaderData) return {};
