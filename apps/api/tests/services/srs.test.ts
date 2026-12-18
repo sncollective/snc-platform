@@ -290,7 +290,17 @@ describe("srs service", () => {
       makeChannel({ id: "broadcast", role: "broadcast", srsStreamName: "snc-tv" }),
     ]);
     expect(channels[0]?.liveState).toBe("live-creator");
-    expect(channels[0]?.nowPlaying?.title).toBe("Harbor Film");
+    expect(channels[0]?.nowPlaying).toBeNull();
+  });
+
+  it("marks a live Harbor broadcast offline when its SRS publish is absent", async () => {
+    mockSrsStreams([]);
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("ch_broadcast_live"));
+    const channels = await resultChannel([
+      makeChannel({ id: "broadcast", role: "broadcast", srsStreamName: "snc-tv" }),
+    ]);
+    expect(channels[0]?.liveState).toBe("offline");
+    expect(channels[0]?.nowPlaying).toBeNull();
   });
 
   it("derives scheduled-playout from broadcast media and preserves Harbor timing", async () => {
@@ -421,6 +431,29 @@ describe("srs service", () => {
     vi.setSystemTime(new Date("2026-01-01T00:00:36Z"));
     const afterGrace = await getChannelList();
     expect(afterGrace.ok && afterGrace.value.channels[0]?.liveState).toBe("offline");
+  });
+
+  it("expires last-known Harbor state even when polls continue throughout the grace window", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("ch_channel_1_pool"));
+    mockGetActiveChannels.mockResolvedValue([makeChannel()]);
+    mockSelectDefaultChannel.mockReturnValue("channel-1");
+    const { getChannelList } = await setupSrsService();
+
+    const stateAt = async (seconds: number) => {
+      vi.setSystemTime(new Date("2026-01-01T00:00:00Z").getTime() + seconds * 1_000);
+      const result = await getChannelList();
+      expect(result.ok).toBe(true);
+      return result.ok ? result.value.channels[0]?.liveState : undefined;
+    };
+
+    await expect(stateAt(0)).resolves.toBe("scheduled-playout");
+    mockGetChannelNowPlaying.mockResolvedValue(null);
+    await expect(stateAt(10)).resolves.toBe("scheduled-playout");
+    await expect(stateAt(20)).resolves.toBe("scheduled-playout");
+    await expect(stateAt(31)).resolves.toBe("offline");
   });
 
   it("reuses recent SRS state during a transient failure and expires it", async () => {

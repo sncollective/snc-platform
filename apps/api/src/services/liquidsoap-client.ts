@@ -20,8 +20,8 @@ const escapeAnnotationValue = (value: string): string =>
   value
     .replace(/\\/g, "\\\\")
     .replace(/"/g, '\\"')
-    .replace(/,/g, "\\,")
-    .replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, (character) => {
+    .replace(/[\u2028\u2029]/g, " ")
+    .replace(/[\u0000-\u001f\u007f]/g, (character) => {
       if (character === "\n") return "\\n";
       if (character === "\r") return "\\r";
       if (character === "\t") return "\\t";
@@ -30,8 +30,9 @@ const escapeAnnotationValue = (value: string): string =>
 
 /**
  * Format a request URI with the original S3 URI and optional display title as
- * Liquidsoap metadata. Annotation delimiters and control characters are escaped
- * so database titles cannot change the request structure.
+ * Liquidsoap metadata. Quotes, backslashes, and control characters are escaped
+ * so database titles cannot change the request structure. Commas remain literal
+ * inside quoted values because Liquidsoap does not unescape `\\,`.
  */
 export const formatAnnotatedLiquidsoapUri = (
   uri: string,

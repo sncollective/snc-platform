@@ -212,6 +212,10 @@ function LivePageInner(): React.ReactElement {
   const isLiveChatOpen = selectedChannel?.hlsUrl != null &&
     selectedChannel.liveState === "live-creator";
 
+  useEffect(() => {
+    if (!isLiveChatOpen) setMobileChatOpen(false);
+  }, [isLiveChatOpen]);
+
   // SSE bursts may refetch the same two-second server probe repeatedly. Count at
   // most one offline miss per five seconds, and hold both layout and player until
   // the third distinct miss. A channel switch or on-air observation resets at once.

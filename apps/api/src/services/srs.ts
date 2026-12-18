@@ -210,19 +210,21 @@ const classifyHarbor = (
     }
   }
 
-  if (resolution.mode === "unknown") {
-    const lastKnown = lastKnownHarbor.get(channel.id);
-    if (lastKnown !== undefined && now - lastKnown.observedAt <= LAST_KNOWN_GRACE_MS) {
-      resolution = {
-        mode: lastKnown.mode,
-        carriedChannelId: lastKnown.carriedChannelId,
-      };
-    }
-  }
   if (resolution.mode !== "unknown") {
     lastKnownHarbor.set(channel.id, { ...resolution, observedAt: now });
+    return resolution;
   }
-  return resolution;
+
+  const lastKnown = lastKnownHarbor.get(channel.id);
+  if (lastKnown === undefined) return resolution;
+  if (now - lastKnown.observedAt > LAST_KNOWN_GRACE_MS) {
+    lastKnownHarbor.delete(channel.id);
+    return resolution;
+  }
+  return {
+    mode: lastKnown.mode,
+    carriedChannelId: lastKnown.carriedChannelId,
+  };
 };
 
 /** Derive the public three-state airing state from SRS and resolved Harbor signals. */
@@ -237,7 +239,10 @@ const deriveLiveState = (
   }
 
   if (role === "broadcast") {
-    if (harborMode === "live" || getAiringSource() === "live") {
+    if (
+      hasActiveSrsSession &&
+      (harborMode === "live" || getAiringSource() === "live")
+    ) {
       return "live-creator";
     }
     return hasActiveSrsSession && harborMode === "media"
@@ -353,12 +358,18 @@ export const getChannelList = async (): Promise<
       );
     }
 
-    const nowPlayingByChannel = new Map<string, NowPlaying | null>();
     const resolveNowPlaying = (
       channel: ChannelInfo,
       visited: ReadonlySet<string>,
     ): NowPlaying | null => {
-      if (liveStates.get(channel.id) === "offline") return null;
+      const liveState = liveStates.get(channel.id);
+      if (liveState === "offline") return null;
+      if (
+        liveState === "live-creator" &&
+        (channel.role === "broadcast" || channel.role === "live-ingest")
+      ) {
+        return null;
+      }
       if (visited.has(channel.id)) return null;
       const nextVisited = new Set(visited).add(channel.id);
       const harborNowPlaying = probe.harbor.get(channel.id) ?? null;
@@ -394,10 +405,6 @@ export const getChannelList = async (): Promise<
       return nowPlaying;
     };
 
-    const enrichedBase = activeChannels.map((channel) => ({
-      ...channel,
-      viewerCount: probe.streams.get(channel.srsStreamName) ?? 0,
-    }));
     const enriched = activeChannels.map((channel) => ({
       ...channel,
       viewerCount: probe.streams.get(channel.srsStreamName) ?? 0,
@@ -407,7 +414,7 @@ export const getChannelList = async (): Promise<
 
     return ok({
       channels: enriched,
-      defaultChannelId: selectDefaultChannel(enrichedBase),
+      defaultChannelId: selectDefaultChannel(enriched),
     });
   } catch (e) {
     return err(wrapSrsError(e));

@@ -68,13 +68,22 @@ describe("formatAnnotatedLiquidsoapUri", () => {
     expect(formatAnnotatedLiquidsoapUri(uri, "")).toBe(`annotate:s3_uri="${uri}":${uri}`);
   });
 
-  it("escapes annotation delimiters and control characters in titles", async () => {
+  it("leaves commas unescaped inside quoted annotation values", async () => {
     const { formatAnnotatedLiquidsoapUri } = await setupModule();
     const uri = "s3://bucket/media.mp4";
-    const title = 'A \\ "quoted", part\nnext\t\u0001';
+
+    expect(formatAnnotatedLiquidsoapUri(uri, "Hello, World")).toBe(
+      `annotate:s3_uri="${uri}",title="Hello, World":${uri}`,
+    );
+  });
+
+  it("escapes quotes, backslashes, and control characters in titles", async () => {
+    const { formatAnnotatedLiquidsoapUri } = await setupModule();
+    const uri = "s3://bucket/media.mp4";
+    const title = 'A \\ "quoted"\nnext\rreturn\t\u0001\u007f\u2028end';
 
     expect(formatAnnotatedLiquidsoapUri(uri, title)).toBe(
-      `annotate:s3_uri="${uri}",title="A \\\\ \\"quoted\\"\\, part\\nnext\\t\\x01":${uri}`,
+      `annotate:s3_uri="${uri}",title="A \\\\ \\"quoted\\"\\nnext\\rreturn\\t\\x01\\x7f end":${uri}`,
     );
   });
 });

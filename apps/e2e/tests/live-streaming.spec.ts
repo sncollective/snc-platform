@@ -53,6 +53,11 @@ test.describe("Live streaming page (authenticated)", () => {
       statusBody.channels.find((ch) => ch.id === statusBody.defaultChannelId) ??
       statusBody.channels[0];
     expect(defaultChannel).toBeDefined();
+    // The seeded playout stack must always have S/NC TV on air. Treat an
+    // unexpected offline response as a playout failure, not a valid UI branch.
+    expect(["scheduled-playout", "live-creator"]).toContain(
+      defaultChannel?.liveState,
+    );
 
     await page.goto("/live");
 
@@ -64,17 +69,12 @@ test.describe("Live streaming page (authenticated)", () => {
       await expect(
         page.getByRole("textbox", { name: "Chat message" }),
       ).toBeVisible();
-    } else if (defaultChannel?.liveState === "scheduled-playout") {
+    } else {
       // Scheduled playout mounts the live player without opening live chat.
       await expect(page.locator("video")).toBeAttached({ timeout: 15_000 });
       await expect(
         page.getByText(new RegExp(`Chat opens when .* is live\\.`)),
       ).toBeVisible();
-      await expect(
-        page.getByRole("textbox", { name: "Chat message" }),
-      ).toHaveCount(0);
-    } else {
-      await expect(page.getByText("OFF AIR")).toBeVisible();
       await expect(
         page.getByRole("textbox", { name: "Chat message" }),
       ).toHaveCount(0);

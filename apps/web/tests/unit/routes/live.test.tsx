@@ -621,6 +621,31 @@ describe("LivePage — MobileTabBar", () => {
     expect(mockSetLiveMobileChatOpen).toHaveBeenCalledWith(true);
   });
 
+  it("resets mobile chat selection when a creator stream returns to scheduled playout", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({ channels: [makeChannel(liveOverrides())] }),
+    });
+    mockApiGet
+      .mockResolvedValueOnce(makeChannelList())
+      .mockResolvedValueOnce(makeChannelList({ channels: [makeChannel(liveOverrides())] }));
+
+    render(<LivePage />);
+    fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
+    expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+    const source = FakeEventSource.instances.at(-1);
+    expect(source).toBeDefined();
+
+    act(() => source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" }));
+    expect(await screen.findByRole("region", { name: "Scheduled chat" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
+
+    act(() => source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" }));
+    expect(await screen.findByRole("tab", { name: "Info" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "false");
+  });
+
   it("does not render tablist when offline (no channels)", () => {
     mockUseLoaderData.mockReturnValue({
       initial: { channels: [], defaultChannelId: null },
