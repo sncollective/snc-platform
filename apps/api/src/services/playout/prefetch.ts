@@ -45,14 +45,84 @@ export const resolveContentUri = async (
 };
 
 /**
- * Resolve media only when an unpushed entry is still eligible for playback.
+ * Resolve queue-entry media URIs in two bounded lookups, keyed by queue-entry ID.
+ * Missing or unplayable sources map to null. This is the server-side counterpart
+ * to the annotate metadata sent to Liquidsoap and deliberately ignores soft
+ * deletion so already-playing rows can still be matched to Harbor metadata.
+ */
+export const resolveContentUris = async (
+  entries: readonly {
+    id: string;
+    playoutItemId: string | null;
+    contentId: string | null;
+  }[],
+): Promise<Map<string, string | null>> => {
+  const result = new Map<string, string | null>(
+    entries.map((entry) => [entry.id, null]),
+  );
+  const playoutItemIds = Array.from(new Set(
+    entries.map((entry) => entry.playoutItemId).filter((id): id is string => id !== null),
+  ));
+  const contentIds = Array.from(new Set(
+    entries.map((entry) => entry.contentId).filter((id): id is string => id !== null),
+  ));
+
+  const [itemRows, contentRows] = await Promise.all([
+    playoutItemIds.length > 0
+      ? db.select({
+          id: playoutItems.id,
+          rendition1080pKey: playoutItems.rendition1080pKey,
+          rendition720pKey: playoutItems.rendition720pKey,
+          rendition480pKey: playoutItems.rendition480pKey,
+          sourceKey: playoutItems.sourceKey,
+        }).from(playoutItems).where(inArray(playoutItems.id, playoutItemIds))
+      : Promise.resolve([]),
+    contentIds.length > 0
+      ? db.select({
+          id: content.id,
+          mediaKey: content.mediaKey,
+          transcodedMediaKey: content.transcodedMediaKey,
+        }).from(content).where(inArray(content.id, contentIds))
+      : Promise.resolve([]),
+  ]);
+
+  const itemById = new Map(itemRows.map((item) => [item.id, item]));
+  const contentById = new Map(contentRows.map((item) => [item.id, item]));
+  const bucket = config.S3_BUCKET ?? "snc-storage";
+
+  for (const entry of entries) {
+    if (entry.playoutItemId) {
+      const item = itemById.get(entry.playoutItemId);
+      if (item) result.set(entry.id, selectPlayoutRenditionUri(item));
+      continue;
+    }
+    if (entry.contentId) {
+      const item = contentById.get(entry.contentId);
+      const key = item?.transcodedMediaKey ?? item?.mediaKey;
+      if (key) result.set(entry.id, `s3://${bucket}/${key}`);
+    }
+  }
+
+  return result;
+};
+
+/**
+ * Resolve media and title only when an unpushed entry is eligible for playback.
  * Soft-deleted creator content is excluded here, not in `resolveContentUri`, so
  * track-event identity can still recognize media already buffered or playing.
  */
-const resolvePlayableContentUri = async (
+const resolvePlayableContent = async (
   entry: { playoutItemId: string | null; contentId: string | null },
-): Promise<string | null> => {
-  if (entry.playoutItemId) return resolveContentUri(entry);
+): Promise<{ uri: string; title: string | null } | null> => {
+  if (entry.playoutItemId) {
+    const [item] = await db
+      .select()
+      .from(playoutItems)
+      .where(eq(playoutItems.id, entry.playoutItemId));
+    if (!item) return null;
+    const uri = selectPlayoutRenditionUri(item);
+    return uri === null ? null : { uri, title: item.title };
+  }
   if (!entry.contentId) return null;
 
   const [item] = await db
@@ -61,7 +131,9 @@ const resolvePlayableContentUri = async (
     .where(and(eq(content.id, entry.contentId), isNull(content.deletedAt)));
   if (!item) return null;
   const key = item.transcodedMediaKey ?? item.mediaKey;
-  return key ? `s3://${config.S3_BUCKET ?? "snc-storage"}/${key}` : null;
+  return key
+    ? { uri: `s3://${config.S3_BUCKET ?? "snc-storage"}/${key}`, title: item.title }
+    : null;
 };
 
 /**
@@ -105,11 +177,11 @@ export const pushPrefetchBuffer = async (
       if (attemptedEntryIds.has(entry.id)) continue;
       attemptedEntryIds.add(entry.id);
 
-      const uri = await resolvePlayableContentUri({
+      const playable = await resolvePlayableContent({
         playoutItemId: entry.playoutItemId ?? null,
         contentId: entry.contentId ?? null,
       });
-      if (!uri) {
+      if (!playable) {
         if (entry.status === "playing") continue;
 
         const removal = await removeQueued({
@@ -128,7 +200,11 @@ export const pushPrefetchBuffer = async (
         continue;
       }
 
-      const result = await client.pushTrack(channelId, uri);
+      const result = await client.pushTrack(
+        channelId,
+        playable.uri,
+        playable.title,
+      );
       if (result.ok) {
         await db
           .update(playoutQueue)

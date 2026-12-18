@@ -48,27 +48,23 @@ export function GlobalPlayer(): React.ReactElement | null {
     };
   }, [presentation, state.media?.contentType]);
 
-  // Stream-end detection for live creator streams. hls.js retries live
-  // manifests indefinitely, so Vidstack never surfaces an error — poll the
-  // streaming status endpoint instead. Dismiss only after N consecutive
-  // "channel missing" polls so a brief unpublish/republish flap doesn't kick
-  // viewers out of the mini-player.
-  //
-  // Scoped to contentType === "live" (not streamType, which is "live" for
-  // playout channels too): playout streams are always-on schedules, not
-  // creator-initiated broadcasts, so they don't "end" the same way.
+  // A collapsed live player owns its background cleanup because /live is not
+  // mounted to do it. Expanded playback deliberately has no poller: live.tsx
+  // owns the time-gated offline hysteresis there, avoiding competing counters.
   const mediaId = state.media?.id ?? null;
   const isLiveChannel = state.media?.contentType === "live";
   const missCountRef = useRef(0);
   useEffect(() => {
-    if (!isLiveChannel || mediaId === null) return;
+    if (presentation !== "collapsed" || !isLiveChannel || mediaId === null) return;
     missCountRef.current = 0;
     let cancelled = false;
     const tick = async () => {
       try {
         const status = await apiGet<ChannelListResponse>("/api/streaming/status");
         if (cancelled) return;
-        const present = status.channels.some((c) => c.id === mediaId);
+        const present = status.channels.some(
+          (c) => c.id === mediaId && c.liveState !== "offline",
+        );
         if (present) {
           missCountRef.current = 0;
         } else if (++missCountRef.current >= LIVE_STATUS_MISS_THRESHOLD) {
@@ -83,7 +79,7 @@ export function GlobalPlayer(): React.ReactElement | null {
       cancelled = true;
       window.clearInterval(id);
     };
-  }, [mediaId, isLiveChannel, actions]);
+  }, [mediaId, isLiveChannel, presentation, actions]);
 
   // Reset to loading whenever the media item changes (channel switch, new content).
   useEffect(() => {

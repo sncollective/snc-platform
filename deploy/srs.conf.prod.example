@@ -48,7 +48,7 @@ vhost __defaultVhost__ {
     hls {
         enabled on;
         hls_fragment 2;
-        hls_window 10;
+        hls_window 30;
     }
 
     http_hooks {

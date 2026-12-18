@@ -24,44 +24,46 @@ const getBroadcastChannelId = async (): Promise<string | null> => {
 // ── Public API ──
 
 /**
- * Fetch now-playing metadata for the S/NC TV broadcast channel from Liquidsoap's
- * harbor HTTP API.
- *
- * S/NC TV is now an ordinary generated channel (snctv-composition), so this reads the
- * per-channel `/channels/<broadcastId>/now-playing` endpoint — which is `switch.selected()`-
- * based and returns a superset of the legacy shape (adds `selected`, which we ignore here).
- * The legacy `/now-playing` broadcast-only endpoint is gone.
- *
- * Returns null if Liquidsoap is unreachable/unconfigured or no broadcast channel is seeded.
+ * Fetch a channel's now-playing metadata and selected source ID from Liquidsoap.
+ * Returns null when Liquidsoap is unconfigured, unreachable, times out, or rejects
+ * the request; callers can therefore apply their own last-known grace policy.
  */
-export const getNowPlaying = async (): Promise<LiquidsoapNowPlaying | null> => {
+export const getChannelNowPlaying = async (
+  channelId: string,
+): Promise<LiquidsoapNowPlaying | null> => {
   if (!config.LIQUIDSOAP_API_URL) return null;
-
-  const broadcastId = await getBroadcastChannelId();
-  if (!broadcastId) return null;
 
   try {
     const res = await fetch(
-      `${config.LIQUIDSOAP_API_URL}/channels/${broadcastId}/now-playing`,
+      `${config.LIQUIDSOAP_API_URL}/channels/${channelId}/now-playing`,
       { signal: AbortSignal.timeout(3000) },
     );
     if (!res.ok) return null;
 
-    const data = (await res.json()) as {
-      uri: string;
-      title: string;
-      elapsed: number;
-      remaining: number;
-    };
-
+    const data = (await res.json()) as LiquidsoapNowPlaying;
     return {
       uri: data.uri,
       title: data.title,
       elapsed: data.elapsed,
       remaining: data.remaining,
+      ...(data.selected !== undefined ? { selected: data.selected } : {}),
     };
   } catch (e) {
-    logger.debug({ error: e instanceof Error ? e.message : String(e) }, "Liquidsoap unreachable");
+    logger.debug(
+      { channelId, error: e instanceof Error ? e.message : String(e) },
+      "Liquidsoap unreachable",
+    );
     return null;
   }
+};
+
+/**
+ * Fetch now-playing metadata for the platform broadcast channel. Returns null
+ * when no broadcast channel is seeded or its Harbor probe is unavailable.
+ */
+export const getNowPlaying = async (): Promise<LiquidsoapNowPlaying | null> => {
+  if (!config.LIQUIDSOAP_API_URL) return null;
+
+  const broadcastId = await getBroadcastChannelId();
+  return broadcastId === null ? null : getChannelNowPlaying(broadcastId);
 };

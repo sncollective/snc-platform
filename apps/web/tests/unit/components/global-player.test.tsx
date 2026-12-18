@@ -1,13 +1,18 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 
 // ── Hoisted mocks ──
 
 const mockClear = vi.hoisted(() => vi.fn());
 const mockUseGlobalPlayer = vi.hoisted(() => vi.fn());
+const mockApiGet = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../src/contexts/global-player-context.js", () => ({
   useGlobalPlayer: mockUseGlobalPlayer,
+}));
+
+vi.mock("../../../src/lib/fetch-utils.js", () => ({
+  apiGet: mockApiGet,
 }));
 
 vi.mock("@vidstack/react", () => ({
@@ -94,6 +99,14 @@ function makeContext(
 describe("GlobalPlayer", () => {
   beforeEach(() => {
     mockClear.mockReset();
+    mockApiGet.mockReset().mockResolvedValue({
+      channels: [{ id: LIVE_MEDIA.id, liveState: "live-creator" }],
+      defaultChannelId: LIVE_MEDIA.id,
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("renders nothing when no media", () => {
@@ -163,7 +176,7 @@ describe("GlobalPlayer", () => {
     expect(skeleton).toBeTruthy();
 
     // After canPlay fires, skeleton should disappear
-    const fireCanPlay = screen.getByTestId("fire-can-play");
+    const fireCanPlay = await screen.findByTestId("fire-can-play");
     fireEvent.click(fireCanPlay);
     expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
   });
@@ -216,5 +229,59 @@ describe("GlobalPlayer", () => {
     expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
     // No error overlay
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not run a competing offline poller while expanded", async () => {
+    vi.useFakeTimers();
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded"));
+    render(<GlobalPlayer />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(mockApiGet).not.toHaveBeenCalled();
+    expect(mockClear).not.toHaveBeenCalled();
+  });
+
+  it("clears a collapsed live player after three offline observations", async () => {
+    vi.useFakeTimers();
+    mockApiGet.mockResolvedValue({
+      channels: [{ id: LIVE_MEDIA.id, liveState: "offline" }],
+      defaultChannelId: LIVE_MEDIA.id,
+    });
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed"));
+    render(<GlobalPlayer />);
+
+    for (let miss = 0; miss < 2; miss++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(mockClear).not.toHaveBeenCalled();
+    }
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(mockApiGet).toHaveBeenCalledTimes(3);
+    expect(mockClear).toHaveBeenCalledOnce();
+  });
+
+  it("resets collapsed offline misses when the channel returns on air", async () => {
+    vi.useFakeTimers();
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed"));
+    render(<GlobalPlayer />);
+
+    for (const liveState of ["offline", "offline", "live-creator", "offline", "offline"]) {
+      mockApiGet.mockResolvedValueOnce({
+        channels: [{ id: LIVE_MEDIA.id, liveState }],
+        defaultChannelId: LIVE_MEDIA.id,
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+    }
+
+    expect(mockClear).not.toHaveBeenCalled();
   });
 });

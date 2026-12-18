@@ -64,10 +64,11 @@ const setupModule = async () => {
       rendition720pKey: "r720",
       rendition480pKey: "r480",
       sourceKey: "src",
+      title: "title",
     },
   }));
   vi.doMock("../../src/db/schema/content.schema.js", () => ({
-    content: { id: "id", mediaKey: "mediaKey", transcodedMediaKey: "transcodedMediaKey" },
+    content: { id: "id", title: "title", mediaKey: "mediaKey", transcodedMediaKey: "transcodedMediaKey" },
   }));
   vi.doMock("../../src/services/editorial-config.js", () => ({
     getEditorialConfig: mockGetEditorialConfig,
@@ -115,6 +116,7 @@ const makePlayoutItem = (overrides: Record<string, unknown> = {}) => ({
   rendition720pKey: null,
   rendition480pKey: null,
   sourceKey: null,
+  title: "Test Film",
   ...overrides,
 });
 
@@ -392,7 +394,10 @@ describe("editorial-control service", () => {
       const { resolvePoolNextUri } = await setupModule();
       const uri = await resolvePoolNextUri("ch-1", { allCreators: true });
 
-      expect(uri).toBe("s3://test-bucket/renditions/item-1/1080p.mp4");
+      const mediaUri = "s3://test-bucket/renditions/item-1/1080p.mp4";
+      expect(uri).toBe(
+        `annotate:s3_uri="${mediaUri}",title="Test Film":${mediaUri}`,
+      );
       // LRP update was called
       expect(updateMock).toHaveBeenCalledTimes(1);
       expect(setMock).toHaveBeenCalledWith(
@@ -465,7 +470,8 @@ describe("editorial-control service", () => {
       const { resolvePoolNextUri } = await setupModule();
       const uri = await resolvePoolNextUri("ch-1", { allCreators: true });
 
-      expect(uri).toBe("s3://test-bucket/renditions/item-has-uri/720p.mp4");
+      const mediaUri = "s3://test-bucket/renditions/item-has-uri/720p.mp4";
+      expect(uri).toBe(`annotate:s3_uri="${mediaUri}":${mediaUri}`);
       // One select for channel_content + one batched select for both playout items.
       expect(mockSelect).toHaveBeenCalledTimes(2);
     });
@@ -481,7 +487,7 @@ describe("editorial-control service", () => {
       // The content-table URI lookup (db.select on content) returns the playable key.
       const whereMock = vi
         .fn()
-        .mockResolvedValue([{ id: "content-1", mediaKey: "media/own.mp4", transcodedMediaKey: null }]);
+        .mockResolvedValue([{ id: "content-1", title: "Own Film", mediaKey: "media/own.mp4", transcodedMediaKey: null }]);
       const fromMock = vi.fn().mockReturnValue({ where: whereMock });
       mockSelect.mockReturnValue({ from: fromMock });
 
@@ -492,7 +498,8 @@ describe("editorial-control service", () => {
 
       // Resolved the OWN content URI, and the scoped raw query path (not the plain
       // channelContent select) was the one that ran for creator scope.
-      expect(uri).toBe("s3://test-bucket/media/own.mp4");
+      const mediaUri = "s3://test-bucket/media/own.mp4";
+      expect(uri).toBe(`annotate:s3_uri="${mediaUri}",title="Own Film":${mediaUri}`);
       expect(mockExecute).toHaveBeenCalledTimes(1);
       expect(updateMock).toHaveBeenCalledTimes(1); // LRP rotation side effect still fires
     });

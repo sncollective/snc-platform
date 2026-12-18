@@ -140,7 +140,7 @@ describe("getNowPlaying", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("tolerates the additive `selected` field in the per-channel response", async () => {
+  it("preserves the selected source ID in the per-channel response", async () => {
     const { getNowPlaying } = await setupModule();
     mockFetch.mockReturnValue(
       mockFetchResponse({ ...makeNowPlayingResponse(), selected: "ch_xyz_live" }),
@@ -148,8 +148,27 @@ describe("getNowPlaying", () => {
 
     const result = await getNowPlaying();
 
-    // `selected` is ignored; the legacy four fields still map through.
     expect(result?.uri).toBe("s3://snc-storage/playout/item-1/1080p.mp4");
     expect(result?.title).toBe("Test Film");
+    expect(result?.selected).toBe("ch_xyz_live");
+  });
+});
+
+describe("getChannelNowPlaying", () => {
+  it("queries any channel directly without resolving the broadcast row", async () => {
+    const { getChannelNowPlaying } = await setupModule();
+    mockFetch.mockReturnValue(
+      mockFetchResponse({ ...makeNowPlayingResponse(), selected: "ch_custom_pool" }),
+    );
+    mockDbWhere.mockClear();
+
+    const result = await getChannelNowPlaying("custom-channel");
+
+    expect(result?.selected).toBe("ch_custom_pool");
+    expect(mockDbWhere).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8888/channels/custom-channel/now-playing",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
   });
 });

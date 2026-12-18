@@ -25,7 +25,7 @@ callback_secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
 
 enc = %ffmpeg(
   format="flv",
-  %video(codec="libx264", preset="ultrafast", b="2500k", g="60"),
+  %video(codec="libx264", preset="ultrafast", b="2500k", g=50, keyint_min=50, sc_threshold=0, pixel_format="yuv420p"),
   %audio(codec="aac", b="256k")
 )
 
@@ -65,29 +65,33 @@ ch_aaaaaaaa_0000_0000_0000_000000000001_pool = request.dynamic(id="ch_aaaaaaaa_0
     null
   end
 end)
-ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program = fallback(track_sensitive=true, [ch_aaaaaaaa_0000_0000_0000_000000000001_queue, ch_aaaaaaaa_0000_0000_0000_000000000001_pool])
+ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program = fallback(id="ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program", track_sensitive=true, [ch_aaaaaaaa_0000_0000_0000_000000000001_queue, ch_aaaaaaaa_0000_0000_0000_000000000001_pool])
 
 ch_aaaaaaaa_0000_0000_0000_000000000001_armed = ref(true)
 
-ch_aaaaaaaa_0000_0000_0000_000000000001_source = switch(track_sensitive=false, [
+ch_aaaaaaaa_0000_0000_0000_000000000001_source = switch(id="ch_aaaaaaaa_0000_0000_0000_000000000001_source", track_sensitive=false, [
   ({ ch_aaaaaaaa_0000_0000_0000_000000000001_armed() }, ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program),
-  ({ true }, mksafe(blank()))
+  ({ true }, mksafe(id="ch_aaaaaaaa_0000_0000_0000_000000000001_blank", blank()))
 ])
 
 ch_aaaaaaaa_0000_0000_0000_000000000001_uri = ref("")
 ch_aaaaaaaa_0000_0000_0000_000000000001_title = ref("")
 ch_aaaaaaaa_0000_0000_0000_000000000001_queue.on_metadata(synchronous=false, fun(m) -> begin
   u = m["s3_uri"]
-  ch_aaaaaaaa_0000_0000_0000_000000000001_uri := if u == "" then m["filename"] else u end
-  ch_aaaaaaaa_0000_0000_0000_000000000001_title := m["title"]
+  q_uri = if u == "" then m["filename"] else u end
   ignore(http.post(
     headers=[
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data=json.stringify({uri = ch_aaaaaaaa_0000_0000_0000_000000000001_uri(), title = ch_aaaaaaaa_0000_0000_0000_000000000001_title()}),
+    data=json.stringify({uri = q_uri, title = m["title"]}),
     "http://#{api_host}:#{api_port}/api/playout/channels/aaaaaaaa-0000-0000-0000-000000000001/track-event"
   ))
+end)
+ch_aaaaaaaa_0000_0000_0000_000000000001_source.on_metadata(synchronous=false, fun(m) -> begin
+  u = m["s3_uri"]
+  ch_aaaaaaaa_0000_0000_0000_000000000001_uri := if u == "" then m["filename"] else u end
+  ch_aaaaaaaa_0000_0000_0000_000000000001_title := m["title"]
 end)
 
 output.url(restart_delay=5.0, url="rtmp://#{srs_host}:1935/live/channel-a?key=#{playout_key}", enc, ch_aaaaaaaa_0000_0000_0000_000000000001_source)
@@ -159,29 +163,33 @@ ch_bbbbbbbb_0000_0000_0000_000000000002_pool = request.dynamic(id="ch_bbbbbbbb_0
     null
   end
 end)
-ch_bbbbbbbb_0000_0000_0000_000000000002_queue_program = fallback(track_sensitive=true, [ch_bbbbbbbb_0000_0000_0000_000000000002_queue, ch_bbbbbbbb_0000_0000_0000_000000000002_pool])
+ch_bbbbbbbb_0000_0000_0000_000000000002_queue_program = fallback(id="ch_bbbbbbbb_0000_0000_0000_000000000002_queue_program", track_sensitive=true, [ch_bbbbbbbb_0000_0000_0000_000000000002_queue, ch_bbbbbbbb_0000_0000_0000_000000000002_pool])
 
 ch_bbbbbbbb_0000_0000_0000_000000000002_armed = ref(true)
 
-ch_bbbbbbbb_0000_0000_0000_000000000002_source = switch(track_sensitive=false, [
+ch_bbbbbbbb_0000_0000_0000_000000000002_source = switch(id="ch_bbbbbbbb_0000_0000_0000_000000000002_source", track_sensitive=false, [
   ({ ch_bbbbbbbb_0000_0000_0000_000000000002_armed() }, ch_bbbbbbbb_0000_0000_0000_000000000002_queue_program),
-  ({ true }, mksafe(blank()))
+  ({ true }, mksafe(id="ch_bbbbbbbb_0000_0000_0000_000000000002_blank", blank()))
 ])
 
 ch_bbbbbbbb_0000_0000_0000_000000000002_uri = ref("")
 ch_bbbbbbbb_0000_0000_0000_000000000002_title = ref("")
 ch_bbbbbbbb_0000_0000_0000_000000000002_queue.on_metadata(synchronous=false, fun(m) -> begin
   u = m["s3_uri"]
-  ch_bbbbbbbb_0000_0000_0000_000000000002_uri := if u == "" then m["filename"] else u end
-  ch_bbbbbbbb_0000_0000_0000_000000000002_title := m["title"]
+  q_uri = if u == "" then m["filename"] else u end
   ignore(http.post(
     headers=[
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data=json.stringify({uri = ch_bbbbbbbb_0000_0000_0000_000000000002_uri(), title = ch_bbbbbbbb_0000_0000_0000_000000000002_title()}),
+    data=json.stringify({uri = q_uri, title = m["title"]}),
     "http://#{api_host}:#{api_port}/api/playout/channels/bbbbbbbb-0000-0000-0000-000000000002/track-event"
   ))
+end)
+ch_bbbbbbbb_0000_0000_0000_000000000002_source.on_metadata(synchronous=false, fun(m) -> begin
+  u = m["s3_uri"]
+  ch_bbbbbbbb_0000_0000_0000_000000000002_uri := if u == "" then m["filename"] else u end
+  ch_bbbbbbbb_0000_0000_0000_000000000002_title := m["title"]
 end)
 
 output.url(restart_delay=5.0, url="rtmp://#{srs_host}:1935/live/channel-b?key=#{playout_key}", enc, ch_bbbbbbbb_0000_0000_0000_000000000002_source)
@@ -243,7 +251,7 @@ end)
 
 # ── Channel: S/NC TV (broadcast) ──
 
-ch_f0f0f0f0_0000_0000_0000_000000000001_live = input.rtmp(listen=true, "rtmp://0.0.0.0:1936/live/stream")
+ch_f0f0f0f0_0000_0000_0000_000000000001_live = input.rtmp(id="ch_f0f0f0f0_0000_0000_0000_000000000001_live", listen=true, "rtmp://0.0.0.0:1936/live/stream")
 ch_f0f0f0f0_0000_0000_0000_000000000001_queue = request.queue(id="channel-f0f0f0f0-0000-0000-0000-000000000001")
 ch_f0f0f0f0_0000_0000_0000_000000000001_pool = request.dynamic(id="ch_f0f0f0f0_0000_0000_0000_000000000001_pool", retry_delay=5.0, fun() -> begin
   try
@@ -254,7 +262,7 @@ ch_f0f0f0f0_0000_0000_0000_000000000001_pool = request.dynamic(id="ch_f0f0f0f0_0
     null
   end
 end)
-ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program = fallback(track_sensitive=true, [ch_f0f0f0f0_0000_0000_0000_000000000001_queue, ch_f0f0f0f0_0000_0000_0000_000000000001_pool])
+ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program = fallback(id="ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program", track_sensitive=true, [ch_f0f0f0f0_0000_0000_0000_000000000001_queue, ch_f0f0f0f0_0000_0000_0000_000000000001_pool])
 
 
 # Input-switch telemetry: one transition per source, same order as the fallback list.
@@ -276,9 +284,9 @@ def notify_switch(name) =
   end
 end
 
-ch_f0f0f0f0_0000_0000_0000_000000000001_source = fallback(track_sensitive=false,
+ch_f0f0f0f0_0000_0000_0000_000000000001_source = fallback(id="ch_f0f0f0f0_0000_0000_0000_000000000001_source", track_sensitive=false,
   transitions=[notify_switch("live"), notify_switch("queue"), notify_switch("fallback"), notify_switch("blank")],
-  [ch_f0f0f0f0_0000_0000_0000_000000000001_live, ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program, ch_aaaaaaaa_0000_0000_0000_000000000001_source, mksafe(blank())])
+  [ch_f0f0f0f0_0000_0000_0000_000000000001_live, ch_f0f0f0f0_0000_0000_0000_000000000001_queue_program, ch_aaaaaaaa_0000_0000_0000_000000000001_source, mksafe(id="ch_f0f0f0f0_0000_0000_0000_000000000001_blank", blank())])
 
 ch_f0f0f0f0_0000_0000_0000_000000000001_uri = ref("")
 ch_f0f0f0f0_0000_0000_0000_000000000001_title = ref("")

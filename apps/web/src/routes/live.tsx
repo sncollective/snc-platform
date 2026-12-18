@@ -31,6 +31,8 @@ import styles from "./live.module.css";
 // ── Constants ──
 
 const POLL_INTERVAL_MS = 15_000;
+const OFFLINE_CLEAR_THRESHOLD = 3;
+const OFFLINE_MISS_MIN_INTERVAL_MS = 5_000;
 const LAYOUT_KEY = "snc-live-layout";
 
 // ── Layout Persistence ──
@@ -192,14 +194,59 @@ function LivePageInner(): React.ReactElement {
   const selectedChannel =
     channels.find((c) => c.id === selectedChannelId) ?? null;
   const hasChannels = channels.length > 0;
-  // The channel-list response is the single source of truth for airing state. An HLS
-  // URL is only a configured endpoint; it does not prove that a channel is currently
-  // on air (the old check made an offline channel mount a player and chat reconnect).
-  // Only a live creator state mounts the player. Scheduled HLS endpoints may point to
-  // stale/test media and are deliberately represented by the designed standby slate.
-  const selectedChannelIsLive =
-    selectedChannel?.hlsUrl != null && selectedChannel.liveState === "live-creator";
-  const isStreaming = selectedChannelIsLive;
+  // Both creator broadcasts and scheduled playout use the same persistent live
+  // player. Only an actually offline channel can transition to the OFF AIR slate.
+  const rawIsOnAir = selectedChannel?.hlsUrl != null &&
+    (selectedChannel.liveState === "live-creator" ||
+      selectedChannel.liveState === "scheduled-playout");
+  const [heldOnAirChannelId, setHeldOnAirChannelId] = useState<string | null>(null);
+  const offlineObservationsRef = useRef<{
+    channelId: string | null;
+    count: number;
+    lastObservedAt: number | null;
+  }>({ channelId: null, count: 0, lastObservedAt: null });
+  const selectedMediaIsLoaded = selectedChannel !== null &&
+    playerState.media?.id === selectedChannel.id;
+  const isOnAir = rawIsOnAir ||
+    (selectedMediaIsLoaded && heldOnAirChannelId === selectedChannel?.id);
+  const isLiveChatOpen = selectedChannel?.hlsUrl != null &&
+    selectedChannel.liveState === "live-creator";
+
+  // SSE bursts may refetch the same two-second server probe repeatedly. Count at
+  // most one offline miss per five seconds, and hold both layout and player until
+  // the third distinct miss. A channel switch or on-air observation resets at once.
+  useEffect(() => {
+    const channelId = selectedChannel?.id ?? null;
+    const observations = offlineObservationsRef.current;
+    if (observations.channelId !== channelId) {
+      observations.channelId = channelId;
+      observations.count = 0;
+      observations.lastObservedAt = null;
+    }
+
+    if (rawIsOnAir) {
+      observations.count = 0;
+      observations.lastObservedAt = null;
+      setHeldOnAirChannelId(channelId);
+      return;
+    }
+    if (channelId === null || playerState.media?.id !== channelId) {
+      setHeldOnAirChannelId(null);
+      return;
+    }
+
+    const now = Date.now();
+    if (
+      observations.lastObservedAt === null ||
+      now - observations.lastObservedAt >= OFFLINE_MISS_MIN_INTERVAL_MS
+    ) {
+      observations.count += 1;
+      observations.lastObservedAt = now;
+    }
+    setHeldOnAirChannelId(
+      observations.count >= OFFLINE_CLEAR_THRESHOLD ? null : channelId,
+    );
+  }, [playerState.media?.id, rawIsOnAir, selectedChannel]);
 
   // Derive layout signal from prefs
   const liveLayout: LiveLayout = prefs.theater ? "theater" : "default";
@@ -215,25 +262,25 @@ function LivePageInner(): React.ReactElement {
 
   // ── Layout signal: tell root layout to switch to grid ──
   useEffect(() => {
-    actions.setLiveLayout(isStreaming ? liveLayout : null);
+    actions.setLiveLayout(isOnAir ? liveLayout : null);
     return () => actions.setLiveLayout(null);
-  }, [liveLayout, isStreaming, actions]);
+  }, [liveLayout, isOnAir, actions]);
 
   // ── Chat collapse signal: tell root layout to collapse chat column ──
   useEffect(() => {
-    actions.setChatCollapsed(isStreaming && prefs.chatCollapsed);
+    actions.setChatCollapsed(isOnAir && prefs.chatCollapsed);
     return () => actions.setChatCollapsed(false);
-  }, [prefs.chatCollapsed, isStreaming, actions]);
+  }, [prefs.chatCollapsed, isOnAir, actions]);
 
   // ── Mobile chat tab signal: tell root layout to swap cells on mobile ──
   useEffect(() => {
-    actions.setLiveMobileChatOpen(isStreaming && mobileChatOpen);
+    actions.setLiveMobileChatOpen(isLiveChatOpen && mobileChatOpen);
     return () => actions.setLiveMobileChatOpen(false);
-  }, [mobileChatOpen, isStreaming, actions]);
+  }, [mobileChatOpen, isLiveChatOpen, actions]);
 
   // ── Keyboard shortcuts: 't' to toggle theater, 'Escape' to exit theater ──
   useEffect(() => {
-    if (!isStreaming) return;
+    if (!isOnAir) return;
     const handler = (e: KeyboardEvent) => {
       const target = e.target;
       if (
@@ -252,7 +299,7 @@ function LivePageInner(): React.ReactElement {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [prefs.theater, isStreaming, updatePrefs]);
+  }, [prefs.theater, isOnAir, updatePrefs]);
 
   // Auto-select channel on first load only.
   // Priority: URL `channel` param (e.g. from mini-player expand) > default channel from API.
@@ -273,7 +320,7 @@ function LivePageInner(): React.ReactElement {
   // Auto-play the selected channel (live streams auto-play muted per browser policy)
   useEffect(() => {
     const selectedMedia = playerState.media;
-    if (selectedChannelIsLive && selectedChannel?.hlsUrl) {
+    if (isOnAir && selectedChannel?.hlsUrl) {
       const streamType = "live" as const;
       const source = { src: selectedChannel.hlsUrl, type: "application/x-mpegurl" } as const;
       const mediaNeedsUpdate =
@@ -296,20 +343,19 @@ function LivePageInner(): React.ReactElement {
           streamType,
           contentUrl: `/live?channel=${selectedChannel.id}`,
         };
-        // The global action intentionally ignores play() for an already-loaded ID.
-        // Clear first when the same channel changes airing mode or source so its
-        // player chrome follows the channel-list state instead of staying LIVE.
+        // A scheduled/live-creator transition has identical media identity and
+        // needs no action. Clear only when the same channel's actual source changes.
         if (selectedMedia?.id === selectedChannel.id) actions.clear();
         actions.play(metadata);
       }
-    } else if (selectedMedia?.id === selectedChannel?.id) {
+    } else if (selectedMedia !== null && selectedMedia.id === selectedChannel?.id) {
       actions.clear();
     }
   }, [
     actions,
     playerState.media,
     selectedChannel,
-    selectedChannelIsLive,
+    isOnAir,
   ]);
 
   // ── Portal target ──
@@ -342,16 +388,15 @@ function LivePageInner(): React.ReactElement {
           </div>
         )}
 
-        {selectedChannel && !isStreaming && (
-          <>
-            <OffAirStandby channel={selectedChannel} />
-            {selectedChannel.liveState === "scheduled-playout" && (
-              <ScheduledChatPanel channelName={selectedChannel.name} />
-            )}
-          </>
+        {selectedChannel && !isOnAir && selectedChannel.liveState === "offline" && (
+          <OffAirStandby channel={selectedChannel} />
         )}
 
-        {isStreaming && (
+        {isOnAir && !isLiveChatOpen && selectedChannel && (
+          <ScheduledChatPanel channelName={selectedChannel.name} />
+        )}
+
+        {isLiveChatOpen && (
           <MobileTabBar chatOpen={mobileChatOpen} onSelect={setMobileChatOpen} />
         )}
 
@@ -360,8 +405,9 @@ function LivePageInner(): React.ReactElement {
           role="tabpanel"
           className={clsx(styles.infoSections, mobileChatOpen && styles.infoSectionsChatOpen)}
         >
-          {selectedChannel?.role === "playout" &&
-            selectedChannel.nowPlaying != null && (
+          {(selectedChannel?.role === "playout" || selectedChannel?.role === "broadcast") &&
+            selectedChannel.nowPlaying?.title != null &&
+            selectedChannel.nowPlaying.title !== "" && (
               <div className={styles.nowPlaying}>
                 <span className={styles.nowPlayingLabel}>Now Playing</span>
                 <span className={styles.nowPlayingTitle}>
@@ -383,9 +429,9 @@ function LivePageInner(): React.ReactElement {
         </div>
       </div>
 
-      {/* Streaming-only UI: theater, chat, overlays */}
-      {isStreaming && selectedChannelIsLive && (
-        <ChatProvider userId={currentUserId}>
+      {/* Player controls stay mounted across scheduled/live-creator transitions. */}
+      {isOnAir && (
+        <>
           <button
             type="button"
             className={clsx(
@@ -405,7 +451,11 @@ function LivePageInner(): React.ReactElement {
           {prefs.theater && (
             <TheaterOverlay channel={selectedChannel} visible={controlsVisible} />
           )}
+        </>
+      )}
 
+      {isLiveChatOpen && (
+        <ChatProvider userId={currentUserId}>
           {portalTarget && (!prefs.chatCollapsed || mobileChatOpen) &&
             createPortal(
               <div

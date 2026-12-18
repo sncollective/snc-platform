@@ -41,23 +41,52 @@ vi.mock("../../../src/lib/fetch-utils.js", () => ({
   throwIfNotOk: vi.fn(),
 }));
 
-// ── Hoisted mock for setLiveMobileChatOpen ──
-const { mockSetLiveMobileChatOpen, mockChatPortalRef } = vi.hoisted(() => ({
-  mockSetLiveMobileChatOpen: vi.fn(),
-  mockChatPortalRef: { current: null as HTMLDivElement | null },
-}));
+// ── Stateful global-player mock ──
+const {
+  mockSetLiveMobileChatOpen,
+  mockChatPortalRef,
+  mockPlayerState,
+  mockPlay,
+  mockClear,
+  mockPlayerActions,
+} = vi.hoisted(() => {
+  const playerState = {
+    media: null as Record<string, unknown> | null,
+    activeDetailId: null,
+    liveLayout: null,
+    chatCollapsed: false,
+    liveMobileChatOpen: false,
+  };
+  const play = vi.fn((media: Record<string, unknown>) => {
+    playerState.media = media;
+  });
+  const clear = vi.fn(() => {
+    playerState.media = null;
+  });
+  return {
+    mockSetLiveMobileChatOpen: vi.fn(),
+    mockChatPortalRef: { current: null as HTMLDivElement | null },
+    mockPlayerState: playerState,
+    mockPlay: play,
+    mockClear: clear,
+    mockPlayerActions: {
+      play,
+      clear,
+      setActiveDetail: vi.fn(),
+      setLiveLayout: vi.fn(),
+      setChatCollapsed: vi.fn(),
+      setLiveMobileChatOpen: vi.fn(),
+    },
+  };
+});
 
 // Mock GlobalPlayerProvider/useGlobalPlayer — live route calls actions on channel selection
 vi.mock("../../../src/contexts/global-player-context.js", () => ({
   useGlobalPlayer: () => ({
-    state: { media: null, activeDetailId: null, liveLayout: null, chatCollapsed: false, liveMobileChatOpen: false },
+    state: mockPlayerState,
     presentation: "hidden",
     actions: {
-      play: vi.fn(),
-      clear: vi.fn(),
-      setActiveDetail: vi.fn(),
-      setLiveLayout: vi.fn(),
-      setChatCollapsed: vi.fn(),
+      ...mockPlayerActions,
       setLiveMobileChatOpen: mockSetLiveMobileChatOpen,
     },
     chatPortalRef: mockChatPortalRef,
@@ -101,12 +130,18 @@ beforeEach(() => {
   mockIsFeatureEnabled.mockReturnValue(true);
   mockUseSearch.mockReturnValue({});
   mockChatPortalRef.current = null;
+  mockPlayerState.media = null;
+  mockApiGet.mockReset().mockResolvedValue({ channels: [], defaultChannelId: null });
+  mockPlay.mockClear();
+  mockClear.mockClear();
+  mockSetLiveMobileChatOpen.mockClear();
 });
 
 afterEach(() => {
   FakeEventSource.reset();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 // ── Helpers ──
@@ -266,7 +301,7 @@ describe("LivePage", () => {
     expect(screen.getByText("LIVE")).toBeInTheDocument();
   });
 
-  it("renders scheduled channels as standby without mounting a player", () => {
+  it("renders scheduled channels with the live player and scheduled chat", async () => {
     mockUseLoaderData.mockReturnValue({
       initial: makeChannelList(),
     });
@@ -275,9 +310,15 @@ describe("LivePage", () => {
 
     expect(screen.queryByText("LIVE")).toBeNull();
     expect(screen.getAllByText("Scheduled").length).toBeGreaterThan(0);
-    expect(screen.getByText("Off air.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Notify me" })).toBeInTheDocument();
-    expect(screen.queryByTestId("media-player")).toBeNull();
+    expect(screen.queryByText("Off air.")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Notify me" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Scheduled chat" })).toBeInTheDocument();
+    await waitFor(() => expect(mockPlay).toHaveBeenCalledOnce());
+    expect(mockPlay).toHaveBeenCalledWith(expect.objectContaining({
+      id: "channel-1",
+      contentType: "live",
+      streamType: "live",
+    }));
   });
 
   it("renders the designed standby and does not mount streaming UI when offline", () => {
@@ -419,6 +460,95 @@ describe("LivePage", () => {
     render(<LivePage />);
 
     expect(screen.queryByText("Also Live")).toBeNull();
+  });
+
+  it("shows Now Playing for scheduled broadcast channels", () => {
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({
+        channels: [makeChannel({
+          role: "broadcast",
+          nowPlaying: {
+            itemId: null,
+            title: "Broadcast Film",
+            year: null,
+            director: null,
+            duration: 90,
+            elapsed: 10,
+            remaining: 80,
+          },
+        })],
+      }),
+    });
+
+    render(<LivePage />);
+
+    expect(screen.getByText("Now Playing")).toBeInTheDocument();
+    expect(screen.getByText("Broadcast Film")).toBeInTheDocument();
+    expect(screen.queryByTestId("chat-provider")).toBeNull();
+  });
+
+  it("transitions scheduled playout to live creator without clearing the player", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+    mockApiGet.mockResolvedValue(makeChannelList({
+      channels: [makeChannel(liveOverrides())],
+    }));
+
+    render(<LivePage />);
+    await waitFor(() => expect(mockPlay).toHaveBeenCalledOnce());
+    const source = FakeEventSource.instances.at(-1);
+    expect(source).toBeDefined();
+
+    act(() => source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" }));
+
+    expect(await screen.findByText("LIVE")).toBeInTheDocument();
+    expect(screen.getByTestId("chat-provider")).toBeInTheDocument();
+    expect(mockClear).not.toHaveBeenCalled();
+    expect(mockPlay).toHaveBeenCalledOnce();
+  });
+
+  it("holds the player and layout through three time-spaced offline observations", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+
+    render(<LivePage />);
+    await waitFor(() => expect(mockPlay).toHaveBeenCalledOnce());
+    const source = FakeEventSource.instances.at(-1);
+    expect(source).toBeDefined();
+    let requestCount = 0;
+    const observeOffline = async (isoTime: string) => {
+      vi.setSystemTime(new Date(isoTime));
+      requestCount += 1;
+      mockApiGet.mockResolvedValueOnce(makeChannelList({
+        channels: [makeChannel({
+          liveState: "offline",
+          nowPlaying: null,
+          viewerCount: requestCount,
+        })],
+      }));
+      await act(async () => {
+        source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" });
+        await Promise.resolve();
+      });
+      await waitFor(() => expect(mockApiGet).toHaveBeenCalledTimes(requestCount));
+      await waitFor(() => {
+        expect(screen.getAllByText(new RegExp(`${requestCount} viewers?`)).length).toBeGreaterThan(0);
+      });
+    };
+
+    await observeOffline("2026-01-01T00:00:00Z");
+    await observeOffline("2026-01-01T00:00:01Z");
+    await observeOffline("2026-01-01T00:00:05Z");
+    expect(screen.queryByText("Off air.")).toBeNull();
+    expect(mockClear).not.toHaveBeenCalled();
+
+    await observeOffline("2026-01-01T00:00:10Z");
+    expect(await screen.findByText("Off air.")).toBeInTheDocument();
+    await waitFor(() => expect(mockClear).toHaveBeenCalledOnce());
   });
 
   it("repeats the TV route identity on the portaled chat panel but not its target", async () => {

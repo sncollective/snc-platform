@@ -84,7 +84,7 @@ const renderTierSource = (
         `    null`,
         `  end`,
         `end)`,
-        `${programVar} = fallback(track_sensitive=true, [${queueVar}, ${poolVar}])`,
+        `${programVar} = fallback(id="${programVar}", track_sensitive=true, [${queueVar}, ${poolVar}])`,
       ].join("\n");
       return { varName: programVar, declaration: decls };
     }
@@ -96,7 +96,7 @@ const renderTierSource = (
         const liveVar = `${vid}_live`;
         return {
           varName: liveVar,
-          declaration: `${liveVar} = input.rtmp(listen=true, "rtmp://0.0.0.0:${t.broadcastInputPort}/live/stream")`,
+          declaration: `${liveVar} = input.rtmp(id="${liveVar}", listen=true, "rtmp://0.0.0.0:${t.broadcastInputPort}/live/stream")`,
         };
       }
       // I2 — per-channel live tier deferred: a second input.rtmp(listen=true, …:1936/…) on a
@@ -153,14 +153,14 @@ const renderSwitchPredicates = (
 ): string => {
   const vid = ch.liqVar;
 
+  const blankSource = `mksafe(id="${vid}_blank", blank())`;
+
   if (ch.mode === "manual" && ch.manualTierIndex !== null) {
-    const idx = ch.manualTierIndex;
-    const pinnedVar = tierVarNames[idx] ?? "mksafe(blank())";
-    const cases = [
-      `  ({ true }, ${pinnedVar})`,
-      `  ({ true }, mksafe(blank()))`,
-    ];
-    return `switch(track_sensitive=false, [\n${cases.join(",\n")}\n])`;
+    const pinnedVar = tierVarNames[ch.manualTierIndex];
+    const cases = pinnedVar === undefined
+      ? [`  ({ true }, ${blankSource})`]
+      : [`  ({ true }, ${pinnedVar})`, `  ({ true }, ${blankSource})`];
+    return `switch(id="${vid}_source", track_sensitive=false, [\n${cases.join(",\n")}\n])`;
   }
 
   // AUTO mode: readiness fallback (all-true predicates = fallback semantics).
@@ -168,7 +168,7 @@ const renderSwitchPredicates = (
   // source airs, then taken at the next track boundary.
   // Uses renderedTiers (live tiers excluded per I2) rather than ch.tiers.
   const cases = renderedTiers.map((tier, idx) => {
-    const varName = tierVarNames[idx] ?? "mksafe(blank())";
+    const varName = tierVarNames[idx] ?? blankSource;
     if (tier.type === "queue") {
       // Queue tier: participates only when armed
       return `  ({ ${vid}_armed() }, ${varName})`;
@@ -176,8 +176,8 @@ const renderSwitchPredicates = (
     // channel-as-source: always-ready predicate (readiness fallback)
     return `  ({ true }, ${varName})`;
   });
-  cases.push(`  ({ true }, mksafe(blank()))`);
-  return `switch(track_sensitive=false, [\n${cases.join(",\n")}\n])`;
+  cases.push(`  ({ true }, ${blankSource})`);
+  return `switch(id="${vid}_source", track_sensitive=false, [\n${cases.join(",\n")}\n])`;
 };
 
 /**
@@ -193,7 +193,7 @@ const renderSwitchPredicates = (
  * channel-as-source → "fallback", and the infallible tail → "blank". `renderedTiers[i]`
  * corresponds to `tierVarNames[i]`.
  */
-const renderBroadcastFallback = (tierVarNames: string[]): string => {
+const renderBroadcastFallback = (vid: string, tierVarNames: string[]): string => {
   // tierVarNames is in priority order: the broadcast config is [live, queue, channel-as-source],
   // and live participates for broadcast (not skipped). The transition name for each source
   // matches the static block + the input-switch enum.
@@ -206,8 +206,8 @@ const renderBroadcastFallback = (tierVarNames: string[]): string => {
     ...tierVarNames.map((v) => `notify_switch("${transitionFor(v)}")`),
     `notify_switch("blank")`,
   ];
-  const sources = [...tierVarNames, "mksafe(blank())"];
-  return `fallback(track_sensitive=false,
+  const sources = [...tierVarNames, `mksafe(id="${vid}_blank", blank())`];
+  return `fallback(id="${vid}_source", track_sensitive=false,
   transitions=[${transitions.join(", ")}],
   [${sources.join(", ")}])`;
 };
@@ -263,7 +263,7 @@ const renderChannelBlock = (t: PlayoutTopology, ch: PlayoutChannelTopology): str
   // semantics. Playout channels render the generic switch() readiness fallback.
   const isBroadcast = ch.role === "broadcast";
   const sourceExpr = isBroadcast
-    ? renderBroadcastFallback(tierVarNames)
+    ? renderBroadcastFallback(vid, tierVarNames)
     : renderSwitchPredicates(ch, tierVarNames, renderedTiers);
 
   // notify_switch def (broadcast only): one transition per fallback child, posting the
@@ -303,15 +303,9 @@ end
   // The payload is serialized with json.stringify: metadata is runtime data, and a
   // title holding a quote or a backslash would break a hand-built JSON string.
   //
-  // For a PLAYOUT channel this block also writes ${vid}_uri / ${vid}_title (its now-playing refs) —
-  // correct there because the playout source is the queue program; its airing track == its queue
-  // metadata.
-  //
-  // For the BROADCAST channel the queue is only one of several sources (live / queue / carry), and
-  // the dominant airing state is the carried channel — so the now-playing refs must NOT be sourced
-  // from the queue alone (BLOCKER 1: they'd stay "" whenever a non-queue source airs). The broadcast
-  // case therefore only POSTs the track-event from the queue webhook (operator content), and the
-  // now-playing refs are written by a separate ${vid}_source.on_metadata below (any aired source).
+  // For every channel this hook only POSTs operator queue track events. The
+  // whole-source hook below owns now-playing refs so pool and carried tracks are
+  // represented too, without emitting spurious queue transitions for them.
   const queueWebhookBlock = queueWebhookVarName
     ? isBroadcast
       ? `
@@ -330,30 +324,26 @@ end)`
       : `
 ${queueWebhookVarName}.on_metadata(synchronous=false, fun(m) -> begin
   u = m["s3_uri"]
-  ${vid}_uri := if u == "" then m["filename"] else u end
-  ${vid}_title := m["title"]
+  q_uri = if u == "" then m["filename"] else u end
   ignore(http.post(
     headers=[
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data=json.stringify({uri = ${vid}_uri(), title = ${vid}_title()}),
+    data=json.stringify({uri = q_uri, title = m["title"]}),
     "http://#{api_host}:#{api_port}${ch.trackEventPath}"
   ))
 end)`
     : "";
 
-  // Broadcast-only: the now-playing refs track whatever source the fallback is airing — live,
-  // queue, OR the carried channel — restoring the old static block's whole-fallback on_metadata.
-  // (Playout channels write these refs from the queue webhook above; their now-playing IS the queue.)
-  const broadcastNowPlayingBlock = isBroadcast
-    ? `
+  // Whole-source metadata follows queue, pool, live, and carried tracks. Queue
+  // track-event POSTs remain attached only to the operator request.queue above.
+  const nowPlayingBlock = `
 ${vid}_source.on_metadata(synchronous=false, fun(m) -> begin
   u = m["s3_uri"]
   ${vid}_uri := if u == "" then m["filename"] else u end
   ${vid}_title := m["title"]
-end)`
-    : "";
+end)`;
 
   // The arm verb gates the queue tier in a playout channel's switch(). The broadcast fallback
   // lists its sources unconditionally (no armed predicate — matching the old static block's
@@ -385,7 +375,7 @@ ${notifySwitchDef}
 ${vid}_source = ${sourceExpr}
 
 ${vid}_uri = ref("")
-${vid}_title = ref("")${queueWebhookBlock}${broadcastNowPlayingBlock}
+${vid}_title = ref("")${queueWebhookBlock}${nowPlayingBlock}
 
 output.url(restart_delay=5.0, url="rtmp://#{srs_host}:${t.srsRtmpPort}/live/${escLiq(ch.srsStreamName)}?key=#{playout_key}", enc, ${vid}_source)
 
@@ -472,7 +462,7 @@ callback_secret = ${envGet(t.env.callbackSecret)}
 
 enc = %ffmpeg(
   format="flv",
-  %video(codec="libx264", preset="ultrafast", b="2500k", g="60"),
+  %video(codec="libx264", preset="ultrafast", b="2500k", g=50, keyint_min=50, sc_threshold=0, pixel_format="yuv420p"),
   %audio(codec="aac", b="256k")
 )
 

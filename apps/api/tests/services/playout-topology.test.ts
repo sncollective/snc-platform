@@ -480,7 +480,7 @@ describe("rendered script treats channel rows as data", () => {
 
     // A title holding a quote or a backslash would break a hand-built payload.
     expect(config).toContain(
-      `data=json.stringify({uri = ${vid}_uri(), title = ${vid}_title()}),`,
+      'data=json.stringify({uri = q_uri, title = m["title"]}),',
     );
   });
 
@@ -583,14 +583,14 @@ describe("renderChannelBlock — broadcast role", () => {
   it("renders the :1936 broadcast RTMP input as the live tier source", () => {
     const config = renderBroadcast();
     expect(config).toContain(
-      `${bvid}_live = input.rtmp(listen=true, "rtmp://0.0.0.0:1936/live/stream")`,
+      `${bvid}_live = input.rtmp(id="${bvid}_live", listen=true, "rtmp://0.0.0.0:1936/live/stream")`,
     );
   });
 
   it("renders the broadcast source as fallback(transitions=[…]) (not switch)", () => {
     const config = renderBroadcast();
     // The broadcast channel's source is a fallback with transitions, not a switch().
-    expect(config).toContain(`${bvid}_source = fallback(track_sensitive=false,`);
+    expect(config).toContain(`${bvid}_source = fallback(id="${bvid}_source", track_sensitive=false,`);
     expect(config).toContain("transitions=[");
   });
 
@@ -609,7 +609,7 @@ describe("renderChannelBlock — broadcast role", () => {
     const config = renderBroadcast();
     const classicsVid = `ch_${CLASSICS_ID.replaceAll("-", "_")}`;
     expect(config).toContain(
-      `[${bvid}_live, ${bvid}_queue_program, ${classicsVid}_source, mksafe(blank())]`,
+      `[${bvid}_live, ${bvid}_queue_program, ${classicsVid}_source, mksafe(id="${bvid}_blank", blank())]`,
     );
   });
 

@@ -1,13 +1,22 @@
 import { AppError, ok, err } from "@snc/shared";
-import type { Result, NowPlaying, ChannelLiveState, ChannelRole } from "@snc/shared";
+import type {
+  Result,
+  NowPlaying,
+  ChannelLiveState,
+  ChannelQueueStatus,
+  ChannelRole,
+  PlayoutQueueEntry,
+} from "@snc/shared";
 
 import { config } from "../config.js";
+import { orchestrator } from "../routes/playout-channels.init.js";
 import { wrapExternalError } from "./external-error.js";
 import { getActiveChannels, selectDefaultChannel } from "./channels.js";
 import type { ChannelInfo } from "./channels.js";
-import { orchestrator } from "../routes/playout-channels.init.js";
-import { getNowPlaying as getLiquidsoapNowPlaying } from "./liquidsoap.js";
+import { getChannelNowPlaying } from "./liquidsoap.js";
+import type { LiquidsoapNowPlaying } from "./liquidsoap-client.js";
 import { getAiringSource } from "./playout-live-state.js";
+import { resolveContentUris } from "./playout/prefetch.js";
 
 // ── Public Types ──
 
@@ -26,6 +35,8 @@ export type ChannelListResult = {
 // ── Module-Level Configuration ──
 
 const SRS_API_URL: string | null = config.SRS_API_URL ?? null;
+const STATUS_PROBE_CACHE_TTL_MS = 2_000;
+const LAST_KNOWN_GRACE_MS = 30_000;
 
 // ── Private Helpers ──
 
@@ -55,52 +66,233 @@ type SrsStreamsResponse = {
   }>;
 };
 
-// ── Private Helpers ──
+type ProbeSnapshot = {
+  readonly streams: ReadonlyMap<string, number>;
+  readonly harbor: ReadonlyMap<string, LiquidsoapNowPlaying | null>;
+};
 
-/**
- * Derive a channel's airing-state from the live signals.
- *
- * Covers the takeover-bypass case the live-experience-redesign epic flagged: a creator
- * taking over the S/NC TV broadcast goes through Liquidsoap (`getAiringSource()` → "live"),
- * not a per-channel SRS publish — so SRS-session alone would miss it.
- *
- * @param role - channel role facet
- * @param hasActiveSrsSession - true when SRS reports an active publish on this channel's stream
- * @param isAiring - true when scheduled/queue content is currently airing (nowPlaying present)
- * @returns the derived ChannelLiveState (never "unknown" — that engine state is mapped away)
- */
+let probeCache: {
+  readonly expiresAt: number;
+  readonly promise: Promise<ProbeSnapshot>;
+} | null = null;
+
+let lastKnownSrs: {
+  readonly observedAt: number;
+  readonly streams: ReadonlyMap<string, number>;
+} | null = null;
+
+const fetchSrsStreams = async (): Promise<Map<string, number> | null> => {
+  try {
+    const response = await fetch(`${SRS_API_URL!}/api/v1/streams/`, {
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (!response.ok) return null;
+
+    const data = (await response.json()) as SrsStreamsResponse;
+    const streams = new Map<string, number>();
+    for (const stream of data.streams) {
+      if (stream.publish.active) streams.set(stream.name, stream.clients);
+    }
+    return streams;
+  } catch {
+    return null;
+  }
+};
+
+const probeChannels = async (
+  activeChannels: readonly ChannelInfo[],
+): Promise<ProbeSnapshot> => {
+  const harborChannels = activeChannels.filter(
+    (channel) => channel.role === "broadcast" || channel.role === "playout",
+  );
+  const [streams, harborEntries] = await Promise.all([
+    fetchSrsStreams(),
+    Promise.all(
+      harborChannels.map(async (channel) => [
+        channel.id,
+        await getChannelNowPlaying(channel.id),
+      ] as const),
+    ),
+  ]);
+
+  const observedAt = Date.now();
+  if (streams !== null) {
+    lastKnownSrs = { observedAt, streams };
+  }
+  const recentSrs = lastKnownSrs !== null &&
+    observedAt - lastKnownSrs.observedAt <= LAST_KNOWN_GRACE_MS
+    ? lastKnownSrs.streams
+    : null;
+
+  return {
+    streams: streams ?? recentSrs ?? new Map<string, number>(),
+    harbor: new Map(harborEntries),
+  };
+};
+
+const getProbeSnapshot = (
+  activeChannels: readonly ChannelInfo[],
+): Promise<ProbeSnapshot> => {
+  const now = Date.now();
+  if (probeCache !== null && probeCache.expiresAt > now) {
+    return probeCache.promise;
+  }
+
+  const promise = probeChannels(activeChannels);
+  probeCache = { expiresAt: now + STATUS_PROBE_CACHE_TTL_MS, promise };
+  return promise;
+};
+
+// ── Harbor source classification ──
+
+type HarborMode = "live" | "blank" | "media" | "unknown";
+
+type HarborResolution = {
+  readonly mode: HarborMode;
+  readonly carriedChannelId: string | null;
+};
+
+const unknownHarbor = (): HarborResolution => ({
+  mode: "unknown",
+  carriedChannelId: null,
+});
+
+const lastKnownHarbor = new Map<
+  string,
+  HarborResolution & { readonly observedAt: number }
+>();
+
+const liquidsoapVariable = (channelId: string): string =>
+  `ch_${channelId.replaceAll("-", "_")}`;
+
+const classifyHarbor = (
+  channel: ChannelInfo,
+  channelsByVariable: ReadonlyMap<string, ChannelInfo>,
+  harbor: ReadonlyMap<string, LiquidsoapNowPlaying | null>,
+  visited: ReadonlySet<string>,
+  now: number,
+): HarborResolution => {
+  if (visited.has(channel.id)) return unknownHarbor();
+  const nextVisited = new Set(visited).add(channel.id);
+  const selected = harbor.get(channel.id)?.selected;
+  let resolution: HarborResolution;
+
+  if (selected !== undefined && /_live(\.\d+)?$/.test(selected)) {
+    resolution = { mode: "live", carriedChannelId: null };
+  } else if (selected !== undefined && /(_blank|mksafe)(\.\d+)?$/.test(selected)) {
+    resolution = { mode: "blank", carriedChannelId: null };
+  } else {
+    const carried = selected?.match(/^(ch_[A-Za-z0-9_]+)_source(\.\d+)?$/);
+    if (carried?.[1] !== undefined) {
+      const carriedChannel = channelsByVariable.get(carried[1]);
+      if (carriedChannel === undefined) {
+        resolution = unknownHarbor();
+      } else {
+        const carriedResolution = classifyHarbor(
+          carriedChannel,
+          channelsByVariable,
+          harbor,
+          nextVisited,
+          now,
+        );
+        resolution = carriedResolution.mode === "unknown"
+          ? unknownHarbor()
+          : { ...carriedResolution, carriedChannelId: carriedChannel.id };
+      }
+    } else if (
+      selected !== undefined &&
+      (/(_queue_program|_pool)(\.\d+)?$/.test(selected) ||
+        selected === `channel-${channel.id}`)
+    ) {
+      resolution = { mode: "media", carriedChannelId: null };
+    } else {
+      resolution = unknownHarbor();
+    }
+  }
+
+  if (resolution.mode === "unknown") {
+    const lastKnown = lastKnownHarbor.get(channel.id);
+    if (lastKnown !== undefined && now - lastKnown.observedAt <= LAST_KNOWN_GRACE_MS) {
+      resolution = {
+        mode: lastKnown.mode,
+        carriedChannelId: lastKnown.carriedChannelId,
+      };
+    }
+  }
+  if (resolution.mode !== "unknown") {
+    lastKnownHarbor.set(channel.id, { ...resolution, observedAt: now });
+  }
+  return resolution;
+};
+
+/** Derive the public three-state airing state from SRS and resolved Harbor signals. */
 const deriveLiveState = (
   role: ChannelRole,
   hasActiveSrsSession: boolean,
-  isAiring: boolean,
+  harborMode: HarborMode,
+  queueNowPlaying: PlayoutQueueEntry | null,
 ): ChannelLiveState => {
   if (role === "live-ingest") {
     return hasActiveSrsSession ? "live-creator" : "offline";
   }
 
   if (role === "broadcast") {
-    // The broadcast (S/NC TV) fallback can be airing a live-creator takeover via
-    // Liquidsoap, which bypasses per-channel SRS. getAiringSource() is the only
-    // signal for that. It returns "unknown" until the first switch event after API
-    // boot — treat unknown as the airing-derived state, never surface "unknown".
-    const airing = getAiringSource();
-    if (airing === "live") return "live-creator";
-    return isAiring ? "scheduled-playout" : "offline";
+    if (harborMode === "live" || getAiringSource() === "live") {
+      return "live-creator";
+    }
+    return hasActiveSrsSession && harborMode === "media"
+      ? "scheduled-playout"
+      : "offline";
   }
 
-  // playout role: airing scheduled content → scheduled-playout, else offline.
-  return isAiring ? "scheduled-playout" : "offline";
+  if (hasActiveSrsSession && harborMode === "live") return "live-creator";
+  if (hasActiveSrsSession && harborMode === "media") return "scheduled-playout";
+  if (
+    hasActiveSrsSession &&
+    harborMode === "unknown" &&
+    queueNowPlaying !== null
+  ) {
+    return "scheduled-playout";
+  }
+  return "offline";
 };
+
+// ── Now-playing resolution ──
+
+const fromHarbor = (
+  nowPlaying: LiquidsoapNowPlaying,
+  itemId: string | null = null,
+  duration: number | null = null,
+): NowPlaying => ({
+  itemId,
+  title: nowPlaying.title === "" ? null : nowPlaying.title,
+  year: null,
+  director: null,
+  duration,
+  elapsed: nowPlaying.elapsed,
+  remaining: nowPlaying.remaining,
+});
+
+const fromQueue = (
+  entry: PlayoutQueueEntry,
+  harborNowPlaying: LiquidsoapNowPlaying | null,
+): NowPlaying => ({
+  itemId: entry.playoutItemId,
+  title: entry.title ?? (harborNowPlaying?.title || null),
+  year: null,
+  director: null,
+  duration: entry.duration,
+  elapsed: harborNowPlaying?.elapsed ?? -1,
+  remaining: harborNowPlaying?.remaining ?? -1,
+});
 
 // ── Public API ──
 
 /**
- * Fetch active channels enriched with SRS viewer counts.
- *
- * Queries the channels table for active channels, then fetches the SRS streams
- * API to get live viewer counts. Returns a channel list with priority-based
- * default selection. SRS viewer counts are best-effort — channels are still
- * returned with viewerCount: 0 if SRS is unreachable.
+ * Fetch active channels enriched with coalesced SRS and Liquidsoap probes.
+ * Transient probe failures reuse recent known state for up to 30 seconds. Public
+ * now-playing metadata is resolved server-side, and offline channels always
+ * return null so stale queue rows cannot appear beside the OFF AIR slate.
  */
 export const getChannelList = async (): Promise<
   Result<ChannelListResult, AppError>
@@ -110,91 +302,108 @@ export const getChannelList = async (): Promise<
 
   try {
     const activeChannels = await getActiveChannels();
-
-    // Kick off SRS streams fetch, Liquidsoap now-playing, and batch queue status in parallel
     const playoutIds = activeChannels
-      .filter((ch) => ch.role === "playout")
-      .map((ch) => ch.id);
-    const hasBroadcast = activeChannels.some((ch) => ch.role === "broadcast");
+      .filter((channel) => channel.role === "playout")
+      .map((channel) => channel.id);
 
-    const [srsResult, liquidsoapResult, queueStatusMap] = await Promise.allSettled([
-      fetch(`${SRS_API_URL!}/api/v1/streams/`, {
-        signal: AbortSignal.timeout(2_000),
-      }).then(async (response) => {
-        if (!response.ok) return new Map<string, number>();
-        const data = (await response.json()) as SrsStreamsResponse;
-        const counts = new Map<string, number>();
-        for (const stream of data.streams) {
-          if (stream.publish.active) {
-            counts.set(stream.name, stream.clients);
-          }
-        }
-        return counts;
-      }),
-      hasBroadcast ? getLiquidsoapNowPlaying() : Promise.resolve(null),
+    const [probeResult, queueStatusResult] = await Promise.allSettled([
+      getProbeSnapshot(activeChannels),
       playoutIds.length > 0
         ? orchestrator.getMultiChannelQueueStatus(playoutIds)
-        : Promise.resolve(new Map<string, import("@snc/shared").ChannelQueueStatus>()),
+        : Promise.resolve(new Map<string, ChannelQueueStatus>()),
     ]);
 
-    const srsViewerCounts = srsResult.status === "fulfilled"
-      ? srsResult.value
-      : new Map<string, number>();
-    const liquidsoapNowPlaying = liquidsoapResult.status === "fulfilled"
-      ? liquidsoapResult.value
-      : null;
-    const queueMap = queueStatusMap.status === "fulfilled"
-      ? queueStatusMap.value
-      : new Map<string, import("@snc/shared").ChannelQueueStatus>();
+    const probe = probeResult.status === "fulfilled"
+      ? probeResult.value
+      : { streams: new Map<string, number>(), harbor: new Map() };
+    const queueMap = queueStatusResult.status === "fulfilled"
+      ? queueStatusResult.value
+      : new Map<string, ChannelQueueStatus>();
 
-    const enrichedBase = activeChannels.map((ch) => ({
-      ...ch,
-      viewerCount: srsViewerCounts.get(ch.srsStreamName) ?? 0,
-    }));
+    const playoutQueueEntries = activeChannels.flatMap((channel) => {
+      if (channel.role !== "playout") return [];
+      const entry = queueMap.get(channel.id)?.nowPlaying;
+      return entry ? [entry] : [];
+    });
+    const queueUris = await resolveContentUris(playoutQueueEntries);
 
-    // Enrich playout and broadcast channels with now-playing metadata + derived
-    // airing-state. liveState is computed from the same signals: role, an active SRS
-    // session (presence in srsViewerCounts — populated only for publish.active streams),
-    // and whether scheduled content is airing (nowPlaying non-null).
-    const enriched = enrichedBase.map((ch) => {
-      const hasActiveSrsSession = srsViewerCounts.has(ch.srsStreamName);
+    const channelsById = new Map(activeChannels.map((channel) => [channel.id, channel]));
+    const channelsByVariable = new Map(
+      activeChannels.map((channel) => [liquidsoapVariable(channel.id), channel]),
+    );
+    const now = Date.now();
+    const resolutions = new Map(
+      activeChannels.map((channel) => [
+        channel.id,
+        classifyHarbor(channel, channelsByVariable, probe.harbor, new Set(), now),
+      ]),
+    );
 
+    const liveStates = new Map<string, ChannelLiveState>();
+    for (const channel of activeChannels) {
+      const resolution = resolutions.get(channel.id) ?? unknownHarbor();
+      liveStates.set(
+        channel.id,
+        deriveLiveState(
+          channel.role,
+          probe.streams.has(channel.srsStreamName),
+          resolution.mode,
+          queueMap.get(channel.id)?.nowPlaying ?? null,
+        ),
+      );
+    }
+
+    const nowPlayingByChannel = new Map<string, NowPlaying | null>();
+    const resolveNowPlaying = (
+      channel: ChannelInfo,
+      visited: ReadonlySet<string>,
+    ): NowPlaying | null => {
+      if (liveStates.get(channel.id) === "offline") return null;
+      if (visited.has(channel.id)) return null;
+      const nextVisited = new Set(visited).add(channel.id);
+      const harborNowPlaying = probe.harbor.get(channel.id) ?? null;
+      const resolution = resolutions.get(channel.id) ?? unknownHarbor();
       let nowPlaying: NowPlaying | null = null;
 
-      if (ch.role === "playout") {
-        const status = queueMap.get(ch.id);
-        if (status?.nowPlaying) {
-          const np = status.nowPlaying;
-          nowPlaying = {
-            itemId: np.playoutItemId,
-            title: np.title,
-            year: null,
-            director: null,
-            duration: np.duration,
-            elapsed: -1, // DB doesn't track elapsed; Phase 3 can add Liquidsoap poll
-            remaining: -1,
-          };
+      if (channel.role === "playout") {
+        const queueEntry = queueMap.get(channel.id)?.nowPlaying ?? null;
+        const queueUri = queueEntry ? queueUris.get(queueEntry.id) ?? null : null;
+        const queueMatchesHarbor = queueEntry !== null &&
+          (harborNowPlaying === null ||
+            resolution.mode === "unknown" ||
+            (queueUri !== null && harborNowPlaying.uri === queueUri));
+        if (queueEntry && queueMatchesHarbor) {
+          nowPlaying = fromQueue(queueEntry, harborNowPlaying);
+        } else if (harborNowPlaying) {
+          nowPlaying = fromHarbor(harborNowPlaying);
         }
-      } else if (ch.role === "broadcast" && liquidsoapNowPlaying) {
-        nowPlaying = {
-          itemId: null,
-          title: liquidsoapNowPlaying.title ?? null,
-          year: null,
-          director: null,
-          duration: null,
-          elapsed: liquidsoapNowPlaying.elapsed,
-          remaining: liquidsoapNowPlaying.remaining,
-        };
+      } else if (channel.role === "broadcast" && harborNowPlaying) {
+        nowPlaying = fromHarbor(harborNowPlaying);
       }
 
-      const liveState = deriveLiveState(
-        ch.role,
-        hasActiveSrsSession,
-        nowPlaying !== null,
-      );
+      if (
+        channel.role === "broadcast" &&
+        nowPlaying?.title == null &&
+        resolution.carriedChannelId !== null
+      ) {
+        const carriedChannel = channelsById.get(resolution.carriedChannelId);
+        if (carriedChannel) {
+          nowPlaying = resolveNowPlaying(carriedChannel, nextVisited);
+        }
+      }
+      return nowPlaying;
+    };
 
-      return { ...ch, nowPlaying, liveState };
-    });
+    const enrichedBase = activeChannels.map((channel) => ({
+      ...channel,
+      viewerCount: probe.streams.get(channel.srsStreamName) ?? 0,
+    }));
+    const enriched = activeChannels.map((channel) => ({
+      ...channel,
+      viewerCount: probe.streams.get(channel.srsStreamName) ?? 0,
+      nowPlaying: resolveNowPlaying(channel, new Set()),
+      liveState: liveStates.get(channel.id) ?? "offline",
+    }));
 
     return ok({
       channels: enriched,

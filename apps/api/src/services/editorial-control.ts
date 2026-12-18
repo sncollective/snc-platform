@@ -15,6 +15,7 @@ import {
 import type { PoolScope } from "./editorial-config.js";
 import { regenerateAndRestart } from "./liquidsoap-config.js";
 import type { LiquidsoapClient } from "./liquidsoap-client.js";
+import { formatAnnotatedLiquidsoapUri } from "./liquidsoap-client.js";
 import { config } from "../config.js";
 import { rootLogger } from "../logging/logger.js";
 
@@ -215,11 +216,12 @@ export const setManualTier = async (
 // ── Pool / next URI resolution ──
 
 /**
- * Resolve the next URI for a channel's pool (LRP rotation).
+ * Resolve the next annotated URI for a channel's pool (LRP rotation).
  *
  * Queries `channel_content` for the channel's ownership-scoped pool in
  * least-recently-played order (lastPlayedAt ASC, nulls first), picks the next
- * item, resolves its S3 URI, updates lastPlayedAt + playCount, and returns the URI.
+ * item, resolves its S3 URI and title, updates lastPlayedAt + playCount, and
+ * returns a request URI carrying both as Liquidsoap annotations.
  *
  * Returns null when the pool is empty, no playable URI is found, or scope
  * resolution denied a malformed creator-owned channel.
@@ -320,7 +322,12 @@ export const resolvePoolNextUri = async (
     : [];
   const contentRows = contentIds.length > 0
     ? await db
-        .select({ id: content.id, mediaKey: content.mediaKey, transcodedMediaKey: content.transcodedMediaKey })
+        .select({
+          id: content.id,
+          title: content.title,
+          mediaKey: content.mediaKey,
+          transcodedMediaKey: content.transcodedMediaKey,
+        })
         .from(content)
         .where(inArray(content.id, contentIds))
     : [];
@@ -330,10 +337,12 @@ export const resolvePoolNextUri = async (
 
   for (const row of rows) {
     let uri: string | null = null;
+    let title: string | null = null;
 
     if (row.playoutItemId) {
       const item = playoutItemById.get(row.playoutItemId);
       if (item) {
+        title = item.title;
         if (item.rendition1080pKey) uri = `s3://${bucket}/${item.rendition1080pKey}`;
         else if (item.rendition720pKey) uri = `s3://${bucket}/${item.rendition720pKey}`;
         else if (item.rendition480pKey) uri = `s3://${bucket}/${item.rendition480pKey}`;
@@ -342,6 +351,7 @@ export const resolvePoolNextUri = async (
     } else if (row.contentId) {
       const item = contentById.get(row.contentId);
       if (item) {
+        title = item.title;
         const key = item.transcodedMediaKey ?? item.mediaKey;
         if (key) uri = `s3://${bucket}/${key}`;
       }
@@ -358,7 +368,7 @@ export const resolvePoolNextUri = async (
         })
         .where(eq(channelContent.id, row.id));
 
-      return uri;
+      return formatAnnotatedLiquidsoapUri(uri, title);
     }
   }
 

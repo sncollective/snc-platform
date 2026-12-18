@@ -215,12 +215,21 @@ describe("generateLiquidsoapConfig", () => {
     // S/NC TV now renders as a generated broadcast block (not the static tail):
     // a broadcast channel block, its :1936 live input, and the fallback telemetry.
     expect(config).toContain("# ── Channel: S/NC TV (broadcast) ──");
-    expect(config).toContain("input.rtmp(listen=true, \"rtmp://0.0.0.0:1936/live/stream\")");
+    expect(config).toContain("input.rtmp(id=\"ch_f0f0f0f0_0000_0000_0000_000000000001_live\", listen=true, \"rtmp://0.0.0.0:1936/live/stream\")");
     expect(config).toContain("live/snc-tv?key=");
     // Carries the first playout channel as its channel-as-source fallback.
     expect(config).toContain("_903e6a20_0dea_42b1_8dd5_86afbec496ac_source");
     // No static snc_tv block remains.
     expect(config).not.toContain("snc_tv = fallback");
+
+    // Two-second GOP geometry and deterministic Harbor source IDs.
+    expect(config).toContain(
+      '%video(codec="libx264", preset="ultrafast", b="2500k", g=50, keyint_min=50, sc_threshold=0, pixel_format="yuv420p")',
+    );
+    expect(config).toContain('fallback(id="ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_queue_program"');
+    expect(config).toContain('switch(id="ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_source"');
+    expect(config).toContain('mksafe(id="ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_blank", blank())');
+    expect(config).toContain('ch_903e6a20_0dea_42b1_8dd5_86afbec496ac_source.on_metadata(synchronous=false');
   });
 
   it("renders the broadcast channel's fallback telemetry (notify_switch) and enum-order transitions", async () => {
@@ -318,6 +327,30 @@ describe("generateLiquidsoapConfig", () => {
     // A `#` comment ends at its first line break: the rest of the name would be
     // parsed as code when the engine loads the script.
     expect(config).toContain("# ── Channel: Channel shutdown() # (playout) ──\n");
+  });
+
+  it("renders one blank case when a manual pin points to a deferred source", async () => {
+    const { generateLiquidsoapConfig } = await setupModule();
+    makeDbChain([
+      { id: "aaaaaaaa-0000-0000-0000-000000000001", name: "Channel A", srsStreamName: "channel-a", ownership: "platform", creatorId: null, role: "playout" },
+    ]);
+    mockGetAllEditorialConfigs.mockResolvedValue({
+      ok: true,
+      value: [{
+        channelId: "aaaaaaaa-0000-0000-0000-000000000001",
+        mode: "manual" as const,
+        manualTierId: "tier-live",
+        updatedAt: "2026-06-16T00:00:00.000Z",
+        tiers: [
+          { id: "tier-live", channelId: "aaaaaaaa-0000-0000-0000-000000000001", tierType: "live" as const, priority: 0, enabled: true, sourceChannelId: null },
+        ],
+      }],
+    });
+
+    const config = await generateLiquidsoapConfig();
+
+    expect(config.match(/mksafe\(id="ch_aaaaaaaa_0000_0000_0000_000000000001_blank"/g)).toHaveLength(1);
+    expect(config).toContain('switch(id="ch_aaaaaaaa_0000_0000_0000_000000000001_source"');
   });
 
   it("includes shutdown endpoint", async () => {

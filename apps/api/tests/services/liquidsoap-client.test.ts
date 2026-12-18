@@ -58,6 +58,27 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
+describe("formatAnnotatedLiquidsoapUri", () => {
+  it("omits null and empty titles for backward-compatible queue pushes", async () => {
+    const { formatAnnotatedLiquidsoapUri } = await setupModule();
+    const uri = "s3://bucket/media.mp4";
+
+    expect(formatAnnotatedLiquidsoapUri(uri)).toBe(`annotate:s3_uri="${uri}":${uri}`);
+    expect(formatAnnotatedLiquidsoapUri(uri, null)).toBe(`annotate:s3_uri="${uri}":${uri}`);
+    expect(formatAnnotatedLiquidsoapUri(uri, "")).toBe(`annotate:s3_uri="${uri}":${uri}`);
+  });
+
+  it("escapes annotation delimiters and control characters in titles", async () => {
+    const { formatAnnotatedLiquidsoapUri } = await setupModule();
+    const uri = "s3://bucket/media.mp4";
+    const title = 'A \\ "quoted", part\nnext\t\u0001';
+
+    expect(formatAnnotatedLiquidsoapUri(uri, title)).toBe(
+      `annotate:s3_uri="${uri}",title="A \\\\ \\"quoted\\"\\, part\\nnext\\t\\x01":${uri}`,
+    );
+  });
+});
+
 // ── createLiquidsoapClient ──
 
 describe("createLiquidsoapClient", () => {
@@ -120,6 +141,22 @@ describe("createLiquidsoapClient", () => {
             Authorization: "Bearer test-playout-callback-secret-minimum-32-chars",
             "Content-Type": "text/plain",
           },
+        }),
+      );
+    });
+
+    it("annotates the resolved database title when supplied", async () => {
+      const { createLiquidsoapClient } = await setupModule();
+      const client = createLiquidsoapClient();
+      const uri = "s3://snc-storage/playout/item-1/1080p.mp4";
+      mockFetch.mockReturnValue(mockFetchResponse("queued", 200));
+
+      await client.pushTrack("channel-1", uri, "Test Film");
+
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({
+          body: `annotate:s3_uri="${uri}",title="Test Film":${uri}`,
         }),
       );
     });

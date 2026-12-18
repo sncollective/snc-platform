@@ -18,7 +18,10 @@ export const RENDITION_COLUMNS = {
  * Preference: 1080p → 720p → 480p → source.
  */
 export const selectPlayoutRenditionUri = (
-  row: typeof playoutItems.$inferSelect,
+  row: Pick<
+    typeof playoutItems.$inferSelect,
+    "rendition1080pKey" | "rendition720pKey" | "rendition480pKey" | "sourceKey"
+  >,
 ): string | null => {
   const bucket = config.S3_BUCKET ?? "snc-storage";
   if (row.rendition1080pKey) return `s3://${bucket}/${row.rendition1080pKey}`;

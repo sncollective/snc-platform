@@ -25,7 +25,7 @@ callback_secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
 
 enc = %ffmpeg(
   format="flv",
-  %video(codec="libx264", preset="ultrafast", b="2500k", g="60"),
+  %video(codec="libx264", preset="ultrafast", b="2500k", g=50, keyint_min=50, sc_threshold=0, pixel_format="yuv420p"),
   %audio(codec="aac", b="256k")
 )
 

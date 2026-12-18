@@ -1188,11 +1188,12 @@ describe("playout orchestrator", () => {
           }),
         })
         .mockReturnValueOnce({
-          // resolveContentUri: content lookup.
+          // resolvePlayableContent: content URI and title lookup.
           from: vi.fn().mockReturnValue({
             where: vi.fn().mockResolvedValue([
               {
                 id: "content-1",
+                title: "Creator Film",
                 mediaKey: "creators/creator-1/content-1/source.mp4",
                 transcodedMediaKey: "creators/creator-1/content-1/720p.mp4",
               },
@@ -1209,6 +1210,7 @@ describe("playout orchestrator", () => {
       expect(mockPushTrack).toHaveBeenCalledWith(
         "creator-channel",
         "s3://snc-storage/creators/creator-1/content-1/720p.mp4",
+        "Creator Film",
       );
       expect(mockDbUpdate).toHaveBeenCalledTimes(2);
     });

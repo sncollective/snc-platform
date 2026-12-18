@@ -16,6 +16,34 @@ export type LiquidsoapNowPlaying = {
   remaining: number;
 };
 
+const escapeAnnotationValue = (value: string): string =>
+  value
+    .replace(/\\/g, "\\\\")
+    .replace(/"/g, '\\"')
+    .replace(/,/g, "\\,")
+    .replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, (character) => {
+      if (character === "\n") return "\\n";
+      if (character === "\r") return "\\r";
+      if (character === "\t") return "\\t";
+      return `\\x${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
+    });
+
+/**
+ * Format a request URI with the original S3 URI and optional display title as
+ * Liquidsoap metadata. Annotation delimiters and control characters are escaped
+ * so database titles cannot change the request structure.
+ */
+export const formatAnnotatedLiquidsoapUri = (
+  uri: string,
+  title?: string | null,
+): string => {
+  const annotations = [`s3_uri="${escapeAnnotationValue(uri)}"`];
+  if (title != null && title !== "") {
+    annotations.push(`title="${escapeAnnotationValue(title)}"`);
+  }
+  return `annotate:${annotations.join(",")}:${uri}`;
+};
+
 // ── Interface ──
 
 /**
@@ -27,8 +55,12 @@ export type LiquidsoapNowPlaying = {
  * rendered .liq. `armQueue` is the only live editorial-control verb.
  */
 export type LiquidsoapClient = {
-  /** Push a track URI to a channel's request.queue for prefetch + playback. */
-  pushTrack(channelId: string, uri: string): Promise<Result<void, AppError>>;
+  /** Push a track URI and optional display title to a channel's request.queue. */
+  pushTrack(
+    channelId: string,
+    uri: string,
+    title?: string | null,
+  ): Promise<Result<void, AppError>>;
   /** Skip the current track on a channel. */
   skipTrack(channelId: string): Promise<Result<void, AppError>>;
   /** Fetch now-playing metadata for a channel. Returns null if unavailable. */
@@ -122,9 +154,11 @@ export const createLiquidsoapClient = (): LiquidsoapClient => {
   };
 
   return {
-    async pushTrack(channelId, uri) {
-      const annotatedUri = `annotate:s3_uri="${uri}":${uri}`;
-      return requestGuarded(harborChannelPaths(channelId).queue, annotatedUri);
+    async pushTrack(channelId, uri, title) {
+      return requestGuarded(
+        harborChannelPaths(channelId).queue,
+        formatAnnotatedLiquidsoapUri(uri, title),
+      );
     },
 
     async skipTrack(channelId) {
@@ -157,8 +191,8 @@ export const createLiquidsoapClient = (): LiquidsoapClient => {
  * Used in tests and when Liquidsoap is not configured.
  */
 export const createStubLiquidsoapClient = (): LiquidsoapClient => ({
-  async pushTrack(channelId, uri) {
-    logger.info({ channelId, uri }, "STUB: pushTrack");
+  async pushTrack(channelId, uri, title) {
+    logger.info({ channelId, uri, title }, "STUB: pushTrack");
     return ok(undefined);
   },
   async skipTrack(channelId) {

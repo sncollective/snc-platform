@@ -6,9 +6,14 @@ import {
   makeTestConfig,
 } from "../helpers/test-constants.js";
 
-// ── Mock Helpers ──
-
 const mockFetch = vi.fn();
+const mockGetActiveChannels = vi.fn();
+const mockSelectDefaultChannel = vi.fn();
+const mockGetMultiChannelQueueStatus = vi.fn();
+const mockGetChannelNowPlaying = vi.fn();
+const mockGetNowPlaying = vi.fn();
+const mockGetAiringSource = vi.fn();
+const mockResolveContentUris = vi.fn();
 
 const mockFetchResponse = (body: unknown, status = 200) =>
   Promise.resolve({
@@ -21,341 +26,422 @@ const makeSrsStreamsResponse = (
   streams: Array<{ active: boolean; clients: number; name?: string }> = [],
 ) => ({
   code: 0,
-  streams: streams.map((s) => ({
-    name: s.name ?? "channel-main",
-    publish: { active: s.active },
-    clients: s.clients,
+  streams: streams.map((stream) => ({
+    name: stream.name ?? "channel-main",
+    publish: { active: stream.active },
+    clients: stream.clients,
   })),
 });
 
-const mockGetActiveChannels = vi.fn();
-const mockSelectDefaultChannel = vi.fn();
-const mockGetMultiChannelQueueStatus = vi.fn().mockResolvedValue(new Map());
-const mockGetLiquidsoapNowPlaying = vi.fn().mockResolvedValue(null);
-
-// ── Setup Factories ──
-
-const setupSrsService = async () => {
-  vi.stubGlobal("fetch", mockFetch);
-  vi.doMock("../../src/config.js", () => ({ config: TEST_CONFIG }));
-  vi.doMock("../../src/services/channels.js", () => ({
-    getActiveChannels: mockGetActiveChannels,
-    selectDefaultChannel: mockSelectDefaultChannel,
-  }));
-  vi.doMock("../../src/routes/playout-channels.init.js", () => ({
-    orchestrator: {
-      getMultiChannelQueueStatus: mockGetMultiChannelQueueStatus,
-    },
-  }));
-  vi.doMock("../../src/services/liquidsoap.js", () => ({
-    getNowPlaying: mockGetLiquidsoapNowPlaying,
-  }));
-  return await import("../../src/services/srs.js");
+const mockSrsStreams = (
+  streams: Array<{ active: boolean; clients: number; name?: string }> = [
+    { active: true, clients: 1 },
+  ],
+) => {
+  mockFetch.mockReturnValue(mockFetchResponse(makeSrsStreamsResponse(streams)));
 };
 
-const setupUnconfiguredSrsService = async () => {
+const setupSrsService = async (configured = true) => {
   vi.stubGlobal("fetch", mockFetch);
   vi.doMock("../../src/config.js", () => ({
-    config: makeTestConfig({ SRS_API_URL: undefined }),
+    config: configured ? TEST_CONFIG : makeTestConfig({ SRS_API_URL: undefined }),
   }));
   vi.doMock("../../src/services/channels.js", () => ({
     getActiveChannels: mockGetActiveChannels,
     selectDefaultChannel: mockSelectDefaultChannel,
   }));
   vi.doMock("../../src/routes/playout-channels.init.js", () => ({
-    orchestrator: {
-      getMultiChannelQueueStatus: mockGetMultiChannelQueueStatus,
-    },
+    orchestrator: { getMultiChannelQueueStatus: mockGetMultiChannelQueueStatus },
   }));
   vi.doMock("../../src/services/liquidsoap.js", () => ({
-    getNowPlaying: mockGetLiquidsoapNowPlaying,
+    getChannelNowPlaying: mockGetChannelNowPlaying,
+    getNowPlaying: mockGetNowPlaying,
   }));
-  return await import("../../src/services/srs.js");
+  vi.doMock("../../src/services/playout-live-state.js", () => ({
+    getAiringSource: mockGetAiringSource,
+  }));
+  vi.doMock("../../src/services/playout/prefetch.js", () => ({
+    resolveContentUris: mockResolveContentUris,
+  }));
+  return import("../../src/services/srs.js");
 };
 
-// Restore defaults before each test (vi.resetAllMocks() in afterEach clears return values)
 beforeEach(() => {
   mockGetMultiChannelQueueStatus.mockResolvedValue(new Map());
-  mockGetLiquidsoapNowPlaying.mockResolvedValue(null);
+  mockGetChannelNowPlaying.mockResolvedValue(null);
+  mockGetNowPlaying.mockResolvedValue(null);
+  mockGetAiringSource.mockReturnValue("unknown");
+  mockResolveContentUris.mockImplementation(async (entries: Array<{ id: string }>) =>
+    new Map(entries.map((entry) => [entry.id, null])));
 });
 
 afterEach(() => {
   vi.resetModules();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+  vi.useRealTimers();
 });
 
-// ── Channel Fixture ──
+const makeChannel = (overrides: Record<string, unknown> = {}) => ({
+  id: "channel-1",
+  name: "S/NC Radio",
+  ownership: "platform" as const,
+  role: "playout" as const,
+  srsStreamName: "channel-main",
+  hlsUrl: "http://srs.test:8080/live/channel-main.m3u8",
+  thumbnailUrl: null,
+  creatorId: null,
+  creator: null,
+  isActive: true,
+  ...overrides,
+});
 
-// Map the legacy `type` override to the identity (ownership, role) the service
-// now reads. Lets existing makeChannel({ type: ... }) call sites stay unchanged.
-const identityForType = (
-  type: "playout" | "broadcast" | "live" | "scheduled",
-): { ownership: "platform" | "creator"; role: "playout" | "broadcast" | "live-ingest" } => {
-  switch (type) {
-    case "broadcast":
-      return { ownership: "platform", role: "broadcast" };
-    case "live":
-      return { ownership: "creator", role: "live-ingest" };
-    default: // playout | scheduled (dead) -> platform playout
-      return { ownership: "platform", role: "playout" };
-  }
+const makeHarbor = (
+  selected: string,
+  overrides: Record<string, unknown> = {},
+) => ({
+  uri: "s3://snc-storage/playout/item-1/1080p.mp4",
+  title: "Harbor Film",
+  selected,
+  elapsed: 30,
+  remaining: 60,
+  ...overrides,
+});
+
+const makeQueueEntry = (overrides: Record<string, unknown> = {}) => ({
+  id: "queue-1",
+  channelId: "channel-1",
+  playoutItemId: "item-1",
+  contentId: null,
+  sourceType: "playout" as const,
+  position: 1,
+  status: "playing" as const,
+  pushedToLiquidsoap: true,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  title: "Queue Film",
+  duration: 90,
+  ...overrides,
+});
+
+const queueStatus = (
+  channelId: string,
+  nowPlaying: ReturnType<typeof makeQueueEntry> | null,
+) => ({
+  channelId,
+  channelName: channelId,
+  nowPlaying,
+  upcoming: [],
+  poolSize: 0,
+});
+
+const resultChannel = async (channels = [makeChannel()]) => {
+  mockGetActiveChannels.mockResolvedValue(channels);
+  mockSelectDefaultChannel.mockReturnValue(channels[0]?.id ?? null);
+  const { getChannelList } = await setupSrsService();
+  const result = await getChannelList();
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error("Expected channel status success");
+  return result.value.channels;
 };
-
-const makeChannel = (overrides?: Partial<{
-  id: string;
-  name: string;
-  type: "playout" | "broadcast" | "live" | "scheduled";
-  ownership: "platform" | "creator";
-  role: "playout" | "broadcast" | "live-ingest";
-  srsStreamName: string;
-  hlsUrl: string | null;
-  thumbnailUrl: string | null;
-  creatorId: string | null;
-  creator: null;
-  isActive: boolean;
-}>) => {
-  const { type, ...rest } = overrides ?? {};
-  const effectiveType = type ?? ("playout" as const);
-  return {
-    id: "channel-1",
-    name: "S/NC Radio",
-    ...identityForType(effectiveType),
-    srsStreamName: "channel-main",
-    hlsUrl: "http://srs.test:8080/live/channel-main.m3u8",
-    thumbnailUrl: null,
-    creatorId: null,
-    creator: null,
-    isActive: true,
-    ...rest,
-  };
-};
-
-// ── Tests ──
 
 describe("srs service", () => {
-  describe("getChannelList", () => {
-    it("returns channels with viewer counts from SRS", async () => {
-      const channel = makeChannel();
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockReturnValue(
-        mockFetchResponse(
-          makeSrsStreamsResponse([{ active: true, clients: 42, name: "channel-main" }]),
-        ),
-      );
+  it("returns viewer counts from active SRS publishers", async () => {
+    mockSrsStreams([{ active: true, clients: 42 }]);
+    const channels = await resultChannel();
+    expect(channels[0]?.viewerCount).toBe(42);
+    expect(channels[0]?.liveState).toBe("offline");
+  });
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
+  it("returns zero viewers and offline when SRS is unreachable", async () => {
+    mockFetch.mockRejectedValue(new Error("connection refused"));
+    const channels = await resultChannel();
+    expect(channels[0]?.viewerCount).toBe(0);
+    expect(channels[0]?.liveState).toBe("offline");
+    expect(channels[0]?.nowPlaying).toBeNull();
+  });
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.channels).toHaveLength(1);
-        expect(result.value.channels[0]?.viewerCount).toBe(42);
-        expect(result.value.defaultChannelId).toBe("channel-1");
-      }
+  it("treats a non-ok SRS response as a failed probe", async () => {
+    mockFetch.mockReturnValue(mockFetchResponse({}, 500));
+    const channels = await resultChannel();
+    expect(channels[0]?.viewerCount).toBe(0);
+  });
+
+  it("returns 503 when SRS is not configured", async () => {
+    const { getChannelList } = await setupSrsService(false);
+    const result = await getChannelList();
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("STREAMING_NOT_CONFIGURED");
+      expect(result.error.statusCode).toBe(503);
+    }
+  });
+
+  it("queries the SRS stream endpoint and returns the default channel", async () => {
+    mockSrsStreams([]);
+    const channels = await resultChannel();
+    expect(mockFetch).toHaveBeenCalledWith(
+      `${TEST_SRS_API_URL}/api/v1/streams/`,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(channels).toHaveLength(1);
+
+    mockGetActiveChannels.mockResolvedValue([]);
+    mockSelectDefaultChannel.mockReturnValue(null);
+    const { getChannelList } = await setupSrsService();
+    const empty = await getChannelList();
+    expect(empty.ok).toBe(true);
+    if (empty.ok) expect(empty.value.defaultChannelId).toBeNull();
+  });
+
+  it("uses matching queue metadata for a playing queue track", async () => {
+    const entry = makeQueueEntry();
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(
+      makeHarbor("ch_channel_1_queue_program"),
+    );
+    mockGetMultiChannelQueueStatus.mockResolvedValue(
+      new Map([["channel-1", queueStatus("channel-1", entry)]]),
+    );
+    mockResolveContentUris.mockResolvedValue(
+      new Map([[entry.id, "s3://snc-storage/playout/item-1/1080p.mp4"]]),
+    );
+
+    const channels = await resultChannel();
+    expect(channels[0]?.liveState).toBe("scheduled-playout");
+    expect(channels[0]?.nowPlaying).toMatchObject({
+      itemId: "item-1",
+      title: "Queue Film",
+      duration: 90,
+      elapsed: 30,
+      remaining: 60,
     });
+  });
 
-    it("returns channels with zero viewers when SRS unreachable", async () => {
-      const channel = makeChannel();
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockRejectedValue(new Error("connection refused"));
+  it("uses Harbor pool metadata instead of a stale queue row when URIs differ", async () => {
+    const entry = makeQueueEntry();
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(
+      makeHarbor("ch_channel_1_pool", { uri: "s3://snc-storage/pool/other.mp4" }),
+    );
+    mockGetMultiChannelQueueStatus.mockResolvedValue(
+      new Map([["channel-1", queueStatus("channel-1", entry)]]),
+    );
+    mockResolveContentUris.mockResolvedValue(
+      new Map([[entry.id, "s3://snc-storage/playout/item-1/1080p.mp4"]]),
+    );
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
-
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.channels).toHaveLength(1);
-        expect(result.value.channels[0]?.viewerCount).toBe(0);
-      }
+    const channels = await resultChannel();
+    expect(channels[0]?.liveState).toBe("scheduled-playout");
+    expect(channels[0]?.nowPlaying).toMatchObject({
+      itemId: null,
+      title: "Harbor Film",
+      elapsed: 30,
     });
+  });
 
-    it("returns channels with zero viewers when SRS returns non-ok response", async () => {
-      const channel = makeChannel();
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockReturnValue(mockFetchResponse({}, 500));
+  it("keeps a queue-backed playout channel scheduled during an opaque pre-restart ID", async () => {
+    const entry = makeQueueEntry();
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("switch.2"));
+    mockGetMultiChannelQueueStatus.mockResolvedValue(
+      new Map([["channel-1", queueStatus("channel-1", entry)]]),
+    );
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
+    const channels = await resultChannel();
+    expect(channels[0]?.liveState).toBe("scheduled-playout");
+    expect(channels[0]?.nowPlaying?.title).toBe("Queue Film");
+  });
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.channels[0]?.viewerCount).toBe(0);
-      }
+  it("does not promote opaque silence to scheduled playout without a queue row", async () => {
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("switch.2"));
+    const channels = await resultChannel();
+    expect(channels[0]?.liveState).toBe("offline");
+    expect(channels[0]?.nowPlaying).toBeNull();
+  });
+
+  it("marks blank media offline and removes stale queue metadata", async () => {
+    const entry = makeQueueEntry();
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("mksafe"));
+    mockGetMultiChannelQueueStatus.mockResolvedValue(
+      new Map([["channel-1", queueStatus("channel-1", entry)]]),
+    );
+
+    const channels = await resultChannel();
+    expect(channels[0]?.liveState).toBe("offline");
+    expect(channels[0]?.nowPlaying).toBeNull();
+  });
+
+  it("marks media offline when its SRS publish is absent", async () => {
+    mockSrsStreams([]);
+    mockGetChannelNowPlaying.mockResolvedValue(
+      makeHarbor("ch_channel_1_queue_program"),
+    );
+    const channels = await resultChannel();
+    expect(channels[0]?.liveState).toBe("offline");
+    expect(channels[0]?.nowPlaying).toBeNull();
+  });
+
+  it("derives live-creator from a broadcast live source", async () => {
+    mockSrsStreams([{ active: true, clients: 3, name: "snc-tv" }]);
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("ch_broadcast_live"));
+    const channels = await resultChannel([
+      makeChannel({ id: "broadcast", role: "broadcast", srsStreamName: "snc-tv" }),
+    ]);
+    expect(channels[0]?.liveState).toBe("live-creator");
+    expect(channels[0]?.nowPlaying?.title).toBe("Harbor Film");
+  });
+
+  it("derives scheduled-playout from broadcast media and preserves Harbor timing", async () => {
+    mockSrsStreams([{ active: true, clients: 3, name: "snc-tv" }]);
+    mockGetChannelNowPlaying.mockResolvedValue(
+      makeHarbor("ch_broadcast_queue_program"),
+    );
+    const channels = await resultChannel([
+      makeChannel({ id: "broadcast", role: "broadcast", srsStreamName: "snc-tv" }),
+    ]);
+    expect(channels[0]?.liveState).toBe("scheduled-playout");
+    expect(channels[0]?.nowPlaying).toMatchObject({ elapsed: 30, remaining: 60 });
+  });
+
+  it("recurses through carried media and inherits its title when broadcast metadata is empty", async () => {
+    const carried = makeChannel({ id: "child-id", srsStreamName: "child" });
+    const broadcast = makeChannel({
+      id: "broadcast",
+      role: "broadcast",
+      srsStreamName: "snc-tv",
     });
+    mockSrsStreams([
+      { active: true, clients: 1, name: "child" },
+      { active: true, clients: 2, name: "snc-tv" },
+    ]);
+    mockGetChannelNowPlaying.mockImplementation(async (channelId: string) =>
+      channelId === "broadcast"
+        ? makeHarbor("ch_child_id_source", { title: "", uri: "" })
+        : makeHarbor("ch_child_id_pool", { title: "Carried Film" }));
 
-    it("returns 503 when not configured", async () => {
-      const { getChannelList } = await setupUnconfiguredSrsService();
-      const result = await getChannelList();
+    const channels = await resultChannel([carried, broadcast]);
+    expect(channels[1]?.liveState).toBe("scheduled-playout");
+    expect(channels[1]?.nowPlaying?.title).toBe("Carried Film");
+  });
 
-      expect(result.ok).toBe(false);
-      if (!result.ok) {
-        expect(result.error.code).toBe("STREAMING_NOT_CONFIGURED");
-        expect(result.error.statusCode).toBe(503);
-      }
-    });
+  it("marks a broadcast carrying blank media offline", async () => {
+    const carried = makeChannel({ id: "child-id", srsStreamName: "child" });
+    const broadcast = makeChannel({ id: "broadcast", role: "broadcast", srsStreamName: "snc-tv" });
+    mockSrsStreams([
+      { active: true, clients: 1, name: "child" },
+      { active: true, clients: 2, name: "snc-tv" },
+    ]);
+    mockGetChannelNowPlaying.mockImplementation(async (channelId: string) =>
+      makeHarbor(channelId === "broadcast" ? "ch_child_id_source" : "ch_child_id_blank"));
 
-    it("calls correct SRS API endpoint", async () => {
-      mockGetActiveChannels.mockResolvedValue([]);
-      mockSelectDefaultChannel.mockReturnValue(null);
-      mockFetch.mockReturnValue(
-        mockFetchResponse(makeSrsStreamsResponse([])),
-      );
+    const channels = await resultChannel([carried, broadcast]);
+    expect(channels[1]?.liveState).toBe("offline");
+    expect(channels[1]?.nowPlaying).toBeNull();
+  });
 
-      const { getChannelList } = await setupSrsService();
-      await getChannelList();
+  it("maps a playout channel carrying a live source to live-creator", async () => {
+    const broadcast = makeChannel({ id: "child-id", role: "broadcast", srsStreamName: "child" });
+    const playout = makeChannel({ id: "channel-1", srsStreamName: "channel-main" });
+    mockSrsStreams([
+      { active: true, clients: 1, name: "child" },
+      { active: true, clients: 2, name: "channel-main" },
+    ]);
+    mockGetChannelNowPlaying.mockImplementation(async (channelId: string) =>
+      makeHarbor(channelId === "channel-1" ? "ch_child_id_source" : "ch_child_id_live"));
 
-      expect(mockFetch).toHaveBeenCalledWith(
-        `${TEST_SRS_API_URL}/api/v1/streams/`,
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      );
-    });
+    const channels = await resultChannel([broadcast, playout]);
+    expect(channels[1]?.liveState).toBe("live-creator");
+  });
 
-    it("returns empty channels list when no active channels", async () => {
-      mockGetActiveChannels.mockResolvedValue([]);
-      mockSelectDefaultChannel.mockReturnValue(null);
-      mockFetch.mockReturnValue(
-        mockFetchResponse(makeSrsStreamsResponse([])),
-      );
+  it("keeps live-ingest behavior based on SRS publish presence", async () => {
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("ch_channel_1_pool"));
+    const channels = await resultChannel([
+      makeChannel({ role: "live-ingest", ownership: "creator" }),
+    ]);
+    expect(channels[0]?.liveState).toBe("live-creator");
+    expect(channels[0]?.nowPlaying).toBeNull();
+    expect(mockGetChannelNowPlaying).not.toHaveBeenCalled();
+  });
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
+  it("coalesces concurrent SRS and Harbor probes", async () => {
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("ch_channel_1_pool"));
+    mockGetActiveChannels.mockResolvedValue([makeChannel()]);
+    mockSelectDefaultChannel.mockReturnValue("channel-1");
+    const { getChannelList } = await setupSrsService();
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.channels).toHaveLength(0);
-        expect(result.value.defaultChannelId).toBeNull();
-      }
-    });
+    await Promise.all([getChannelList(), getChannelList(), getChannelList()]);
 
-    it("returns defaultChannelId from selectDefaultChannel", async () => {
-      const channel = makeChannel();
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockReturnValue(
-        mockFetchResponse(makeSrsStreamsResponse([])),
-      );
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockGetChannelNowPlaying).toHaveBeenCalledTimes(1);
+  });
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
+  it("batches server-side URI resolution across playout channels", async () => {
+    const first = makeChannel({ id: "channel-1", srsStreamName: "one" });
+    const second = makeChannel({ id: "channel-2", srsStreamName: "two" });
+    const firstEntry = makeQueueEntry({ id: "queue-1", channelId: "channel-1" });
+    const secondEntry = makeQueueEntry({ id: "queue-2", channelId: "channel-2" });
+    mockSrsStreams([
+      { active: true, clients: 1, name: "one" },
+      { active: true, clients: 1, name: "two" },
+    ]);
+    mockGetChannelNowPlaying.mockImplementation(async (channelId: string) =>
+      makeHarbor(`ch_${channelId.replaceAll("-", "_")}_pool`));
+    mockGetMultiChannelQueueStatus.mockResolvedValue(new Map([
+      ["channel-1", queueStatus("channel-1", firstEntry)],
+      ["channel-2", queueStatus("channel-2", secondEntry)],
+    ]));
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.defaultChannelId).toBe("channel-1");
-      }
-    });
+    await resultChannel([first, second]);
 
-    it("enriches playout channels with nowPlaying data from orchestrator", async () => {
-      const channel = makeChannel({ type: "playout" });
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockReturnValue(mockFetchResponse(makeSrsStreamsResponse([])));
-      mockGetMultiChannelQueueStatus.mockResolvedValue(
-        new Map([
-          [
-            "channel-1",
-            {
-              channelId: "channel-1",
-              channelName: "S/NC Radio",
-              nowPlaying: {
-                id: "queue-1",
-                playoutItemId: "item-1",
-                title: "Test Film",
-                duration: 90.0,
-                status: "playing",
-                createdAt: "2026-01-01T00:00:00.000Z",
-              },
-              upcoming: [],
-              poolSize: 5,
-            },
-          ],
-        ]),
-      );
+    expect(mockResolveContentUris).toHaveBeenCalledTimes(1);
+    expect(mockResolveContentUris).toHaveBeenCalledWith([firstEntry, secondEntry]);
+  });
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
+  it("reuses recent non-unknown Harbor state during a transient timeout", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    mockSrsStreams();
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("ch_channel_1_pool"));
+    mockGetActiveChannels.mockResolvedValue([makeChannel()]);
+    mockSelectDefaultChannel.mockReturnValue("channel-1");
+    const { getChannelList } = await setupSrsService();
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        const np = result.value.channels[0]?.nowPlaying;
-        expect(np).not.toBeNull();
-        expect(np?.itemId).toBe("item-1");
-        expect(np?.title).toBe("Test Film");
-        expect(np?.elapsed).toBe(-1);
-        expect(np?.remaining).toBe(-1);
-      }
-    });
+    const initial = await getChannelList();
+    expect(initial.ok && initial.value.channels[0]?.liveState).toBe("scheduled-playout");
 
-    it("sets nowPlaying to null for playout channel when queue is empty", async () => {
-      const channel = makeChannel({ type: "playout" });
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockReturnValue(mockFetchResponse(makeSrsStreamsResponse([])));
-      mockGetMultiChannelQueueStatus.mockResolvedValue(
-        new Map([
-          [
-            "channel-1",
-            {
-              channelId: "channel-1",
-              channelName: "S/NC Radio",
-              nowPlaying: null,
-              upcoming: [],
-              poolSize: 0,
-            },
-          ],
-        ]),
-      );
+    vi.setSystemTime(new Date("2026-01-01T00:00:03Z"));
+    mockGetChannelNowPlaying.mockResolvedValue(null);
+    const duringTimeout = await getChannelList();
+    expect(duringTimeout.ok && duringTimeout.value.channels[0]?.liveState).toBe("scheduled-playout");
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
+    vi.setSystemTime(new Date("2026-01-01T00:00:36Z"));
+    const afterGrace = await getChannelList();
+    expect(afterGrace.ok && afterGrace.value.channels[0]?.liveState).toBe("offline");
+  });
 
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.channels[0]?.nowPlaying).toBeNull();
-      }
-    });
+  it("reuses recent SRS state during a transient failure and expires it", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    mockSrsStreams([{ active: true, clients: 7 }]);
+    mockGetChannelNowPlaying.mockResolvedValue(makeHarbor("ch_channel_1_pool"));
+    mockGetActiveChannels.mockResolvedValue([makeChannel()]);
+    mockSelectDefaultChannel.mockReturnValue("channel-1");
+    const { getChannelList } = await setupSrsService();
+    await getChannelList();
 
-    it("enriches broadcast channels with now-playing from Liquidsoap", async () => {
-      const channel = makeChannel({ type: "broadcast" });
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockReturnValue(mockFetchResponse(makeSrsStreamsResponse([])));
-      mockGetLiquidsoapNowPlaying.mockResolvedValue({
-        uri: "s3://snc-storage/playout/item-1/1080p.mp4",
-        title: "Test Film",
-        elapsed: 30.0,
-        remaining: 60.0,
-      });
+    vi.setSystemTime(new Date("2026-01-01T00:00:03Z"));
+    mockFetch.mockRejectedValue(new Error("SRS timeout"));
+    const duringFailure = await getChannelList();
+    expect(duringFailure.ok && duringFailure.value.channels[0]?.viewerCount).toBe(7);
+    expect(duringFailure.ok && duringFailure.value.channels[0]?.liveState).toBe("scheduled-playout");
 
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
-
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        const np = result.value.channels[0]?.nowPlaying;
-        expect(np).not.toBeNull();
-        expect(np?.title).toBe("Test Film");
-        expect(np?.elapsed).toBe(30.0);
-        expect(np?.remaining).toBe(60.0);
-      }
-    });
-
-    it("sets nowPlaying to null for non-playout/broadcast channels", async () => {
-      const channel = makeChannel({ type: "live" });
-      mockGetActiveChannels.mockResolvedValue([channel]);
-      mockSelectDefaultChannel.mockReturnValue("channel-1");
-      mockFetch.mockReturnValue(mockFetchResponse(makeSrsStreamsResponse([])));
-
-      const { getChannelList } = await setupSrsService();
-      const result = await getChannelList();
-
-      expect(result.ok).toBe(true);
-      if (result.ok) {
-        expect(result.value.channels[0]?.nowPlaying).toBeNull();
-      }
-    });
+    vi.setSystemTime(new Date("2026-01-01T00:00:36Z"));
+    const afterGrace = await getChannelList();
+    expect(afterGrace.ok && afterGrace.value.channels[0]?.viewerCount).toBe(0);
+    expect(afterGrace.ok && afterGrace.value.channels[0]?.liveState).toBe("offline");
   });
 });

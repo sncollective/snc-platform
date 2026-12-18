@@ -25,7 +25,7 @@ callback_secret = environment.get("PLAYOUT_CALLBACK_SECRET", default="")
 
 enc = %ffmpeg(
   format="flv",
-  %video(codec="libx264", preset="ultrafast", b="2500k", g="60"),
+  %video(codec="libx264", preset="ultrafast", b="2500k", g=50, keyint_min=50, sc_threshold=0, pixel_format="yuv420p"),
   %audio(codec="aac", b="256k")
 )
 
@@ -65,29 +65,33 @@ ch_aaaaaaaa_0000_0000_0000_000000000001_pool = request.dynamic(id="ch_aaaaaaaa_0
     null
   end
 end)
-ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program = fallback(track_sensitive=true, [ch_aaaaaaaa_0000_0000_0000_000000000001_queue, ch_aaaaaaaa_0000_0000_0000_000000000001_pool])
+ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program = fallback(id="ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program", track_sensitive=true, [ch_aaaaaaaa_0000_0000_0000_000000000001_queue, ch_aaaaaaaa_0000_0000_0000_000000000001_pool])
 
 ch_aaaaaaaa_0000_0000_0000_000000000001_armed = ref(true)
 
-ch_aaaaaaaa_0000_0000_0000_000000000001_source = switch(track_sensitive=false, [
+ch_aaaaaaaa_0000_0000_0000_000000000001_source = switch(id="ch_aaaaaaaa_0000_0000_0000_000000000001_source", track_sensitive=false, [
   ({ ch_aaaaaaaa_0000_0000_0000_000000000001_armed() }, ch_aaaaaaaa_0000_0000_0000_000000000001_queue_program),
-  ({ true }, mksafe(blank()))
+  ({ true }, mksafe(id="ch_aaaaaaaa_0000_0000_0000_000000000001_blank", blank()))
 ])
 
 ch_aaaaaaaa_0000_0000_0000_000000000001_uri = ref("")
 ch_aaaaaaaa_0000_0000_0000_000000000001_title = ref("")
 ch_aaaaaaaa_0000_0000_0000_000000000001_queue.on_metadata(synchronous=false, fun(m) -> begin
   u = m["s3_uri"]
-  ch_aaaaaaaa_0000_0000_0000_000000000001_uri := if u == "" then m["filename"] else u end
-  ch_aaaaaaaa_0000_0000_0000_000000000001_title := m["title"]
+  q_uri = if u == "" then m["filename"] else u end
   ignore(http.post(
     headers=[
       ("Authorization", "Bearer #{callback_secret}"),
       ("Content-Type", "application/json")
     ],
-    data=json.stringify({uri = ch_aaaaaaaa_0000_0000_0000_000000000001_uri(), title = ch_aaaaaaaa_0000_0000_0000_000000000001_title()}),
+    data=json.stringify({uri = q_uri, title = m["title"]}),
     "http://#{api_host}:#{api_port}/api/playout/channels/aaaaaaaa-0000-0000-0000-000000000001/track-event"
   ))
+end)
+ch_aaaaaaaa_0000_0000_0000_000000000001_source.on_metadata(synchronous=false, fun(m) -> begin
+  u = m["s3_uri"]
+  ch_aaaaaaaa_0000_0000_0000_000000000001_uri := if u == "" then m["filename"] else u end
+  ch_aaaaaaaa_0000_0000_0000_000000000001_title := m["title"]
 end)
 
 output.url(restart_delay=5.0, url="rtmp://#{srs_host}:1935/live/channel-special?key=#{playout_key}", enc, ch_aaaaaaaa_0000_0000_0000_000000000001_source)

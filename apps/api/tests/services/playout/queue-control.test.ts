@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { channelContent } from "../../../src/db/schema/playout-queue.schema.js";
 import type { LiquidsoapClient } from "../../../src/services/liquidsoap-client.js";
-import type { selectPlayoutRenditionUri } from "../../../src/services/playout-utils.js";
+import type { playoutItems } from "../../../src/db/schema/playout.schema.js";
 import type { QueueRow } from "../../../src/services/playout-queue-transitions.js";
 
 // ── In-memory queue store ──
@@ -14,7 +14,7 @@ import type { QueueRow } from "../../../src/services/playout-queue-transitions.j
 type PoolRow = typeof channelContent.$inferSelect;
 /** The playout-item columns the rendition lookup reads. */
 type TrackRow = Pick<
-  Parameters<typeof selectPlayoutRenditionUri>[0],
+  typeof playoutItems.$inferSelect,
   "id" | "rendition1080pKey" | "rendition720pKey" | "rendition480pKey" | "sourceKey"
 >;
 

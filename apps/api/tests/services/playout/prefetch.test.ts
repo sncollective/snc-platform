@@ -18,6 +18,7 @@ type QueueEntry = {
 
 type ContentEntry = {
   id: string;
+  title: string;
   mediaKey: string | null;
   transcodedMediaKey: string | null;
   deletedAt: Date | null;
@@ -103,6 +104,7 @@ const queuedContent = (id: string, position: number, status: "queued" | "playing
 
 const contentEntry = (id: string, deletedAt: Date | null = null): ContentEntry => ({
   id,
+  title: `Title ${id}`,
   mediaKey: `media/${id}.mp4`,
   transcodedMediaKey: null,
   deletedAt,
@@ -150,6 +152,7 @@ describe("playout prefetch eligibility", () => {
     expect(client.pushTrack).toHaveBeenCalledWith(
       "channel-1",
       "s3://test-bucket/media/playable.mp4",
+      "Title playable",
     );
     expect(store.queue[0]?.pushedToLiquidsoap).toBe(true);
   });
@@ -176,6 +179,7 @@ describe("playout prefetch eligibility", () => {
     expect(client.pushTrack).toHaveBeenCalledWith(
       "channel-1",
       "s3://test-bucket/media/playable.mp4",
+      "Title playable",
     );
   });
 
