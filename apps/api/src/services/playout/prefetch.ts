@@ -15,7 +15,7 @@ type PlayoutOrchestratorLogger = {
 
 const PREFETCH_DEPTH = 3;
 
-/** Remove queued creator-content rows whose content has been soft-deleted. */
+/** Remove unpushed queued creator-content rows whose content has been soft-deleted. */
 export const retireSoftDeletedQueued = async (
   channelId: string,
   logger: PlayoutOrchestratorLogger,
@@ -32,6 +32,7 @@ export const retireSoftDeletedQueued = async (
       and(
         eq(playoutQueue.channelId, channelId),
         eq(playoutQueue.status, "queued"),
+        eq(playoutQueue.pushedToLiquidsoap, false),
         isNotNull(content.deletedAt),
       ),
     )

@@ -17,12 +17,20 @@ type TrackRow = Pick<
   typeof playoutItems.$inferSelect,
   "id" | "rendition1080pKey" | "rendition720pKey" | "rendition480pKey" | "sourceKey"
 >;
+/** The creator-content columns URI resolution and soft-deletion retirement read. */
+type ContentRow = {
+  id: string;
+  mediaKey: string | null;
+  transcodedMediaKey: string | null;
+  deletedAt: Date | null;
+};
 
 type Store = {
   /** Queue rows in play order (ascending position). */
   queue: QueueRow[];
   pool: PoolRow[];
   tracks: TrackRow[];
+  content: ContentRow[];
 };
 
 // Stands in for the rows a track-started event reads and writes, so a test observes what
@@ -36,6 +44,10 @@ const QUEUE_BY_ID_SQL = '"playout_queue"."id" = $1';
 const POOL_BY_TRACK_SQL =
   '("channel_content"."channel_id" = $1 and "channel_content"."playout_item_id" = $2)';
 const TRACK_BY_ID_SQL = '"playout_items"."id" = $1';
+const CONTENT_BY_ID_SQL = '"content"."id" = $1';
+const SOFT_DELETED_JOIN_SQL = '"playout_queue"."content_id" = "content"."id"';
+const SOFT_DELETED_QUEUE_SQL =
+  '("playout_queue"."channel_id" = $1 and "playout_queue"."status" = $2 and "playout_queue"."pushed_to_liquidsoap" = $3 and "content"."deleted_at" is not null)';
 
 /**
  * A `db` over `store`. Besides the row reads and writes a track-started event
@@ -50,6 +62,31 @@ const createDb = (store: Store) => {
     new Error(
       `queue store does not model: ${getTableConfig(table).name} where ${sql}`,
     );
+
+  const readSoftDeletedQueue = (condition: SQL): QueueRow[] => {
+    const { sql, params } = dialect.sqlToQuery(condition);
+    if (sql !== SOFT_DELETED_QUEUE_SQL) {
+      throw new Error(`queue store got an unexpected retirement predicate: ${sql}`);
+    }
+    const [channelId, status, pushedToLiquidsoap] = params;
+    if (
+      typeof channelId !== "string" ||
+      status !== "queued" ||
+      pushedToLiquidsoap !== false
+    ) {
+      throw new Error("queue store got unexpected retirement parameters");
+    }
+
+    return store.queue.filter(
+      (row) =>
+        row.channelId === channelId &&
+        row.status === status &&
+        row.pushedToLiquidsoap === pushedToLiquidsoap &&
+        store.content.some(
+          (item) => item.id === row.contentId && item.deletedAt !== null,
+        ),
+    );
+  };
 
   const read = (table: PgTable, condition: SQL): unknown[] => {
     const { sql, params } = dialect.sqlToQuery(condition);
@@ -66,6 +103,9 @@ const createDb = (store: Store) => {
     }
     if (name === "playout_items" && sql === TRACK_BY_ID_SQL) {
       return store.tracks.filter((row) => row.id === params[0]);
+    }
+    if (name === "content" && sql === CONTENT_BY_ID_SQL) {
+      return store.content.filter((row) => row.id === params[0]);
     }
     throw unmodelled(table, sql);
   };
@@ -121,6 +161,21 @@ const createDb = (store: Store) => {
             }),
           });
         },
+        innerJoin: (joinedTable: PgTable, joinCondition: SQL) => {
+          const join = dialect.sqlToQuery(joinCondition);
+          if (
+            getTableConfig(table).name !== "playout_queue" ||
+            getTableConfig(joinedTable).name !== "content" ||
+            join.sql !== SOFT_DELETED_JOIN_SQL
+          ) {
+            throw new Error(`queue store does not model join: ${join.sql}`);
+          }
+          return {
+            where: (condition: SQL) => ({
+              orderBy: () => Promise.resolve(readSoftDeletedQueue(condition)),
+            }),
+          };
+        },
       }),
     }),
     update: (table: PgTable) => ({
@@ -130,6 +185,18 @@ const createDb = (store: Store) => {
           return Promise.resolve([]);
         },
       }),
+    }),
+    delete: (table: PgTable) => ({
+      where: (condition: SQL) => {
+        const { sql, params } = dialect.sqlToQuery(condition);
+        if (getTableConfig(table).name !== "playout_queue" || sql !== QUEUE_BY_ID_SQL) {
+          throw unmodelled(table, sql);
+        }
+        const index = store.queue.findIndex((row) => row.id === params[0]);
+        if (index < 0) throw new Error(`queue store has no row ${String(params[0])}`);
+        store.queue.splice(index, 1);
+        return Promise.resolve([]);
+      },
     }),
     // Auto-fill looks for pool candidates with raw SQL; the pool is always empty here.
     execute: (_query: SQL) => {
@@ -145,13 +212,12 @@ const createDb = (store: Store) => {
 /**
  * Import the queue-control module against `store`. Auto-fill stays real so a test
  * sees how many times a delivery reads the queue depth before offering a refill; the
- * pool scope resolves to the platform pool and the prefetch push is a spy (both are
- * covered elsewhere). The URI resolver stays real so the comparison uses the URI a
- * track is actually pushed under.
+ * pool scope resolves to the platform pool and the prefetch push is a spy (covered
+ * elsewhere). Soft-deletion retirement and URI resolution stay real so these tests
+ * exercise their interaction with queue advancement.
  */
 const setupModule = async (store: Store) => {
   const pushPrefetchBuffer = vi.fn();
-  const retireSoftDeletedQueued = vi.fn();
   const publish = vi.fn();
   const db = createDb(store);
 
@@ -185,7 +251,6 @@ const setupModule = async (store: Store) => {
         typeof import("../../../src/services/playout/prefetch.js")
       >()),
       pushPrefetchBuffer,
-      retireSoftDeletedQueued,
     }),
   );
 
@@ -197,7 +262,6 @@ const setupModule = async (store: Store) => {
     skip,
     db,
     pushPrefetchBuffer,
-    retireSoftDeletedQueued,
     publish,
   };
 };
@@ -255,8 +319,34 @@ const makeQueueRow = (
   createdAt: new Date("2026-01-01T00:00:00Z"),
 });
 
+const makeContentQueueRow = (
+  id: string,
+  position: number,
+  contentId: string,
+  pushedToLiquidsoap: boolean,
+): QueueRow => ({
+  ...makeQueueRow(id, position, "queued", "unused-track"),
+  playoutItemId: null,
+  contentId,
+  pushedToLiquidsoap,
+});
+
+const makeContent = (id: string, deletedAt: Date | null): ContentRow => ({
+  id,
+  mediaKey: `media/${id}.mp4`,
+  transcodedMediaKey: null,
+  deletedAt,
+});
+
+const contentUri = (id: string): string =>
+  `s3://snc-storage/media/${id}.mp4`;
+
 /** A channel whose pool holds `tracks` and whose queue holds `queue`. */
-const createStore = (queue: QueueRow[], tracks: string[]): Store => ({
+const createStore = (
+  queue: QueueRow[],
+  tracks: string[],
+  content: ContentRow[] = [],
+): Store => ({
   queue,
   pool: tracks.map((trackId) => ({
     id: `pool-${trackId}`,
@@ -268,6 +358,7 @@ const createStore = (queue: QueueRow[], tracks: string[]): Store => ({
     createdAt: new Date("2026-01-01T00:00:00Z"),
   })),
   tracks: tracks.map(makeTrack),
+  content,
 });
 
 /** `<id> <status>` per queue row in play order: everything a delivery can change in the queue. */
@@ -294,6 +385,18 @@ const playingAThenBAndC = (): Store =>
       makeQueueRow("c", 3, "queued", "track-c"),
     ],
     ["track-a", "track-b", "track-c"],
+  );
+
+/** `a` playing, soft-deleted creator content `b` queued, then eligible `c`. */
+const playingAThenDeletedBAndC = (pushedToLiquidsoap: boolean): Store =>
+  createStore(
+    [
+      makeQueueRow("a", 1, "playing", "track-a"),
+      makeContentQueueRow("b", 2, "content-b", pushedToLiquidsoap),
+      makeQueueRow("c", 3, "queued", "track-c"),
+    ],
+    ["track-a", "track-c"],
+    [makeContent("content-b", new Date("2026-12-01T00:00:00Z"))],
   );
 
 // ── Tests ──
@@ -434,5 +537,47 @@ describe("playout queue-control track-started events", () => {
     await onTrackStarted(CHANNEL_ID, pushedUri("track-a"), client, logger);
 
     expect(queueState(store)).toEqual(["a played", "a-again playing", "b queued"]);
+  });
+
+  it("keeps pushed soft-deleted content through skip and recognizes its track-started echo", async () => {
+    const store = playingAThenDeletedBAndC(true);
+    const { onTrackStarted, skip } = await setupModule(store);
+
+    await skip(CHANNEL_ID, client, logger);
+
+    // b is already buffered, so retirement leaves it for skip to promote.
+    expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+
+    await onTrackStarted(CHANNEL_ID, contentUri("content-b"), client, logger);
+
+    // The echo confirms b rather than advancing a second time and skipping c.
+    expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+  });
+
+  it("promotes pushed soft-deleted content on its natural track-started event", async () => {
+    const store = playingAThenDeletedBAndC(true);
+    const { onTrackStarted } = await setupModule(store);
+
+    await onTrackStarted(CHANNEL_ID, contentUri("content-b"), client, logger);
+
+    expect(queueState(store)).toEqual(["a played", "b playing", "c queued"]);
+  });
+
+  it("retires unpushed soft-deleted content before skip promotes the next eligible row", async () => {
+    const store = playingAThenDeletedBAndC(false);
+    const { skip } = await setupModule(store);
+
+    await skip(CHANNEL_ID, client, logger);
+
+    expect(queueState(store)).toEqual(["a played", "c playing"]);
+  });
+
+  it("retires unpushed soft-deleted content before a track-started event promotes the next eligible row", async () => {
+    const store = playingAThenDeletedBAndC(false);
+    const { onTrackStarted } = await setupModule(store);
+
+    await onTrackStarted(CHANNEL_ID, contentUri("content-b"), client, logger);
+
+    expect(queueState(store)).toEqual(["a played", "c playing"]);
   });
 });

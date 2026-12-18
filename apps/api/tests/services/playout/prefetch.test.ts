@@ -29,6 +29,10 @@ type Store = {
   content: ContentEntry[];
 };
 
+const SOFT_DELETED_JOIN_SQL = '"playout_queue"."content_id" = "content"."id"';
+const SOFT_DELETED_QUEUE_SQL =
+  '("playout_queue"."channel_id" = $1 and "playout_queue"."status" = $2 and "playout_queue"."pushed_to_liquidsoap" = $3 and "content"."deleted_at" is not null)';
+
 const mockRemoveQueued = vi.fn();
 
 /** Model only the queue, content, and pushed-flag operations prefetch performs. */
@@ -37,32 +41,82 @@ const createDb = (store: Store) => {
 
   return {
     select: vi.fn(() => ({
-      from: (table: unknown) => ({
-        where: (condition: SQL) => {
-          const tableName = getTableConfig(table as PgTable).name;
-          if (tableName === "playout_queue") {
+      from: (table: unknown) => {
+        const tableName = getTableConfig(table as PgTable).name;
+        return {
+          where: (condition: SQL) => {
+            if (tableName === "playout_queue") {
+              return {
+                orderBy: () => ({
+                  limit: (limit: number) => Promise.resolve(
+                    store.queue
+                      .filter((entry) => !entry.pushedToLiquidsoap)
+                      .sort((a, b) => a.position - b.position)
+                      .slice(0, limit),
+                  ),
+                }),
+              };
+            }
+            if (tableName === "content") {
+              const query = dialect.sqlToQuery(condition);
+              const row = store.content.find((entry) => entry.id === query.params[0]);
+              const excludesDeleted = query.sql.includes("deleted_at");
+              return Promise.resolve(
+                row && (!excludesDeleted || row.deletedAt === null) ? [row] : [],
+              );
+            }
+            throw new Error("Unexpected prefetch table read");
+          },
+          innerJoin: (joinedTable: unknown, joinCondition: SQL) => {
+            const joinedName = getTableConfig(joinedTable as PgTable).name;
+            const joinQuery = dialect.sqlToQuery(joinCondition);
+            if (
+              tableName !== "playout_queue" ||
+              joinedName !== "content" ||
+              joinQuery.sql !== SOFT_DELETED_JOIN_SQL
+            ) {
+              throw new Error(`Unexpected prefetch join: ${joinQuery.sql}`);
+            }
+
             return {
-              orderBy: () => ({
-                limit: (limit: number) => Promise.resolve(
-                  store.queue
-                    .filter((entry) => !entry.pushedToLiquidsoap)
-                    .sort((a, b) => a.position - b.position)
-                    .slice(0, limit),
-                ),
-              }),
+              where: (condition: SQL) => {
+                const query = dialect.sqlToQuery(condition);
+                if (query.sql !== SOFT_DELETED_QUEUE_SQL) {
+                  throw new Error(`Unexpected soft-deleted queue predicate: ${query.sql}`);
+                }
+                const [channelId, status, pushedToLiquidsoap] = query.params;
+                if (
+                  typeof channelId !== "string" ||
+                  status !== "queued" ||
+                  pushedToLiquidsoap !== false
+                ) {
+                  throw new Error("Unexpected soft-deleted queue parameters");
+                }
+
+                return {
+                  orderBy: () => Promise.resolve(
+                    store.queue
+                      .filter((entry) =>
+                        entry.channelId === channelId &&
+                        entry.status === status &&
+                        entry.pushedToLiquidsoap === pushedToLiquidsoap &&
+                        store.content.some((item) =>
+                          item.id === entry.contentId && item.deletedAt !== null
+                        )
+                      )
+                      .sort((a, b) => a.position - b.position)
+                      .map((entry) => ({
+                        id: entry.id,
+                        channelId: entry.channelId,
+                        status: entry.status,
+                      })),
+                  ),
+                };
+              },
             };
-          }
-          if (tableName === "content") {
-            const query = dialect.sqlToQuery(condition);
-            const row = store.content.find((entry) => entry.id === query.params[0]);
-            const excludesDeleted = query.sql.includes("deleted_at");
-            return Promise.resolve(
-              row && (!excludesDeleted || row.deletedAt === null) ? [row] : [],
-            );
-          }
-          throw new Error("Unexpected prefetch table read");
-        },
-      }),
+          },
+        };
+      },
     })),
     update: vi.fn(() => ({
       set: (values: { pushedToLiquidsoap: boolean }) => ({
@@ -122,6 +176,64 @@ const logger = { warn: vi.fn() };
 afterEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
+});
+
+describe("retireSoftDeletedQueued", () => {
+  it("retires unpushed queued rows whose content is soft-deleted", async () => {
+    const store: Store = {
+      queue: [queuedContent("deleted", 1)],
+      content: [contentEntry("deleted", new Date("2026-12-01T00:00:00Z"))],
+    };
+    const { retireSoftDeletedQueued } = await setupModule(store);
+
+    await retireSoftDeletedQueued("channel-1", logger);
+
+    expect(mockRemoveQueued).toHaveBeenCalledWith({
+      id: "queue-deleted",
+      channelId: "channel-1",
+      status: "queued",
+    });
+    expect(store.queue).toEqual([]);
+  });
+
+  it("keeps pushed queued rows whose content is soft-deleted", async () => {
+    const store: Store = {
+      queue: [{ ...queuedContent("deleted", 1), pushedToLiquidsoap: true }],
+      content: [contentEntry("deleted", new Date("2026-12-01T00:00:00Z"))],
+    };
+    const { retireSoftDeletedQueued } = await setupModule(store);
+
+    await retireSoftDeletedQueued("channel-1", logger);
+
+    expect(mockRemoveQueued).not.toHaveBeenCalled();
+    expect(store.queue.map((entry) => entry.id)).toEqual(["queue-deleted"]);
+  });
+
+  it("keeps live content, other channels, and playing rows", async () => {
+    const deletedAt = new Date("2026-12-01T00:00:00Z");
+    const store: Store = {
+      queue: [
+        queuedContent("live", 1),
+        { ...queuedContent("other-channel", 2), channelId: "channel-2" },
+        queuedContent("playing", 3, "playing"),
+      ],
+      content: [
+        contentEntry("live"),
+        contentEntry("other-channel", deletedAt),
+        contentEntry("playing", deletedAt),
+      ],
+    };
+    const { retireSoftDeletedQueued } = await setupModule(store);
+
+    await retireSoftDeletedQueued("channel-1", logger);
+
+    expect(mockRemoveQueued).not.toHaveBeenCalled();
+    expect(store.queue.map((entry) => entry.contentId)).toEqual([
+      "live",
+      "other-channel",
+      "playing",
+    ]);
+  });
 });
 
 describe("playout prefetch eligibility", () => {
