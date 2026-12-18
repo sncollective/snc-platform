@@ -2,23 +2,21 @@
 name: mockup-review
 description: >
   Serve `.mockups/` over the LAN for preview, and run vision-capable validation +
-  adversarial design review against rendered mockups. The orchestrator model is
-  NOT multimodal — it cannot see rendered HTML/PNG — so every mockup MUST be
-  screenshot + visually checked by a vision-capable subagent before it's called
-  done. Use whenever mockups are generated or iterated (the ux-ui-design
-  screens/flows skills, or any `.mockups/**` work) and before reporting a mockup
-  complete. Triggers on "serve the mockups", "validate the mockups", "review the
-  mockups", after any mockup generation/iteration pass, and before declaring a
-  mockup verified/done.
+  adversarial design review against rendered mockups. Every visual claim MUST come from a
+  vision-capable reviewer that actually read the rendered PNGs before a mockup is called done —
+  never inferred from HTML/CSS alone. Use whenever mockups are generated or iterated (the
+  ux-ui-design screens/flows skills, or any `.mockups/**` work) and before reporting a mockup
+  complete. Triggers on "serve the mockups", "validate the mockups", "review the mockups",
+  after any mockup generation/iteration pass, and before declaring a mockup verified/done.
 ---
 
 # Mockup review — serve · validate · adversarially review
 
-**Permanent constraint:** the orchestrator model is **not multimodal** — it
-cannot see rendered HTML/PNG. Any visual assessment of mockups (`.mockups/**`)
-MUST go through a **vision-capable reviewer** that reads the screenshots. Use a
-currently fleet-eligible vision route: a `gemini-4-carbon` or `gemini-4-neon`
-subagent, or headless `claude -p --model sonnet`. Never report a mockup
+**Permanent constraint:** any visual assessment of mockups (`.mockups/**`) MUST go through a
+**vision-capable reviewer** (independent from the generator for design review) that actually
+reads the rendered PNG screenshots — never inferred from HTML/CSS alone. Dispatch an
+image-capable validator or high-reasoning adversarial design reviewer based on the task role
+rather than pinning a specific model here. Never report a mockup
 "verified" or "done" without a vision reviewer having screenshot it + looked. Pair every visual check with a
 code-level `grep` on exact strings (emails, domains, URLs) — the visual pass
 reads rendered text but misses subtle character differences (e.g. `snc.org` vs
@@ -63,8 +61,7 @@ Give the operator: `http://<LAN-IP>:<PORT>/screens/<feature>/index.html`.
 ## 2. Mockup validator — render correctness (run after EVERY generation/iteration)
 
 A vision-capable reviewer that **screenshots each mockup, reads the PNGs, and
-verifies a checklist.** Dispatch on a `gemini-4-carbon` / `gemini-4-neon`
-subagent or `claude -p --model sonnet` (both read images).
+verifies a checklist.** Dispatch a routine image-capable reviewer for this role.
 
 Screenshot recipe — **Playwright** (the repo's e2e install; one screenshot mechanism
 repo-wide — see the research record at the bottom of this skill):
@@ -103,9 +100,8 @@ without actually checking — this skill exists to prevent that.)
 
 A vision-capable reviewer that **red-teams the DESIGN** — distinct from the
 validator. The validator asks "does it render correctly?"; the reviewer asks
-"**is this good design, and what would a designer flag?**" Dispatch on a
-`gemini-4-neon` or `gemini-4-carbon` subagent at high reasoning, or
-`claude -p --model opus` for design critique.
+"**is this good design, and what would a designer flag?**" Dispatch an
+independent, high-reasoning image-capable design reviewer for this role.
 
 **Lens:**
 - **Hierarchy** — is the hero actually hero? is the most important thing prominent?

@@ -29,9 +29,8 @@ never edit a returned report's bytes.
 ## Models
 
 Model families, effort levels, quota guards, and default provider/harness routes
-are owned by the global fleet routing envelope (`~/.gemini/config/AGENTS.md` /
-`~/.pi/agent/AGENTS.md`) — defer exact model selection there rather than
-pinning model IDs in this file.
+are configured at the environment / operator level — defer exact model selection
+there rather than pinning model IDs in this file.
 
 Work and review may run warm in the orchestrating session, in a fork that
 inherits its context, or cold in a fresh agent — choose routes per act rather
@@ -39,9 +38,9 @@ than fixing one route for the whole item:
 
 | Act | Platform execution posture |
 | --- | --- |
-| `designing` | warm in the orchestrating session by default; fork for sustained reading; cold delegated designer from the fleet envelope when isolation or another family is warranted |
-| `implementing` | cold worker from the fleet's routine implementation lane; small contextual acts inline |
-| each review | cold cross-family reviewer from a distinct family than the author, per the fleet's cross-model review policy |
+| `designing` | warm in the orchestrating session by default; fork for sustained reading; cold delegated designer when isolation or another model family is warranted |
+| `implementing` | cold implementation worker by default; small contextual acts inline |
+| each review | cold cross-family reviewer from a distinct model family than the author |
 
 Single, batched and fanned-out acts use the same context choices within the
 write-surface bounds and launch recipes below.
@@ -96,29 +95,25 @@ observation does not contain the item patch. At closing review,
 no new item commit, or a rebased/cherry-picked head with the same non-empty
 ordered `git patch-id --stable` sequence for the item above the merge base.
 
-A reviewer receives `brief <id> --review NAME --text`. Where the harness
-supports schema-validating output, return the verdict and exact Markdown body
-as data. Use an empty `<scratch>` directory outside the checkout for review
-files and run one-shot `agy` from that scratch directory so it does not
-auto-load `<checkout>/AGENTS.md` as an orchestrator session; pass
-`--checkout <checkout>` when observing the review. Follow the fleet envelope's
-credential guards (for standalone OAuth `claude -p`, always unset
-`ANTHROPIC_API_KEY` and `ANTHROPIC_AUTH_TOKEN` and never pass `--bare`):
+A reviewer receives `brief <id> --review NAME --text`. Choose the reviewer
+harness and model for the review role from a distinct model family than the
+author, following the environment's routing, quota, and credential guards.
+Where the harness supports schema-validating output, return the verdict and
+exact Markdown body as data. Use an empty `<scratch>` directory outside the
+checkout for review files and run one-shot reviewers from that scratch
+directory so they do not auto-load `<checkout>/AGENTS.md` as an orchestrator
+session; pass `--checkout <checkout>` when observing the review:
 
 ```sh
 NEXTUP_PASSIVE_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text > <scratch>/review.md
 schema='{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"body":{"type":"string"}},"required":["verdict","body"]}'
-env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN \
-  claude -p --model <fleet-review-model> --no-session-persistence \
-  --tools "Read,Grep,Glob" --allowedTools "Read,Grep,Glob" \
-  --disable-slash-commands --strict-mcp-config --setting-sources user \
-  --effort <fleet-effort> --output-format json --json-schema "$schema" < <scratch>/review.md > <scratch>/review.json
-rc=$?
-nextup --root <root> observe <id> <scratch>/review.json --harness claude --review <name> --checkout <checkout> --exit-status "$rc"
-# Or, with one-shot Antigravity (subshell leaves caller cwd unchanged):
-(cd <scratch> && agy --output-format json --json-schema "$schema" -p "$(cat review.md)" > review.json)
+# One-shot Antigravity reviewer (subshell leaves caller cwd unchanged):
+(cd <scratch> && agy --model <review-model> --output-format json --json-schema "$schema" -p "Read and execute the review brief at <scratch>/review.md" > review.json)
 rc=$?
 nextup --root <root> observe <id> <scratch>/review.json --harness agy --review <name> --checkout <checkout> --exit-status "$rc"
+# For other supported headless harnesses (e.g. Pi JSONL or Claude CLI), run
+# with the harness's structured/JSON output and credential guards, then observe
+# with the matching `--harness <name>` flag.
 ```
 
 Read `.structured_output.verdict` and `.structured_output.body` from

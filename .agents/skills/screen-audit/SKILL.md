@@ -6,16 +6,16 @@ description: >
   widths via apps/e2e/scripts/capture-screens.mjs, then dispatches vision-capable reviewers with the
   adversarial lens catalog. Use when the user asks to audit/review/inspect live screens,
   verify visual identity on the real app, before/after a visual change, or when a work item
-  touches public-facing surfaces and needs visual evidence. The orchestrator model is NOT
-  multimodal — every visual claim MUST come from a vision-capable reviewer that read the PNG.
+  touches public-facing surfaces and needs visual evidence. Every visual claim MUST come from a
+  vision-capable reviewer that actually read the captured PNGs — never inferred from HTML/CSS alone.
 ---
 
 # Screen audit — capture + adversarial review of live public screens
 
-**Permanent constraint (same as mockup-review):** the orchestrator cannot see images.
-Vision-capable reviewers read every PNG; the orchestrator adjudicates their findings. Use a
-currently fleet-eligible vision route: a `gemini-4-carbon` or `gemini-4-neon` subagent, or
-headless `claude -p --model sonnet`.
+**Permanent constraint (same as mockup-review):** every visual claim must come from a
+vision-capable reviewer that actually read the captured PNGs; the orchestrator adjudicates
+their findings. Dispatch an independent vision-capable review agent suited to visual QA
+rather than pinning a specific model here.
 
 ## 1. Capture
 
