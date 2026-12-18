@@ -2,14 +2,15 @@ import { test, expect } from "@playwright/test";
 
 test.describe("Feature gates", () => {
   // These routes have their feature flags OFF in the staging/production config.
-  // /feed is NOT here because FEATURE_CONTENT is ON in staging.
-  const DISABLED_ROUTES = ["/studio", "/merch", "/pricing", "/emissions"];
+  // /feed is NOT here because FEATURE_CONTENT is ON in staging;
+  // /emissions is NOT here because the web /emissions page is always-on standing copy.
+  const DISABLED_ROUTES = ["/studio", "/merch", "/pricing"];
 
   for (const route of DISABLED_ROUTES) {
     test(`${route} is gated when feature is disabled`, async ({ page }) => {
-      const response = await page.goto(route);
+      await page.goto(route);
 
-      // Should either redirect to home, show Coming Soon, or nav link is disabled
+      // Should either redirect to home or show Coming Soon
       const url = new URL(page.url());
       const wasRedirected = url.pathname === "/";
       const hasComingSoon = await page
@@ -23,4 +24,11 @@ test.describe("Feature gates", () => {
       ).toBe(true);
     });
   }
+
+  test("/emissions renders its standing stance page", async ({ page }) => {
+    await page.goto("/emissions");
+    await expect(
+      page.getByRole("heading", { name: "Where we stand on emissions" }),
+    ).toBeVisible();
+  });
 });
