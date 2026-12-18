@@ -2,11 +2,11 @@
 id: "8j0p520x-fix-anonymous-creator-profile-401-503-errors-and-make-studio-inquiry-reachable-from-nav-and-studio"
 title: "Fix anonymous creator profile 401/503 errors and make Studio inquiry reachable from nav and /studio"
 created: "2026-12-18T01:38:15Z"
-updated: "2026-12-18T01:38:15Z"
+updated: "2026-12-18T02:42:53Z"
 workflow: "dev"
 tags: ["bug","review"]
 surfaces: ["ui"]
-stage: "backlog"
+stage: "done"
 kind: "story"
 domain: ["creators","studio"]
 ---

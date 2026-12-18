@@ -2,11 +2,11 @@
 id: "5r0y2j6n-fix-ssr-404-and-403-error-boundary-degradation-on-public-and-protected-routes"
 title: "Fix SSR 404 and 403 error-boundary degradation on public and protected routes"
 created: "2026-12-18T01:38:12Z"
-updated: "2026-12-18T01:38:12Z"
+updated: "2026-12-18T02:42:47Z"
 workflow: "dev"
 tags: ["bug","review"]
 surfaces: ["ui"]
-stage: "backlog"
+stage: "done"
 kind: "story"
 domain: ["creators","studio"]
 ---

@@ -2,11 +2,11 @@
 id: "4zz5cg0v-fix-unverified-join-one-tap-error-notification-enum-label-buttons-and-mobile-footer-overlap"
 title: "Fix unverified /join one-tap error, notification enum label/buttons, and mobile footer overlap"
 created: "2026-12-18T01:38:18Z"
-updated: "2026-12-18T01:38:18Z"
+updated: "2026-12-18T02:43:00Z"
 workflow: "dev"
 tags: ["bug","review"]
 surfaces: ["ui","api"]
-stage: "backlog"
+stage: "done"
 kind: "story"
 domain: ["community","design-system"]
 ---
