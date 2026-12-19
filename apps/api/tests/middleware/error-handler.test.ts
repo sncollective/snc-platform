@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 
 import {
   AppError,
@@ -157,5 +158,60 @@ describe("errorHandler middleware", () => {
     const res = await app.request("/test");
 
     expect(res.headers.get("content-type")).toContain("application/json");
+  });
+
+  it("maps 400 malformed JSON HTTPException to 400 VALIDATION_ERROR without error logging", async () => {
+    const { rootLogger } = await import("../../src/logging/logger.js");
+    const errorSpy = vi.spyOn(rootLogger, "error").mockImplementation(() => {});
+
+    const app = createTestApp(new HTTPException(400, { message: "Malformed JSON in request body" }));
+    const res = await app.request("/test");
+    const body: ErrorResponseBody = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body).toStrictEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Malformed JSON in request body",
+      },
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("maps other 4xx HTTPException to safe static messages without leaking parser text", async () => {
+    const app = createTestApp(
+      new HTTPException(400, { message: "Malformed FormData request. internal parser secret" }),
+    );
+    const res = await app.request("/test");
+    const body: ErrorResponseBody = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body).toStrictEqual({
+      error: {
+        code: "VALIDATION_ERROR",
+        message: "Invalid request",
+      },
+    });
+    expect(JSON.stringify(body)).not.toContain("internal parser secret");
+  });
+
+  it("maps 5xx HTTPException to logged 500 INTERNAL_ERROR without leaking message", async () => {
+    const { rootLogger } = await import("../../src/logging/logger.js");
+    const errorSpy = vi.spyOn(rootLogger, "error").mockImplementation(() => {});
+
+    const app = createTestApp(new HTTPException(502, { message: "upstream secret host" }));
+    const res = await app.request("/test");
+    const body: ErrorResponseBody = await res.json();
+
+    expect(res.status).toBe(500);
+    expect(body).toStrictEqual({
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "Internal server error",
+      },
+    });
+    expect(errorSpy).toHaveBeenCalledOnce();
+    errorSpy.mockRestore();
   });
 });
