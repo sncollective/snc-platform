@@ -2,9 +2,9 @@
 id: "56khdj2x-activatelivechannel-can-silently-fail-on-the-channels-srs-stream-name-unique-index"
 title: "activateLiveChannel can silently fail on the channels_srs_stream_name unique index"
 created: "2026-12-01T01:08:24Z"
-updated: "2026-12-01T07:42:42Z"
+updated: "2026-12-19T01:50:16Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["streaming","playout"]
 tags: ["bug"]
 kind: "feature"
