@@ -30,7 +30,9 @@ test.describe("brand voice typography", () => {
     );
 
     await page.goto("/");
-    await expectComputedFamily(page.getByRole("heading", { level: 1 }), "Source Sans 3 Variable");
+    // Homepage hero uses the showcase display face (--font-display-showcase: Fraunces Variable),
+    // while body copy uses the parent face (--font-body: Source Sans 3 Variable).
+    await expectComputedFamily(page.getByRole("heading", { level: 1 }), "Fraunces Variable");
     await expectComputedFamily(
       page.getByText(/We're building something different/),
       "Source Sans 3 Variable",
@@ -60,12 +62,12 @@ test.describe("brand voice typography", () => {
     });
 
     await page.goto("/live");
-    const liveScope = page.locator('[data-route="tv"]').first();
+    const liveScope = page.locator('main [data-route="tv"]').first();
     await expectComputedFamily(liveScope, "Saira Variable");
-    await expectComputedFamily(page.locator('[data-route="tv"] p').first(), "Saira Variable");
+    await expectComputedFamily(page.locator('main [data-route="tv"] p').first(), "Saira Variable");
     // Scheduled playout has no route heading; when an offline heading is present, prove that
     // element too. The route scope above is the display-family inheritance guarantee otherwise.
-    const liveHeading = page.locator('[data-route="tv"] h1').first();
+    const liveHeading = page.locator('main [data-route="tv"] h1').first();
     if (await liveHeading.count()) await expectComputedFamily(liveHeading, "Saira Variable");
     const liveLetters = await probeWebFont(page, "Saira Variable", "LIVE");
     expect(liveLetters).toEqual({

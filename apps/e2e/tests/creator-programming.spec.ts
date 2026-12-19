@@ -6,6 +6,7 @@ import {
   seededSuffix,
   stableTestId,
 } from "./helpers/determinism.js";
+import { acquireMayaChannelLock } from "./helpers/maya-channel-lock.js";
 import { contextNav, isMobile } from "./helpers/nav.js";
 import { resetMayaProgramming, seedMayaProgramming } from "./helpers/test-control.js";
 
@@ -84,6 +85,20 @@ async function openPicker(
 test.describe("Creator Programming surface (golden path)", () => {
   test.use({ storageState: "auth/stakeholder.json" });
 
+  let releaseMayaLock: (() => Promise<void>) | null = null;
+
+  test.beforeEach(async ({}, testInfo) => {
+    testInfo.setTimeout(120_000);
+    releaseMayaLock = await acquireMayaChannelLock(`creator-programming:golden:${testInfo.title}`);
+  });
+
+  test.afterEach(async () => {
+    if (releaseMayaLock) {
+      await releaseMayaLock();
+      releaseMayaLock = null;
+    }
+  });
+
   test("Programming nav link reaches the provisioned surface", async ({
     page,
   }, testInfo) => {
@@ -137,7 +152,11 @@ test.describe("Creator Programming surface (golden path)", () => {
 test.describe("Creator Programming surface (pool mutations)", () => {
   test.use({ storageState: "auth/stakeholder.json" });
 
+  let releaseMayaLock: (() => Promise<void>) | null = null;
+
   test.beforeEach(async ({ request }, testInfo) => {
+    testInfo.setTimeout(120_000);
+    releaseMayaLock = await acquireMayaChannelLock(`creator-programming:pool:${testInfo.title}`);
     const fixture = mayaProgrammingFixture(testInfo);
     await seedMayaProgramming(request, {
       ...fixture,
@@ -148,7 +167,14 @@ test.describe("Creator Programming surface (pool mutations)", () => {
   });
 
   test.afterEach(async ({ request }, testInfo) => {
-    await resetMayaProgramming(request, mayaProgrammingFixture(testInfo));
+    try {
+      await resetMayaProgramming(request, mayaProgrammingFixture(testInfo));
+    } finally {
+      if (releaseMayaLock) {
+        await releaseMayaLock();
+        releaseMayaLock = null;
+      }
+    }
   });
 
   test("assigns own content to the pool", async ({ page }, testInfo) => {

@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 import { startCreatorChannelStream } from "./helpers/creator-channel-stream.js";
+import { acquireMayaChannelLock } from "./helpers/maya-channel-lock.js";
 import { resetMayaProgramming } from "./helpers/test-control.js";
 import { captureVisualTriageArtifact } from "./helpers/visual-triage.js";
 import { PLAYOUT_SPECS_SKIPPED, PLAYOUT_SKIP_REASON } from "./helpers/playout-stack.js";
@@ -48,22 +49,37 @@ const BROWSER_POLL_INTERVALS_MS = [250, 500, 1_000];
 test.describe("Creator-channel browser playback proof (L3 hard gate)", () => {
   test.use({ storageState: "auth/stakeholder.json" });
 
+  let releaseMayaLock: (() => Promise<void>) | null = null;
+
+  test.beforeEach(async ({}, testInfo) => {
+    if (testInfo.project.name !== "chromium") return;
+    releaseMayaLock = await acquireMayaChannelLock("creator-channel-browser-playback");
+  });
+
   test.afterEach(async ({ page, request }, testInfo) => {
-    // L4 visual-triage capture: when the browser-decode gate fails, retain a
-    // focused player/video artifact so a vision-capable agent can inspect what
-    // the user would have seen. Advisory triage only — never a CI gate; L3's
-    // readyState + currentTime assertions remain the hard gate.
-    if (testInfo.status !== testInfo.expectedStatus) {
-      try {
-        await captureVisualTriageArtifact(page, testInfo);
-      } catch {
-        // capture miss must never mask the real failure
+    if (testInfo.project.name !== "chromium") return;
+    try {
+      // L4 visual-triage capture: when the browser-decode gate fails, retain a
+      // focused player/video artifact so a vision-capable agent can inspect what
+      // the user would have seen. Advisory triage only — never a CI gate; L3's
+      // readyState + currentTime assertions remain the hard gate.
+      if (testInfo.status !== testInfo.expectedStatus) {
+        try {
+          await captureVisualTriageArtifact(page, testInfo);
+        } catch {
+          // capture miss must never mask the real failure
+        }
+      }
+      await resetMayaProgramming(request, {
+        channelActive: false,
+        syncPlaybackEngine: true,
+      });
+    } finally {
+      if (releaseMayaLock) {
+        await releaseMayaLock();
+        releaseMayaLock = null;
       }
     }
-    await resetMayaProgramming(request, {
-      channelActive: false,
-      syncPlaybackEngine: true,
-    });
   });
 
   test("drives the Vidstack <video> element to decode and advance currentTime", async ({

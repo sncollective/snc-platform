@@ -14,7 +14,29 @@ test.describe("Admin panel", () => {
       page.getByRole("heading", { name: /admin/i }),
     ).toBeVisible();
 
-    // User list loads with seeded users
+    // Wait for the initial user page to finish loading before paginating.
+    await expect(page.getByText("Loading users...")).toBeHidden({ timeout: 10_000 });
+    await expect(
+      page.getByRole("combobox", { name: "Select role to add" }).first(),
+    ).toBeVisible({ timeout: 10_000 });
+
+    // User list loads with seeded users (paginate via "Load more" when earlier
+    // dev/e2e users push seeded accounts past the first page of 20).
+    for (let pageIndex = 0; pageIndex < 10; pageIndex++) {
+      const patVisible = await page.getByText("Pat Morgan").isVisible().catch(() => false);
+      const mayaVisible = await page.getByText("Maya Chen").isVisible().catch(() => false);
+      if (patVisible && mayaVisible) break;
+      const loadMore = page.getByRole("button", { name: "Load more" });
+      if (!(await loadMore.isVisible().catch(() => false))) break;
+      const beforeCount = await page.getByRole("combobox", { name: "Select role to add" }).count();
+      await loadMore.click();
+      await expect(async () => {
+        const afterCount = await page.getByRole("combobox", { name: "Select role to add" }).count();
+        const stillHasMore = await loadMore.isVisible().catch(() => false);
+        expect(afterCount > beforeCount || !stillHasMore).toBe(true);
+      }).toPass({ timeout: 10_000 });
+    }
+
     await expect(page.getByText("Pat Morgan")).toBeVisible();
     await expect(page.getByText("Maya Chen")).toBeVisible();
   });

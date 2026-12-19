@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 import { startCreatorChannelStream } from "./helpers/creator-channel-stream.js";
+import { acquireMayaChannelLock } from "./helpers/maya-channel-lock.js";
 import { fetchCreatorQueueStatus, fetchHlsManifestSnapshot } from "./helpers/playback-probes.js";
 import { resetMayaProgramming } from "./helpers/test-control.js";
 import { PLAYOUT_SPECS_SKIPPED, PLAYOUT_SKIP_REASON } from "./helpers/playout-stack.js";
@@ -15,11 +16,26 @@ const POLL_INTERVALS_MS = [1_000, 2_000, 5_000];
 test.describe("Creator-channel queued playback machine proof", () => {
   test.use({ storageState: "auth/stakeholder.json" });
 
-  test.afterEach(async ({ request }) => {
-    await resetMayaProgramming(request, {
-      channelActive: false,
-      syncPlaybackEngine: true,
-    });
+  let releaseMayaLock: (() => Promise<void>) | null = null;
+
+  test.beforeEach(async ({}, testInfo) => {
+    if (testInfo.project.name !== "chromium") return;
+    releaseMayaLock = await acquireMayaChannelLock("creator-channel-playback");
+  });
+
+  test.afterEach(async ({ request }, testInfo) => {
+    if (testInfo.project.name !== "chromium") return;
+    try {
+      await resetMayaProgramming(request, {
+        channelActive: false,
+        syncPlaybackEngine: true,
+      });
+    } finally {
+      if (releaseMayaLock) {
+        await releaseMayaLock();
+        releaseMayaLock = null;
+      }
+    }
   });
 
   test("promotes Maya's queued content to nowPlaying and grows the channel HLS manifest", async ({
