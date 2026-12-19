@@ -173,6 +173,7 @@ export const CreatorProfileResponseSchema = z.object({
   avatar: DprImageSchema.nullable(),
   banner: ResponsiveImageSchema.nullable(),
   socialLinks: z.array(SocialLinkSchema),
+  hasPressKit: z.boolean().optional(),
   contentCount: z.number().int().min(0),
   status: CreatorStatusSchema,
   createdAt: z.string(),

@@ -234,6 +234,43 @@ describe("CreatorHeader", () => {
     expect(screen.queryByRole("link", { name: "Manage" })).toBeNull();
   });
 
+  it("shows a Press Kit link using the creator handle when enabled", () => {
+    const creator = makeMockCreatorProfileResponse({
+      id: "creator-uuid",
+      handle: "alice-music",
+      hasPressKit: true,
+    });
+    render(<CreatorHeader creator={creator} />);
+
+    expect(screen.getByRole("link", { name: "Press Kit" })).toHaveAttribute(
+      "href",
+      "/creators/alice-music/press",
+    );
+  });
+
+  it("uses the creator id for the Press Kit link when no handle exists", () => {
+    const creator = makeMockCreatorProfileResponse({
+      id: "creator-uuid",
+      handle: null,
+      hasPressKit: true,
+    });
+    render(<CreatorHeader creator={creator} />);
+
+    expect(screen.getByRole("link", { name: "Press Kit" })).toHaveAttribute(
+      "href",
+      "/creators/creator-uuid/press",
+    );
+  });
+
+  it("omits the Press Kit link when disabled or absent", () => {
+    const creator = makeMockCreatorProfileResponse({ hasPressKit: false });
+    const { rerender } = render(<CreatorHeader creator={creator} />);
+    expect(screen.queryByRole("link", { name: "Press Kit" })).toBeNull();
+
+    rerender(<CreatorHeader creator={makeMockCreatorProfileResponse()} />);
+    expect(screen.queryByRole("link", { name: "Press Kit" })).toBeNull();
+  });
+
   it("renders subscribed badge when isSubscribed is true", () => {
     const creator = makeMockCreatorProfileResponse();
     render(<CreatorHeader creator={creator} isSubscribed={true} />);

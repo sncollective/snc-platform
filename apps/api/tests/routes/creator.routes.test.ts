@@ -15,6 +15,11 @@ const mockGetCreatorMemberships = vi.fn();
 // ── Channels Service Mock ──
 
 const mockFindCreatorChannelId = vi.fn();
+
+// ── Press Service Mock ──
+
+const mockGetPressConfig = vi.fn();
+
 // Holds the ForbiddenError class from the same module instance as the error handler
 // (captured in mocks() callback since vi.resetModules() runs between tests)
 let TestForbiddenError: new (msg?: string) => Error;
@@ -107,6 +112,10 @@ const ctx = setupRouteTest({
 
     vi.doMock("../../src/services/channels.js", () => ({
       findCreatorChannelId: mockFindCreatorChannelId,
+    }));
+
+    vi.doMock("../../src/services/press.js", () => ({
+      getPressConfig: mockGetPressConfig,
     }));
 
     vi.doMock("../../src/db/schema/content.schema.js", () => ({
@@ -213,6 +222,8 @@ const ctx = setupRouteTest({
     mockGetCreatorMemberships.mockResolvedValue([]);
     // Default: creator has no channel provisioned
     mockFindCreatorChannelId.mockResolvedValue(null);
+    // Default: creator has no published press kit
+    mockGetPressConfig.mockResolvedValue(ok({ enabled: false }));
   },
 });
 
@@ -259,6 +270,7 @@ describe("creator routes", () => {
       expect(body.items).toHaveLength(2);
       expect(body.items[0].displayName).toBe("Creator One");
       expect(body.items[0].contentCount).toBe(5);
+      expect(body.items[0]).not.toHaveProperty("hasPressKit");
       expect(body.items[1].contentCount).toBe(3);
       expect(body.nextCursor).not.toBeNull();
     });
@@ -700,6 +712,31 @@ describe("creator routes", () => {
       expect(body.displayName).toBe("Test Creator");
       expect(body.contentCount).toBe(7);
       expect(body.bio).toBe("A test creator bio");
+    });
+
+    it("returns hasPressKit true when the published press page is enabled", async () => {
+      const dbProfile = makeMockDbCreatorProfile();
+      mockSelectWhere.mockResolvedValueOnce([dbProfile]);
+      mockSelectWhere.mockResolvedValueOnce([{ count: 7 }]);
+      mockGetPressConfig.mockResolvedValueOnce(ok({ enabled: true }));
+
+      const res = await ctx.app.request("/api/creators/user_test123");
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).hasPressKit).toBe(true);
+      expect(mockGetPressConfig).toHaveBeenCalledWith("user_test123");
+    });
+
+    it("returns hasPressKit false when the published press page is disabled", async () => {
+      const dbProfile = makeMockDbCreatorProfile();
+      mockSelectWhere.mockResolvedValueOnce([dbProfile]);
+      mockSelectWhere.mockResolvedValueOnce([{ count: 7 }]);
+
+      const res = await ctx.app.request("/api/creators/user_test123");
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).hasPressKit).toBe(false);
+      expect(mockGetPressConfig).toHaveBeenCalledWith("user_test123");
     });
 
     it("returns 404 for non-existent creator", async () => {

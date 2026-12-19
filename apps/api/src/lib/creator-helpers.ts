@@ -49,10 +49,11 @@ export const getContentCount = async (creatorId: string): Promise<number> => {
   return rows[0]?.count ?? 0;
 };
 
-/** Map a creator profile DB row and content count to the API response shape. */
+/** Map a creator profile DB row and content count to the API response shape, optionally including public discovery flags. */
 export const toProfileResponse = (
   profile: CreatorProfileRow,
   contentCount: number,
+  opts?: { readonly hasPressKit?: boolean },
 ): CreatorProfileResponse => {
   const urls = resolveCreatorUrls(profile);
   return {
@@ -66,6 +67,7 @@ export const toProfileResponse = (
     avatar: urls.avatar,
     banner: urls.banner,
     socialLinks: profile.socialLinks ?? [],
+    ...(opts?.hasPressKit !== undefined ? { hasPressKit: opts.hasPressKit } : {}),
     contentCount,
     status: profile.status,
     createdAt: toISO(profile.createdAt),

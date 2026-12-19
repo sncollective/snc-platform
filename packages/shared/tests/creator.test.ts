@@ -280,6 +280,15 @@ describe("CreatorProfileResponseSchema", () => {
     expect(result.contentCount).toBe(5);
   });
 
+  it("accepts an optional hasPressKit flag", () => {
+    const result = CreatorProfileResponseSchema.parse({
+      ...VALID_CREATOR_PROFILE,
+      hasPressKit: true,
+    });
+    expect(result.hasPressKit).toBe(true);
+    expect(CreatorProfileResponseSchema.parse(VALID_CREATOR_PROFILE).hasPressKit).toBeUndefined();
+  });
+
   it("accepts null for all nullable fields", () => {
     const result = CreatorProfileResponseSchema.parse({
       ...VALID_CREATOR_PROFILE,

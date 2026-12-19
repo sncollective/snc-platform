@@ -17,7 +17,7 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 const {
   mockUseLoaderData, mockUseSession, mockFetchApiServer,
   mockSendVerificationOtp, mockSendVerificationEmail, mockSignInEmailOtp, mockUpdateUser,
-  mockApiMutate, mockHandleCheckout,
+  mockApiGet, mockApiMutate, mockHandleCheckout,
 } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
   mockUseSession: vi.fn(),
@@ -26,6 +26,7 @@ const {
   mockSendVerificationEmail: vi.fn(),
   mockSignInEmailOtp: vi.fn(),
   mockUpdateUser: vi.fn(),
+  mockApiGet: vi.fn(),
   mockApiMutate: vi.fn(),
   mockHandleCheckout: vi.fn(),
 }));
@@ -42,7 +43,10 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
     updateUser: mockUpdateUser,
   },
 }));
-vi.mock("../../../src/lib/fetch-utils.js", () => ({ apiMutate: mockApiMutate }));
+vi.mock("../../../src/lib/fetch-utils.js", () => ({
+  apiGet: mockApiGet,
+  apiMutate: mockApiMutate,
+}));
 vi.mock("../../../src/lib/api-server.js", () => ({ fetchApiServer: mockFetchApiServer }));
 vi.mock("../../../src/hooks/use-checkout.js", () => ({
   useCheckout: () => ({ checkoutLoading: false, handleCheckout: mockHandleCheckout }),
@@ -78,6 +82,7 @@ beforeEach(() => {
   mockSendVerificationEmail.mockResolvedValue({ error: null });
   mockSignInEmailOtp.mockResolvedValue({ error: null });
   mockUpdateUser.mockResolvedValue({});
+  mockApiGet.mockResolvedValue({ isFollowing: false, followerCount: 10 });
   mockApiMutate.mockResolvedValue({ ok: true });
   vi.stubEnv("VITE_SITE_URL", "https://snc.example");
 });
@@ -159,6 +164,13 @@ describe("Join flow", () => {
     expect(avatar).toHaveAttribute("decoding", "async");
   });
 
+  it("does not request follow status for an anonymous visitor", () => {
+    render(<JoinPage />);
+
+    expect(screen.getByLabelText("Email")).toBeInTheDocument();
+    expect(mockApiGet).not.toHaveBeenCalled();
+  });
+
   it("anonymous happy path: capture → code → welcome (one OTP email, no others)", async () => {
     render(<JoinPage />);
 
@@ -202,14 +214,19 @@ describe("Join flow", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeDisabled();
   });
 
-  it("authed visitor short-circuits to one-tap follow with exact consent copy", async () => {
-    mockUseSession.mockReturnValue({ data: { user: { id: "u1" } }, isPending: false });
+  it("authed verified non-follower short-circuits to one-tap follow with exact consent copy", async () => {
+    mockUseSession.mockReturnValue({
+      data: { user: { id: "u1", emailVerified: true } },
+      isPending: false,
+    });
     render(<JoinPage />);
 
     const consentText = CONSENT_TEXT_REGISTRY[CURRENT_JOIN_CONSENT_TEXT_VERSION];
     const expectedCopy =
       `${consentText.beforePrivacyPolicyLink}${consentText.privacyPolicyLinkText}${consentText.afterPrivacyPolicyLink}`;
-    const followButton = screen.getByRole("button", { name: /Follow The Band/ });
+    const followButton = await screen.findByRole("button", { name: /Follow The Band/ });
+    expect(mockApiGet).toHaveBeenCalledWith("/api/creators/c1/follow");
+    expect(screen.queryByText("You're already following The Band.")).not.toBeInTheDocument();
     const describedById = followButton.getAttribute("aria-describedby");
     expect(describedById).toBe("authed-join-consent");
     expect(document.getElementById(describedById!)?.textContent).toBe(expectedCopy);
@@ -231,6 +248,43 @@ describe("Join flow", () => {
     expect(mockSendVerificationOtp).not.toHaveBeenCalled();
   });
 
+  it("shows a returning follower their current state with preference and profile actions", async () => {
+    mockUseSession.mockReturnValue({
+      data: { user: { id: "u1", emailVerified: true } },
+      isPending: false,
+    });
+    mockApiGet.mockResolvedValue({ isFollowing: true, followerCount: 10 });
+    render(<JoinPage />);
+
+    expect(await screen.findByText("You're already following The Band.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Follow The Band" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View The Band's profile" })).toHaveAttribute(
+      "href",
+      "/creators/band",
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Update notification preferences" }));
+    expect(await screen.findByRole("button", { name: "Save & continue" })).toBeInTheDocument();
+  });
+
+  it("keeps the follow CTA hidden while follow status is loading", () => {
+    mockUseSession.mockReturnValue({ data: { user: { id: "u1" } }, isPending: false });
+    mockApiGet.mockReturnValue(new Promise(() => {}));
+    render(<JoinPage />);
+
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Follow The Band" })).not.toBeInTheDocument();
+  });
+
+  it("shows the one-tap follow flow when follow status cannot be loaded", async () => {
+    mockUseSession.mockReturnValue({ data: { user: { id: "u1" } }, isPending: false });
+    mockApiGet.mockRejectedValue(new Error("Unavailable"));
+    render(<JoinPage />);
+
+    expect(await screen.findByRole("button", { name: "Follow The Band" })).toBeInTheDocument();
+    expect(screen.queryByText("You're already following The Band.")).not.toBeInTheDocument();
+  });
+
   it("logged-in session resolving AFTER mount shows the one-tap path (not a dead-end)", async () => {
     // The bug: useSession starts pending/null on the client and resolves post-mount.
     // Seeding step from the initial isLoggedIn left a logged-in fan stranded.
@@ -242,7 +296,7 @@ describe("Join flow", () => {
     mockUseSession.mockReturnValue({ data: { user: { id: "u1" } }, isPending: false });
     rerender(<JoinPage />);
 
-    expect(screen.getByRole("button", { name: /Follow The Band/ })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Follow The Band/ })).toBeInTheDocument();
     expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   });
 
@@ -253,7 +307,7 @@ describe("Join flow", () => {
     );
     render(<JoinPage />);
 
-    await userEvent.click(screen.getByRole("button", { name: /Follow The Band/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Follow The Band/ }));
     // preferences step
     await userEvent.click(await screen.findByRole("button", { name: "Save & continue" }));
     // both flags off → skip explainer straight to done
@@ -278,7 +332,7 @@ describe("Join flow", () => {
     });
     render(<JoinPage />);
 
-    expect(screen.getByRole("alert")).toHaveTextContent(/Verify fan@example\.com before following The Band/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Verify fan@example\.com before following The Band/);
     expect(screen.queryByRole("button", { name: /Follow The Band/ })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Resend verification email" }));
@@ -300,7 +354,7 @@ describe("Join flow", () => {
     mockApiMutate.mockRejectedValueOnce(new ApiServerError("Email not verified", 403));
     render(<JoinPage />);
 
-    await userEvent.click(screen.getByRole("button", { name: /Follow The Band/ }));
+    await userEvent.click(await screen.findByRole("button", { name: /Follow The Band/ }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/Verify fan@example\.com before following The Band/);
     expect(screen.queryByText(/Couldn't follow/)).not.toBeInTheDocument();

@@ -120,6 +120,16 @@ export function CreatorHeader({
           </Link>
         )}
 
+        {creator.hasPressKit === true && (
+          <Link
+            to="/creators/$creatorId/press"
+            params={{ creatorId: creator.handle ?? creator.id }}
+            className={styles.pressKitLink}
+          >
+            Press Kit
+          </Link>
+        )}
+
         {/* Subscribe Action */}
         {plans && plans.length > 0 && isSubscribed && (
           <button

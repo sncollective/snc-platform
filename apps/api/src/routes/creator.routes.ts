@@ -21,6 +21,7 @@ import { ERROR_400, ERROR_401, ERROR_403, ERROR_404 } from "../lib/openapi-error
 import { buildCursorCondition, buildPaginatedResponse, decodeCursor } from "../lib/cursor.js";
 import { requireCreatorPermission, getCreatorMemberships } from "../services/creator-team.js";
 import { findCreatorChannelId } from "../services/channels.js";
+import { getPressConfig } from "../services/press.js";
 import { generateUniqueSlug } from "../services/slug.js";
 import {
   batchGetContentCounts,
@@ -185,8 +186,14 @@ creatorRoutes.get(
       throw new NotFoundError("Creator not found");
     }
 
-    const contentCount = await getContentCount(profile.id);
-    const response = toProfileResponse(profile, contentCount);
+    const [contentCount, pressConfig] = await Promise.all([
+      getContentCount(profile.id),
+      getPressConfig(profile.id),
+    ]);
+    if (!pressConfig.ok) throw pressConfig.error;
+    const response = toProfileResponse(profile, contentCount, {
+      hasPressKit: pressConfig.value.enabled,
+    });
     return c.json(response);
   },
 );

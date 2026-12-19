@@ -1,5 +1,5 @@
-import { createFileRoute, notFound } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import type React from "react";
 
 import {
@@ -14,7 +14,7 @@ import { fetchApiServer } from "../../lib/api-server.js";
 import { authClient } from "../../lib/auth-client.js";
 import { useSession } from "../../lib/auth.js";
 import { isApiServerError } from "../../lib/errors.js";
-import { apiMutate } from "../../lib/fetch-utils.js";
+import { apiGet, apiMutate } from "../../lib/fetch-utils.js";
 import { useCheckout } from "../../hooks/use-checkout.js";
 import styles from "./join.module.css";
 
@@ -68,6 +68,11 @@ export const Route = createFileRoute("/join/$handle")({
 
 type Step = "capture" | "code" | "welcome" | "preferences" | "explainer" | "done";
 
+type FollowStatus = {
+  readonly key: string;
+  readonly isFollowing: boolean;
+};
+
 function JoinPage(): React.ReactElement {
   const payload = Route.useLoaderData();
   const session = useSession();
@@ -90,6 +95,7 @@ function JoinPage(): React.ReactElement {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsVerification, setNeedsVerification] = useState(false);
+  const [followStatus, setFollowStatus] = useState<FollowStatus | null>(null);
   const [resendBusy, setResendBusy] = useState(false);
   const [resendSent, setResendSent] = useState(false);
   const [resendError, setResendError] = useState<string | null>(null);
@@ -97,6 +103,40 @@ function JoinPage(): React.ReactElement {
   const { creator, config } = payload;
   const emailUnverified = sessionUser?.emailVerified === false || needsVerification;
   const sessionEmail = typeof sessionUser?.email === "string" ? sessionUser.email : null;
+
+  // At entry (step hasn't advanced), the path is render-derived from the live
+  // session state — never from a stale initial useState.
+  const atEntry = step === "capture";
+  const followStatusKey = atEntry && !sessionPending && isLoggedIn
+    ? `${creator.id}:${sessionUser?.id ?? ""}`
+    : null;
+  const followStatusLoading = followStatusKey !== null && followStatus?.key !== followStatusKey;
+  const isFollowing = followStatusKey !== null &&
+    followStatus?.key === followStatusKey &&
+    followStatus.isFollowing;
+
+  useEffect(() => {
+    if (followStatusKey === null) return;
+
+    let cancelled = false;
+    const loadFollowStatus = async (): Promise<void> => {
+      try {
+        const status = await apiGet<{ isFollowing: boolean }>(
+          `/api/creators/${creator.id}/follow`,
+        );
+        if (!cancelled) {
+          setFollowStatus({ key: followStatusKey, isFollowing: status.isFollowing });
+        }
+      } catch {
+        if (!cancelled) setFollowStatus({ key: followStatusKey, isFollowing: false });
+      }
+    };
+
+    void loadFollowStatus();
+    return () => {
+      cancelled = true;
+    };
+  }, [creator.id, followStatusKey]);
 
   // The follow + consent server action.
   const completeJoin = async (): Promise<void> => {
@@ -198,17 +238,25 @@ function JoinPage(): React.ReactElement {
     setStep(config.showSncExplainer || config.showSubscribeCta ? "explainer" : "done");
   };
 
-  // At entry (step hasn't advanced), the path is render-derived from the live
-  // session state — never from a stale initial useState.
-  const atEntry = step === "capture";
-
   return (
     <main className={styles.page}>
       <BandHeader creator={creator} />
 
       {atEntry && sessionPending && <p className={styles.lead}>Loading…</p>}
 
-      {atEntry && !sessionPending && isLoggedIn && (
+      {atEntry && !sessionPending && isLoggedIn && followStatusLoading && (
+        <p className={styles.lead}>Loading…</p>
+      )}
+
+      {atEntry && !sessionPending && isLoggedIn && !followStatusLoading && isFollowing && (
+        <AlreadyFollowingStep
+          displayName={creator.displayName}
+          profileSlug={creator.handle ?? creator.id}
+          onUpdatePreferences={() => setStep("preferences")}
+        />
+      )}
+
+      {atEntry && !sessionPending && isLoggedIn && !followStatusLoading && !isFollowing && (
         <AuthedJoinStep
           displayName={creator.displayName}
           busy={busy}
@@ -338,6 +386,32 @@ function CodeStep({
       </button>
       {error && <p className={styles.error}>{error}</p>}
     </form>
+  );
+}
+
+function AlreadyFollowingStep({
+  displayName,
+  profileSlug,
+  onUpdatePreferences,
+}: {
+  readonly displayName: string;
+  readonly profileSlug: string;
+  readonly onUpdatePreferences: () => void;
+}): React.ReactElement {
+  return (
+    <div className={styles.step}>
+      <p className={styles.lead}>You're already following {displayName}.</p>
+      <button type="button" className={styles.submit} onClick={onUpdatePreferences}>
+        Update notification preferences
+      </button>
+      <Link
+        to="/creators/$creatorId"
+        params={{ creatorId: profileSlug }}
+        className={styles.profileLink}
+      >
+        View {displayName}'s profile
+      </Link>
+    </div>
   );
 }
 
