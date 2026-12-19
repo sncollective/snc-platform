@@ -480,6 +480,10 @@ subject = { item_pins = "artifacts" }
 context = []
 round_limit = 3
 
+[workflows.research.fields.artifacts]
+cardinality = "many"
+order = "unordered"
+
 [workflows.research.fields.kind]
 cardinality = "one"
 order = "hierarchical"
@@ -620,6 +624,10 @@ briefs = ["ux-signoff"]
 subject = { sections = ["Mockups"], item_pins = "mockups" }
 context = ["parent", "descendants", "work-report", "previous-review"]
 
+[workflows.ux.fields.mockups]
+cardinality = "many"
+order = "unordered"
+
 [workflows.ux.fields.kind]
 cardinality = "one"
 order = "unordered"
@@ -678,6 +686,10 @@ stage = "auditing"
 subject = { sections = ["Charter", "Findings"], item_pins = "stories" }
 command = "awk -f \"$NEXTUP_ROOT/checks/validate-qa-findings.awk\""
 time_limit = 60
+
+[workflows.qa.fields.stories]
+cardinality = "many"
+order = "unordered"
 
 [workflows.qa.fields.kind]
 cardinality = "one"

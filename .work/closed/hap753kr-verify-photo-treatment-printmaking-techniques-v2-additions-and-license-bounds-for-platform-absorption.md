@@ -2,12 +2,12 @@
 id: "hap753kr-verify-photo-treatment-printmaking-techniques-v2-additions-and-license-bounds-for-platform-absorption"
 title: "Verify photo-treatment printmaking techniques, v2 additions, and license bounds for platform absorption"
 created: "2026-12-16T16:59:03Z"
-updated: "2026-12-16T17:35:35Z"
+updated: "2026-12-19T05:34:50Z"
 workflow: "research"
 stage: "done"
 rigor: "standard"
 kind: "study"
-artifacts: ".research/studies/photo-treatment-pipeline-platform-absorption.md"
+artifacts: [".research/studies/photo-treatment-pipeline-platform-absorption.md"]
 ---
 ## Question
 

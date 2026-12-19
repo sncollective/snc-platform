@@ -2,11 +2,11 @@
 id: "n7r32sdg-compare-native-didder-g-mic-and-gimp-newsprint-aesthetics-against-clean-room-math-for-photo-treatments"
 title: "Compare native didder, G'MIC, and GIMP newsprint aesthetics against clean-room math for photo treatments"
 created: "2026-12-16T18:02:25Z"
-updated: "2026-12-16T20:25:39Z"
+updated: "2026-12-19T05:34:46Z"
 workflow: "ux"
 stage: "done"
 kind: "direction"
-mockups: ".mockups/photo-treatment-bakeoff"
+mockups: [".mockups/photo-treatment-bakeoff"]
 ---
 ## Intent
 
