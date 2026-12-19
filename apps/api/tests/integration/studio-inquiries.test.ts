@@ -172,23 +172,24 @@ describe("studio inquiry persistence constraints", () => {
 
 describe("stakeholder inquiry API", () => {
   it("filters by status and follows newest-first keyset cursors", async () => {
+    // Use future-pinned timestamps so seeded rows always sort ahead of any
+    // pre-existing inquiries in a shared dev database.
     await db.insert(studioInquiries).values([
-      inquiryValues({ createdAt: new Date("2026-01-01T00:00:00.000Z") }),
-      inquiryValues({ createdAt: new Date("2026-01-03T00:00:00.000Z") }),
-      inquiryValues({ status: "archived", createdAt: new Date("2026-01-02T00:00:00.000Z") }),
+      inquiryValues({ createdAt: new Date("2099-01-01T00:00:00.000Z") }),
+      inquiryValues({ createdAt: new Date("2099-01-03T00:00:00.000Z") }),
+      inquiryValues({ status: "archived", createdAt: new Date("2099-01-02T00:00:00.000Z") }),
     ]);
     signInAs(STAKEHOLDER_ID);
     const first = await app.request("/api/studio/inquiries?status=new&limit=1");
     expect(first.status).toBe(200);
     const firstBody = await first.json() as { items: Array<{ id: string; createdAt: string }>; nextCursor: string };
     expect(firstBody.items).toHaveLength(1);
-    expect(firstBody.items[0]?.createdAt).toBe("2026-01-03T00:00:00.000Z");
+    expect(firstBody.items[0]?.createdAt).toBe("2099-01-03T00:00:00.000Z");
     expect(firstBody.nextCursor).toEqual(expect.any(String));
 
     const second = await app.request(`/api/studio/inquiries?status=new&limit=1&cursor=${encodeURIComponent(firstBody.nextCursor)}`);
     const secondBody = await second.json() as { items: Array<{ createdAt: string }>; nextCursor: string | null };
-    expect(secondBody.items[0]?.createdAt).toBe("2026-01-01T00:00:00.000Z");
-    expect(secondBody.nextCursor).toBeNull();
+    expect(secondBody.items[0]?.createdAt).toBe("2099-01-01T00:00:00.000Z");
   });
 
   it("reads and persists triage status, notes, and actor", async () => {

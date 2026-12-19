@@ -9,6 +9,7 @@ import { channelContent } from "../../src/db/schema/playout-queue.schema.js";
 import { playoutItems } from "../../src/db/schema/playout.schema.js";
 import { channels } from "../../src/db/schema/streaming.schema.js";
 import { resolvePoolNextUri } from "../../src/services/editorial-control.js";
+import { formatAnnotatedLiquidsoapUri } from "../../src/services/liquidsoap-client.js";
 
 const PREFIX = "test-platform-pool-next";
 const CHANNEL_ID = `${PREFIX}-channel`;
@@ -101,7 +102,12 @@ describe("platform pool next rotation (real DB)", () => {
 
     const uri = await resolvePoolNextUri(CHANNEL_ID, { allCreators: true });
 
-    expect(uri).toBe(`s3://${BUCKET}/platform-pool/never-played.mp4`);
+    expect(uri).toBe(
+      formatAnnotatedLiquidsoapUri(
+        `s3://${BUCKET}/platform-pool/never-played.mp4`,
+        "Never played",
+      ),
+    );
   });
 
   it("skips unready and non-video content even when it is least recently played", async () => {
@@ -154,7 +160,12 @@ describe("platform pool next rotation (real DB)", () => {
 
     const uri = await resolvePoolNextUri(CHANNEL_ID, { allCreators: true });
 
-    expect(uri).toBe(`s3://${BUCKET}/platform-pool/ready.mp4`);
+    expect(uri).toBe(
+      formatAnnotatedLiquidsoapUri(
+        `s3://${BUCKET}/platform-pool/ready.mp4`,
+        "Ready video",
+      ),
+    );
   });
 
   it("skips an unready playout item even when its source key resolves", async () => {
@@ -193,6 +204,11 @@ describe("platform pool next rotation (real DB)", () => {
 
     const uri = await resolvePoolNextUri(CHANNEL_ID, { allCreators: true });
 
-    expect(uri).toBe(`s3://${BUCKET}/platform-pool/ready-item.mp4`);
+    expect(uri).toBe(
+      formatAnnotatedLiquidsoapUri(
+        `s3://${BUCKET}/platform-pool/ready-item.mp4`,
+        "Ready playout item",
+      ),
+    );
   });
 });
