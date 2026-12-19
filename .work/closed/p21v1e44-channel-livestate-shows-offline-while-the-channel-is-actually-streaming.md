@@ -2,9 +2,9 @@
 id: "p21v1e44-channel-livestate-shows-offline-while-the-channel-is-actually-streaming"
 title: "Channel liveState shows \"Offline\" while the channel is actually streaming"
 created: "2026-12-01T01:07:54Z"
-updated: "2026-12-01T07:43:11Z"
+updated: "2026-12-18T22:00:57Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["streaming","playout"]
 tags: ["bug"]
 kind: "story"

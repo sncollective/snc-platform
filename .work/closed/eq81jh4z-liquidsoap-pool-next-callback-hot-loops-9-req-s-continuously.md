@@ -2,9 +2,9 @@
 id: "eq81jh4z-liquidsoap-pool-next-callback-hot-loops-9-req-s-continuously"
 title: "Liquidsoap `pool/next` callback hot-loops (~9 req/s continuously)"
 created: "2026-12-01T01:07:54Z"
-updated: "2026-12-01T07:42:59Z"
+updated: "2026-12-18T22:00:42Z"
 workflow: "dev"
-stage: "backlog"
+stage: "withdrawn"
 domain: ["playout"]
 tags: ["bug"]
 kind: "feature"
