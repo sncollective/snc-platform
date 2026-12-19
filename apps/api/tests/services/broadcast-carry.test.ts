@@ -164,17 +164,31 @@ describe("reconcileActiveCarriedSessions", () => {
   });
 
   it("preserves a mature session when its active SRS publisher is present", async () => {
+    const staleMatureSession = {
+      ...matureSession,
+      sessionId: "session-stale",
+      creatorId: "creator-stale",
+      srsClientId: "client-stale",
+      startedAt: matureSession.startedAt,
+    };
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
       streams: [
         { publish: { active: false } },
         { publish: { active: true, cid: "client-a" } },
       ],
     })));
-    const { service } = await setupService({ selectRows: [[matureSession]] });
+    const { service } = await setupService({
+      selectRows: [[matureSession, staleMatureSession]],
+    });
 
     await expect(service.reconcileActiveCarriedSessions()).resolves.toEqual([matureSession]);
-    expect(mockCloseSession).not.toHaveBeenCalled();
-    expect(mockTeardownLiveChannel).not.toHaveBeenCalled();
+    expect(mockCloseSession).toHaveBeenCalledOnce();
+    expect(mockCloseSession).toHaveBeenCalledWith({
+      srsClientId: "client-stale",
+      callbackPayload: { reason: "reconciled_stale_carry" },
+    });
+    expect(mockTeardownLiveChannel).toHaveBeenCalledOnce();
+    expect(mockTeardownLiveChannel).toHaveBeenCalledWith("client-stale");
   });
 
   it("fails safe when an active SRS publisher has no client id", async () => {
