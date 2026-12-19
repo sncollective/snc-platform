@@ -43,6 +43,15 @@ tracked as operator tasks in `.work/`, not here.
   Yahoo to honor the one-click request. Rotating `BETTER_AUTH_SECRET` invalidates every
   unsubscribe link already sent: those recipients then see the expired-link message and are pointed
   at their notification preferences. See [docs/email.md](docs/email.md).
+- Better Auth upgraded to 1.7 with `@better-auth/oauth-provider` (additive migration
+  `0040_jazzy_zarek.sql`). Seafile OAuth users will need to re-authenticate once after deploy.
+- Optional `STUDIO_INQUIRY_EMAIL` configures the stakeholder recipient for `/studio/inquire`
+  notifications (defaults to `EMAIL_FROM` when unset).
+- Opt-in `S/NC TV` broadcast carry (migration `0041_dapper_vulture.sql`) defaults to `null`, so
+  creators stream to their own channel and simulcasts only unless selected in `/admin/playout`.
+  Creators now receive deterministic per-creator OBS stream names (`creator-<id>?key=...`); legacy
+  inactive `livestream` channel rows are reclaimed automatically on publish. See
+  [docs/streaming.md](docs/streaming.md).
 
 ### Added
 
@@ -67,6 +76,20 @@ tracked as operator tasks in `.work/`, not here.
   page's Live Dates, a new "Upcoming Shows" section on the creator profile, and the landing
   "Coming Up" list, where a Bandsintown show links to its tickets instead of offering a reminder.
   Dates are venue-local and never shift with the browser timezone.
+- S/NC Studio client interest intake (`/studio/inquire`) and stakeholder/admin triage inbox
+  (`/studio/inquiries`), linked from the main navigation and `/studio`, with abuse-hardened
+  submission, Postgres persistence (`studio_inquiries`), and optional stakeholder + submitter
+  confirmation emails.
+- Creator Photo Studio (`/creators/:handle/manage/photos`) with deterministic printmaking and
+  dithering recipes, an interactive cutout subject picker, composable raster/SVG exports, and
+  explicit Press Kit attach handoff into `PressImagePicker`.
+- Opt-in `S/NC TV` live broadcast carry: `/admin/playout` selects which creator (or none) may
+  take over the `S/NC TV` broadcast channel, backed by transactional live-carry locking,
+  fail-closed force-clear (SRS kick before unlock), and SRS stale-carry reconciliation. Public
+  creator profiles (`/creators/:handle`) now show an accessible `"Live Now"` banner when the
+  creator's channel is streaming and a `"Press Kit"` link when their Press Kit is enabled;
+  returning signed-in followers on `/join/:handle` see an already-following state with
+  notification-preference and profile links.
 
 ### Fixed
 
@@ -118,6 +141,19 @@ tracked as operator tasks in `.work/`, not here.
 - `bun run test:unit` runs every unit suite even when one fails and names the failed suites; it
   also runs the repository script tests. The dev bootstrap installs the pre-commit hooks, and the
   `platform-lint` JSDoc rule covers exported arrow functions.
+- Playout and SRS stability: hardened SRS callbacks against API rate-limit wedging, stopped the
+  `pool/next` callback hot-loop, serialized playout queue advancement while preserving
+  already-pushed soft-deleted entries, scoped platform simulcast forwarding, escaped Liquidsoap
+  annotation commas, stabilized 24/7 `/live` playback without reload flashes, surfaced honest
+  3-state airing status (`live`, `scheduled`, `offline`), and hid the unused `Programming` tab
+  from Creator Manage navigation.
+- Soft-launch QA, accessibility, and security fixes: cleared all 24 critical/high dependency
+  advisories (`bun audit --audit-level=high` exits 0), aligned logged-in `/join` and notify consent
+  copy with `consent_text_version`, preserved SSR 403/404 status and RPC error serialization,
+  removed unauthenticated 401/503 creator-profile requests, added email-verification resend on
+  `/join/:handle`, formatted notification labels/toggles, cleared initial-viewport mobile footer
+  overlap, resolved public screen audit contrast/layout findings, and mapped malformed JSON bodies
+  and 4xx `HTTPException`s to structured `400 VALIDATION_ERROR` responses instead of `500`.
 - A request that fails schema validation returns the documented error envelope, with each failing
   field's path and a message under `details`, instead of the validator library's default body that
   echoed the submitted input. Route files validate through `apps/api/src/lib/validator.ts`, and

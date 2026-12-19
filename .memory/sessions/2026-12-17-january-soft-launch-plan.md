@@ -41,5 +41,5 @@ Public website + Animal Future press kit & show dates + live-show fan capture (`
 - [ ] **Site-wide public copy pass and brand-voice QA** (`13wwh50d`, `operator/waiting`) — settle `/privacy`, `/emissions` draft wording, `/` hero, `/join/$handle` explainer, co-op terminology, `FEATURE_LABELS` contradictions, and canonical domain (`s-nc.org` vs. `snc.coop`).
 - [ ] **Prod verification: connect Animal Future Bandsintown API key and verify show sync** (`dw6y6dy6`, `operator/waiting`) — generate Animal Future's per-artist Bandsintown API key, connect under `/creators/animal-future/manage/calendar`, and verify live shows on Press, Creator profile, and Landing *Coming Up*.
 - [ ] **Prod verification: SMTP relay, invites, show OTP, and follower notifications** (`2f9mb9mq`, `operator/waiting`).
-- [ ] **UAT release/0.4.1 on Demo and ship to Production** (`k4gxetfq`, `operator/waiting`) — or roll forward into the January soft-launch release tag.
+- [ ] **UAT `release/0.5.0` on Demo and ship `v0.5.0` to Production** (`operator/waiting`, supersedes `release/0.4.1`).
 - [ ] *(Optional when studio assets are ready)* **Studio Landing Page Polish and Content Details** (`rzec0bke`, `dev/backlog`) — human-authored `/studio` marketing copy and studio photography; `/studio/inquire` already launches independently.

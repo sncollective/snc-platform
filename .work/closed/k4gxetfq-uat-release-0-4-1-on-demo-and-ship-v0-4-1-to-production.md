@@ -2,9 +2,9 @@
 id: "k4gxetfq-uat-release-0-4-1-on-demo-and-ship-v0-4-1-to-production"
 title: "UAT release/0.4.1 on Demo and ship v0.4.1 to Production"
 created: "2026-12-16T15:47:03Z"
-updated: "2026-12-16T15:47:03Z"
+updated: "2026-12-19T20:37:16Z"
 workflow: "operator"
-stage: "waiting"
+stage: "withdrawn"
 kind: "task"
 ---
 ## What
