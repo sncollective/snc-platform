@@ -19,12 +19,12 @@ test.describe("Creator-channel queued playback machine proof", () => {
   let releaseMayaLock: (() => Promise<void>) | null = null;
 
   test.beforeEach(async ({}, testInfo) => {
-    if (testInfo.project.name !== "chromium") return;
+    if (testInfo.project.name !== "chromium" && testInfo.project.name !== "chromium-playout") return;
     releaseMayaLock = await acquireMayaChannelLock("creator-channel-playback");
   });
 
   test.afterEach(async ({ request }, testInfo) => {
-    if (testInfo.project.name !== "chromium") return;
+    if (testInfo.project.name !== "chromium" && testInfo.project.name !== "chromium-playout") return;
     try {
       await resetMayaProgramming(request, {
         channelActive: false,
@@ -44,7 +44,7 @@ test.describe("Creator-channel queued playback machine proof", () => {
   }, testInfo) => {
     test.setTimeout(300_000);
     test.skip(
-      testInfo.project.name !== "chromium",
+      testInfo.project.name !== "chromium" && testInfo.project.name !== "chromium-playout",
       "Creator playback proof mutates Maya's shared queue; chromium-only avoids cross-project DB races.",
     );
 

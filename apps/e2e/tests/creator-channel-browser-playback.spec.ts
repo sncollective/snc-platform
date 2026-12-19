@@ -52,12 +52,12 @@ test.describe("Creator-channel browser playback proof (L3 hard gate)", () => {
   let releaseMayaLock: (() => Promise<void>) | null = null;
 
   test.beforeEach(async ({}, testInfo) => {
-    if (testInfo.project.name !== "chromium") return;
+    if (testInfo.project.name !== "chromium" && testInfo.project.name !== "chromium-playout") return;
     releaseMayaLock = await acquireMayaChannelLock("creator-channel-browser-playback");
   });
 
   test.afterEach(async ({ page, request }, testInfo) => {
-    if (testInfo.project.name !== "chromium") return;
+    if (testInfo.project.name !== "chromium" && testInfo.project.name !== "chromium-playout") return;
     try {
       // L4 visual-triage capture: when the browser-decode gate fails, retain a
       // focused player/video artifact so a vision-capable agent can inspect what
@@ -88,7 +88,7 @@ test.describe("Creator-channel browser playback proof (L3 hard gate)", () => {
   }, testInfo) => {
     test.setTimeout(300_000);
     test.skip(
-      testInfo.project.name !== "chromium",
+      testInfo.project.name !== "chromium" && testInfo.project.name !== "chromium-playout",
       "Browser decode proof needs a single chromium session to avoid cross-project DB races.",
     );
 

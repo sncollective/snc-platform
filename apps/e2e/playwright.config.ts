@@ -32,6 +32,18 @@ const VITE_FLAGS = Object.fromEntries(
   Object.entries(PROD_FLAGS).map(([k, v]) => [`VITE_${k}`, v]),
 );
 
+/**
+ * Specs that restart the `snc-liquidsoap` Docker container (via test-control).
+ * Container restart tears down and recreates its host veth interface, which causes
+ * Linux Chromium's NetworkChangeNotifier to abort in-flight requests in parallel
+ * workers with `net::ERR_NETWORK_CHANGED`. Run these serially after the main
+ * desktop + mobile suites complete.
+ */
+const PLAYOUT_RESTART_SPECS = [
+  "**/creator-channel-playback.spec.ts",
+  "**/creator-channel-browser-playback.spec.ts",
+];
+
 export default defineConfig({
   testDir: "./tests",
   // tests/helpers/*.test.ts are vitest-style unit tests of pure helpers,
@@ -69,12 +81,21 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
+      testIgnore: ["**/helpers/*.test.ts", ...PLAYOUT_RESTART_SPECS],
       dependencies: ["setup"],
     },
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
+      testIgnore: ["**/helpers/*.test.ts", ...PLAYOUT_RESTART_SPECS],
       dependencies: ["setup"],
+    },
+    {
+      name: "chromium-playout",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: PLAYOUT_RESTART_SPECS,
+      dependencies: ["chromium", "mobile"],
+      fullyParallel: false,
     },
   ],
 

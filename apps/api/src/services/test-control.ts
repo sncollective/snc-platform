@@ -199,7 +199,9 @@ const syncPlaybackEngine = async (
   // registered before initializing the orchestrator. Skip this when
   // deactivating: the handler is intentionally absent for an inactive channel.
   if (options.expectChannelActive) {
-    const harborReady = await waitForMayaChannelHarbor(20, 500);
+    // Allow up to 30s so repeated Docker restart backoffs during back-to-back
+    // playback proofs still finish registering Maya's harbor handler.
+    const harborReady = await waitForMayaChannelHarbor(60, 500);
     if (!harborReady) {
       return err(
         new AppError(
