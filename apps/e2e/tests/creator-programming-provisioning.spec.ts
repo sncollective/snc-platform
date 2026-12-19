@@ -130,11 +130,9 @@ test.describe("Creator Programming — first stream key provisions the channel",
         .filter({ hasText: 'Key "E2E Provisioning Key" created' }),
     ).toBeVisible();
 
-    // Return to Programming. The channel now exists, so the editorial surface
-    // renders in place of the set-up affordance.
-    await contextNav(page, testInfo, "Sam Okafor")
-      .getByRole("link", { name: "Programming" })
-      .click();
+    // Programming is intentionally absent from Creator Manage navigation, but its
+    // direct route remains provisioned and renders once the channel exists.
+    await page.goto("/creators/sam-okafor/manage/programming");
     await expect(page).toHaveURL(
       /\/creators\/sam-okafor\/manage\/programming$/,
     );

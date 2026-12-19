@@ -1,6 +1,6 @@
 # Streaming
 
-S/NC TV is an always-on broadcast channel. It plays something 24/7 — right now that's a rotation of classic films. When a creator goes live, their stream takes over the channel automatically. When they end, the channel falls back to the rotation. Viewers watch at `/live`. The channel can also be simulcast to external platforms like Twitch and YouTube.
+S/NC TV is an always-on broadcast channel. It plays scheduled playout 24/7 and carries a creator only when an admin explicitly selects that creator for the broadcast. When the carried stream ends, the channel falls back to scheduled playout. Every creator also has an independent live channel at `/live?channel=<id>`, with a Live Now link on their public profile. S/NC TV and creators can simulcast to their own external destinations such as Twitch and YouTube.
 
 ## How It Works
 
@@ -18,7 +18,7 @@ Three layers, each with one job:
 
 **Liquidsoap** decides what plays. Each channel's airing priority is its **editorial config** — an ordered set of source tiers the engine renders into a readiness fallback. S/NC TV's config is: live creator (highest priority) → its own queue → a carried playout channel (S/NC Classics) → silence. The highest-priority *ready* source wins, so a live creator preempts automatically and falls back when they stop. Its output is a single continuous RTMP stream that it pushes to SRS.
 
-**SRS** (Simple Realtime Server) is the streaming server. It receives Liquidsoap's output, serves HLS to viewers on `/live`, and forwards the stream to any configured simulcast destinations (Twitch, YouTube, etc.). It also receives incoming creator streams and routes them to Liquidsoap for the live takeover.
+**SRS** (Simple Realtime Server) is the streaming server. It receives Liquidsoap's output, serves HLS to viewers on `/live`, and forwards streams to configured simulcast destinations (Twitch, YouTube, etc.). It also receives every creator's incoming stream on a deterministic per-creator name; only the explicitly selected S/NC TV carry target is routed to Liquidsoap's live input.
 
 **The platform API** connects them. SRS calls back to the API when a stream starts, ends, or needs forwarding. The API validates stream keys, tracks sessions, manages channels, and tells SRS where to send things.
 
@@ -32,7 +32,7 @@ Three types of channels:
 
 **Playout channels** (like S/NC Classics) are content sources. Each has its own content pool and operator queue. S/NC TV carries the Classics channel as a fallback tier in its editorial config. Future themed channels (Horror, Retro, etc.) will be additional playout channels that an admin can switch between or carry.
 
-**Creator channels** are persistent. Each creator has one durable `ownership='creator'` / `role='live-ingest'` channel, lazy-provisioned by `ensureCreatorChannel` on first stream-key creation and surviving publish/unpublish cycles. It is the creator's editorial surface: even offline, a creator with `manageStreaming` drives its queue and content pool from the Programming tab on creator manage (see [creators.md](creators.md)). Going live flips `isActive`, not the channel's existence; ending the stream flips it back. While active, the creator's stream takes over S/NC TV automatically — it arrives on the broadcast live input, which is the highest-priority tier of S/NC TV's editorial config.
+**Creator channels** are persistent. Each creator has one durable `ownership='creator'` / `role='live-ingest'` channel, lazy-provisioned by `ensureCreatorChannel` on first stream-key creation and surviving publish/unpublish cycles. OBS uses `creator-<creatorId>?key=<key>`, so creators can publish simultaneously without sharing an SRS stream name. Going live activates the creator's own HLS channel and its own simulcasts, and places a Live Now banner with a channel-specific Watch live link on `/creators/:handle`; ending the stream deactivates it and restores its deterministic stream name. S/NC TV carry is off by default: only the creator selected in `/admin/playout` is also forwarded to Liquidsoap on their next connection. The provisioned creator editorial route remains available directly at `/manage/programming` for future creator-channel scheduling, but Creator Manage exposes Streaming rather than a Programming nav item (see [creators.md](creators.md)).
 
 ## Stream Flow
 
@@ -44,12 +44,11 @@ SRS serves this as HLS at `/live`. Viewers connect, see whatever's playing. No i
 
 ### Creator goes live
 
-1. A creator fills in two OBS fields: **Server** `rtmp://<server>/live` and **Stream Key** `<stream-name>?key=<stream-key>`. OBS joins them and publishes to `rtmp://<server>/live/<stream-name>?key=<stream-key>`
-2. SRS receives the stream and fires `on_publish` → the API validates the stream key (SHA256 hash lookup), opens a session, and creates a live channel
-3. SRS fires `on_forward` → the API returns Liquidsoap's RTMP input URL
-4. SRS forwards the creator's stream to Liquidsoap
-5. Liquidsoap detects the live input and switches from the current fallback source to the creator's feed
-6. S/NC TV now carries the creator's stream — including on any simulcast destinations
+1. A creator fills in two OBS fields: **Server** `rtmp://<server>/live` and **Stream Key** `creator-<creatorId>?key=<stream-key>`. OBS joins them and publishes to the creator's deterministic SRS stream name.
+2. SRS receives the stream and fires `on_publish` → the API validates the stream key (SHA256 hash lookup), opens a session, and activates the creator's persistent channel and chat room.
+3. SRS fires `on_forward` → the API always returns the creator's active simulcast destinations. It adds Liquidsoap's RTMP input only when the active broadcast's `featured_live_creator_id` matches this creator and no other open carry exists.
+4. An opted-in creator is forwarded to Liquidsoap and the open session records `carried_on_broadcast=true`. Liquidsoap detects the live input and switches from the current fallback source to that creator's feed.
+5. S/NC TV carries the opted-in creator until the stream ends; an unselected creator remains available only on their own channel and own simulcasts.
 
 ### Creator ends stream
 
@@ -59,9 +58,7 @@ SRS serves this as HLS at `/live`. Viewers connect, see whatever's playing. No i
 
 ### Simulcast
 
-SRS can forward any stream to additional RTMP destinations. For the S/NC TV playout stream, the `on_forward` callback queries the `simulcast_destinations` table and returns active RTMP URLs. SRS pushes the stream to each one.
-
-Simulcast sits on the playout output, not on individual creator streams. Whatever S/NC TV is showing is what Twitch and YouTube get. Creator takes over? They get the creator. Creator ends? Back to classics. No switching logic needed.
+SRS can forward any stream to additional RTMP destinations. For the S/NC TV playout stream, the `on_forward` callback returns active platform destinations. For a creator publish it returns that creator's active destinations, plus the Liquidsoap input only for the opted-in carry target. SRS pushes to each returned URL. Thus creators control their own simulcasts whether or not S/NC TV carries them, while the broadcast's platform destinations follow whatever S/NC TV is airing.
 
 Destinations are managed by admins at `/admin/simulcast`. Adding or removing a destination while the stream is live triggers an SRS config reload so changes take effect immediately without restarting the stream.
 
@@ -85,7 +82,7 @@ The check runs again when SRS asks for forward URLs, so a destination stored bef
 | `PATCH` without a new key | Applied as requested; the response shows an empty prefix |
 | `PATCH` with a new key | Overwrites the stored value; this is the recovery path — re-enter the credential |
 | `DELETE` | Available, no key needed |
-| SRS `on_forward` | That destination is skipped; valid siblings, and the Liquidsoap target, are still returned |
+| SRS `on_forward` | That destination is skipped; valid siblings are still returned, with the Liquidsoap target included only when this creator is the opted-in carry target |
 
 - **Key management.** `SIMULCAST_ENCRYPTION_KEY` is the encryption key: exactly 32 bytes, written as 64 hexadecimal characters or canonical base64/base64url, generated with `openssl rand -hex 32`. Any other value is refused at startup in every environment. Production refuses to start without it. Development and test derive a key from `BETTER_AUTH_SECRET` (HKDF-SHA256) and stay quiet; any other environment that runs on that derived fallback — including one with `NODE_ENV` unset, the default under node and bun — logs one `simulcast_key_fallback` warning at startup. Set the dedicated key on every deployed environment: it is not coupled to the auth secret, so the two can be rotated independently.
 - **Rotation and loss.** The format has one key and no key ring. Replacing `SIMULCAST_ENCRYPTION_KEY` makes every stored destination unreadable until a deliberate decrypt-with-old, re-encrypt-with-new procedure has run; changing the variable is not rotation. Back the key up with the same care as the database: without it, each destination must have its credential re-entered by hand, and until then it shows an empty prefix and is not forwarded.
@@ -103,7 +100,9 @@ Roll out in this order: store the key in the Forgejo repository secret and the t
 
 ## Playout Administration
 
-Admins manage playout content at `/admin/playout`. Two concepts:
+Admins manage playout content and S/NC TV's opt-in carry at `/admin/playout`. The Featured live creator selector defaults to None (own channel only). A selection applies on that creator's next connection; selecting an already-live but unfeatured creator does not mark it as carried and leaves the selector editable. An open `carried_on_broadcast` session locks the selector and identifies the carried creator even if the selection has since been cleared by deactivation or archiving. Mature stale sessions are reconciled against SRS publisher presence, with a 15-second startup grace window. Force clear carry first requires SRS to confirm each conflicting publisher disconnected (`code` 0 or 2049, or HTTP 404); any other code, malformed response, timeout, or unavailable configuration leaves both the selection and carry markers unchanged for retry. Only confirmed disconnection clears the markers and selection.
+
+Two playout concepts:
 
 **The content pool** is the background rotation for a channel — a curated set of playable items. Liquidsoap's generated pool source asks the API for the next item with `GET /api/playout/channels/:channelId/pool/next` and an `Authorization: Bearer …` header; the API selects from `channel_content` in least-recently-played order, updates play stats, and returns the S3 URI to play. There is no M3U playlist reload path.
 
@@ -125,7 +124,7 @@ Admins can also skip the current track, which advances the active generated sour
 
 ### Creator editorial surface
 
-The queue + content-pool + control surface admins use at `/admin/playout` is the **same surface** creators use for their own channel, at the Programming tab on creator manage. There is one editorial surface (`<EditorialSurface>`), mounted at two points, and one backend logic path behind two gates:
+The queue + content-pool + control surface admins use at `/admin/playout` is the **same surface** available at the direct creator route `/creators/:handle/manage/programming`. Creator Manage intentionally links to Streaming, not Programming, while creator-channel scheduling remains future-facing. There is one editorial surface (`<EditorialSurface>`), mounted at two points, and one backend logic path behind two gates:
 
 - **Admin mount** keeps the full surface: all-channel tabs, channel create/delete, broadcast banner, engine-restart. Gated by `requireRole("admin")` on the `/api/playout/*` routes.
 - **Creator mount** is the surface minus those admin-only capabilities — queue, content pool (auto-scoped to the creator's own content), and manual/auto control for the creator's single persistent channel. Gated by `requireCreatorChannelPermission("manageStreaming")` on the `/api/creator/playout/*` routes, which loads the channel, asserts it is the creator's own `live-ingest` channel, and delegates to the per-creator permission check (owner-only; see [creators.md](creators.md)).
@@ -152,7 +151,7 @@ The queue is a `request.queue` that accepts items pushed via Harbor HTTP; when e
 live creator > snc-tv queue > S/NC Classics (carried) > silence
 ```
 
-This is S/NC TV's editorial config rendered as a fallback chain. Live creator input comes via RTMP on port 1936 (the broadcast live tier) — when a creator stream arrives it takes over automatically as the highest-priority ready source. The S/NC TV queue lets admins push items directly to the broadcast channel. When nothing is live or queued, it carries whatever S/NC Classics is playing (a `channel-as-source` tier). A small telemetry hook posts each source switch to the API so the live-state view stays current.
+This is S/NC TV's editorial config rendered as a fallback chain. Live creator input comes via RTMP on port 1936 (the broadcast live tier) — when the opted-in creator's forwarded stream arrives it becomes the highest-priority ready source. The S/NC TV queue lets admins push items directly to the broadcast channel. When nothing is live or queued, it carries whatever S/NC Classics is playing (a `channel-as-source` tier). A small telemetry hook posts each source switch to the API so the live-state view stays current.
 
 Both channels encode to H.264/AAC (2500k video, 256k audio, ultrafast preset) and push RTMP to SRS. The 50-frame GOP at Liquidsoap's 25 fps frame clock aligns keyframes with SRS's two-second HLS fragments; a 30-second HLS window keeps enough segments available for the player's live-edge buffer. The playout stream key (`PLAYOUT_STREAM_KEY` env var) authenticates the connection. RTMP outputs use a five-second reconnect delay so an SRS or API interruption does not produce a publish retry storm.
 
@@ -236,7 +235,7 @@ SRS calls back to the platform API on three events:
 |----------|---------|-------------------|
 | `on_publish` | Stream starts | Validates stream key, opens session, creates live channel |
 | `on_unpublish` | Stream ends | Closes session, deactivates live channel |
-| `on_forward` | Stream needs forwarding | Returns RTMP destination URLs (Liquidsoap plus creator destinations for creator streams; platform destinations only for the broadcast channel) |
+| `on_forward` | Stream needs forwarding | Returns creator destinations for every creator stream, adding Liquidsoap only for the opted-in carry target when no other carry is open; returns platform destinations for the broadcast channel |
 
 Each callback URL in `srs.conf` carries `?secret=<SRS_CALLBACK_SECRET>`. The API compares the value in constant time before rate limiting and answers 403 when it is missing or wrong. Valid authenticated SRS callbacks bypass the per-IP limiter, preventing publisher retries from keeping their own limiter bucket saturated; unauthenticated and bad-secret requests remain limited. The secret is optional only in development, where startup logs a warning and callbacks pass through the limiter without authentication. Under any other `NODE_ENV`, including an unset one, the API refuses to start unless `SRS_CALLBACK_SECRET` is set to at least 32 characters.
 
@@ -249,7 +248,7 @@ Creators generate stream keys from their manage page. The raw key is shown once 
 The one-time banner after creation never puts the key inside a URL. It shows the OBS **Server** value, `rtmp://stream.s-nc.tv/live`, on its own, and the OBS **Stream Key** field as a fixed mask with three buttons:
 
 - **Copy Server URL** copies exactly `rtmp://stream.s-nc.tv/live`.
-- **Copy OBS Stream Key** copies `livestream?key=<key>` — the value OBS needs in its Stream Key field. A bare key there does not work: SRS passes the query string to the API, whose `on_publish` reads the key from `?key=`.
+- **Copy OBS Stream Key** copies `creator-<creatorId>?key=<key>` — the creator-specific value OBS needs in its Stream Key field. A bare key there does not work: SRS passes the query string to the API, whose `on_publish` reads the key from `?key=`. Existing `livestream?key=<key>` configurations remain valid for one publisher at a time; deactivation restores the deterministic name and activation reclaims an inactive legacy holder.
 - **Copy raw key** copies only the key, for other software.
 
 A **Reveal** / **Hide** toggle shows the OBS stream key on request; copying never reveals anything, and a failed clipboard copy leaves the mask in place. A screenshot or screen share right after creating a key therefore shows no credential. The active and revoked key lists show only each key's stored prefix.

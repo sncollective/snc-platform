@@ -10,6 +10,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { FakeEventSource } from "../../../helpers/fake-event-source.js";
 import userEvent from "@testing-library/user-event";
 import type {
+  BroadcastFeaturedLiveCreatorResponse,
   ChannelListResponse,
   ChannelQueueStatus,
   ChannelContent,
@@ -97,6 +98,9 @@ const {
   mockDeleteChannel,
   mockStartUpload,
   mockCreatePlayoutItem,
+  mockFetchBroadcastFeaturedLiveCreator,
+  mockUpdateBroadcastFeaturedLiveCreator,
+  mockToastError,
 } = vi.hoisted(() => ({
   mockFetchChannelQueue: vi.fn(),
   mockFetchChannelContent: vi.fn(),
@@ -110,6 +114,9 @@ const {
   mockDeleteChannel: vi.fn(),
   mockStartUpload: vi.fn(),
   mockCreatePlayoutItem: vi.fn(),
+  mockFetchBroadcastFeaturedLiveCreator: vi.fn(),
+  mockUpdateBroadcastFeaturedLiveCreator: vi.fn(),
+  mockToastError: vi.fn(),
 }));
 
 const mockUseLoaderData = vi.hoisted(() => vi.fn());
@@ -140,6 +147,17 @@ vi.mock("../../../../src/lib/playout-channels.js", () => ({
   searchAvailableContent: mockSearchAvailableContent,
   createChannel: mockCreateChannel,
   deleteChannel: mockDeleteChannel,
+  fetchBroadcastFeaturedLiveCreator: mockFetchBroadcastFeaturedLiveCreator,
+  updateBroadcastFeaturedLiveCreator: mockUpdateBroadcastFeaturedLiveCreator,
+}));
+
+vi.mock("../../../../src/components/ui/toast.js", () => ({
+  toaster: {
+    success: vi.fn(),
+    info: vi.fn(),
+    warning: vi.fn(),
+    error: mockToastError,
+  },
 }));
 
 vi.mock("../../../../src/lib/playout.js", () => ({
@@ -166,10 +184,26 @@ const PlayoutPage = extractRouteComponent(
 
 // ── Lifecycle ──
 
+const FEATURED_STATE: BroadcastFeaturedLiveCreatorResponse = {
+  featuredLiveCreatorId: null,
+  isFeaturedCreatorLive: false,
+  carriedCreator: null,
+  creators: [
+    { id: "creator-1", displayName: "Maya Chen", handle: "maya" },
+    { id: "creator-2", displayName: "No Handle", handle: null },
+  ],
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   const playoutChannel = makeMockPlayoutChannel();
-  mockUseLoaderData.mockReturnValue({ allChannels: [playoutChannel], playoutChannels: [playoutChannel] });
+  mockUseLoaderData.mockReturnValue({
+    allChannels: [playoutChannel],
+    playoutChannels: [playoutChannel],
+    featuredLiveCreator: FEATURED_STATE,
+  });
+  mockFetchBroadcastFeaturedLiveCreator.mockResolvedValue(FEATURED_STATE);
+  mockUpdateBroadcastFeaturedLiveCreator.mockResolvedValue(FEATURED_STATE);
   mockFetchChannelQueue.mockResolvedValue(makeMockQueueStatus());
   mockFetchChannelContent.mockResolvedValue({ items: [makeMockChannelContent()] });
   mockSkipChannelTrack.mockResolvedValue(undefined);
@@ -588,11 +622,117 @@ describe("queue section", () => {
 });
 
 describe("BroadcastStatus", () => {
+  const broadcast = makeMockPlayoutChannel({
+    id: "broadcast-1",
+    name: "S/NC TV",
+    role: "broadcast",
+    hlsUrl: "https://srs.test/snc-tv.m3u8",
+    liveState: "scheduled-playout",
+  });
+  const playout = makeMockPlayoutChannel();
+
+  const renderBroadcast = (featured: BroadcastFeaturedLiveCreatorResponse) => {
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [broadcast, playout],
+      playoutChannels: [playout],
+      featuredLiveCreator: featured,
+    });
+    render(<PlayoutPage />);
+  };
+
   it("renders nothing when there are no broadcast channels", () => {
-    // No broadcast channel in playoutChannels — BroadcastStatus gets the full list
     mockUseLoaderData.mockReturnValue({ allChannels: [], playoutChannels: [] });
     render(<PlayoutPage />);
     expect(screen.queryByText("S/NC TV")).not.toBeInTheDocument();
+  });
+
+  it("offers None and every active creator with an accessible label", () => {
+    renderBroadcast(FEATURED_STATE);
+
+    const select = screen.getByRole("combobox", { name: "Featured live creator (S/NC TV carry)" });
+    expect(select).toHaveValue("");
+    expect(within(select).getByRole("option", { name: "None (own channel only)" })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: "Maya Chen (@maya)" })).toBeInTheDocument();
+    expect(within(select).getByRole("option", { name: "No Handle" })).toBeInTheDocument();
+  });
+
+  it("persists a selected creator through PATCH", async () => {
+    const user = userEvent.setup();
+    mockUpdateBroadcastFeaturedLiveCreator.mockResolvedValue({
+      ...FEATURED_STATE,
+      featuredLiveCreatorId: "creator-1",
+    });
+    renderBroadcast(FEATURED_STATE);
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Featured live creator (S/NC TV carry)" }),
+      "creator-1",
+    );
+
+    await waitFor(() => {
+      expect(mockUpdateBroadcastFeaturedLiveCreator).toHaveBeenCalledWith("creator-1", undefined);
+    });
+    expect(screen.getByRole("combobox", { name: "Featured live creator (S/NC TV carry)" })).toHaveValue("creator-1");
+  });
+
+  it("locks and names the open carried creator even when the selection is null", () => {
+    const carriedBroadcast = { ...broadcast, liveState: "live-creator" as const };
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [
+        carriedBroadcast,
+        makeMockPlayoutChannel({
+          id: "unrelated-live",
+          role: "live-ingest",
+          ownership: "creator",
+          creator: {
+            id: "creator-wrong",
+            displayName: "Wrong Creator",
+            handle: "wrong",
+            avatarUrl: null,
+            avatar: null,
+          },
+        }),
+        playout,
+      ],
+      playoutChannels: [playout],
+      featuredLiveCreator: {
+        ...FEATURED_STATE,
+        featuredLiveCreatorId: null,
+        isFeaturedCreatorLive: true,
+        carriedCreator: { id: "creator-archived", displayName: "Archived Alex", handle: "alex" },
+      },
+    });
+    render(<PlayoutPage />);
+
+    expect(screen.getByRole("combobox", { name: "Featured live creator (S/NC TV carry)" })).toBeDisabled();
+    expect(screen.getByText("Carry selection is locked while Archived Alex is live on S/NC TV.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Force clear carry" })).toBeInTheDocument();
+    expect(screen.getByText("Live:").parentElement).toHaveTextContent("Archived Alex");
+    expect(screen.queryByText("Wrong Creator")).not.toBeInTheDocument();
+  });
+
+  it("surfaces a 502 kick failure and preserves the lock for retry", async () => {
+    const user = userEvent.setup();
+    mockUpdateBroadcastFeaturedLiveCreator.mockRejectedValue(new Error("SRS kick failed; retry"));
+    renderBroadcast({
+      ...FEATURED_STATE,
+      isFeaturedCreatorLive: true,
+      carriedCreator: { id: "creator-1", displayName: "Maya Chen", handle: "maya" },
+    });
+
+    await user.click(screen.getByRole("button", { name: "Force clear carry" }));
+    const dialog = await screen.findByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Force clear carry" }));
+
+    await waitFor(() => {
+      expect(mockUpdateBroadcastFeaturedLiveCreator).toHaveBeenCalledWith(null, { force: true });
+      expect(mockToastError).toHaveBeenCalledWith(expect.objectContaining({
+        title: "Failed to force clear carry",
+        description: "SRS kick failed; retry",
+      }));
+    });
+    expect(screen.getByRole("combobox", { name: "Featured live creator (S/NC TV carry)" })).toBeDisabled();
+    expect(screen.getByText("Carry selection is locked while Maya Chen is live on S/NC TV.")).toBeInTheDocument();
   });
 });
 

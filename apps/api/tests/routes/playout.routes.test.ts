@@ -10,8 +10,17 @@ const mockCreatePlayoutItem = vi.fn();
 const mockUpdatePlayoutItem = vi.fn();
 const mockDeletePlayoutItem = vi.fn();
 const mockRetryPlayoutIngest = vi.fn();
+const mockGetBroadcastFeaturedLiveCreator = vi.fn();
+const mockSetBroadcastFeaturedLiveCreator = vi.fn();
 
 // ── Fixtures ──
+
+const FEATURED_CREATOR_STATE = {
+  featuredLiveCreatorId: null,
+  isFeaturedCreatorLive: false,
+  carriedCreator: null,
+  creators: [{ id: "creator-1", displayName: "Maya Chen", handle: "maya" }],
+};
 
 const makePlayoutItem = (overrides: Record<string, unknown> = {}) => ({
   id: "item-1",
@@ -46,6 +55,10 @@ const ctx = setupRouteTest({
       deletePlayoutItem: mockDeletePlayoutItem,
       retryPlayoutIngest: mockRetryPlayoutIngest,
     }));
+    vi.doMock("../../src/services/broadcast-carry.js", () => ({
+      getBroadcastFeaturedLiveCreator: mockGetBroadcastFeaturedLiveCreator,
+      setBroadcastFeaturedLiveCreator: mockSetBroadcastFeaturedLiveCreator,
+    }));
   },
   mountRoute: async (app) => {
     const { playoutRoutes } = await import("../../src/routes/playout.routes.js");
@@ -58,12 +71,78 @@ const ctx = setupRouteTest({
     mockUpdatePlayoutItem.mockResolvedValue({ ok: true, value: makePlayoutItem() });
     mockDeletePlayoutItem.mockResolvedValue({ ok: true, value: undefined });
     mockRetryPlayoutIngest.mockResolvedValue({ ok: true, value: undefined });
+    mockGetBroadcastFeaturedLiveCreator.mockResolvedValue(FEATURED_CREATOR_STATE);
+    mockSetBroadcastFeaturedLiveCreator.mockResolvedValue({ ok: true, value: FEATURED_CREATOR_STATE });
   },
 });
 
 // ── Tests ──
 
 describe("playout routes", () => {
+  describe("broadcast featured-live-creator routes", () => {
+    it("returns carry state for an admin", async () => {
+      const res = await ctx.app.request("/api/playout/broadcast/featured-live-creator");
+
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(FEATURED_CREATOR_STATE);
+    });
+
+    it("persists a selection through the service", async () => {
+      const res = await ctx.app.request("/api/playout/broadcast/featured-live-creator", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ creatorId: "creator-1" }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockSetBroadcastFeaturedLiveCreator).toHaveBeenCalledWith("creator-1", undefined);
+    });
+
+    it("passes force when the admin confirms a carry clear", async () => {
+      const res = await ctx.app.request("/api/playout/broadcast/featured-live-creator", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ creatorId: null, force: true }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockSetBroadcastFeaturedLiveCreator).toHaveBeenCalledWith(null, { force: true });
+    });
+
+    it.each([
+      ["NOT_FOUND", 404],
+      ["VALIDATION_ERROR", 400],
+      ["FEATURED_CREATOR_LIVE", 409],
+      ["SRS_KICK_FAILED", 502],
+    ] as const)("maps %s service failures to %i", async (code, status) => {
+      const { AppError } = await import("@snc/shared");
+      mockSetBroadcastFeaturedLiveCreator.mockResolvedValue({
+        ok: false,
+        error: new AppError(code, "Carry update failed", status),
+      });
+
+      const res = await ctx.app.request("/api/playout/broadcast/featured-live-creator", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ creatorId: null }),
+      });
+
+      expect(res.status).toBe(status);
+      expect((await res.json()).error.code).toBe(code);
+    });
+
+    it("returns 401 without authentication", async () => {
+      ctx.auth.user = null;
+      ctx.auth.session = null;
+      expect((await ctx.app.request("/api/playout/broadcast/featured-live-creator")).status).toBe(401);
+    });
+
+    it("returns 403 without the admin role", async () => {
+      ctx.auth.roles = [];
+      expect((await ctx.app.request("/api/playout/broadcast/featured-live-creator")).status).toBe(403);
+    });
+  });
+
   describe("GET /api/playout/items", () => {
     it("returns items list for admin", async () => {
       const res = await ctx.app.request("/api/playout/items");

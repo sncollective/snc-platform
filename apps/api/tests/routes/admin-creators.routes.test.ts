@@ -45,6 +45,7 @@ const mockDb = {
 // ── Archive Service Mock ──
 
 const mockArchiveCreator = vi.fn();
+const mockClearFeaturedLiveCreator = vi.fn();
 
 // ── Test Setup ──
 
@@ -76,6 +77,9 @@ const ctx = setupRouteTest({
 
     vi.doMock("../../src/services/creator-lifecycle.js", () => ({
       archiveCreator: mockArchiveCreator,
+    }));
+    vi.doMock("../../src/services/broadcast-carry.js", () => ({
+      clearFeaturedLiveCreator: mockClearFeaturedLiveCreator,
     }));
   },
   mountRoute: async (app) => {
@@ -119,6 +123,7 @@ const ctx = setupRouteTest({
 
     // Archive service: no-op by default
     mockArchiveCreator.mockResolvedValue(undefined);
+    mockClearFeaturedLiveCreator.mockResolvedValue(undefined);
   },
 });
 
@@ -318,6 +323,7 @@ describe("admin creator routes", () => {
       const body = (await res.json()) as { creator: { status: string } };
       expect(body.creator.status).toBe("active");
       expect(mockArchiveCreator).not.toHaveBeenCalled();
+      expect(mockClearFeaturedLiveCreator).not.toHaveBeenCalled();
     });
 
     it("changes status from active to archived and runs cleanup", async () => {
@@ -354,6 +360,27 @@ describe("admin creator routes", () => {
       // Archive side effect was triggered
       expect(mockArchiveCreator).toHaveBeenCalledOnce();
       expect(mockArchiveCreator).toHaveBeenCalledWith(CREATOR_UUID);
+      expect(mockClearFeaturedLiveCreator).toHaveBeenCalledWith(CREATOR_UUID);
+    });
+
+    it("clears the carry selection when deactivating without archive cleanup", async () => {
+      const existing = makeMockDbCreatorProfile({ id: CREATOR_UUID, status: "active" });
+      const updated = makeMockDbCreatorProfile({ id: CREATOR_UUID, status: "inactive" });
+      mockSelectWhere.mockResolvedValueOnce([existing]);
+      mockUpdateReturning.mockResolvedValueOnce([updated]);
+      mockSelectWhere.mockReturnValueOnce(
+        chainablePromise([{ count: 0 }], { groupBy: mockGroupBy }),
+      );
+
+      const res = await ctx.app.request(`/api/admin/creators/${CREATOR_UUID}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "inactive" }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockClearFeaturedLiveCreator).toHaveBeenCalledWith(CREATOR_UUID);
+      expect(mockArchiveCreator).not.toHaveBeenCalled();
     });
 
     it("does not run archive cleanup when already archived", async () => {

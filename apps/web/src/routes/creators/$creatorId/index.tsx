@@ -7,6 +7,8 @@ import { FileText } from "lucide-react";
 import { BandsintownPublicShowsResponseSchema } from "@snc/shared";
 import type {
   BandsintownPublicShowsResponse,
+  Channel,
+  ChannelListResponse,
   ContentType,
   CreatorProfileResponse,
   FeedItem,
@@ -70,6 +72,38 @@ function CreatorDetailPage(): React.ReactElement | null {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [merchProducts, setMerchProducts] = useState<MerchProduct[]>([]);
   const [canManage, setCanManage] = useState(false);
+  const [liveChannel, setLiveChannel] = useState<Channel | null>(null);
+
+  useEffect(() => {
+    setLiveChannel(null);
+    if (creatorId === "") return;
+
+    let cancelled = false;
+    const refreshLiveChannel = async (): Promise<void> => {
+      try {
+        const status = await apiGet<ChannelListResponse>("/api/streaming/status");
+        if (cancelled) return;
+        setLiveChannel(
+          status.channels.find(
+            (channel) =>
+              channel.ownership === "creator" &&
+              channel.creator?.id === creatorId &&
+              channel.liveState === "live-creator" &&
+              channel.hlsUrl !== null,
+          ) ?? null,
+        );
+      } catch {
+        if (!cancelled) setLiveChannel(null);
+      }
+    };
+
+    void refreshLiveChannel();
+    const interval = setInterval(() => { void refreshLiveChannel(); }, 30_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [creatorId]);
 
   // Fetch supplementary data in parallel (all non-critical)
   useEffect(() => {
@@ -163,6 +197,28 @@ function CreatorDetailPage(): React.ReactElement | null {
         isSubscribed={isSubscribed}
         canManage={canManage}
       />
+
+      {liveChannel !== null && (
+        <section className={styles.liveBanner} aria-label="Live stream status">
+          <div className={styles.liveBannerStatus}>
+            <span className={styles.liveDot} aria-hidden="true" />
+            <strong className={styles.liveBadge}>Live Now</strong>
+            <span>
+              {creator.displayName} is streaming live
+              {liveChannel.viewerCount > 0
+                ? ` · ${liveChannel.viewerCount} viewer${liveChannel.viewerCount === 1 ? "" : "s"}`
+                : ""}
+            </span>
+          </div>
+          <Link
+            to="/live"
+            search={{ channel: liveChannel.id }}
+            className={styles.liveBannerCta}
+          >
+            Watch live
+          </Link>
+        </section>
+      )}
 
       {/* Content Section */}
       <section className={clsx(sectionStyles.section, styles.section)}>

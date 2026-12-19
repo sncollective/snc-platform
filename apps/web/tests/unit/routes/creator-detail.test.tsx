@@ -94,6 +94,26 @@ const { component: CreatorDetailPage, route: creatorDetailRoute } = extractRoute
 
 const NO_SHOWS = { shows: [], artistUrl: null, lastSyncedAt: null };
 
+const LIVE_CHANNEL = {
+  id: "channel-live-1",
+  name: "Alice Live",
+  ownership: "creator",
+  role: "live-ingest",
+  thumbnailUrl: null,
+  hlsUrl: "https://srs.test/creator-creator-1.m3u8",
+  viewerCount: 3,
+  creator: {
+    id: "creator-1",
+    displayName: "Alice Music",
+    handle: "alice",
+    avatarUrl: null,
+    avatar: null,
+  },
+  startedAt: "2026-01-01T00:00:00.000Z",
+  nowPlaying: null,
+  liveState: "live-creator",
+} as const;
+
 // ── Test Lifecycle ──
 
 beforeEach(() => {
@@ -106,13 +126,13 @@ beforeEach(() => {
   mockFetchMySubscriptions.mockResolvedValue([]);
   mockFetchProducts.mockResolvedValue({ items: [], nextCursor: null });
   mockFetchAuthState.mockResolvedValue({ user: { id: "user-1" }, roles: [], isPatron: false });
-  mockApiGet.mockImplementation((endpoint: string) =>
-    Promise.resolve(
-      endpoint === "/api/me/creators"
-        ? { creators: [] }
-        : { isFollowing: false, followerCount: 0 },
-    ),
-  );
+  mockApiGet.mockImplementation((endpoint: string) => {
+    if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
+    if (endpoint === "/api/streaming/status") {
+      return Promise.resolve({ channels: [], defaultChannelId: null });
+    }
+    return Promise.resolve({ isFollowing: false, followerCount: 0 });
+  });
   mockUseLoaderData.mockReturnValue(
     makeMockCreatorListItem({
       id: "creator-1",
@@ -158,6 +178,90 @@ beforeEach(() => {
 // ── Tests ──
 
 describe("CreatorDetailPage", () => {
+  it("shows an accessible Live Now banner and channel-specific watch CTA", async () => {
+    mockApiGet.mockImplementation((endpoint: string) => {
+      if (endpoint === "/api/streaming/status") {
+        return Promise.resolve({ channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
+      }
+      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
+      return Promise.resolve({ isFollowing: false, followerCount: 0 });
+    });
+
+    render(<CreatorDetailPage />);
+
+    const banner = await screen.findByRole("region", { name: "Live stream status" });
+    expect(banner).toHaveTextContent("Live Now");
+    expect(banner).toHaveTextContent("Alice Music is streaming live · 3 viewers");
+    expect(screen.getByRole("link", { name: "Watch live" })).toHaveAttribute(
+      "href",
+      "/live?channel=channel-live-1",
+    );
+  });
+
+  it.each([
+    ["offline", "offline"],
+    ["scheduled playout", "scheduled-playout"],
+    ["missing HLS", "live-creator"],
+  ] as const)("hides the live banner for %s", async (_name, liveState) => {
+    mockApiGet.mockImplementation((endpoint: string) => {
+      if (endpoint === "/api/streaming/status") {
+        return Promise.resolve({
+          channels: [{
+            ...LIVE_CHANNEL,
+            liveState,
+            hlsUrl: liveState === "live-creator" ? null : LIVE_CHANNEL.hlsUrl,
+          }],
+          defaultChannelId: null,
+        });
+      }
+      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
+      return Promise.resolve({ isFollowing: false, followerCount: 0 });
+    });
+
+    render(<CreatorDetailPage />);
+
+    await waitFor(() => expect(mockApiGet).toHaveBeenCalledWith("/api/streaming/status"));
+    expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
+  });
+
+  it("fails soft when streaming status is unavailable", async () => {
+    mockApiGet.mockImplementation((endpoint: string) => {
+      if (endpoint === "/api/streaming/status") return Promise.reject(new Error("Unavailable"));
+      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
+      return Promise.resolve({ isFollowing: false, followerCount: 0 });
+    });
+
+    render(<CreatorDetailPage />);
+
+    await waitFor(() => expect(mockApiGet).toHaveBeenCalledWith("/api/streaming/status"));
+    expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
+  });
+
+  it("resets a stale live banner immediately when the creator changes", async () => {
+    mockApiGet.mockImplementation((endpoint: string) => {
+      if (endpoint === "/api/streaming/status") {
+        return Promise.resolve({ channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
+      }
+      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
+      return Promise.resolve({ isFollowing: false, followerCount: 0 });
+    });
+    const view = render(<CreatorDetailPage />);
+    await screen.findByRole("region", { name: "Live stream status" });
+
+    mockUseLoaderData.mockReturnValue(makeMockCreatorListItem({
+      id: "creator-2",
+      displayName: "Other Creator",
+    }));
+    mockApiGet.mockImplementation((endpoint: string) => {
+      if (endpoint === "/api/streaming/status") return new Promise(() => {});
+      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
+      return Promise.resolve({ isFollowing: false, followerCount: 0 });
+    });
+    view.rerender(<CreatorDetailPage />);
+
+    expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
+  });
+
   it("renders creator header with display name", async () => {
     render(<CreatorDetailPage />);
 

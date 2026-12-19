@@ -16,6 +16,7 @@ const mockDb = {
 
 // ── Mock Logger ──
 
+const mockClearFeaturedLiveCreator = vi.fn();
 const mockLoggerInfo = vi.fn();
 const mockRootLogger = { info: mockLoggerInfo };
 
@@ -30,6 +31,9 @@ beforeEach(() => {
   }));
   vi.doMock("../../src/logging/logger.js", () => ({
     rootLogger: mockRootLogger,
+  }));
+  vi.doMock("../../src/services/broadcast-carry.js", () => ({
+    clearFeaturedLiveCreator: mockClearFeaturedLiveCreator.mockResolvedValue(undefined),
   }));
 
   // Default: no content
@@ -47,7 +51,7 @@ afterEach(() => {
 // ── Tests ──
 
 describe("archiveCreator", () => {
-  it("no-ops when creator has no content", async () => {
+  it("clears the carry selection even when the creator has no content", async () => {
     mockSelectWhere.mockResolvedValueOnce([]);
 
     const { archiveCreator } = await import(
@@ -56,6 +60,7 @@ describe("archiveCreator", () => {
 
     await archiveCreator("creator-123");
 
+    expect(mockClearFeaturedLiveCreator).toHaveBeenCalledWith("creator-123");
     expect(mockDelete).not.toHaveBeenCalled();
     expect(mockLoggerInfo).not.toHaveBeenCalled();
   });

@@ -15,6 +15,7 @@ import {
   MAX_CREATOR_SIMULCAST_DESTINATIONS,
   SIMULCAST_PLATFORMS,
   SIMULCAST_PLATFORM_KEYS,
+  creatorSrsStreamName,
 } from "@snc/shared";
 
 import { SimulcastDestinationManager } from "../../../../components/simulcast/simulcast-destination-manager.js";
@@ -71,7 +72,8 @@ const OBS_STREAM_KEY_MASK = "••••••••••••";
  * The value for OBS's Stream Key field: the stream name and the key as a query string.
  * OBS sends them after the Server URL, and SRS hands the `?key=` part to `on_publish`.
  */
-const obsStreamKeyOf = (rawKey: string): string => `livestream?key=${rawKey}`;
+const obsStreamKeyOf = (creatorId: string, rawKey: string): string =>
+  `${creatorSrsStreamName(creatorId)}?key=${rawKey}`;
 
 // ── ConnectButton ──
 
@@ -273,12 +275,12 @@ function StreamingPage(): React.ReactElement {
             <div className={styles.newKeyRow}>
               {/* Masked until an explicit reveal; the key lives only in state and handlers. */}
               <code className={styles.newKeyValue} aria-labelledby="new-key-obs-label">
-                {isNewKeyRevealed ? obsStreamKeyOf(newlyCreatedKey.rawKey) : OBS_STREAM_KEY_MASK}
+                {isNewKeyRevealed ? obsStreamKeyOf(creatorId, newlyCreatedKey.rawKey) : OBS_STREAM_KEY_MASK}
               </code>
               <button
                 type="button"
                 className={styles.copyKeyButton}
-                onClick={() => { void handleCopyCredential(obsStreamKeyOf(newlyCreatedKey.rawKey)); }}
+                onClick={() => { void handleCopyCredential(obsStreamKeyOf(creatorId, newlyCreatedKey.rawKey)); }}
               >
                 Copy OBS Stream Key
               </button>

@@ -6,6 +6,63 @@
   gap: var(--space-2xl);
 }
 
+/* ── Live Now Banner ── */
+
+.liveBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  color: var(--color-text);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-success);
+  border-radius: var(--radius-md);
+}
+
+.liveBannerStatus {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.liveDot {
+  width: var(--space-sm);
+  height: var(--space-sm);
+  background: var(--color-success);
+  border-radius: var(--radius-circle);
+}
+
+.liveBadge {
+  color: var(--color-success);
+  font-size: var(--font-size-sm);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
+}
+
+.liveBannerCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-radius: var(--radius-sm);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+}
+
+.liveBannerCta:hover {
+  background: var(--color-accent-hover);
+}
+
+.liveBannerCta:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
 /* ── Section Overrides ── */
 
 .section {

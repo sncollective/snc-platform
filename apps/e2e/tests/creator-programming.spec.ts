@@ -99,14 +99,16 @@ test.describe("Creator Programming surface (golden path)", () => {
     }
   });
 
-  test("Programming nav link reaches the provisioned surface", async ({
+  test("Programming stays directly reachable without a Creator Manage nav link", async ({
     page,
   }, testInfo) => {
     await page.goto("/creators/maya-chen/manage");
 
-    await contextNav(page, testInfo, "Maya Chen")
-      .getByRole("link", { name: "Programming" })
-      .click();
+    const nav = contextNav(page, testInfo, "Maya Chen");
+    await expect(nav.getByRole("link", { name: "Streaming" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Programming" })).toHaveCount(0);
+
+    await page.goto("/creators/maya-chen/manage/programming");
 
     await expect(page).toHaveURL(/\/creators\/maya-chen\/manage\/programming/);
     await expect(page.getByRole("heading", { name: "Content Pool" })).toBeVisible();

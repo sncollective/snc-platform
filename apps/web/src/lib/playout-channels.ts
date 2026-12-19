@@ -1,5 +1,7 @@
+import type { BroadcastFeaturedLiveCreatorResponse } from "@snc/shared";
+
 import { createPlayoutChannelApi } from "./playout-channel-api.js";
-import { apiMutate } from "./fetch-utils.js";
+import { apiGet, apiMutate } from "./fetch-utils.js";
 
 // ── Public API ──
 
@@ -33,6 +35,23 @@ export const assignChannelContent = channelApi.assignChannelContent;
 
 /** Remove playout items or creator content from a channel's pool. */
 export const removeChannelContent = channelApi.removeChannelContent;
+
+/** Fetch the S/NC TV carry selection, active creator options, and current carry lock. */
+export const fetchBroadcastFeaturedLiveCreator = (): Promise<BroadcastFeaturedLiveCreatorResponse> =>
+  apiGet<BroadcastFeaturedLiveCreatorResponse>("/api/playout/broadcast/featured-live-creator");
+
+/** Select or clear the S/NC TV carry target, optionally forcing a confirmed SRS disconnect. */
+export const updateBroadcastFeaturedLiveCreator = (
+  creatorId: string | null,
+  opts?: { readonly force?: boolean },
+): Promise<BroadcastFeaturedLiveCreatorResponse> =>
+  apiMutate<BroadcastFeaturedLiveCreatorResponse>(
+    "/api/playout/broadcast/featured-live-creator",
+    {
+      method: "PATCH",
+      body: { creatorId, ...(opts?.force !== undefined ? { force: opts.force } : {}) },
+    },
+  );
 
 /** Create a new playout channel with the given name. */
 export const createChannel = (name: string): Promise<{ channelId: string; engineRestarting: boolean; engineReady: boolean }> =>

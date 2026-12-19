@@ -1,6 +1,36 @@
 import { describe, it, expect } from "vitest";
 
-import { StreamStatusSchema, StreamKeyCreatedResponseSchema } from "../src/index.js";
+import {
+  BroadcastFeaturedLiveCreatorResponseSchema,
+  StreamStatusSchema,
+  StreamKeyCreatedResponseSchema,
+  UpdateFeaturedLiveCreatorSchema,
+  creatorSrsStreamName,
+} from "../src/index.js";
+
+describe("broadcast featured-live-creator contracts", () => {
+  it("uses a deterministic creator-specific SRS stream name", () => {
+    expect(creatorSrsStreamName("creator-123")).toBe("creator-creator-123");
+  });
+
+  it("accepts null selection and optional force independently", () => {
+    expect(UpdateFeaturedLiveCreatorSchema.parse({ creatorId: null })).toEqual({ creatorId: null });
+    expect(UpdateFeaturedLiveCreatorSchema.parse({ creatorId: null, force: true })).toEqual({
+      creatorId: null,
+      force: true,
+    });
+  });
+
+  it("preserves carried-creator identity independently of the selected id", () => {
+    const result = BroadcastFeaturedLiveCreatorResponseSchema.parse({
+      featuredLiveCreatorId: null,
+      isFeaturedCreatorLive: true,
+      carriedCreator: { id: "creator-1", displayName: "Maya", handle: "maya" },
+      creators: [],
+    });
+    expect(result.carriedCreator?.displayName).toBe("Maya");
+  });
+});
 
 describe("StreamStatusSchema", () => {
   it("accepts valid live status with primary stream", () => {

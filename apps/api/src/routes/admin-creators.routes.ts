@@ -31,6 +31,7 @@ import { getClientIp } from "../lib/request-helpers.js";
 import { generateUniqueSlug } from "../services/slug.js";
 import { toProfileResponse, getContentCount } from "../lib/creator-helpers.js";
 import { archiveCreator } from "../services/creator-lifecycle.js";
+import { clearFeaturedLiveCreator } from "../services/broadcast-carry.js";
 import { rootLogger } from "../logging/logger.js";
 import { CreatorIdParam } from "./route-params.js";
 import { batchGetContentCounts } from "../services/creator-list.js";
@@ -221,6 +222,12 @@ adminCreatorRoutes.patch(
 
     if (!existing) {
       throw new NotFoundError("Creator not found");
+    }
+
+    // Non-active creators cannot be selected for a future carry. Any open carried
+    // session stays marked until it ends or an admin force-clears it.
+    if (status !== "active") {
+      await clearFeaturedLiveCreator(creatorId);
     }
 
     // Archive side effects run before status update

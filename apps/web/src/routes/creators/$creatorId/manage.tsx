@@ -31,7 +31,6 @@ const MANAGE_ITEMS: readonly ContextNavItem[] = [
   { to: "/calendar", label: "Calendar", creatorPermission: "manageScheduling" },
   { to: "/projects", label: "Projects", creatorPermission: "manageScheduling" },
   { to: "/streaming", label: "Streaming", creatorPermission: "manageStreaming" },
-  { to: "/programming", label: "Programming", creatorPermission: "manageStreaming" },
   { to: "/join", label: "Join page", creatorPermission: "editProfile" },
   { to: "/press", label: "Press page", creatorPermission: "editProfile" },
   { to: "/settings", label: "Settings", creatorPermission: "editProfile" },
@@ -120,8 +119,9 @@ function ManageLayout(): React.ReactElement {
     items: MANAGE_ITEMS,
   };
 
-  // Streaming and Programming follow the shared matrix: both appear iff the effective
-  // role's `manageStreaming` is true. Page-level owner gates in those tabs are separate.
+  // Streaming follows the shared matrix and appears iff the effective role's
+  // `manageStreaming` is true. The direct programming route remains provisioned but
+  // intentionally has no Creator Manage nav item.
   const itemFilter = (item: ContextNavItem): boolean =>
     !item.creatorPermission || permissions[item.creatorPermission];
 

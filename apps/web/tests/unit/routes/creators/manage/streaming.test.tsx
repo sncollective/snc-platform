@@ -93,7 +93,7 @@ const CREATED_KEY = { name: "New Key", rawKey: "sk_test_stream_key" };
 const SECOND_KEY = { name: "Second Key", rawKey: "sk_second_raw_key_value" };
 const RAW_KEY = CREATED_KEY.rawKey;
 const SERVER_URL = "rtmp://stream.s-nc.tv/live";
-const OBS_STREAM_KEY = `livestream?key=${RAW_KEY}`;
+const OBS_STREAM_KEY = `creator-creator-123?key=${RAW_KEY}`;
 const MASK = "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
 
 function makeKey(overrides: Record<string, unknown> = {}) {
@@ -259,7 +259,7 @@ describe("StreamingPage", () => {
     expect(screen.getByText(MASK)).toBeInTheDocument();
     const copiedObsStreamKey = mockWriteText.mock.calls[0]?.[0] as string;
     expect(`${SERVER_URL}/${copiedObsStreamKey}`).toBe(
-      `rtmp://stream.s-nc.tv/live/livestream?key=${RAW_KEY}`,
+      `rtmp://stream.s-nc.tv/live/creator-creator-123?key=${RAW_KEY}`,
     );
   });
 

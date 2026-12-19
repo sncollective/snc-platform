@@ -89,11 +89,18 @@ describe("creator channel lifecycle (persistent row model)", () => {
 
       // Verify deactivated but NOT deleted
       const [afterUnpublish] = await db
-        .select({ id: channels.id, isActive: channels.isActive })
+        .select({
+          id: channels.id,
+          isActive: channels.isActive,
+          streamSessionId: channels.streamSessionId,
+          srsStreamName: channels.srsStreamName,
+        })
         .from(channels)
         .where(eq(channels.id, channelId1!));
       expect(afterUnpublish).toBeDefined(); // row still exists
       expect(afterUnpublish?.isActive).toBe(false);
+      expect(afterUnpublish?.streamSessionId).toBeNull();
+      expect(afterUnpublish?.srsStreamName).toBe(`creator-${creatorId}`);
 
       // Second publish (same creator, new session)
       const session2 = `session-${randomUUID()}`;

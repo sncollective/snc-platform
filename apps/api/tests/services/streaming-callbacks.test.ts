@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mockDispatchNotification = vi.fn();
 const mockGetActiveSimulcastUrls = vi.fn();
+const mockReconcileActiveCarriedSessions = vi.fn();
+const mockEnsureLiveChannelWithChat = vi.fn();
 const mockLogger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
 /**
@@ -27,8 +29,20 @@ const setupModule = async (overrides?: () => void) => {
     creatorProfiles: { id: "id", displayName: "displayName", handle: "handle" },
   }));
   vi.doMock("../../src/db/schema/streaming.schema.js", () => ({
-    channels: { id: "id", role: "role", srsStreamName: "srsStreamName", isActive: "isActive" },
-    streamSessions: { creatorId: "creatorId", srsClientId: "srsClientId", endedAt: "endedAt" },
+    channels: {
+      id: "id",
+      role: "role",
+      srsStreamName: "srsStreamName",
+      isActive: "isActive",
+      featuredLiveCreatorId: "featuredLiveCreatorId",
+    },
+    streamSessions: {
+      id: "id",
+      creatorId: "creatorId",
+      srsClientId: "srsClientId",
+      endedAt: "endedAt",
+      carriedOnBroadcast: "carriedOnBroadcast",
+    },
   }));
   vi.doMock("../../src/logging/logger.js", () => ({ rootLogger: mockLogger }));
   vi.doMock("../../src/services/notification-dispatch.js", () => ({
@@ -40,8 +54,11 @@ const setupModule = async (overrides?: () => void) => {
   vi.doMock("../../src/services/stream-keys.js", () => ({
     lookupCreatorByKeyHash: vi.fn().mockResolvedValue({ creatorId: "creator-1", keyId: "key-1" }),
   }));
+  vi.doMock("../../src/services/broadcast-carry.js", () => ({
+    reconcileActiveCarriedSessions: mockReconcileActiveCarriedSessions.mockResolvedValue([]),
+  }));
   vi.doMock("../../src/services/stream-lifecycle.js", () => ({
-    ensureLiveChannelWithChat: vi.fn().mockResolvedValue(undefined),
+    ensureLiveChannelWithChat: mockEnsureLiveChannelWithChat.mockResolvedValue({ channelId: "channel-1" }),
     extractStreamKey: vi.fn().mockReturnValue("raw-key"),
     teardownLiveChannel: vi.fn().mockResolvedValue(undefined),
   }));
@@ -49,6 +66,7 @@ const setupModule = async (overrides?: () => void) => {
     openSession: vi.fn().mockResolvedValue({ ok: true, value: { sessionId: "session-1" } }),
     closeSession: vi.fn().mockResolvedValue(undefined),
   }));
+  mockDispatchNotification.mockResolvedValue(undefined);
   overrides?.();
 
   return await import("../../src/services/streaming-callbacks.js");
@@ -66,6 +84,46 @@ const mockForwardChannelRole = (role: string | null): void => {
       }),
     });
   vi.doMock("../../src/db/connection.js", () => ({ db: { select } }));
+};
+
+/** Mock one creator session followed by the locked broadcast and competing-carry reads. */
+const mockCreatorForwardDb = (
+  featuredLiveCreatorId: string | null,
+  otherCarry = false,
+) => {
+  const txUpdateWhere = vi.fn().mockResolvedValue([]);
+  const txUpdateSet = vi.fn().mockReturnValue({ where: txUpdateWhere });
+  const txUpdate = vi.fn().mockReturnValue({ set: txUpdateSet });
+  const txSelect = vi.fn()
+    .mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockReturnValue({
+            for: vi.fn().mockResolvedValue([{ featuredLiveCreatorId }]),
+          }),
+        }),
+      }),
+    })
+    .mockReturnValueOnce({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue(otherCarry ? [{ id: "other-session" }] : []),
+        }),
+      }),
+    });
+  const db = {
+    select: vi.fn().mockReturnValue({
+      from: vi.fn().mockReturnValue({
+        where: vi.fn().mockResolvedValue([{ id: "session-1", creatorId: "creator-1" }]),
+      }),
+    }),
+    transaction: vi.fn().mockImplementation(
+      async (callback: (tx: { select: typeof txSelect; update: typeof txUpdate }) => Promise<void>) =>
+        callback({ select: txSelect, update: txUpdate }),
+    ),
+  };
+  vi.doMock("../../src/db/connection.js", () => ({ db }));
+  return { txSelect, txUpdate, txUpdateSet };
 };
 
 afterEach(() => {
@@ -86,24 +144,17 @@ describe("handleSrsOnForward", () => {
     param: "?key=creator-raw-key",
   };
 
-  it("returns the full forward targets SRS needs and logs a count only", async () => {
+  it("carries a matching featured creator and logs a count only", async () => {
     // on_forward is the authenticated exception to write-only keys: SRS needs the
     // complete RTMP target to publish. What it logs is ids and how many targets, never
     // a target (which carries the third-party key) or the publish key in `param`.
     const creatorTarget = "rtmp://live.twitch.tv/app/live_sk_third_party_key";
+    let txUpdateSet: ReturnType<typeof vi.fn> | undefined;
     const { handleSrsOnForward } = await setupModule(() => {
       vi.doMock("../../src/config.js", () => ({
         config: { LIQUIDSOAP_RTMP_URL: "rtmp://snc-liquidsoap:1936/live/stream" },
       }));
-      vi.doMock("../../src/db/connection.js", () => ({
-        db: {
-          select: vi.fn().mockReturnValue({
-            from: vi.fn().mockReturnValue({
-              where: vi.fn().mockResolvedValue([{ creatorId: "creator-1" }]),
-            }),
-          }),
-        },
-      }));
+      txUpdateSet = mockCreatorForwardDb("creator-1").txUpdateSet;
     });
     // The module's standing mock resolves to no destinations; this publish has one.
     mockGetActiveSimulcastUrls.mockResolvedValue([creatorTarget]);
@@ -111,6 +162,7 @@ describe("handleSrsOnForward", () => {
     const result = await handleSrsOnForward(forwardBody);
 
     expect(mockGetActiveSimulcastUrls).toHaveBeenCalledWith("creator-1");
+    expect(txUpdateSet).toHaveBeenCalledWith({ carriedOnBroadcast: true });
     expect(result).toEqual({
       status: 200,
       body: { code: 0, data: { urls: ["rtmp://snc-liquidsoap:1936/live/stream", creatorTarget] } },
@@ -121,6 +173,7 @@ describe("handleSrsOnForward", () => {
         clientId: "client-1",
         stream: "livestream",
         creatorId: "creator-1",
+        carriedOnBroadcast: true,
         urlCount: 2,
       },
       "on_forward creator branch",
@@ -129,6 +182,52 @@ describe("handleSrsOnForward", () => {
     expect(logged).not.toContain("rtmp://");
     expect(logged).not.toContain("live_sk_third_party_key");
     expect(logged).not.toContain("creator-raw-key");
+  });
+
+  it.each([null, "creator-2"])(
+    "returns only creator simulcasts when the featured creator is %s",
+    async (featuredLiveCreatorId) => {
+      const creatorTarget = "rtmp://live.twitch.tv/app/creator-only";
+      let txUpdate: ReturnType<typeof vi.fn> | undefined;
+      const { handleSrsOnForward } = await setupModule(() => {
+        vi.doMock("../../src/config.js", () => ({
+          config: { LIQUIDSOAP_RTMP_URL: "rtmp://snc-liquidsoap:1936/live/stream" },
+        }));
+        txUpdate = mockCreatorForwardDb(featuredLiveCreatorId).txUpdate;
+      });
+      mockGetActiveSimulcastUrls.mockResolvedValue([creatorTarget]);
+
+      const result = await handleSrsOnForward(forwardBody);
+
+      expect(result.body).toEqual({ code: 0, data: { urls: [creatorTarget] } });
+      expect(mockReconcileActiveCarriedSessions).toHaveBeenCalledOnce();
+      expect(txUpdate).not.toHaveBeenCalled();
+      expect(mockLogger.info).toHaveBeenCalledWith(
+        expect.objectContaining({ carriedOnBroadcast: false, urlCount: 1 }),
+        "on_forward creator branch",
+      );
+    },
+  );
+
+  it("blocks carry when another open carried session exists", async () => {
+    const creatorTarget = "rtmp://live.twitch.tv/app/creator-only";
+    let txUpdate: ReturnType<typeof vi.fn> | undefined;
+    const { handleSrsOnForward } = await setupModule(() => {
+      vi.doMock("../../src/config.js", () => ({
+        config: { LIQUIDSOAP_RTMP_URL: "rtmp://snc-liquidsoap:1936/live/stream" },
+      }));
+      txUpdate = mockCreatorForwardDb("creator-1", true).txUpdate;
+    });
+    mockGetActiveSimulcastUrls.mockResolvedValue([creatorTarget]);
+
+    const result = await handleSrsOnForward(forwardBody);
+
+    expect(result.body).toEqual({ code: 0, data: { urls: [creatorTarget] } });
+    expect(txUpdate).not.toHaveBeenCalled();
+    expect(mockLogger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ carriedOnBroadcast: false }),
+      "on_forward creator branch",
+    );
   });
 
   it("returns platform destinations for the broadcast channel", async () => {
@@ -178,10 +277,32 @@ describe("handleSrsOnForward", () => {
 });
 
 describe("handleSrsOnPublish", () => {
+  it("links go-live notifications to the activated creator channel", async () => {
+    const { handleSrsOnPublish } = await setupModule();
+
+    await handleSrsOnPublish({
+      action: "on_publish",
+      client_id: "client-1",
+      ip: "127.0.0.1",
+      vhost: "default",
+      app: "live",
+      stream: "creator-creator-1",
+      param: "?key=raw-key",
+    });
+
+    await vi.waitFor(() => {
+      expect(mockDispatchNotification).toHaveBeenCalledWith(expect.objectContaining({
+        payload: expect.objectContaining({
+          liveUrl: "https://example.com/live?channel=channel-1",
+        }),
+      }));
+    });
+  });
+
   it("contains go-live notification dispatch failures", async () => {
     const failure = new Error("notification queue unavailable");
-    mockDispatchNotification.mockRejectedValue(failure);
     const { handleSrsOnPublish } = await setupModule();
+    mockDispatchNotification.mockRejectedValue(failure);
 
     await expect(handleSrsOnPublish({
       action: "on_publish",

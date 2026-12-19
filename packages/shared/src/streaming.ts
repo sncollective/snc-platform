@@ -19,6 +19,9 @@ export type ChannelOwnership = (typeof CHANNEL_OWNERSHIPS)[number];
 export const CHANNEL_ROLES = ["playout", "broadcast", "live-ingest"] as const;
 export type ChannelRole = (typeof CHANNEL_ROLES)[number];
 
+/** Return the deterministic SRS stream name reserved for one creator's OBS publish. */
+export const creatorSrsStreamName = (creatorId: string): string => `creator-${creatorId}`;
+
 /**
  * Derived airing-state for a channel (not stored — computed per channel-list fetch
  * from SRS session state + Liquidsoap airing telemetry + role; see
@@ -67,6 +70,34 @@ export const ChannelListResponseSchema = z.object({
 });
 
 export type ChannelListResponse = z.infer<typeof ChannelListResponseSchema>;
+
+// ── Broadcast Featured-Creator Carry ──
+
+export const UpdateFeaturedLiveCreatorSchema = z.object({
+  creatorId: z.string().min(1).nullable(),
+  force: z.boolean().optional(),
+});
+
+export type UpdateFeaturedLiveCreator = z.infer<typeof UpdateFeaturedLiveCreatorSchema>;
+
+export const FeaturedLiveCreatorOptionSchema = z.object({
+  id: z.string(),
+  displayName: z.string(),
+  handle: z.string().nullable(),
+});
+
+export type FeaturedLiveCreatorOption = z.infer<typeof FeaturedLiveCreatorOptionSchema>;
+
+export const BroadcastFeaturedLiveCreatorResponseSchema = z.object({
+  featuredLiveCreatorId: z.string().nullable(),
+  isFeaturedCreatorLive: z.boolean(),
+  carriedCreator: FeaturedLiveCreatorOptionSchema.nullable(),
+  creators: z.array(FeaturedLiveCreatorOptionSchema),
+});
+
+export type BroadcastFeaturedLiveCreatorResponse = z.infer<
+  typeof BroadcastFeaturedLiveCreatorResponseSchema
+>;
 
 // ── Stream Status ──
 

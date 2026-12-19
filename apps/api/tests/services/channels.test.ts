@@ -67,6 +67,7 @@ const setupService = async () => {
     rootLogger: mockLogger,
   }));
   mockDispatchChannelGoLive.mockResolvedValue(undefined);
+  mockDbUpdate.mockImplementation(() => buildUpdateSetWhereChain());
 
   return await import("../../src/services/channels.js");
 };
@@ -375,7 +376,7 @@ describe("channel service", () => {
       if (result.ok) {
         expect(result.value.channelId).toBe("channel-persistent");
       }
-      expect(mockDbUpdate).toHaveBeenCalledTimes(1);
+      expect(mockDbUpdate).toHaveBeenCalledTimes(2);
       expect(mockDbInsert).not.toHaveBeenCalled();
     });
 
@@ -407,7 +408,9 @@ describe("channel service", () => {
       expect(result2.ok).toBe(true);
       if (result2.ok) expect(result2.value.channelId).toBe("channel-persistent");
 
-      // Same channel ID in both results — no new insert
+      // Same channel ID in both results — no new insert. Each publish first releases
+      // an inactive legacy holder, then updates this creator's persistent row.
+      expect(mockDbUpdate).toHaveBeenCalledTimes(4);
       expect(mockDbInsert).not.toHaveBeenCalled();
     });
 
@@ -415,12 +418,14 @@ describe("channel service", () => {
       const existingChannel = { id: "channel-persistent" };
       let updatedValues: Record<string, unknown> | null = null;
       mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([existingChannel]));
-      mockDbUpdate.mockReturnValueOnce({
-        set: vi.fn().mockImplementation((vals) => {
-          updatedValues = vals;
-          return { where: vi.fn().mockResolvedValue([]) };
-        }),
-      });
+      mockDbUpdate
+        .mockReturnValueOnce(buildUpdateSetWhereChain())
+        .mockReturnValueOnce({
+          set: vi.fn().mockImplementation((vals) => {
+            updatedValues = vals;
+            return { where: vi.fn().mockResolvedValue([]) };
+          }),
+        });
 
       const { activateLiveChannel } = await setupService();
       await activateLiveChannel({
@@ -509,6 +514,24 @@ describe("channel service", () => {
       if (result.ok) {
         expect(result.value?.channelId).toBe("channel-1");
       }
+    });
+
+    it("clears the session and restores the deterministic creator stream name", async () => {
+      const update = buildUpdateSetWhereChain();
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([
+        { id: "channel-1", ownership: "creator", creatorId: "creator-1" },
+      ]));
+      mockDbUpdate.mockReturnValueOnce(update);
+
+      const { deactivateLiveChannel } = await setupService();
+      await deactivateLiveChannel("session-1");
+
+      expect(update.set).toHaveBeenCalledWith({
+        isActive: false,
+        streamSessionId: null,
+        srsStreamName: "creator-creator-1",
+        updatedAt: expect.any(Date),
+      });
     });
 
     it("returns null when no matching channel found", async () => {

@@ -82,12 +82,17 @@ export const streamSessions = pgTable(
       .notNull()
       .defaultNow(),
     endedAt: timestamp("ended_at", { withTimezone: true }),
+    carriedOnBroadcast: boolean("carried_on_broadcast").notNull().default(false),
     peakViewers: integer("peak_viewers").notNull().default(0),
   },
   (table) => [
     index("stream_sessions_creator_idx").on(table.creatorId),
     index("stream_sessions_active_idx").on(table.endedAt),
     index("stream_sessions_srs_client_idx").on(table.srsClientId),
+    index("stream_sessions_active_carried_idx").on(
+      table.carriedOnBroadcast,
+      table.endedAt,
+    ),
   ],
 );
 
@@ -129,6 +134,10 @@ export const channels = pgTable(
     creatorId: text("creator_id").references(() => creatorProfiles.id, {
       onDelete: "set null",
     }),
+    featuredLiveCreatorId: text("featured_live_creator_id").references(
+      () => creatorProfiles.id,
+      { onDelete: "set null" },
+    ),
     streamSessionId: text("stream_session_id").references(
       () => streamSessions.id,
       { onDelete: "set null" },
@@ -146,5 +155,6 @@ export const channels = pgTable(
     uniqueIndex("channels_srs_stream_name_idx").on(table.srsStreamName),
     index("channels_role_active_idx").on(table.role, table.isActive),
     index("channels_creator_idx").on(table.creatorId),
+    index("channels_featured_live_creator_idx").on(table.featuredLiveCreatorId),
   ],
 );

@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { CHANNEL_ROLES } from "@snc/shared";
@@ -11,6 +11,7 @@ import { db } from "../db/connection.js";
 import { creatorProfiles } from "../db/schema/creator.schema.js";
 import { channels, streamSessions } from "../db/schema/streaming.schema.js";
 import { rootLogger } from "../logging/logger.js";
+import { reconcileActiveCarriedSessions } from "./broadcast-carry.js";
 import { dispatchNotification } from "./notification-dispatch.js";
 import { getActiveSimulcastUrls } from "./simulcast.js";
 import { lookupCreatorByKeyHash } from "./stream-keys.js";
@@ -166,7 +167,11 @@ export const handleSrsOnPublish = async (
 
   // Create live channel + channel chat room (best-effort — don't block SRS callback)
   if (session.ok) {
-    await ensureLiveChannelWithChat(lookup.creatorId, session.value.sessionId, body.stream);
+    const liveChannel = await ensureLiveChannelWithChat(
+      lookup.creatorId,
+      session.value.sessionId,
+      body.stream,
+    );
 
     // Fetch creator profile for notification payload
     const [profile] = await db
@@ -181,7 +186,7 @@ export const handleSrsOnPublish = async (
       payload: {
         creatorName: profile?.displayName ?? "A creator",
         creatorId: lookup.creatorId,
-        liveUrl: `${config.BETTER_AUTH_URL}/live`,
+        liveUrl: `${config.BETTER_AUTH_URL}/live${liveChannel ? `?channel=${encodeURIComponent(liveChannel.channelId)}` : ""}`,
       },
     }).catch((error: unknown) => {
       rootLogger.error(
@@ -218,7 +223,7 @@ export const handleSrsOnForward = async (
   // Liquidsoap publishes do not. Classifying by srsClientId avoids collisions with
   // live-takeover channel rows that share a stream name with the creator's publish.
   const [session] = await db
-    .select({ creatorId: streamSessions.creatorId })
+    .select({ id: streamSessions.id, creatorId: streamSessions.creatorId })
     .from(streamSessions)
     .where(
       and(
@@ -228,14 +233,54 @@ export const handleSrsOnForward = async (
     );
 
   if (session) {
-    const urls: string[] = [];
-    if (config.LIQUIDSOAP_RTMP_URL) {
-      urls.push(config.LIQUIDSOAP_RTMP_URL);
-    }
     const creatorUrls = await getActiveSimulcastUrls(session.creatorId);
-    urls.push(...creatorUrls);
+    await reconcileActiveCarriedSessions();
+
+    let carriedOnBroadcast = false;
+    await db.transaction(async (tx) => {
+      const [broadcast] = await tx
+        .select({ featuredLiveCreatorId: channels.featuredLiveCreatorId })
+        .from(channels)
+        .where(and(eq(channels.role, "broadcast"), eq(channels.isActive, true)))
+        .limit(1)
+        .for("update");
+
+      if (
+        !broadcast ||
+        broadcast.featuredLiveCreatorId !== session.creatorId ||
+        !config.LIQUIDSOAP_RTMP_URL
+      ) {
+        return;
+      }
+
+      const [otherCarry] = await tx
+        .select({ id: streamSessions.id })
+        .from(streamSessions)
+        .where(
+          and(
+            isNull(streamSessions.endedAt),
+            eq(streamSessions.carriedOnBroadcast, true),
+            ne(streamSessions.id, session.id),
+          ),
+        )
+        .limit(1);
+      if (otherCarry) return;
+
+      await tx
+        .update(streamSessions)
+        .set({ carriedOnBroadcast: true })
+        .where(eq(streamSessions.id, session.id));
+      carriedOnBroadcast = true;
+    });
+
+    const urls = [
+      ...(carriedOnBroadcast && config.LIQUIDSOAP_RTMP_URL
+        ? [config.LIQUIDSOAP_RTMP_URL]
+        : []),
+      ...creatorUrls,
+    ];
     rootLogger.info(
-      { event: "on_forward_creator", clientId: body.client_id, stream: body.stream, creatorId: session.creatorId, urlCount: urls.length },
+      { event: "on_forward_creator", clientId: body.client_id, stream: body.stream, creatorId: session.creatorId, carriedOnBroadcast, urlCount: urls.length },
       "on_forward creator branch",
     );
     return { status: 200, body: { code: 0, data: { urls } } };

@@ -400,6 +400,75 @@
   color: var(--color-text-muted);
 }
 
+.featuredCreatorControl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+.featuredCreatorLabel {
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+
+.featuredCreatorSelect {
+  width: min(100%, 32rem);
+  padding: var(--space-sm) var(--space-md);
+  color: var(--color-text);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--font-size-base);
+}
+
+.featuredCreatorSelect:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.featuredCreatorSelect:disabled {
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.featuredCreatorLocked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.featuredCreatorHelp {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.forceClearButton {
+  padding: var(--space-xs) var(--space-md);
+  color: var(--color-error);
+  background: transparent;
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+}
+
+.forceClearButton:hover:not(:disabled) {
+  background: var(--color-error-bg);
+}
+
+.forceClearButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* ── Add Film Form ── */
 
 .addFilmForm {

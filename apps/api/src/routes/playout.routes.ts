@@ -1,11 +1,13 @@
 import { Hono } from "hono";
-import { describeRoute } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
 import {
   CreatePlayoutItemSchema,
   UpdatePlayoutItemSchema,
   EditorialModeSchema,
+  BroadcastFeaturedLiveCreatorResponseSchema,
+  UpdateFeaturedLiveCreatorSchema,
 } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
@@ -28,7 +30,11 @@ import {
 } from "../services/editorial-control.js";
 import { createLiquidsoapClient, createStubLiquidsoapClient } from "../services/liquidsoap-client.js";
 import { config } from "../config.js";
-import { ERROR_400, ERROR_401, ERROR_403, ERROR_404 } from "../lib/openapi-errors.js";
+import { ERROR_400, ERROR_401, ERROR_403, ERROR_404, ERROR_409, ERROR_502 } from "../lib/openapi-errors.js";
+import {
+  getBroadcastFeaturedLiveCreator,
+  setBroadcastFeaturedLiveCreator,
+} from "../services/broadcast-carry.js";
 
 // ── Liquidsoap client singleton (shared with playout-channels.init.ts pattern) ──
 // Note: creator-scoped access to editorial routes arrives with the creator-enablement story.
@@ -50,6 +56,65 @@ export const playoutRoutes = new Hono<AuthEnv>();
 // can resolve a "default" one.
 playoutRoutes.use("/items", requireAuth, requireRole("admin"));
 playoutRoutes.use("/items/*", requireAuth, requireRole("admin"));
+
+playoutRoutes.get(
+  "/broadcast/featured-live-creator",
+  requireAuth,
+  requireRole("admin"),
+  describeRoute({
+    description: "Get the S/NC TV opt-in carry selection, active creators, and live carry lock.",
+    tags: ["playout"],
+    responses: {
+      200: {
+        description: "Broadcast featured-creator state",
+        content: {
+          "application/json": {
+            schema: resolver(BroadcastFeaturedLiveCreatorResponseSchema),
+          },
+        },
+      },
+      401: ERROR_401,
+      403: ERROR_403,
+    },
+  }),
+  async (c) => c.json(await getBroadcastFeaturedLiveCreator()),
+);
+
+playoutRoutes.patch(
+  "/broadcast/featured-live-creator",
+  requireAuth,
+  requireRole("admin"),
+  describeRoute({
+    description: "Select or clear the S/NC TV carry target; force-clear confirms SRS disconnection first.",
+    tags: ["playout"],
+    responses: {
+      200: {
+        description: "Updated broadcast featured-creator state",
+        content: {
+          "application/json": {
+            schema: resolver(BroadcastFeaturedLiveCreatorResponseSchema),
+          },
+        },
+      },
+      400: ERROR_400,
+      401: ERROR_401,
+      403: ERROR_403,
+      404: ERROR_404,
+      409: ERROR_409,
+      502: ERROR_502,
+    },
+  }),
+  validator("json", UpdateFeaturedLiveCreatorSchema),
+  async (c) => {
+    const { creatorId, force } = c.req.valid("json");
+    const result = await setBroadcastFeaturedLiveCreator(
+      creatorId,
+      force === undefined ? undefined : { force },
+    );
+    if (!result.ok) throw result.error;
+    return c.json(result.value);
+  },
+);
 
 // GET /items — list all playout items
 playoutRoutes.get(

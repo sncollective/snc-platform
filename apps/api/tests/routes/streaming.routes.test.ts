@@ -15,6 +15,9 @@ const mockGetChannelList = vi.fn();
 // Default: no channels found (all streams treated as creator streams).
 // Tests queue session and channel-role results through mockDbSelectWhere.
 const mockDbSelectWhere = vi.fn();
+const mockTxSelectWhere = vi.fn();
+const mockTxUpdateSet = vi.fn();
+const mockReconcileActiveCarriedSessions = vi.fn();
 const mockLookupCreatorByKeyHash = vi.fn();
 const mockOpenSession = vi.fn();
 const mockCloseSession = vi.fn();
@@ -87,6 +90,9 @@ const ctx = setupRouteTest({
     vi.doMock("../../src/services/chat-rooms.js", () => ({
       broadcastToRoom: mockBroadcastToRoom,
     }));
+    vi.doMock("../../src/services/broadcast-carry.js", () => ({
+      reconcileActiveCarriedSessions: mockReconcileActiveCarriedSessions,
+    }));
     vi.doMock("../../src/services/simulcast.js", () => ({
       getActiveSimulcastUrls: mockGetActiveSimulcastUrls,
       listCreatorSimulcastDestinations: mockListCreatorSimulcastDestinations,
@@ -104,6 +110,26 @@ const ctx = setupRouteTest({
         });
         return p;
       };
+      const makeTxWhere = () => {
+        const rows = mockTxSelectWhere() ?? [];
+        const chain = Promise.resolve(rows) as Promise<unknown[]> & {
+          limit: () => typeof chain;
+          for: () => Promise<unknown[]>;
+        };
+        chain.limit = vi.fn(() => chain);
+        chain.for = vi.fn(() => Promise.resolve(rows));
+        return chain;
+      };
+      const tx = {
+        select: vi.fn().mockReturnValue({
+          from: vi.fn().mockReturnValue({ where: vi.fn().mockImplementation(makeTxWhere) }),
+        }),
+        update: vi.fn().mockReturnValue({
+          set: mockTxUpdateSet.mockImplementation(() => ({
+            where: vi.fn().mockResolvedValue([]),
+          })),
+        }),
+      };
       return {
         db: {
           select: vi.fn().mockReturnValue({
@@ -111,13 +137,28 @@ const ctx = setupRouteTest({
               where: vi.fn().mockImplementation(makeWhere),
             }),
           }),
+          transaction: vi.fn().mockImplementation(
+            async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx),
+          ),
         },
         sql: vi.fn(),
       };
     });
     vi.doMock("../../src/db/schema/streaming.schema.js", () => ({
-      streamSessions: { srsClientId: "srsClientId", endedAt: "endedAt", id: "id" },
-      channels: { id: "id", role: "role", srsStreamName: "srs_stream_name", isActive: "is_active" },
+      streamSessions: {
+        srsClientId: "srsClientId",
+        endedAt: "endedAt",
+        id: "id",
+        creatorId: "creatorId",
+        carriedOnBroadcast: "carriedOnBroadcast",
+      },
+      channels: {
+        id: "id",
+        role: "role",
+        srsStreamName: "srs_stream_name",
+        isActive: "is_active",
+        featuredLiveCreatorId: "featuredLiveCreatorId",
+      },
       simulcastDestinations: { isActive: "isActive", rtmpUrl: "rtmpUrl", streamKey: "streamKey", creatorId: "creatorId" },
     }));
     vi.doMock("../../src/db/schema/creator.schema.js", () => ({
@@ -147,6 +188,8 @@ const ctx = setupRouteTest({
     mockCloseChannelRoom.mockResolvedValue(undefined);
     mockBroadcastToRoom.mockReturnValue(undefined);
     mockGetActiveSimulcastUrls.mockResolvedValue([]);
+    mockReconcileActiveCarriedSessions.mockResolvedValue([]);
+    mockTxSelectWhere.mockReturnValue([{ featuredLiveCreatorId: null }]);
     mockListCreatorSimulcastDestinations.mockResolvedValue({ ok: true, value: [] });
     mockCreateCreatorSimulcastDestination.mockResolvedValue({ ok: true, value: { id: "dest-1", platform: "twitch", label: "My Twitch", rtmpUrl: "rtmp://live.twitch.tv/app", streamKeyPrefix: "sk_test1", isActive: true, creatorId: "creator-1", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" } });
     mockUpdateCreatorSimulcastDestination.mockResolvedValue({ ok: true, value: { id: "dest-1", platform: "twitch", label: "My Twitch", rtmpUrl: "rtmp://live.twitch.tv/app", streamKeyPrefix: "sk_test1", isActive: true, creatorId: "creator-1", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" } });
@@ -711,9 +754,9 @@ describe("streaming routes", () => {
       );
     });
 
-    it("returns Liquidsoap + creator simulcast URLs when session matches creator", async () => {
+    it("returns only creator simulcast URLs by default when a session matches", async () => {
       // Session lookup finds creator — early return, channel role is never consulted.
-      mockDbSelectWhere.mockReturnValueOnce([{ creatorId: "creator-1" }]);
+      mockDbSelectWhere.mockReturnValueOnce([{ id: "session-1", creatorId: "creator-1" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([
         "rtmp://live.twitch.tv/app/sk_creator",
       ]);
@@ -730,15 +773,36 @@ describe("streaming routes", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.code).toBe(0);
-      expect(body.data.urls).toContain("rtmp://snc-liquidsoap:1936/live/stream");
-      expect(body.data.urls).toContain("rtmp://live.twitch.tv/app/sk_creator");
+      expect(body.data.urls).toEqual(["rtmp://live.twitch.tv/app/sk_creator"]);
       expect(mockGetActiveSimulcastUrls).toHaveBeenCalledWith("creator-1");
+      expect(mockTxUpdateSet).not.toHaveBeenCalled();
+    });
+
+    it("adds Liquidsoap and stamps carry for the selected creator", async () => {
+      mockDbSelectWhere.mockReturnValueOnce([{ id: "session-1", creatorId: "creator-1" }]);
+      mockTxSelectWhere
+        .mockReturnValueOnce([{ featuredLiveCreatorId: "creator-1" }])
+        .mockReturnValueOnce([]);
+      mockGetActiveSimulcastUrls.mockResolvedValue(["rtmp://live.twitch.tv/app/sk_creator"]);
+
+      const res = await ctx.app.request("/api/streaming/callbacks/on-forward", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makeForwardBody("creator-creator-1")),
+      });
+
+      const body = await res.json();
+      expect(body.data.urls).toEqual([
+        "rtmp://snc-liquidsoap:1936/live/stream",
+        "rtmp://live.twitch.tv/app/sk_creator",
+      ]);
+      expect(mockTxUpdateSet).toHaveBeenCalledWith({ carriedOnBroadcast: true });
     });
 
     it("session-first classifier ignores colliding playout channel name for creator publish", async () => {
       // Regression: ensureLiveChannelWithChat auto-creates a channels row per creator go-live.
       // A colliding active channel row must not override the creator session.
-      mockDbSelectWhere.mockReturnValueOnce([{ creatorId: "creator-1" }]);
+      mockDbSelectWhere.mockReturnValueOnce([{ id: "session-1", creatorId: "creator-1" }]);
       mockGetActiveSimulcastUrls.mockResolvedValue([
         "rtmp://live.twitch.tv/app/sk_creator",
       ]);
@@ -755,7 +819,7 @@ describe("streaming routes", () => {
 
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.data.urls).toContain("rtmp://snc-liquidsoap:1936/live/stream");
+      expect(body.data.urls).not.toContain("rtmp://snc-liquidsoap:1936/live/stream");
       expect(body.data.urls).toContain("rtmp://live.twitch.tv/app/sk_creator");
       // Creator branch queries creator destinations, not platform-level destinations.
       expect(mockGetActiveSimulcastUrls).toHaveBeenCalledWith("creator-1");

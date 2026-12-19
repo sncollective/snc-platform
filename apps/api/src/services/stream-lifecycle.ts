@@ -30,22 +30,23 @@ export const extractStreamKey = (param: string): string | null => {
  * survives across publish/unpublish cycles; the same room is reused for each
  * session.
  *
- * Best-effort and fire-and-forget by contract: every failure is logged and
- * swallowed so the SRS `on_publish` callback is never blocked. Returns void —
- * callers must not branch on success.
+ * Best-effort by contract: every failure is logged and swallowed so the SRS
+ * `on_publish` callback is never rejected. Returns the activated channel id for
+ * go-live links, or null when activation could not complete. Chat setup remains
+ * best-effort and does not suppress an activated channel id.
  */
 export async function ensureLiveChannelWithChat(
   creatorId: string,
   sessionId: string,
   srsStreamName: string,
-): Promise<void> {
+): Promise<{ channelId: string } | null> {
   try {
     const [profile] = await db
       .select({ displayName: creatorProfiles.displayName })
       .from(creatorProfiles)
       .where(eq(creatorProfiles.id, creatorId));
 
-    if (!profile) return;
+    if (!profile) return null;
 
     const channelResult = await activateLiveChannel({
       creatorId,
@@ -54,7 +55,7 @@ export async function ensureLiveChannelWithChat(
       srsStreamName,
     });
 
-    if (!channelResult.ok) return;
+    if (!channelResult.ok) return null;
 
     try {
       // ensureChannelRoom is idempotent — reuses the room across sessions
@@ -66,8 +67,11 @@ export async function ensureLiveChannelWithChat(
     } catch (chatErr) {
       rootLogger.error(toErrorDetail(chatErr), "Failed to ensure channel chat room");
     }
+
+    return { channelId: channelResult.value.channelId };
   } catch (channelErr) {
     rootLogger.error(toErrorDetail(channelErr), "Failed to activate live channel");
+    return null;
   }
 }
 

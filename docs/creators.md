@@ -85,7 +85,9 @@ its encrypted per-artist key, the cache tables and the sync rules are described 
 
 ### Creator Programming Routes
 
-The creator editorial surface (the Programming tab — queue, content pool, playout control for a creator's own persistent channel) is served by two route surfaces. The channel-resolution endpoint lives on `creator.routes.ts`; the editorial operations live on `creator-playout.routes.ts`, mounted at `/api/creator/playout`. See [streaming.md](streaming.md) for the shared-surface architecture.
+Creator Manage exposes the **Streaming** tab for live broadcast keys, per-creator OBS credentials, and simulcasts. A public creator profile shows Live Now with a channel-specific Watch live link while that creator's own channel is live.
+
+The creator editorial surface (queue, content pool, and playout control for a creator's own persistent channel) remains provisioned for future creator-channel scheduling at `/creators/:handle/manage/programming`, but Programming is intentionally not a Creator Manage nav item. The channel-resolution endpoint lives on `creator.routes.ts`; editorial operations live on `creator-playout.routes.ts`, mounted at `/api/creator/playout`. See [streaming.md](streaming.md) for the shared-surface architecture and opt-in S/NC TV carry.
 
 | Method | Path | Auth | Permission | Description |
 |---|---|---|---|---|

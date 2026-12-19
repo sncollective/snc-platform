@@ -1,7 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import type React from "react";
-import type { ChannelListResponse } from "@snc/shared";
+import type {
+  BroadcastFeaturedLiveCreatorResponse,
+  ChannelListResponse,
+} from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { EditorialSurface } from "../../components/playout/editorial-surface.js";
@@ -12,7 +15,9 @@ import { fetchApiServer } from "../../lib/api-server.js";
 import {
   createChannel,
   deleteChannel,
+  fetchBroadcastFeaturedLiveCreator,
   fetchChannelQueue,
+  updateBroadcastFeaturedLiveCreator,
 } from "../../lib/playout-channels.js";
 import { SpineProvider, useSpineTopic } from "../../contexts/spine-context.js";
 import errorStyles from "../../styles/error-alert.module.css";
@@ -27,14 +32,19 @@ export const Route = createFileRoute("/admin/playout")({
   loader: async (): Promise<{
     allChannels: ChannelListResponse["channels"];
     playoutChannels: ChannelListResponse["channels"];
+    featuredLiveCreator: BroadcastFeaturedLiveCreatorResponse | null;
   }> => {
-    // Fetch channel list only — queue status is deferred to useChannelQueue (client-side 3s poll)
-    const channels = await (
-      fetchApiServer({ data: "/api/streaming/status" }) as Promise<ChannelListResponse>
-    ).catch(() => null);
+    // Queue status remains client-side; both banner inputs fail soft independently.
+    const [channels, featuredLiveCreator] = await Promise.all([
+      (fetchApiServer({ data: "/api/streaming/status" }) as Promise<ChannelListResponse>)
+        .catch(() => null),
+      (fetchApiServer({
+        data: "/api/playout/broadcast/featured-live-creator",
+      }) as Promise<BroadcastFeaturedLiveCreatorResponse>).catch(() => null),
+    ]);
     const allChannels = channels?.channels ?? [];
     const playoutChannels = allChannels.filter((c) => c.role === "playout");
-    return { allChannels, playoutChannels };
+    return { allChannels, playoutChannels, featuredLiveCreator };
   },
   head: () => ({
     meta: [{ title: "Playout Admin — S/NC" }],
@@ -45,22 +55,73 @@ export const Route = createFileRoute("/admin/playout")({
 
 // ── Broadcast Status Component ──
 
-/** Show S/NC TV broadcast channel status at the top of the playout admin page. */
+/** Show S/NC TV status and manage its opt-in creator carry selection. */
 function BroadcastStatus({
   channels,
+  initialFeatured,
 }: {
-  channels: ChannelListResponse["channels"];
+  readonly channels: ChannelListResponse["channels"];
+  readonly initialFeatured: BroadcastFeaturedLiveCreatorResponse | null;
 }): React.ReactElement | null {
+  const [featured, setFeatured] = useState(initialFeatured);
+  const [isSaving, setIsSaving] = useState(false);
+  const [showForceClear, setShowForceClear] = useState(false);
   const broadcast = channels.find((ch) => ch.role === "broadcast");
+
+  useEffect(() => {
+    let cancelled = false;
+    let refreshing = false;
+    const refresh = async (): Promise<void> => {
+      if (refreshing) return;
+      refreshing = true;
+      try {
+        const next = await fetchBroadcastFeaturedLiveCreator();
+        if (!cancelled) setFeatured(next);
+      } catch {
+        // The loader and last successful refresh remain usable during an outage.
+      } finally {
+        refreshing = false;
+      }
+    };
+    const interval = setInterval(() => { void refresh(); }, 15_000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, []);
+
   if (!broadcast) return null;
 
-  // A creator is on air when the broadcast's derived liveState says so (covers the
-  // Liquidsoap-takeover case the old identity proxy missed). The creator's name still
-  // comes from the live-ingest channel — that data isn't on the broadcast row.
-  const broadcastIsLiveCreator = broadcast.liveState === "live-creator";
-  const liveCreator = channels.find(
-    (ch) => ch.ownership === "creator" && ch.role === "live-ingest" && ch.creator,
-  );
+  const isLocked = featured?.isFeaturedCreatorLive ?? false;
+  const carriedName = featured?.carriedCreator?.displayName ?? null;
+  const selectedName = featured?.creators.find(
+    (creator) => creator.id === featured.featuredLiveCreatorId,
+  )?.displayName ?? null;
+  const liveCreatorName = carriedName ?? selectedName ?? "Creator on air";
+
+  const saveSelection = async (
+    creatorId: string | null,
+    force = false,
+  ): Promise<void> => {
+    setIsSaving(true);
+    try {
+      const next = await updateBroadcastFeaturedLiveCreator(
+        creatorId,
+        force ? { force: true } : undefined,
+      );
+      setFeatured(next);
+      setShowForceClear(false);
+      toaster.success({ title: force ? "S/NC TV carry cleared" : "S/NC TV carry updated" });
+    } catch (error) {
+      if (force) setShowForceClear(false);
+      toaster.error({
+        title: force ? "Failed to force clear carry" : "Failed to update S/NC TV carry",
+        description: error instanceof Error ? error.message : "Please try again.",
+      });
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <section className={styles.broadcastSection}>
@@ -75,9 +136,9 @@ function BroadcastStatus({
           </span>
         )}
       </div>
-      {broadcastIsLiveCreator ? (
+      {broadcast.liveState === "live-creator" ? (
         <div className={styles.nowPlaying}>
-          <strong>Live:</strong> {liveCreator?.creator?.displayName ?? "Creator on air"}
+          <strong>Live:</strong> {liveCreatorName}
         </div>
       ) : broadcast.nowPlaying ? (
         <div className={styles.nowPlaying}>
@@ -85,6 +146,61 @@ function BroadcastStatus({
           {broadcast.nowPlaying.director != null && ` — ${broadcast.nowPlaying.director}`}
         </div>
       ) : null}
+
+      <div className={styles.featuredCreatorControl}>
+        <label htmlFor="featured-live-creator" className={styles.featuredCreatorLabel}>
+          Featured live creator (S/NC TV carry)
+        </label>
+        <select
+          id="featured-live-creator"
+          className={styles.featuredCreatorSelect}
+          value={featured?.featuredLiveCreatorId ?? ""}
+          disabled={isSaving || isLocked}
+          onChange={(event) => {
+            void saveSelection(event.target.value === "" ? null : event.target.value);
+          }}
+        >
+          <option value="">None (own channel only)</option>
+          {featured?.creators.map((creator) => (
+            <option key={creator.id} value={creator.id}>
+              {creator.displayName}{creator.handle ? ` (@${creator.handle})` : ""}
+            </option>
+          ))}
+        </select>
+        {isLocked ? (
+          <div className={styles.featuredCreatorLocked}>
+            <p className={styles.featuredCreatorHelp}>
+              Carry selection is locked while {carriedName ?? "the carried creator"} is live on S/NC TV.
+            </p>
+            <button
+              type="button"
+              className={styles.forceClearButton}
+              disabled={isSaving}
+              onClick={() => setShowForceClear(true)}
+            >
+              Force clear carry
+            </button>
+          </div>
+        ) : (
+          <p className={styles.featuredCreatorHelp}>
+            Selected creator&apos;s live stream is carried onto S/NC TV on their next connection.
+            Unselected creators stream to their own channel only.
+          </p>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={showForceClear}
+        tone="danger"
+        title="Force clear S/NC TV carry?"
+        confirmLabel="Force clear carry"
+        isPending={isSaving}
+        onConfirm={() => { void saveSelection(null, true); }}
+        onCancel={() => setShowForceClear(false)}
+      >
+        This disconnects the active carried publisher from SRS and returns the selection to
+        None. If SRS cannot confirm disconnection, the carry stays locked.
+      </ConfirmDialog>
     </section>
   );
 }
@@ -109,7 +225,7 @@ const PLAYOUT_TOPICS = ["playout"] as const;
 
 /** Channel tabs, queue, and content pool. */
 function PlayoutPageInner(): React.ReactElement {
-  const { allChannels, playoutChannels } = Route.useLoaderData();
+  const { allChannels, playoutChannels, featuredLiveCreator } = Route.useLoaderData();
 
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(
     playoutChannels[0]?.id ?? null,
@@ -282,7 +398,7 @@ function PlayoutPageInner(): React.ReactElement {
     <div className={styles.page}>
       <h1 className={pageHeadingStyles.heading}>Playout</h1>
 
-      <BroadcastStatus channels={allChannels} />
+      <BroadcastStatus channels={allChannels} initialFeatured={featuredLiveCreator ?? null} />
 
       {/* Channel Tabs */}
       <div>

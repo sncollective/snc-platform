@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
-import { and, eq, inArray } from "drizzle-orm";
-import { ok, err, AppError, NotFoundError } from "@snc/shared";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { ok, err, AppError, NotFoundError, creatorSrsStreamName } from "@snc/shared";
 import type { Result, ChannelOwnership, ChannelRole, DprImage } from "@snc/shared";
 
 import { db } from "../db/connection.js";
@@ -252,7 +252,7 @@ export const ensureCreatorChannel = async (
         name: `${creatorName}'s Stream`,
         ownership: "creator",
         role: "live-ingest",
-        srsStreamName: `creator-${creatorId}`,
+        srsStreamName: creatorSrsStreamName(creatorId),
         creatorId,
         isActive: false,
       });
@@ -312,6 +312,25 @@ export const activateLiveChannel = async (opts: {
   srsStreamName: string;
 }): Promise<Result<{ channelId: string }, AppError>> => {
   try {
+    // A previous legacy `livestream` publisher may have stopped without resetting its
+    // persistent row. Reclaim that inactive name before either activation write; active
+    // publishers are never touched. The unique stream-name index permits one holder.
+    await db
+      .update(channels)
+      .set({
+        srsStreamName: sql<string>`concat('creator-', ${channels.creatorId})`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(channels.srsStreamName, opts.srsStreamName),
+          eq(channels.ownership, "creator"),
+          eq(channels.isActive, false),
+          isNotNull(channels.creatorId),
+          ne(channels.creatorId, opts.creatorId),
+        ),
+      );
+
     const [channel] = await db
       .select({ id: channels.id })
       .from(channels)
@@ -381,7 +400,11 @@ export const deactivateLiveChannel = async (
 ): Promise<Result<{ channelId: string } | null, AppError>> => {
   try {
     const [channel] = await db
-      .select({ id: channels.id })
+      .select({
+        id: channels.id,
+        ownership: channels.ownership,
+        creatorId: channels.creatorId,
+      })
       .from(channels)
       .where(
         and(
@@ -396,7 +419,14 @@ export const deactivateLiveChannel = async (
 
     await db
       .update(channels)
-      .set({ isActive: false, updatedAt: new Date() })
+      .set({
+        isActive: false,
+        streamSessionId: null,
+        ...(channel.ownership === "creator" && channel.creatorId !== null
+          ? { srsStreamName: creatorSrsStreamName(channel.creatorId) }
+          : {}),
+        updatedAt: new Date(),
+      })
       .where(eq(channels.id, channel.id));
 
     eventBus.publish({ type: "channel.live-state-changed", channelId: channel.id, live: false });

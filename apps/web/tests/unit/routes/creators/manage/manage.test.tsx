@@ -55,8 +55,8 @@ const ManageLayout = extractRouteComponent(
 
 const CREATOR = { id: "creator-123", handle: "my-band", displayName: "My Band" };
 
-/** The manage-nav items gated on `manageStreaming`. */
-const MANAGE_STREAMING_ITEMS = ["Streaming", "Programming"] as const;
+/** The manage-nav item gated on `manageStreaming`. */
+const MANAGE_STREAMING_ITEMS = ["Streaming"] as const;
 
 const renderManage = (memberRole: CreatorMemberRole, isAdmin: boolean): void => {
   mockUseLoaderData.mockReturnValue({
@@ -93,12 +93,12 @@ beforeEach(() => {
 
 // ── Tests ──
 
-describe("ManageLayout — Streaming and Programming follow the permission matrix", () => {
+describe("ManageLayout — Streaming follows the permission matrix", () => {
   describe.each(CREATOR_MEMBER_ROLES)("member role %s", (memberRole: CreatorMemberRole) => {
     it.each([
       ["as a platform admin", true],
       ["as a team member", false],
-    ] as const)("gates both items on manageStreaming %s", (_case, isAdmin) => {
+    ] as const)("gates Streaming on manageStreaming %s", (_case, isAdmin) => {
       const expectedVisible = isAdmin || CREATOR_ROLE_PERMISSIONS[memberRole].manageStreaming;
 
       renderManage(memberRole, isAdmin);
@@ -115,15 +115,19 @@ describe("ManageLayout — Streaming and Programming follow the permission matri
     });
   });
 
-  it("shows both items for an editor once the matrix grants editors manageStreaming", () => {
-    // A hard-coded owner check on Streaming would keep Streaming hidden here while
-    // Programming, which reads the matrix, appears.
+  it("shows Streaming for an editor once the matrix grants editors manageStreaming", () => {
+    // The nav reads the matrix rather than applying a separate hard-coded owner gate.
     setEditorManageStreaming(true);
 
     renderManage("editor", false);
 
     expect(linkCount("Streaming")).toBeGreaterThan(0);
-    expect(linkCount("Programming")).toBeGreaterThan(0);
+  });
+
+  it("never exposes Programming in Creator Manage navigation", () => {
+    renderManage("owner", false);
+
+    expect(linkCount("Programming")).toBe(0);
   });
 
   it("still hides items whose permission the role lacks", () => {
