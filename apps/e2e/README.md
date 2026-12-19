@@ -25,6 +25,16 @@ Use `tests/helpers/determinism.ts` for any e2e setup that needs unique fixture n
 
 Prefer explicit IDs and timestamps in test-control/setup payloads. Product assertions should stay browser-facing; deterministic helpers are for setup and for date/time assertions that would otherwise depend on wall-clock time.
 
+## Mail, shared seeded state, and page health
+
+Journey specs that read mail or mutate seeded demo state share these helpers under `tests/helpers/`:
+
+- `mailpit.ts`: `isMailpitAvailable()` probes the local Mailpit API (`MAILPIT_URL`, default `http://127.0.0.1:8025`). Guard every email assertion with `test.skip(!await isMailpitAvailable(), ...)` so the same spec stays green where no sink exists (the Forgejo CI job has none). `waitForMailpitMessage({ to | replyTo, subjectPattern, bodyPattern })` polls until the message arrives. Addresses that must receive mail cannot use `.test`: the API never sends to reserved `.test` domains. Soft-launch e2e identities therefore live on `example.com` (`reservedSoftLaunchAddress()`), and reach only the local sink.
+- `test-control.ts`: `cleanupSoftLaunchState(request, email)` deletes a temporary `e2e-join-*` or `e2e-studio-*` identity through `POST /api/test-control/soft-launch/cleanup`. Call it in `finally` so a failed or interrupted journey leaves no user or inquiry behind.
+- `shared-state-lock.ts`: `acquireSharedStateLock(stateKey, label)` serializes Playwright processes that mutate the same seeded entity (a creator's press kit or a follower's follow). Hold the lock across setup, the journey and the restore; it is stolen only from an owner whose process is gone.
+- `page-health.ts`: `trackPageHealth(page)` records uncaught page errors and every 4xx/5xx `/api/` response; `assertClean()` fails on either. Pass `allowApiFailure` for a refusal the journey is meant to provoke, such as the 400 an invalid unsubscribe token earns.
+- `hydration.ts`: `waitForHydration(page)` waits for React to attach its handlers before the first click or fill. An interaction that lands before hydration falls through to the browser's default action and reloads the page.
+
 ## Failure artifacts and triage
 
 Playwright keeps artifacts only for failing tests, so artifact volume remains bounded by the number of failures rather than by the whole suite:

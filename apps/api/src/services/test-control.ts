@@ -6,6 +6,8 @@ import { db } from "../db/connection.js";
 import { content } from "../db/schema/content.schema.js";
 import { channelContent, playoutQueue } from "../db/schema/playout-queue.schema.js";
 import { channels } from "../db/schema/streaming.schema.js";
+import { studioInquiries } from "../db/schema/studio.schema.js";
+import { users } from "../db/schema/user.schema.js";
 import { config } from "../config.js";
 import { regenerateAndRestart, waitForHealth } from "./liquidsoap-config.js";
 import { enqueue } from "./playout-queue-transitions.js";
@@ -218,6 +220,21 @@ const syncPlaybackEngine = async (
 };
 
 // ── Public API ──
+
+/**
+ * Delete one uniquely addressed soft-launch e2e inquiry and OTP-created user.
+ * The route restricts addresses to the reserved example.com e2e namespace; cascades
+ * remove follows, consent and auth rows belonging to the temporary user.
+ */
+export const cleanupSoftLaunchE2eState = async (
+  email: string,
+): Promise<{ readonly inquiriesDeleted: number; readonly usersDeleted: number }> => {
+  const deletedInquiries = await db.delete(studioInquiries)
+    .where(eq(studioInquiries.email, email)).returning({ id: studioInquiries.id });
+  const deletedUsers = await db.delete(users)
+    .where(eq(users.email, email)).returning({ id: users.id });
+  return { inquiriesDeleted: deletedInquiries.length, usersDeleted: deletedUsers.length };
+};
 
 /**
  * Remove Maya creator-programming rows that make pool-mutating e2e specs order-dependent.

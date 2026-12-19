@@ -10,6 +10,7 @@ import { ForbiddenError } from "@snc/shared";
 import { validator } from "../lib/validator.js";
 import { config } from "../config.js";
 import {
+  cleanupSoftLaunchE2eState,
   resetMayaCreatorProgramming,
   seedMayaCreatorProgramming,
 } from "../services/test-control.js";
@@ -27,6 +28,21 @@ const MayaProgrammingSeedSchema = z.object({
 });
 
 const TEST_CONTROL_SECRET_HEADER = "x-test-control-secret";
+
+/**
+ * Reserved soft-launch e2e identities. The local part is namespaced by journey so the
+ * cleanup can only ever target throwaway rows. The domain is RFC 2606 `example.com`, not
+ * `.test`: the mail layer never sends to reserved `.test` addresses, and the join OTP and
+ * studio confirmation journeys must be readable from the local Mailpit sink.
+ */
+const SOFT_LAUNCH_E2E_EMAIL = /^e2e-(?:join|studio)-[a-z0-9-]+@example\.com$/;
+
+const SoftLaunchCleanupSchema = z.object({
+  email: z.string().email().regex(
+    SOFT_LAUNCH_E2E_EMAIL,
+    "Only reserved soft-launch e2e addresses can be cleaned up",
+  ),
+});
 
 const secretsMatch = (provided: string | undefined, expected: string): boolean => {
   if (provided === undefined) return false;
@@ -71,6 +87,21 @@ testControlRoutes.get(
     },
   }),
   (c) => c.json({ ok: true, profile: "e2e" as const }),
+);
+
+testControlRoutes.post(
+  "/soft-launch/cleanup",
+  describeRoute({
+    description: "Delete a uniquely addressed soft-launch e2e inquiry and OTP-created user.",
+    tags: ["test-control"],
+    responses: {
+      200: { description: "Soft-launch e2e state deleted" },
+      400: { description: "Address is outside the reserved e2e namespace" },
+      403: { description: "Missing or invalid test-control secret" },
+    },
+  }),
+  validator("json", SoftLaunchCleanupSchema),
+  async (c) => c.json(await cleanupSoftLaunchE2eState(c.req.valid("json").email)),
 );
 
 testControlRoutes.post(

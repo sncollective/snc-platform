@@ -2,7 +2,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import type { Server } from "node:http";
 
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { PgBoss } from "pg-boss";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -27,12 +27,12 @@ const FOREIGN_BYTES = Uint8Array.from([...PNG, ...new TextEncoder().encode(rando
 const FOREIGN_SHA256 = createHash("sha256").update(FOREIGN_BYTES).digest("hex");
 const creatorId = randomUUID();
 const otherCreatorId = randomUUID();
-const ownerId = randomUUID();
-const editorId = randomUUID();
-const viewerId = randomUUID();
-const outsiderId = randomUUID();
-const foreignOwnerId = randomUUID();
-const adminId = randomUUID();
+const ownerId = "photo-int-owner";
+const editorId = "photo-int-editor";
+const viewerId = "photo-int-viewer";
+const outsiderId = "photo-int-outsider";
+const foreignOwnerId = "photo-int-foreign-owner";
+const adminId = "photo-int-admin";
 const userIds = [ownerId, editorId, viewerId, outsiderId, foreignOwnerId, adminId];
 
 let boss: PgBoss;
@@ -263,6 +263,92 @@ const waitForJob = async (id: string, status: string): Promise<PhotoTreatmentJob
   throw new Error(`Timed out waiting for ${id} to reach ${status}: ${JSON.stringify(row)}`);
 };
 
+const PHOTO_CREATOR_NAMES = ["Photo integration creator", "Other photo integration creator"] as const;
+
+/** Run every cleanup step, preserving all failures without skipping later resources. */
+const runCleanupSteps = async (steps: ReadonlyArray<() => Promise<void>>): Promise<void> => {
+  const errors: unknown[] = [];
+  for (const step of steps) {
+    try {
+      await step();
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  if (errors.length > 0) throw new AggregateError(errors, "Photo integration cleanup failed");
+};
+
+/** Delete fixture rows and every storage object they reference, even when one step fails. */
+const cleanupPhotoFixtureCreators = async (
+  creatorIds: readonly string[],
+  options: { readonly sweepAllFixtureUsers: boolean },
+): Promise<void> => {
+  const keys = new Set<string>();
+  const blobSha256s = new Set<string>([SOURCE_SHA256, FOREIGN_SHA256]);
+  if (sourceKey) keys.add(sourceKey);
+  if (foreignSourceKey) keys.add(foreignSourceKey);
+
+  await runCleanupSteps([
+    async () => {
+      if (creatorIds.length === 0) return;
+      const [artifactRows, masks, assets] = await Promise.all([
+        db.select({ artifacts: schema.photoTreatmentJobs.artifacts }).from(schema.photoTreatmentJobs)
+          .where(inArray(schema.photoTreatmentJobs.creatorId, [...creatorIds])),
+        db.select({ key: schema.photoMaskOverrides.maskKey }).from(schema.photoMaskOverrides)
+          .where(inArray(schema.photoMaskOverrides.creatorId, [...creatorIds])),
+        db.select({ sha256: librarySchema.contentAssets.blobSha256 }).from(librarySchema.contentAssets)
+          .where(inArray(librarySchema.contentAssets.creatorId, [...creatorIds])),
+      ]);
+      for (const row of artifactRows) for (const item of row.artifacts) keys.add(item.key);
+      for (const row of masks) keys.add(row.key);
+      for (const row of assets) blobSha256s.add(row.sha256);
+
+      const hashes = [...blobSha256s];
+      const [cached, blobs] = await Promise.all([
+        db.select({ active: schema.photoSegmentations.activeMaskKey, raw: schema.photoSegmentations.rawMaskKeys })
+          .from(schema.photoSegmentations).where(inArray(schema.photoSegmentations.sourceSha256, hashes)),
+        db.select({ key: librarySchema.contentBlobs.storageKey }).from(librarySchema.contentBlobs)
+          .where(inArray(librarySchema.contentBlobs.sha256, hashes)),
+      ]);
+      for (const row of cached) {
+        keys.add(row.active);
+        for (const key of Object.values(row.raw)) keys.add(key);
+      }
+      for (const row of blobs) keys.add(row.key);
+    },
+    async () => {
+      // `storage.delete` answers with a Result instead of rejecting, so an `err` must be
+      // surfaced here or a stranded object would survive the sweep unnoticed.
+      const failures: Error[] = [];
+      await Promise.all([...keys].map(async (key) => {
+        const result = await storage.delete(key);
+        if (!result.ok) failures.push(new Error(`Failed to delete ${key}: ${result.error.message}`));
+      }));
+      if (failures.length > 0) throw new AggregateError(failures, "Photo integration storage cleanup failed");
+    },
+    async () => {
+      if (creatorIds.length === 0) return;
+      await db.delete(creatorSchema.creatorProfiles)
+        .where(inArray(creatorSchema.creatorProfiles.id, [...creatorIds]));
+    },
+    async () => {
+      await db.delete(librarySchema.contentBlobs)
+        .where(inArray(librarySchema.contentBlobs.sha256, [...blobSha256s]));
+    },
+    async () => {
+      const predicate = options.sweepAllFixtureUsers
+        ? like(userSchema.users.email, "photo-int-%@example.test")
+        : inArray(userSchema.users.id, userIds);
+      await db.delete(userSchema.users).where(predicate);
+    },
+  ]);
+};
+
+const closeBridge = async (): Promise<void> => {
+  if (!bridge?.listening) return;
+  await new Promise<void>((resolve) => bridge.close(() => resolve()));
+};
+
 beforeAll(async () => {
   await startBridge();
   const configModule = await import("../../src/config.js");
@@ -304,6 +390,16 @@ beforeAll(async () => {
   app = new Hono();
   app.onError(errorHandler);
   app.route("/api/creators", photoTreatmentRoutes);
+
+  // Sweep a previously interrupted run before the deterministic fixture ids are inserted:
+  // its creators, their blobs and storage objects, and every photo-int-* user.
+  const strandedCreators = await db.select({ id: creatorSchema.creatorProfiles.id })
+    .from(creatorSchema.creatorProfiles)
+    .where(inArray(creatorSchema.creatorProfiles.displayName, [...PHOTO_CREATOR_NAMES]));
+  await cleanupPhotoFixtureCreators(
+    strandedCreators.map((row) => row.id),
+    { sweepAllFixtureUsers: true },
+  );
 
   await boss.createQueue(QUEUES.deadLetter, { retryLimit: 0, expireInSeconds: 60 });
   const options = services.photoQueueOptions();
@@ -364,32 +460,24 @@ afterEach(() => {
   vi.resetModules();
 });
 
+// Every resource is released even when an earlier step fails, so an interrupted or failing
+// run still leaves no fixture creator, blob, storage object, user, queue or bridge behind.
 afterAll(async () => {
-  if (!schema) {
-    await boss.stop();
-    await new Promise<void>((resolve) => bridge.close(() => resolve()));
-    return;
+  const steps: Array<() => Promise<void>> = [];
+  if (schema && librarySchema && creatorSchema && userSchema) {
+    steps.push(async () => cleanupPhotoFixtureCreators(
+      [creatorId, otherCreatorId],
+      { sweepAllFixtureUsers: false },
+    ));
   }
-  const artifactRows = await db.select({ artifacts: schema.photoTreatmentJobs.artifacts }).from(schema.photoTreatmentJobs)
-    .where(inArray(schema.photoTreatmentJobs.creatorId, [creatorId, otherCreatorId]));
-  const masks = await db.select({ key: schema.photoMaskOverrides.maskKey }).from(schema.photoMaskOverrides)
-    .where(inArray(schema.photoMaskOverrides.creatorId, [creatorId, otherCreatorId]));
-  const cached = await db.select({ active: schema.photoSegmentations.activeMaskKey, raw: schema.photoSegmentations.rawMaskKeys })
-    .from(schema.photoSegmentations).where(eq(schema.photoSegmentations.sourceSha256, SOURCE_SHA256));
-  const keys = new Set<string>([sourceKey, foreignSourceKey, ...masks.map((row) => row.key)]);
-  for (const row of artifactRows) for (const item of row.artifacts) keys.add(item.key);
-  for (const row of cached) {
-    keys.add(row.active);
-    for (const key of Object.values(row.raw)) keys.add(key);
+  if (boss) {
+    steps.push(async () => { await boss.stop(); });
+    for (const queue of Object.values(QUEUES)) {
+      steps.push(async () => { await boss.deleteQueue(queue); });
+    }
   }
-  for (const key of keys) await storage.delete(key);
-  await db.delete(creatorSchema.creatorProfiles).where(inArray(creatorSchema.creatorProfiles.id, [creatorId, otherCreatorId]));
-  await db.delete(librarySchema.contentBlobs)
-    .where(inArray(librarySchema.contentBlobs.sha256, [SOURCE_SHA256, FOREIGN_SHA256]));
-  await db.delete(userSchema.users).where(inArray(userSchema.users.id, userIds));
-  await boss.stop();
-  for (const queue of Object.values(QUEUES)) await boss.deleteQueue(queue);
-  await new Promise<void>((resolve) => bridge.close(() => resolve()));
+  steps.push(closeBridge);
+  await runCleanupSteps(steps);
 });
 
 describe("photo-treatment real-service integration", () => {

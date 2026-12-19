@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import type { APIRequestContext } from "@playwright/test";
 
 export type MayaProgrammingSeedOptions = {
@@ -41,6 +43,31 @@ const assertOk = async (
   throw new Error(
     `Test-control ${action} failed with ${response.status()}: ${await response.text()}`,
   );
+};
+
+/**
+ * Address inside the reserved soft-launch e2e namespace, unique per call, that
+ * `cleanupSoftLaunchState` may delete. The domain is RFC 2606 `example.com` rather than
+ * `.test`: the mail layer never sends to reserved `.test` addresses, and the join OTP and
+ * studio confirmation journeys read their mail from the local Mailpit sink.
+ */
+export const reservedSoftLaunchAddress = (kind: "join" | "studio"): string =>
+  `e2e-${kind}-${Date.now()}-${randomBytes(3).toString("hex")}@example.com`;
+
+/** Delete a temporary soft-launch user and any Studio inquiry with the same unique address. */
+export const cleanupSoftLaunchState = async (
+  request: APIRequestContext,
+  email: string,
+): Promise<void> => {
+  const response = await request.post("/api/test-control/soft-launch/cleanup", {
+    data: { email },
+    headers: TEST_CONTROL_HEADERS,
+  });
+  if (!response.ok()) {
+    throw new Error(
+      `Test-control soft-launch cleanup failed with ${response.status()}: ${await response.text()}`,
+    );
+  }
 };
 
 /** Reset Maya's creator-programming pool/queue to a clean state without UI surgery. */
