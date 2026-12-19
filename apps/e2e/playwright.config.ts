@@ -55,9 +55,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: IS_CI,
   retries: IS_CI ? 2 : 0,
-  // Pin workers in CI; omit the key locally so Playwright applies its own
-  // default (set explicitly to `undefined` it trips exactOptionalPropertyTypes).
-  ...(IS_CI ? { workers: 2 } : {}),
+  // Cap parallel browser workers: CI runs 2, and local runs 4 so single-threaded
+  // Vite dev SSR (`web-staging`) is not starved when specs (including Press PDF
+  // export) run concurrently across desktop and mobile projects.
+  workers: IS_CI ? 2 : 4,
   reporter: IS_CI
     ? [["html", { open: "never" }], ["github"], ["./tests/helpers/triage.ts"]]
     : [["html", { open: "on-failure" }], ["./tests/helpers/triage.ts"]],
