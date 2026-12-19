@@ -163,6 +163,31 @@ describe("reconcileActiveCarriedSessions", () => {
     expect(mockTeardownLiveChannel).toHaveBeenCalledWith("client-a");
   });
 
+  it("preserves a mature session when its active SRS publisher is present", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      streams: [
+        { publish: { active: false } },
+        { publish: { active: true, cid: "client-a" } },
+      ],
+    })));
+    const { service } = await setupService({ selectRows: [[matureSession]] });
+
+    await expect(service.reconcileActiveCarriedSessions()).resolves.toEqual([matureSession]);
+    expect(mockCloseSession).not.toHaveBeenCalled();
+    expect(mockTeardownLiveChannel).not.toHaveBeenCalled();
+  });
+
+  it("fails safe when an active SRS publisher has no client id", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      streams: [{ publish: { active: true } }],
+    })));
+    const { service } = await setupService({ selectRows: [[matureSession]] });
+
+    await expect(service.reconcileActiveCarriedSessions()).resolves.toEqual([matureSession]);
+    expect(mockCloseSession).not.toHaveBeenCalled();
+    expect(mockTeardownLiveChannel).not.toHaveBeenCalled();
+  });
+
   it("fails safe and preserves the session when SRS is unavailable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("SRS unavailable")));
     const { service } = await setupService({ selectRows: [[matureSession]] });
@@ -206,6 +231,29 @@ describe("setBroadcastFeaturedLiveCreator", () => {
       expect(result.error.code).toBe("FEATURED_CREATOR_LIVE");
     }
     expect(transaction).toHaveBeenCalledOnce();
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 without writes when the mature carry is active in SRS", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({
+      streams: [
+        { publish: { active: false } },
+        { publish: { active: true, cid: "client-a" } },
+      ],
+    })));
+    const { service, txUpdate } = await setupService({
+      selectRows: [[matureSession], [matureSession]],
+      txSelectRows: [[{ id: "broadcast-1" }], [matureSession]],
+    });
+
+    const result = await service.setBroadcastFeaturedLiveCreator(null);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.statusCode).toBe(409);
+      expect(result.error.code).toBe("FEATURED_CREATOR_LIVE");
+    }
+    expect(mockCloseSession).not.toHaveBeenCalled();
     expect(txUpdate).not.toHaveBeenCalled();
   });
 

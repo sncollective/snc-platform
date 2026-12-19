@@ -73,11 +73,14 @@ const activePublisherClientIds = async (): Promise<ReadonlySet<string> | null> =
     const parsed = SrsStreamsResponseSchema.safeParse(await readJson(response));
     if (!parsed.success) return null;
 
-    return new Set(
-      parsed.data.streams.flatMap((stream) =>
-        stream.publish?.active && stream.publish.cid ? [stream.publish.cid] : [],
-      ),
-    );
+    const activeClientIds = new Set<string>();
+    for (const stream of parsed.data.streams) {
+      if (stream.publish?.active && !stream.publish.cid) return null;
+      if (stream.publish?.active && stream.publish.cid) {
+        activeClientIds.add(stream.publish.cid);
+      }
+    }
+    return activeClientIds;
   } catch {
     return null;
   }
