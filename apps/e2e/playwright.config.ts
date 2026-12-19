@@ -59,6 +59,9 @@ export default defineConfig({
   // Vite dev SSR (`web-staging`) is not starved when specs (including Press PDF
   // export) run concurrently across desktop and mobile projects.
   workers: IS_CI ? 2 : 4,
+  // Both local (`web-staging`) and CI run unbundled Vite dev ESM, where React
+  // hydration + client `useEffect` fetches can take 3-5s under parallel load.
+  expect: { timeout: 10_000 },
   reporter: IS_CI
     ? [["html", { open: "never" }], ["github"], ["./tests/helpers/triage.ts"]]
     : [["html", { open: "on-failure" }], ["./tests/helpers/triage.ts"]],
