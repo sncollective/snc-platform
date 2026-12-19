@@ -29,7 +29,7 @@ const SrsStreamsResponseSchema = z.object({
   streams: z.array(
     z.object({
       publish: z
-        .object({ active: z.boolean(), cid: z.string().min(1) })
+        .object({ active: z.boolean(), cid: z.string().nullish() })
         .nullish(),
     }),
   ),
@@ -75,7 +75,7 @@ const activePublisherClientIds = async (): Promise<ReadonlySet<string> | null> =
 
     return new Set(
       parsed.data.streams.flatMap((stream) =>
-        stream.publish?.active ? [stream.publish.cid] : [],
+        stream.publish?.active && stream.publish.cid ? [stream.publish.cid] : [],
       ),
     );
   } catch {

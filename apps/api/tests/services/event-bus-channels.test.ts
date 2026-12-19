@@ -99,6 +99,7 @@ describe("channels → eventBus.publish integration", () => {
   describe("activateLiveChannel", () => {
     it("publishes live:true when activating a persistent channel", async () => {
       const existing = { id: "channel-persistent" };
+      mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
       mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([existing]));
       mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
 
@@ -121,6 +122,7 @@ describe("channels → eventBus.publish integration", () => {
 
     it("publishes live:true and self-heals when persistent channel is missing", async () => {
       // No existing row — fallback insert path
+      mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
       mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([]));
       mockDbInsert.mockReturnValueOnce(buildInsertValuesChain());
 
@@ -143,6 +145,7 @@ describe("channels → eventBus.publish integration", () => {
 
     it("publishes the channelId returned in the result value", async () => {
       const existing = { id: "channel-persistent" };
+      mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
       mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([existing]));
       mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
 
