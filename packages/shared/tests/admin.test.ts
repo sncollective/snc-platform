@@ -160,6 +160,25 @@ describe("AdminUsersQuerySchema", () => {
   it("rejects non-integer limit (1.5)", () => {
     expect(() => AdminUsersQuerySchema.parse({ limit: 1.5 })).toThrow();
   });
+
+  it("allows omitting search query q", () => {
+    const result = AdminUsersQuerySchema.parse({});
+    expect(result.q).toBeUndefined();
+  });
+
+  it("trims search query q", () => {
+    const result = AdminUsersQuerySchema.parse({ q: "  alice@example.com  " });
+    expect(result.q).toBe("alice@example.com");
+  });
+
+  it("trims whitespace-only search query q to empty string", () => {
+    const result = AdminUsersQuerySchema.parse({ q: "   " });
+    expect(result.q).toBe("");
+  });
+
+  it("rejects search query q longer than 254 characters", () => {
+    expect(() => AdminUsersQuerySchema.parse({ q: "a".repeat(255) })).toThrow();
+  });
 });
 
 describe("AdminUsersResponseSchema", () => {

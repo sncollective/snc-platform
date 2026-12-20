@@ -1,0 +1,195 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { createRouterMock } from "../../helpers/router-mock.js";
+import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+
+// ── Hoisted Mocks ──
+
+const { mockUseSession, mockUpdateUser, mockApiGet } = vi.hoisted(() => ({
+  mockUseSession: vi.fn(),
+  mockUpdateUser: vi.fn(),
+  mockApiGet: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", () =>
+  createRouterMock({ redirect: vi.fn() }),
+);
+
+vi.mock("../../../src/lib/api-server.js", () => ({
+  fetchAuthStateServer: vi.fn().mockResolvedValue({
+    user: { id: "user_1", name: "Alice Rivera", email: "alice@example.com" },
+    roles: [],
+  }),
+}));
+
+vi.mock("../../../src/lib/auth.js", () => ({
+  useSession: mockUseSession,
+}));
+
+vi.mock("../../../src/lib/auth-client.js", () => ({
+  authClient: {
+    updateUser: mockUpdateUser,
+    changePassword: vi.fn(),
+    emailOtp: { sendVerificationOtp: vi.fn() },
+  },
+}));
+
+vi.mock("../../../src/lib/fetch-utils.js", () => ({
+  apiGet: mockApiGet,
+}));
+
+// ── Component Under Test ──
+
+const SettingsPage = extractRouteComponent(
+  () => import("../../../src/routes/settings/index.js"),
+);
+
+// ── Lifecycle ──
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockUseSession.mockReturnValue({
+    data: {
+      user: {
+        id: "user_1",
+        name: "Alice Rivera",
+        email: "alice@example.com",
+      },
+    },
+    isPending: false,
+  });
+  mockUpdateUser.mockResolvedValue({ data: { status: true }, error: null });
+  mockApiGet.mockResolvedValue({ hasPassword: true });
+});
+
+// ── Tests ──
+
+describe("SettingsPage profile section", () => {
+  it("renders read-only email and editable display name initialized from session", () => {
+    render(<SettingsPage />);
+
+    expect(
+      screen.getByRole("heading", { name: "Profile", level: 2 }),
+    ).toBeInTheDocument();
+
+    const emailInput = screen.getByLabelText("Email");
+    expect(emailInput).toHaveValue("alice@example.com");
+    expect(emailInput).toHaveAttribute("readonly");
+
+    const nameInput = screen.getByLabelText("Display name");
+    expect(nameInput).toHaveValue("Alice Rivera");
+    expect(nameInput).not.toHaveAttribute("readonly");
+  });
+
+  it("populates initial display name when session resolves after initial pending render", () => {
+    mockUseSession.mockReturnValueOnce({
+      data: null,
+      isPending: true,
+    });
+
+    const { rerender } = render(<SettingsPage />);
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+
+    mockUseSession.mockReturnValue({
+      data: {
+        user: {
+          id: "user_1",
+          name: "Alice Rivera",
+          email: "alice@example.com",
+        },
+      },
+      isPending: false,
+    });
+
+    rerender(<SettingsPage />);
+    expect(screen.getByLabelText("Email")).toHaveValue("alice@example.com");
+    expect(screen.getByLabelText("Display name")).toHaveValue("Alice Rivera");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  });
+
+  it("rejects empty or whitespace-only display name with an accessible alert", async () => {
+    const user = userEvent.setup();
+    render(<SettingsPage />);
+
+    const nameInput = screen.getByLabelText("Display name");
+    await user.clear(nameInput);
+    await user.type(nameInput, "   ");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Display name is required",
+    );
+    expect(nameInput).toHaveAttribute("aria-invalid", "true");
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+  });
+
+  it("trims and saves display name, showing saving state and success confirmation", async () => {
+    const user = userEvent.setup();
+    let resolveUpdate: (value: { data: { status: boolean }; error: null }) => void =
+      () => {};
+    mockUpdateUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveUpdate = resolve;
+      }),
+    );
+
+    render(<SettingsPage />);
+
+    const nameInput = screen.getByLabelText("Display name");
+    await user.clear(nameInput);
+    await user.type(nameInput, "  Maya Lin  ");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(mockUpdateUser).toHaveBeenCalledWith({ name: "Maya Lin" });
+    const savingButton = screen.getByRole("button", { name: "Saving…" });
+    expect(savingButton).toBeDisabled();
+
+    resolveUpdate({ data: { status: true }, error: null });
+
+    await waitFor(() => {
+      expect(screen.getByRole("status")).toHaveTextContent("Profile updated.");
+    });
+    expect(nameInput).toHaveValue("Maya Lin");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+  });
+
+  it("renders a role='alert' error when authClient.updateUser returns an error", async () => {
+    const user = userEvent.setup();
+    mockUpdateUser.mockResolvedValueOnce({
+      data: null,
+      error: { message: "Update rejected by server" },
+    });
+
+    render(<SettingsPage />);
+
+    const nameInput = screen.getByLabelText("Display name");
+    await user.clear(nameInput);
+    await user.type(nameInput, "New Name");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "Update rejected by server",
+      );
+    });
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("renders a role='alert' error when authClient.updateUser rejects", async () => {
+    const user = userEvent.setup();
+    mockUpdateUser.mockRejectedValueOnce(new Error("Network offline"));
+
+    render(<SettingsPage />);
+
+    const nameInput = screen.getByLabelText("Display name");
+    await user.clear(nameInput);
+    await user.type(nameInput, "New Name");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent("Network offline");
+    });
+  });
+});

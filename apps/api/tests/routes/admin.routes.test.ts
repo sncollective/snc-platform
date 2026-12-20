@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 
+import { encodeCursor } from "../../src/lib/cursor.js";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser, makeMockSession } from "../helpers/auth-fixtures.js";
 import { makeMockDbUser } from "../helpers/admin-fixtures.js";
@@ -29,6 +30,84 @@ const mockDb = {
 };
 
 // ── Helpers ──
+
+/** Flatten a Drizzle SQL tree into a readable SQL fragment plus ordered bound params. */
+function inspectSql(node: unknown): { sql: string; params: unknown[] } {
+  const parts: string[] = [];
+  const params: unknown[] = [];
+
+  const visit = (chunk: unknown): void => {
+    if (chunk === null || chunk === undefined) return;
+    if (typeof chunk === "object") {
+      if ("queryChunks" in chunk && Array.isArray((chunk as { queryChunks: unknown }).queryChunks)) {
+        for (const child of (chunk as { queryChunks: unknown[] }).queryChunks) {
+          visit(child);
+        }
+        return;
+      }
+      if ("value" in chunk && Array.isArray((chunk as { value: unknown }).value)) {
+        parts.push(((chunk as { value: string[] }).value).join(""));
+        return;
+      }
+      if ("value" in chunk && "encoder" in chunk) {
+        params.push((chunk as { value: unknown }).value);
+        parts.push(`$${params.length}`);
+        return;
+      }
+      if ("name" in chunk) {
+        parts.push(String((chunk as { name: unknown }).name));
+        return;
+      }
+      if (chunk instanceof Date) {
+        params.push(chunk);
+        parts.push(`$${params.length}`);
+        return;
+      }
+    } else if (typeof chunk === "string" || typeof chunk === "number" || typeof chunk === "boolean") {
+      params.push(chunk);
+      parts.push(`$${params.length}`);
+    }
+  };
+
+  visit(node);
+  return { sql: parts.join(""), params };
+}
+
+function setupUserListQuery(
+  rows: ReturnType<typeof makeMockDbUser>[],
+  roles: Array<{ userId: string; role: string }> = [],
+) {
+  const whereSpy = vi.fn();
+  let callCount = 0;
+  mockSelect.mockImplementation(() => {
+    callCount++;
+    if (callCount === 1) {
+      return {
+        from: () => {
+          const chain: {
+            where: (condition: unknown) => typeof chain;
+            orderBy: () => { limit: () => Promise<typeof rows> };
+          } = {
+            where: (condition: unknown) => {
+              whereSpy(condition);
+              return chain;
+            },
+            orderBy: () => ({
+              limit: vi.fn().mockResolvedValue(rows),
+            }),
+          };
+          return chain;
+        },
+      };
+    }
+    return {
+      from: () => ({
+        where: vi.fn().mockResolvedValue(roles),
+      }),
+    };
+  });
+  return { whereSpy };
+}
 
 function setupSelectChain(results: unknown[]) {
   mockSelect.mockReturnValue({ from: mockSelectFrom });
@@ -174,6 +253,77 @@ describe("admin routes", () => {
       expect(res.status).toBe(200);
       expect(body.items).toHaveLength(0);
       expect(body.nextCursor).toBeNull();
+    });
+
+    it("filters users case-insensitively by name or email when q is provided", async () => {
+      const dbUser = makeMockDbUser({ name: "Alice Admin", email: "alice@example.com" });
+      const { whereSpy } = setupUserListQuery([dbUser], [
+        { userId: dbUser.id, role: "admin" },
+      ]);
+
+      const res = await ctx.app.request("/api/admin/users?q=%20%20Alice%20%20");
+      const body = (await res.json()) as {
+        items: Array<{ id: string; name: string }>;
+        nextCursor: string | null;
+      };
+
+      expect(res.status).toBe(200);
+      expect(body.items).toHaveLength(1);
+      expect(body.items[0]?.name).toBe("Alice Admin");
+      expect(whereSpy).toHaveBeenCalledTimes(1);
+
+      const { sql, params } = inspectSql(whereSpy.mock.calls[0]?.[0]);
+      expect(sql).toMatch(/name\s+ilike\s+\$1/i);
+      expect(sql).toMatch(/\bor\b/i);
+      expect(sql).toMatch(/email\s+ilike\s+\$2/i);
+      expect(params).toEqual(["%Alice%", "%Alice%"]);
+    });
+
+    it("escapes %, _, and \\ wildcards in q before passing to ilike", async () => {
+      const { whereSpy } = setupUserListQuery([]);
+
+      const res = await ctx.app.request(
+        `/api/admin/users?q=${encodeURIComponent("50%_test\\user")}`,
+      );
+
+      expect(res.status).toBe(200);
+      const { params } = inspectSql(whereSpy.mock.calls[0]?.[0]);
+      expect(params).toEqual([
+        "%50\\%\\_test\\\\user%",
+        "%50\\%\\_test\\\\user%",
+      ]);
+    });
+
+    it("ignores whitespace-only q so unfiltered listing is returned", async () => {
+      const { whereSpy } = setupUserListQuery([]);
+
+      const res = await ctx.app.request("/api/admin/users?q=%20%20%20");
+
+      expect(res.status).toBe(200);
+      expect(whereSpy).toHaveBeenCalledWith(undefined);
+    });
+
+    it("composes q search filter with cursor pagination via AND", async () => {
+      const cursor = encodeCursor({
+        createdAt: "2026-01-15T12:00:00.000Z",
+        id: TARGET_USER_UUID,
+      });
+      const { whereSpy } = setupUserListQuery([]);
+
+      const res = await ctx.app.request(
+        `/api/admin/users?q=alice&cursor=${encodeURIComponent(cursor)}&limit=10`,
+      );
+
+      expect(res.status).toBe(200);
+      const { sql, params } = inspectSql(whereSpy.mock.calls[0]?.[0]);
+      expect(sql).toMatch(/name\s+ilike\s+\$1/i);
+      expect(sql).toMatch(/email\s+ilike\s+\$2/i);
+      expect(sql).toMatch(/\band\b/i);
+      expect(sql).toMatch(/created_at/i);
+      expect(params[0]).toBe("%alice%");
+      expect(params[1]).toBe("%alice%");
+      expect(params[2]).toEqual(new Date("2026-01-15T12:00:00.000Z"));
+      expect(params[4]).toBe(TARGET_USER_UUID);
     });
 
     it("returns 403 for non-admin user", async () => {

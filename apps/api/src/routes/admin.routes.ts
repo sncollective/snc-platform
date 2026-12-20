@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
-import { eq, desc, and, type SQL } from "drizzle-orm";
+import { eq, desc, and, or, ilike, type SQL } from "drizzle-orm";
 
 import {
   AdminUsersQuerySchema,
@@ -51,6 +51,13 @@ const USER_COLUMNS = {
 } as const;
 
 // ── Private Helpers ──
+
+/**
+ * Escape PostgreSQL LIKE / ILIKE metacharacters (`\`, `%`, `_`) so user search
+ * input matches literally against `name` and `email`.
+ */
+const escapeLikePattern = (term: string): string =>
+  term.replace(/[\\%_]/g, "\\$&");
 
 const toAdminUserResponse = (
   row: UserRow,
@@ -118,10 +125,20 @@ adminRoutes.get(
   }),
   validator("query", AdminUsersQuerySchema),
   async (c) => {
-    const { limit, cursor } =
-      c.req.valid("query");
+    const { limit, cursor, q } = c.req.valid("query");
 
     const conditions: SQL[] = [];
+
+    if (q) {
+      const pattern = `%${escapeLikePattern(q)}%`;
+      const searchCondition = or(
+        ilike(users.name, pattern),
+        ilike(users.email, pattern),
+      );
+      if (searchCondition) {
+        conditions.push(searchCondition);
+      }
+    }
 
     if (cursor) {
       const decoded = decodeCursor(cursor, {

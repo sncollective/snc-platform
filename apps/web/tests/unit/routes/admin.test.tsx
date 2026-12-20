@@ -216,6 +216,166 @@ describe("AdminPage", () => {
       expect(screen.getByText("No users found")).toBeInTheDocument();
     });
   });
+
+  it("queries /api/admin/users?q= when searching and filters displayed users", async () => {
+    const userSetup = userEvent.setup();
+    const alice = makeMockAdminUser({
+      id: "user_001",
+      name: "Alice Admin",
+      email: "alice@example.com",
+      roles: ["admin"],
+    });
+    const bob = makeMockAdminUser({
+      id: "user_002",
+      name: "Bob Member",
+      email: "bob@example.com",
+      roles: [],
+    });
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      const parsed = new URL(url, "http://localhost");
+      const q = parsed.searchParams.get("q");
+      if (q === "bob") {
+        return Promise.resolve(makeAdminUsersResponse([bob]));
+      }
+      return Promise.resolve(makeAdminUsersResponse([alice, bob]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AdminPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+      expect(screen.getByText("Bob Member")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search users" });
+    await userSetup.type(searchInput, "bob");
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/users?limit=20&q=bob",
+        expect.objectContaining({ credentials: "include" }),
+      );
+      expect(screen.queryByText("Alice Admin")).not.toBeInTheDocument();
+      expect(screen.getByText("Bob Member")).toBeInTheDocument();
+    });
+  });
+
+  it("resets pagination cursor on query change and carries q on subsequent Load more", async () => {
+    const userSetup = userEvent.setup();
+    const page1User = makeMockAdminUser({
+      id: "user_001",
+      name: "Alice Admin",
+      email: "alice@example.com",
+    });
+    const page2User = makeMockAdminUser({
+      id: "user_002",
+      name: "Carlos Second",
+      email: "carlos@example.com",
+    });
+    const searchPage1User = makeMockAdminUser({
+      id: "user_003",
+      name: "Dana Match One",
+      email: "dana1@example.com",
+    });
+    const searchPage2User = makeMockAdminUser({
+      id: "user_004",
+      name: "Dana Match Two",
+      email: "dana2@example.com",
+    });
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      const parsed = new URL(url, "http://localhost");
+      const q = parsed.searchParams.get("q");
+      const cursor = parsed.searchParams.get("cursor");
+
+      if (q === "dana" && cursor === "search-cursor-1") {
+        return Promise.resolve(makeAdminUsersResponse([searchPage2User], null));
+      }
+      if (q === "dana") {
+        return Promise.resolve(
+          makeAdminUsersResponse([searchPage1User], "search-cursor-1"),
+        );
+      }
+      if (cursor === "page-cursor-1") {
+        return Promise.resolve(makeAdminUsersResponse([page2User], null));
+      }
+      return Promise.resolve(
+        makeAdminUsersResponse([page1User], "page-cursor-1"),
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AdminPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+    });
+
+    await userSetup.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => {
+      expect(screen.getByText("Carlos Second")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search users" });
+    await userSetup.type(searchInput, "dana{Enter}");
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/users?limit=20&q=dana",
+        expect.objectContaining({ credentials: "include" }),
+      );
+      expect(screen.getByText("Dana Match One")).toBeInTheDocument();
+      expect(screen.queryByText("Alice Admin")).not.toBeInTheDocument();
+      expect(screen.queryByText("Carlos Second")).not.toBeInTheDocument();
+    });
+
+    await userSetup.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/users?cursor=search-cursor-1&limit=20&q=dana",
+        expect.objectContaining({ credentials: "include" }),
+      );
+      expect(screen.getByText("Dana Match Two")).toBeInTheDocument();
+    });
+  });
+
+  it("distinguishes empty search results from empty directory and clears back to full list", async () => {
+    const userSetup = userEvent.setup();
+    const alice = makeMockAdminUser({
+      id: "user_001",
+      name: "Alice Admin",
+      email: "alice@example.com",
+    });
+
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      const parsed = new URL(url, "http://localhost");
+      if (parsed.searchParams.get("q") === "nobody") {
+        return Promise.resolve(makeAdminUsersResponse([]));
+      }
+      return Promise.resolve(makeAdminUsersResponse([alice]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AdminPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search users" });
+    await userSetup.type(searchInput, "nobody{Enter}");
+
+    await waitFor(() => {
+      expect(screen.getByText("No users matching “nobody”")).toBeInTheDocument();
+    });
+    expect(screen.queryByText("No users found")).not.toBeInTheDocument();
+
+    await userSetup.click(screen.getByRole("button", { name: "Clear search" }));
+
+    await waitFor(() => {
+      expect(searchInput).toHaveValue("");
+      expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+    });
+  });
 });
 
 // ── Admin Layout ──
