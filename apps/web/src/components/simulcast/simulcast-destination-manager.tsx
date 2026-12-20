@@ -131,6 +131,7 @@ export function SimulcastDestinationManager({
     } else {
       setRtmpUrl("");
     }
+    setRtmpUrlError(null);
   };
 
   const resetForm = (): void => {

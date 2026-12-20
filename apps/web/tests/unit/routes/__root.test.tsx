@@ -154,7 +154,8 @@ beforeEach(() => {
       setLiveBadgeHidden: () => {},
     },
     chatPortalRef: { current: null },
-    playerChromeRef: { current: null },
+    playerChrome: null,
+    setPlayerChrome: () => {},
   });
 });
 
@@ -234,7 +235,8 @@ describe("RootLayout", () => {
         presentation: "hidden",
         actions: {},
         chatPortalRef: { current: null },
-        playerChromeRef: { current: null },
+        playerChrome: null,
+        setPlayerChrome: () => {},
       });
       return render(<RootLayout />).container;
     };

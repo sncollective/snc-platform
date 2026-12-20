@@ -143,7 +143,7 @@ function LivePageInner(): React.ReactElement {
   const { channel: channelFromUrl } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { data: channelList, isLoading, refetch } = useChannelList(initial);
-  const { actions, chatPortalRef, playerChromeRef, state: playerState } = useGlobalPlayer();
+  const { actions, chatPortalRef, playerChrome, state: playerState } = useGlobalPlayer();
   const session = useSession();
   const currentUserId = session.data?.user?.id ?? null;
   const routeVoiceAttributes = useRouteVoiceAttributes();
@@ -392,9 +392,6 @@ function LivePageInner(): React.ReactElement {
 
   // ── Portal targets ──
   const portalTarget = chatPortalRef.current;
-  // The player mounts its chrome layer once a channel is expanded; the controls join it on the
-  // next render, which the selection and play effects above always trigger.
-  const playerChromeTarget = playerChromeRef.current;
 
   return (
     <>
@@ -475,7 +472,7 @@ function LivePageInner(): React.ReactElement {
       {/* Player controls and the theater overlay are portaled into the player's own chrome
           layer, so they sit on the video box wherever the layout puts it (rail, theater, a
           height-capped player) and stay mounted across scheduled/live-creator transitions. */}
-      {isOnAir && playerChromeTarget &&
+      {isOnAir && playerChrome &&
         createPortal(
           <>
             <button
@@ -512,7 +509,7 @@ function LivePageInner(): React.ReactElement {
               <TheaterOverlay channel={selectedChannel} visible={controlsVisible} />
             )}
           </>,
-          playerChromeTarget,
+          playerChrome,
         )}
 
       {isLiveChatOpen && (

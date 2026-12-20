@@ -82,9 +82,8 @@ type ConnectPlatform = "twitch" | "youtube";
 
 /** The notice shown when a connect request fails, built from the API's own message. */
 function connectFailureMessage(label: string, error: unknown): string {
-  const reason = error instanceof Error && error.message !== ""
-    ? error.message
-    : "Something went wrong.";
+  const trimmed = error instanceof Error ? error.message.trim().replace(/\.+$/, "") : "";
+  const reason = trimmed !== "" ? trimmed : "Something went wrong";
   // The API answers 503 when the platform's OAuth is not configured on this deployment.
   const manualHint = isApiServerError(error) && error.statusCode === 503
     ? " You can still add the destination manually below."

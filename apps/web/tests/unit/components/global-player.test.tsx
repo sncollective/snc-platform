@@ -97,15 +97,16 @@ function makeContext(
   shouldAutoPlay = false,
   stateOverrides: Partial<GlobalPlayerState> = {},
 ) {
-  const playerChromeRef = { current: null as HTMLDivElement | null };
+  const setPlayerChrome = vi.fn<(el: HTMLDivElement | null) => void>();
   return {
     ctx: {
       state: { media, activeDetailId: null, shouldAutoPlay, ...stateOverrides },
       presentation,
       actions: { play: vi.fn(), clear: mockClear, setActiveDetail: vi.fn() },
-      playerChromeRef,
+      playerChrome: null as HTMLDivElement | null,
+      setPlayerChrome,
     },
-    playerChromeRef,
+    setPlayerChrome,
   };
 }
 
@@ -284,21 +285,23 @@ describe("GlobalPlayer", () => {
 
   // ── Chrome layer: where the live page portals its controls ──
 
-  it("mounts the chrome layer only while expanded, and exposes it to the live page", () => {
-    const { ctx, playerChromeRef } = makeContext(LIVE_MEDIA, "expanded");
+  it("mounts the chrome layer only while expanded, and registers it via setPlayerChrome", () => {
+    const { ctx, setPlayerChrome } = makeContext(LIVE_MEDIA, "expanded");
     mockUseGlobalPlayer.mockReturnValue(ctx);
     const { container, rerender } = render(<GlobalPlayer />);
 
-    // The ref is bound to a layer inside the player box, after Vidstack's own overlays.
-    const chrome = playerChromeRef.current;
-    expect(chrome).not.toBeNull();
+    // The callback ref receives the chrome layer inside the player box, after Vidstack's own overlays.
+    expect(setPlayerChrome).toHaveBeenCalledTimes(1);
+    const chrome = setPlayerChrome.mock.calls[0]?.[0] ?? null;
+    expect(chrome).toBeInstanceOf(HTMLDivElement);
     expect(container.firstChild).toContainElement(chrome);
     expect(container.querySelector("[data-presentation]")!.lastElementChild).toBe(chrome);
 
-    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed").ctx);
+    mockUseGlobalPlayer.mockReturnValue({ ...ctx, presentation: "collapsed" });
     rerender(<GlobalPlayer />);
     expect(container.querySelector(".chrome")).toBeNull();
-    expect(playerChromeRef.current).toBeNull();
+    expect(setPlayerChrome).toHaveBeenCalledTimes(2);
+    expect(setPlayerChrome.mock.calls.at(-1)?.[0]).toBeNull();
   });
 
   // ── LIVE badge ──
