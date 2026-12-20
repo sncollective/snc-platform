@@ -192,8 +192,12 @@ export function ContentSettingsSidebar({
             {!canPublish && item.type !== "written" && displayState.phase === "no-media" && (
               <p className={styles.publishHint}>Upload media before publishing</p>
             )}
-            {!canPublish && item.type === "written" && !item.body?.trim() && (
-              <p className={styles.publishHint}>Add body text before publishing</p>
+            {!canPublish && item.type === "written" && (
+              <p className={styles.publishHint}>
+                {item.body?.trim()
+                  ? "Save body text before publishing"
+                  : "Add body text before publishing"}
+              </p>
             )}
           </>
         )}

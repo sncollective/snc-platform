@@ -14,6 +14,7 @@ const {
   mockUpdateProject,
   mockDeleteProject,
   mockToggleEventComplete,
+  mockToggleCreatorEventComplete,
   mockFetchApiServer,
   mockIsFeatureEnabled,
   mockRedirect,
@@ -24,6 +25,7 @@ const {
   mockUpdateProject: vi.fn(),
   mockDeleteProject: vi.fn(),
   mockToggleEventComplete: vi.fn(),
+  mockToggleCreatorEventComplete: vi.fn(),
   mockFetchApiServer: vi.fn(),
   mockIsFeatureEnabled: vi.fn(),
   mockRedirect: vi.fn(),
@@ -57,6 +59,7 @@ vi.mock("../../../src/lib/project.js", () => ({
 
 vi.mock("../../../src/lib/calendar.js", () => ({
   toggleEventComplete: mockToggleEventComplete,
+  toggleCreatorEventComplete: mockToggleCreatorEventComplete,
   fetchCalendarEvents: vi.fn(),
   createCalendarEvent: vi.fn(),
   updateCalendarEvent: vi.fn(),
@@ -149,6 +152,7 @@ beforeEach(() => {
   mockUpdateProject.mockResolvedValue({ ...defaultProject, completed: true });
   mockDeleteProject.mockResolvedValue(undefined);
   mockToggleEventComplete.mockResolvedValue({ ...defaultEvent, completedAt: "2026-03-19T12:00:00.000Z" });
+  mockToggleCreatorEventComplete.mockResolvedValue({ ...defaultEvent, completedAt: "2026-03-19T12:00:00.000Z" });
 });
 
 // ── Tests ──
@@ -179,15 +183,19 @@ describe("ManageProjectDetailPage", () => {
     expect(screen.getByText(/no upcoming events or tasks/i)).toBeInTheDocument();
   });
 
-  it("calls toggleEventComplete when task toggle is clicked", async () => {
+  it("calls toggleCreatorEventComplete when task toggle is clicked", async () => {
     const user = userEvent.setup();
     render(<ManageProjectDetailPage />);
 
     await user.click(screen.getByRole("button", { name: /toggle/i }));
 
     await waitFor(() => {
-      expect(mockToggleEventComplete).toHaveBeenCalledWith(defaultEvent.id);
+      expect(mockToggleCreatorEventComplete).toHaveBeenCalledWith(
+        defaultProject.creatorId,
+        defaultEvent.id,
+      );
     });
+    expect(mockToggleEventComplete).not.toHaveBeenCalled();
   });
 
   it("shows Add Event button", () => {

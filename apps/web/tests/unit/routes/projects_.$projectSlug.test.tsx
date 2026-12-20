@@ -55,6 +55,7 @@ vi.mock("../../../src/lib/project.js", () => ({
 
 vi.mock("../../../src/lib/calendar.js", () => ({
   toggleEventComplete: mockToggleEventComplete,
+  toggleCreatorEventComplete: vi.fn(),
   fetchCalendarEvents: vi.fn(),
   createCalendarEvent: vi.fn(),
   updateCalendarEvent: vi.fn(),
@@ -134,7 +135,7 @@ const { component: ProjectDetailPage, route: projectRoute } = extractRoute(
 
 // ── Test Lifecycle ──
 
-const defaultProject = makeMockProject();
+const defaultProject = makeMockProject({ creatorId: null });
 const defaultEvent = makeMockCalendarEvent({ eventType: "task", completedAt: null });
 
 beforeEach(() => {

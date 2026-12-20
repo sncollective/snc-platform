@@ -15,12 +15,14 @@ const {
   mockUpdateProject,
   mockDeleteProject,
   mockToggleEventComplete,
+  mockToggleCreatorEventComplete,
 } = vi.hoisted(() => ({
   mockUseNavigate: vi.fn(),
   mockUseRouterInvalidate: vi.fn(),
   mockUpdateProject: vi.fn(),
   mockDeleteProject: vi.fn(),
   mockToggleEventComplete: vi.fn(),
+  mockToggleCreatorEventComplete: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
@@ -41,6 +43,7 @@ vi.mock("../../../../src/lib/project.js", () => ({
 
 vi.mock("../../../../src/lib/calendar.js", () => ({
   toggleEventComplete: mockToggleEventComplete,
+  toggleCreatorEventComplete: mockToggleCreatorEventComplete,
   fetchCalendarEvents: vi.fn(),
   createCalendarEvent: vi.fn(),
   updateCalendarEvent: vi.fn(),
@@ -73,8 +76,24 @@ vi.mock("../../../../src/components/project/project-detail-view.module.css", () 
 }));
 
 vi.mock("../../../../src/components/calendar/event-card.js", () => ({
-  EventCard: ({ event }: { event: { id: string; title: string } }) => (
-    <div data-testid="event-card">{event.title}</div>
+  EventCard: ({
+    event,
+    onToggleComplete,
+  }: {
+    event: { id: string; title: string; completedAt: string | null };
+    onToggleComplete?: (id: string) => void;
+  }) => (
+    <div
+      data-testid="event-card"
+      data-completed={event.completedAt !== null ? "true" : "false"}
+    >
+      <span>{event.title}</span>
+      {onToggleComplete && (
+        <button type="button" onClick={() => onToggleComplete(event.id)}>
+          Toggle {event.title}
+        </button>
+      )}
+    </div>
   ),
 }));
 
@@ -211,5 +230,55 @@ describe("ProjectDetailView", () => {
       <ProjectDetailView project={creatorProject} events={[event, newEvent]} listLink={LIST_LINK} />,
     );
     expect(screen.getByText("Mix Down Task")).toBeInTheDocument();
+  });
+
+  it("uses toggleCreatorEventComplete when toggling a task on a creator project", async () => {
+    const creatorProject = makeMockProject({ creatorId: "creator-uuid-42" });
+    const completedEvent = { ...event, completedAt: "2026-03-19T12:00:00.000Z" };
+    mockToggleCreatorEventComplete.mockResolvedValue(completedEvent);
+    const user = userEvent.setup();
+
+    renderView({ project: creatorProject, events: [event] });
+    expect(screen.getByTestId("event-card")).toHaveAttribute("data-completed", "false");
+
+    await user.click(screen.getByRole("button", { name: `Toggle ${event.title}` }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("event-card")).toHaveAttribute("data-completed", "true"),
+    );
+    expect(mockToggleCreatorEventComplete).toHaveBeenCalledWith("creator-uuid-42", event.id);
+    expect(mockToggleEventComplete).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("uses toggleEventComplete when toggling a task on a governance project", async () => {
+    const governanceProject = makeMockProject({ creatorId: null });
+    const completedEvent = { ...event, completedAt: "2026-03-19T12:00:00.000Z" };
+    mockToggleEventComplete.mockResolvedValue(completedEvent);
+    const user = userEvent.setup();
+
+    renderView({ project: governanceProject, events: [event] });
+    expect(screen.getByTestId("event-card")).toHaveAttribute("data-completed", "false");
+
+    await user.click(screen.getByRole("button", { name: `Toggle ${event.title}` }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("event-card")).toHaveAttribute("data-completed", "true"),
+    );
+    expect(mockToggleEventComplete).toHaveBeenCalledWith(event.id);
+    expect(mockToggleCreatorEventComplete).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("surfaces an alert when toggling a task fails", async () => {
+    const creatorProject = makeMockProject({ creatorId: "creator-uuid-42" });
+    mockToggleCreatorEventComplete.mockRejectedValue(new Error("Insufficient permissions"));
+    const user = userEvent.setup();
+
+    renderView({ project: creatorProject, events: [event] });
+    await user.click(screen.getByRole("button", { name: `Toggle ${event.title}` }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Insufficient permissions");
+    expect(screen.getByTestId("event-card")).toHaveAttribute("data-completed", "false");
   });
 });

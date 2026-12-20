@@ -143,7 +143,7 @@ function ContentEditPage(): React.ReactElement {
           onPublish={() => mgmt.publish()}
           onUnpublish={() => mgmt.unpublish()}
           isPublishing={mgmt.isPublishing}
-          canPublish={canPublish(mgmt.editingItem, displayState)}
+          canPublish={canPublish(item, displayState)}
         />
       </div>
     </div>

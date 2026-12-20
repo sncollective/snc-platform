@@ -263,4 +263,18 @@ describe("ContentSettingsSidebar", () => {
     render(<ContentSettingsSidebar {...makeDefaultProps({ item, displayState })} />);
     expect(screen.getByText("Processing failed")).toBeInTheDocument();
   });
+
+  it("prompts to add body text when a written draft has no body and cannot publish", () => {
+    const item = makeMockFeedItem({ type: "written", publishedAt: null, body: null });
+    render(<ContentSettingsSidebar {...makeDefaultProps({ item, canPublish: false })} />);
+    expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+    expect(screen.getByText("Add body text before publishing")).toBeInTheDocument();
+  });
+
+  it("prompts to save body text when a written draft has unsaved body text and cannot publish", () => {
+    const item = makeMockFeedItem({ type: "written", publishedAt: null, body: "Unsaved draft body" });
+    render(<ContentSettingsSidebar {...makeDefaultProps({ item, canPublish: false })} />);
+    expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
+    expect(screen.getByText("Save body text before publishing")).toBeInTheDocument();
+  });
 });

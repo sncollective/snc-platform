@@ -66,6 +66,8 @@ test.describe("Content management", () => {
   test("creates a written post draft, renames and reloads without 500, and deletes it", async ({ page }, testInfo) => {
     const release = await acquireSharedStateLock("maya-manage-content", testInfo.title);
     const health = trackPageHealth(page);
+    let createdContentId: string | null = null;
+    let deleted = false;
 
     try {
       const slugSeed = stableTestId(testInfo, "written-post", { prefix: "e2e" });
@@ -77,25 +79,38 @@ test.describe("Content management", () => {
       await waitForHydration(page);
 
       await page.getByRole("button", { name: "Create New" }).click();
+      const createResponsePromise = page.waitForResponse(
+        (res) => res.url().endsWith("/api/content") && res.request().method() === "POST",
+      );
       await page.getByRole("menuitem", { name: "Written Post" }).click();
+      const createResponse = await createResponsePromise;
+      if (createResponse.ok()) {
+        const created = (await createResponse.json()) as { id?: string };
+        createdContentId = created.id ?? null;
+      }
 
       await expect(page).toHaveURL(/\/creators\/maya-chen\/manage\/content\/untitled-written-post/);
       await waitForHydration(page);
 
       const titleInput = page.getByLabel("Title");
       const bodyInput = page.getByLabel("Body");
+      const publishButton = page.getByRole("button", { name: "Publish" });
       await expect(titleInput).toHaveValue("Untitled Written Post");
       await expect(bodyInput).toBeVisible();
-      await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
+      await expect(publishButton).toBeDisabled();
 
       await titleInput.fill(renamedTitle);
       await bodyInput.fill(bodyText);
+      // Unsaved body text keeps Publish disabled until persisted.
+      await expect(publishButton).toBeDisabled();
+      await expect(page.getByText("Save body text before publishing")).toBeVisible();
       await page.getByRole("button", { name: "Save" }).click();
 
       await expect(page).toHaveURL(
         new RegExp(`/creators/maya-chen/manage/content/${expectedSlug}(?:-\\d+)?$`),
       );
       await expect(page.getByText(new RegExp(`/${expectedSlug}(?:-\\d+)?`))).toBeVisible();
+      await expect(publishButton).toBeEnabled();
 
       const reloadResponse = await page.reload({ waitUntil: "networkidle" });
       expect(reloadResponse?.status()).toBe(200);
@@ -112,9 +127,15 @@ test.describe("Content management", () => {
 
       await expect(page).toHaveURL(/\/creators\/maya-chen\/manage\/content\/?$/);
       await expect(page.getByText(renamedTitle)).toHaveCount(0);
+      deleted = true;
 
       health.assertClean();
     } finally {
+      if (createdContentId && !deleted) {
+        await page.request
+          .delete(`/api/content/${encodeURIComponent(createdContentId)}`)
+          .catch(() => undefined);
+      }
       await release();
     }
   });
