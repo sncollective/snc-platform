@@ -50,9 +50,10 @@ export const Route = createFileRoute(
 
 // ── Helpers ──
 
-/** Determine whether a content item is ready to publish. Uses unified display state to gate media types. */
+/** Determine whether a content item is ready to publish. Gates written posts on body text and media types on ready media. */
 function canPublish(item: FeedItem, displayState: ContentDisplayState): boolean {
   if (item.publishedAt) return false;
+  if (item.type === "written" && !item.body?.trim()) return false;
   if (item.type !== "written" && displayState.phase !== "ready") return false;
   return true;
 }

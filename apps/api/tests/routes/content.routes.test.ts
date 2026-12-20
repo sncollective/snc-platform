@@ -541,20 +541,29 @@ describe("content routes", () => {
       expect(body.body).toBeNull();
     });
 
-    it("returns 400 when written content has no body", async () => {
+    it("creates written draft without body and returns 201", async () => {
+      const insertedRow = makeMockDbContent({
+        type: "written",
+        body: null,
+        publishedAt: null,
+      });
+      mockInsertReturning.mockResolvedValue([insertedRow]);
+
       const res = await ctx.app.request("/api/content", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           creatorId: "creator_test123",
-          title: "Post",
+          title: "Untitled Written Post",
           type: "written",
         }),
       });
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(201);
       const body = await res.json();
-      expect(body.error.code).toBe("VALIDATION_ERROR");
+      expect(body.type).toBe("written");
+      expect(body.body).toBeNull();
+      expect(body.publishedAt).toBeNull();
     });
 
     it("returns 400 when title is missing", async () => {
@@ -1593,6 +1602,34 @@ describe("content routes", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.publishedAt).not.toBeNull();
+    });
+
+    it("returns 400 for written content without body text", async () => {
+      mockSelectWhere.mockResolvedValue([
+        makeMockDbContent({ type: "written", publishedAt: null, body: null }),
+      ]);
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/publish", {
+        method: "POST",
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe("VALIDATION_ERROR");
+    });
+
+    it("returns 400 for written content with whitespace-only body", async () => {
+      mockSelectWhere.mockResolvedValue([
+        makeMockDbContent({ type: "written", publishedAt: null, body: "   \n  " }),
+      ]);
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/publish", {
+        method: "POST",
+      });
+
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body.error.code).toBe("VALIDATION_ERROR");
     });
 
     it("returns 401 when unauthenticated", async () => {

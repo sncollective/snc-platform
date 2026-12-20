@@ -1,7 +1,10 @@
 import { z } from "zod";
 
-/** Single UUID param — :id for content, booking, project, calendar */
+/** Single UUID param — :id for content, booking, calendar */
 export const IdParam = z.object({ id: z.string().uuid() });
+
+/** Project identifier — UUID or slug */
+export const ProjectIdParam = z.object({ id: z.string().min(1) });
 
 /** Creator identifier — UUID or handle slug */
 export const CreatorIdParam = z.object({ creatorId: z.string().min(1) });

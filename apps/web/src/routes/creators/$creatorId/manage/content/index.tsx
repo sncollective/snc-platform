@@ -35,10 +35,12 @@ function ManageContentPage(): React.ReactElement {
   const navigate = useNavigate();
   const [refreshKey, setRefreshKey] = useState(0);
   const [isCreating, setIsCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
 
   const refresh = () => setRefreshKey((k) => k + 1);
 
   const handleCreate = async (type: ContentType) => {
+    setCreateError(null);
     setIsCreating(true);
     try {
       const draft = await createContent({
@@ -55,7 +57,8 @@ function ManageContentPage(): React.ReactElement {
           contentId: draft.slug ?? draft.id,
         },
       });
-    } catch {
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Failed to create content");
       setIsCreating(false);
     }
   };
@@ -88,6 +91,12 @@ function ManageContentPage(): React.ReactElement {
           </MenuContent>
         </MenuRoot>
       </div>
+
+      {createError && (
+        <div className={styles.editError} role="alert">
+          {createError}
+        </div>
+      )}
 
       <ContentManagementList
         creatorId={creator.id}

@@ -14,9 +14,9 @@ Three content types defined in `packages/shared/src/content.ts` as `CONTENT_TYPE
 
 ### Lifecycle
 
-1. **Draft** -- created via `POST /api/content` with `publishedAt: null`. Written content requires a `body` field at creation. Video/audio content starts as an empty shell.
+1. **Draft** -- created via `POST /api/content` with `publishedAt: null`. All content types (video, audio, and written) start as drafts and can be created without media or body text.
 2. **Upload** -- media and thumbnails attached via upload endpoints (see [Upload Paths](#upload-paths) below). Storage keys recorded in `mediaKey` and `thumbnailKey` columns.
-3. **Publish** -- `POST /api/content/:id/publish` sets `publishedAt` to the current timestamp. Video and audio content cannot be published without a `mediaKey`.
+3. **Publish** -- `POST /api/content/:id/publish` sets `publishedAt` to the current timestamp. Video and audio content cannot be published without a `mediaKey`; written content cannot be published without a non-empty `body`.
 4. **Unpublish** -- `POST /api/content/:id/unpublish` reverts to draft by nullifying `publishedAt`.
 5. **Soft-delete** -- `DELETE /api/content/:id` sets `deletedAt` timestamp and deletes associated storage files (media + thumbnail). Soft-deleted content is excluded from all queries.
 
@@ -99,7 +99,7 @@ All content routes are mounted under `/api/content`. Upload routes are mounted u
 | `GET` | `/api/content/:id` | Optional | Get content by ID. Draft access enforced. Gated content has `mediaUrl`/`body` nullified. |
 | `PATCH` | `/api/content/:id` | Required | Update content metadata. Can `clearThumbnail`/`clearMedia` to delete files. Slug regenerated on title change. |
 | `DELETE` | `/api/content/:id` | Required | Soft-delete content and remove storage files. |
-| `POST` | `/api/content/:id/publish` | Required | Publish a draft. Rejects if already published or if video/audio lacks media. |
+| `POST` | `/api/content/:id/publish` | Required | Publish a draft. Rejects if already published, if video/audio lacks media, or if written content lacks body text. |
 | `POST` | `/api/content/:id/unpublish` | Required | Revert to draft. Rejects if already a draft. |
 
 ### Content Media (`apps/api/src/routes/content-media.routes.ts`)

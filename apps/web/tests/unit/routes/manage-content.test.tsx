@@ -130,4 +130,53 @@ describe("ManageContentPage", () => {
       );
     });
   });
+
+  it("creates written post draft and navigates to the editor", async () => {
+    mockCreateContent.mockResolvedValue({
+      id: "new-written-id",
+      slug: "untitled-written-post",
+    });
+
+    const user = userEvent.setup();
+    render(<ManageContentPage />);
+    await user.click(screen.getByRole("button", { name: "Create New" }));
+    const writtenItem = await screen.findByRole("menuitem", { name: "Written Post" });
+    await user.click(writtenItem);
+
+    await vi.waitFor(() => {
+      expect(mockCreateContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          creatorId: "creator-uuid-123",
+          type: "written",
+          title: "Untitled Written Post",
+        }),
+      );
+    });
+
+    await vi.waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          to: "/creators/$creatorId/manage/content/$contentId",
+          params: expect.objectContaining({
+            creatorId: "test-creator",
+            contentId: "untitled-written-post",
+          }),
+        }),
+      );
+    });
+  });
+
+  it("surfaces API errors visibly when draft creation fails", async () => {
+    mockCreateContent.mockRejectedValue(new Error("Body is required for written content"));
+
+    const user = userEvent.setup();
+    render(<ManageContentPage />);
+    await user.click(screen.getByRole("button", { name: "Create New" }));
+    const writtenItem = await screen.findByRole("menuitem", { name: "Written Post" });
+    await user.click(writtenItem);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Body is required for written content");
+    expect(screen.getByRole("button", { name: "Create New" })).not.toBeDisabled();
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
 });

@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 
 import type { FeedItem, Visibility } from "@snc/shared";
@@ -57,6 +57,13 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
   const [isPublishing, setIsPublishing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setEditTitle(item.title);
+    setEditDescription(item.description ?? "");
+    setEditVisibility(item.visibility);
+    setEditBody(item.body ?? "");
+  }, [item.id, item.title, item.description, item.visibility, item.body]);
 
   const editingItem: FeedItem = isEditing
     ? { ...item, title: editTitle, description: editDescription, visibility: editVisibility, body: editBody }
@@ -127,20 +134,50 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
     setError(null);
     setIsSaving(true);
     try {
-      await updateContent(item.id, {
+      const updated = await updateContent(item.id, {
         title: editTitle.trim(),
         description: editDescription.trim() || undefined,
         visibility: editVisibility,
         body: item.type === "written" ? editBody : undefined,
       });
-      setIsEditing(false);
-      void router.invalidate();
+      setEditTitle(updated.title);
+      setEditDescription(updated.description ?? "");
+      setEditVisibility(updated.visibility);
+      setEditBody(updated.body ?? "");
+      if (!initialEdit) {
+        setIsEditing(false);
+      }
+      if (updated.slug && updated.slug !== item.slug) {
+        await navigate({
+          to: "/creators/$creatorId/manage/content/$contentId",
+          params: {
+            creatorId: item.creatorHandle ?? item.creatorId,
+            contentId: updated.slug,
+          },
+          replace: true,
+        });
+      } else {
+        await router.invalidate();
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to save");
     } finally {
       setIsSaving(false);
     }
-  }, [item.id, item.type, editTitle, editDescription, editVisibility, editBody]);
+  }, [
+    item.id,
+    item.type,
+    item.slug,
+    item.creatorHandle,
+    item.creatorId,
+    initialEdit,
+    editTitle,
+    editDescription,
+    editVisibility,
+    editBody,
+    navigate,
+    router,
+  ]);
 
   const publish = useCallback(async () => {
     setIsPublishing(true);

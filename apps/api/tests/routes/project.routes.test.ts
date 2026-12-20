@@ -946,17 +946,39 @@ describe("project routes", () => {
   });
 
   describe("project identifiers", () => {
-    it("refuses a slug at validation identically whether or not a project has it", async () => {
-      // `IdParam` accepts UUIDs only, so a slug never reaches the dual-mode lookup and
-      // cannot be used to probe for projects.
-      mockSelectWhere.mockResolvedValue([governanceProject()]);
+    it("resolves project detail and timeline by slug for an authorized caller", async () => {
+      const project = creatorProject();
+      const event = makeMockCalendarEvent({ projectId: project.id });
+      ctx.auth.roles = [];
 
+      mockSelectWhere.mockResolvedValueOnce([project]);
+      const detail = await ctx.app.request(`/api/projects/${CREATOR_SLUG}`);
+      expect(detail.status).toBe(200);
+      const detailBody = (await detail.json()) as { project: { id: string; slug: string } };
+      expect(detailBody.project.id).toBe(project.id);
+      expect(detailBody.project.slug).toBe(CREATOR_SLUG);
+
+      mockSelectWhere.mockResolvedValueOnce([project]);
+      mockLimit.mockResolvedValueOnce([{ event, projectName: project.name }]);
+      const timeline = await ctx.app.request(`/api/projects/${CREATOR_SLUG}/events`);
+      expect(timeline.status).toBe(200);
+      const timelineBody = (await timeline.json()) as { items: Array<{ id: string }> };
+      expect(timelineBody.items).toHaveLength(1);
+      expect(timelineBody.items[0]!.id).toBe(event.id);
+    });
+
+    it("answers an unauthorized existing slug identically to an unknown slug with 404", async () => {
+      ctx.auth.roles = [];
+
+      mockSelectWhere.mockResolvedValueOnce([governanceProject()]);
       const existingSlug = await ctx.app.request(`/api/projects/${GOVERNANCE_SLUG}`);
+
+      mockSelectWhere.mockResolvedValueOnce([]);
       const unknownSlug = await ctx.app.request("/api/projects/no-such-project-slug");
 
-      expect(existingSlug.status).toBe(400);
-      expect(await unknownSlug.json()).toStrictEqual(await existingSlug.json());
-      expect(mockSelectWhere).not.toHaveBeenCalled();
+      await expectMissingProject(existingSlug);
+      await expectMissingProject(unknownSlug);
+      expectNothingPrivateLogged(GOVERNANCE_SLUG, GOVERNANCE_NAME);
     });
   });
 });

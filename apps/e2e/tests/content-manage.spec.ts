@@ -1,6 +1,10 @@
 import { test, expect } from "@playwright/test";
 
+import { stableTestId } from "./helpers/determinism.js";
+import { waitForHydration } from "./helpers/hydration.js";
 import { contextNav, isMobile } from "./helpers/nav.js";
+import { trackPageHealth } from "./helpers/page-health.js";
+import { acquireSharedStateLock } from "./helpers/shared-state-lock.js";
 
 test.describe("Content management", () => {
   test.use({ storageState: "auth/stakeholder.json" });
@@ -63,6 +67,62 @@ test.describe("Content management", () => {
       "href",
       /\/creators\/maya-chen\/manage\/content\/midnight-frequencies/,
     );
+  });
+
+  test("creates a written post draft, renames and reloads without 500, and deletes it", async ({ page }, testInfo) => {
+    const release = await acquireSharedStateLock("maya-manage-content", testInfo.title);
+    const health = trackPageHealth(page);
+
+    try {
+      const slugSeed = stableTestId(testInfo, "written-post", { prefix: "e2e" });
+      const renamedTitle = `Draft ${slugSeed}`;
+      const expectedSlug = `draft-${slugSeed}`;
+      const bodyText = `Written post body for ${slugSeed}.`;
+
+      await page.goto("/creators/maya-chen/manage/content", { waitUntil: "networkidle" });
+      await waitForHydration(page);
+
+      await page.getByRole("button", { name: "Create New" }).click();
+      await page.getByRole("menuitem", { name: "Written Post" }).click();
+
+      await expect(page).toHaveURL(/\/creators\/maya-chen\/manage\/content\/untitled-written-post/);
+      await waitForHydration(page);
+
+      const titleInput = page.getByLabel("Title");
+      const bodyInput = page.getByLabel("Body");
+      await expect(titleInput).toHaveValue("Untitled Written Post");
+      await expect(bodyInput).toBeVisible();
+      await expect(page.getByRole("button", { name: "Publish" })).toBeDisabled();
+
+      await titleInput.fill(renamedTitle);
+      await bodyInput.fill(bodyText);
+      await page.getByRole("button", { name: "Save" }).click();
+
+      await expect(page).toHaveURL(
+        new RegExp(`/creators/maya-chen/manage/content/${expectedSlug}(?:-\\d+)?$`),
+      );
+      await expect(page.getByText(new RegExp(`/${expectedSlug}(?:-\\d+)?`))).toBeVisible();
+
+      const reloadResponse = await page.reload({ waitUntil: "networkidle" });
+      expect(reloadResponse?.status()).toBe(200);
+      await waitForHydration(page);
+
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+      await expect(page.getByLabel("Title")).toHaveValue(renamedTitle);
+      await expect(page.getByLabel("Body")).toHaveValue(bodyText);
+
+      page.once("dialog", (dialog) => {
+        void dialog.accept();
+      });
+      await page.getByRole("button", { name: "Delete" }).click();
+
+      await expect(page).toHaveURL(/\/creators\/maya-chen\/manage\/content\/?$/);
+      await expect(page.getByText(renamedTitle)).toHaveCount(0);
+
+      health.assertClean();
+    } finally {
+      await release();
+    }
   });
 });
 

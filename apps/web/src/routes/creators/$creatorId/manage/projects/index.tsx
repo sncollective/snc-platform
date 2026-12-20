@@ -87,7 +87,7 @@ function ManageProjectsPage(): React.ReactElement {
                 renderNameLink={(p) => (
                   <Link
                     to="/creators/$creatorId/manage/projects/$projectSlug"
-                    params={{ creatorId: creator.id, projectSlug: p.slug }}
+                    params={{ creatorId: creator.handle ?? creator.id, projectSlug: p.slug }}
                     className={styles.projectName}
                   >
                     {p.name}
