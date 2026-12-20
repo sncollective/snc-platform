@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -225,5 +228,78 @@ describe("ContentManagementList", () => {
     expect(mockDeleteContent).not.toHaveBeenCalled();
 
     vi.unstubAllGlobals();
+  });
+
+  it("hands grid track template off via --content-grid-columns instead of inline gridTemplateColumns", () => {
+    mockUseCursorPagination
+      .mockReturnValueOnce(makePaginationResult([]))
+      .mockReturnValueOnce(makePaginationResult([
+        makeItem({
+          id: "pub-1",
+          slug: "midnight-frequencies",
+          title: "Midnight Frequencies",
+          publishedAt: "2026-01-01T00:00:00.000Z",
+        }),
+      ]));
+
+    const { container } = render(<ContentManagementList {...DEFAULT_PROPS} />);
+
+    const titleCell = container.querySelector<HTMLElement>('[data-column="title"]');
+    const row = titleCell?.parentElement;
+    const header = row?.previousElementSibling as HTMLElement | null;
+
+    expect(row).not.toBeNull();
+    expect(header).not.toBeNull();
+    expect(row?.style.gridTemplateColumns).toBe("");
+    expect(header?.style.gridTemplateColumns).toBe("");
+    expect(row?.style.getPropertyValue("--content-grid-columns")).toBe(
+      "1fr 5rem 6rem 7rem 6.5rem 5.5rem",
+    );
+    expect(header?.style.getPropertyValue("--content-grid-columns")).toBe(
+      "1fr 5rem 6rem 7rem 6.5rem 5.5rem",
+    );
+  });
+
+  it("structures row cells into title, metadata group, and actions for mobile stacking", () => {
+    mockUseCursorPagination
+      .mockReturnValueOnce(makePaginationResult([]))
+      .mockReturnValueOnce(makePaginationResult([
+        makeItem({
+          id: "pub-1",
+          slug: "midnight-frequencies",
+          title: "Midnight Frequencies",
+          type: "audio",
+          publishedAt: "2026-01-01T00:00:00.000Z",
+        }),
+      ]));
+
+    const { container } = render(<ContentManagementList {...DEFAULT_PROPS} />);
+
+    const titleCell = container.querySelector<HTMLElement>('[data-column="title"]');
+    const actionsCell = container.querySelector<HTMLElement>('[data-column="actions"]');
+    const row = titleCell?.parentElement;
+    expect(row).not.toBeNull();
+    expect(actionsCell?.parentElement).toBe(row);
+
+    const metaCells = [...(row?.querySelectorAll<HTMLElement>("[data-column]") ?? [])]
+      .map((el) => el.dataset.column);
+    expect(metaCells).toEqual(["title", "type", "status", "date", "visibility", "actions"]);
+
+    const typeCell = row?.querySelector<HTMLElement>('[data-column="type"]');
+    expect(typeCell?.parentElement).not.toBe(row);
+    expect(typeCell?.parentElement?.parentElement).toBe(row);
+  });
+
+  it("declares min-width guards and mobile <= 767px layout overrides in CSS", () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../../../src/components/content/content-management-list.module.css"),
+      "utf-8",
+    );
+
+    expect(css).toMatch(/\.gridRow\s*\{[^}]*grid-template-columns:\s*var\(--content-grid-columns\)/s);
+    expect(css).toMatch(/\.gridRow\s*\{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/\.gridCell\s*\{[^}]*min-width:\s*0/s);
+    expect(css).toMatch(/@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*\.gridHeader\s*\{[^}]*display:\s*none/s);
+    expect(css).toMatch(/@media\s*\(max-width:\s*767px\)\s*\{[\s\S]*\.gridRow\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto/s);
   });
 });

@@ -56,6 +56,9 @@ export function ContentSection({
   };
 
   const fullTemplate = `${gridTemplate} 5.5rem`;
+  const gridStyle = {
+    "--content-grid-columns": fullTemplate,
+  } as React.CSSProperties;
 
   return (
     <div className={styles.contentSection}>
@@ -65,7 +68,7 @@ export function ContentSection({
         <>
           <div
             className={styles.gridHeader}
-            style={{ gridTemplateColumns: fullTemplate }}
+            style={gridStyle}
           >
             {columns.map((col) => (
               <span key={col.key}>{col.label}</span>
