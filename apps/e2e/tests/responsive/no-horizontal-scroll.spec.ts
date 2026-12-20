@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+import { waitForHydration } from "../helpers/hydration.js";
+
 const ROUTES = ["/", "/live", "/creators"];
 
 test.describe("no horizontal scroll at mobile viewport", () => {
@@ -92,6 +94,7 @@ test.describe("governance calendar mobile layout and view toggle contrast", () =
         await page.setViewportSize(viewport);
         await page.emulateMedia({ colorScheme: mode });
         await page.goto("/governance/calendar", { waitUntil: "networkidle" });
+        await waitForHydration(page);
         await page.evaluate((theme) => {
           document.documentElement.setAttribute("data-theme", theme);
         }, mode);
@@ -156,6 +159,7 @@ test.describe("governance calendar mobile layout and view toggle contrast", () =
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.emulateMedia({ colorScheme: mode });
       await page.goto("/governance/calendar", { waitUntil: "networkidle" });
+      await waitForHydration(page);
       await page.evaluate((theme) => {
         document.documentElement.setAttribute("data-theme", theme);
       }, mode);
