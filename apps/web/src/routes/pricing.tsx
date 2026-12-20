@@ -29,10 +29,10 @@ export const Route = createFileRoute("/pricing")({
   },
   head: () => ({
     meta: [
-      { title: "Pricing — S/NC" },
-      { name: "description", content: "Subscribe to S/NC for access to all content from every creator." },
-      { property: "og:title", content: "Pricing — S/NC" },
-      { property: "og:description", content: "Subscribe to S/NC for access to all content from every creator." },
+      { title: "Support & Pricing - S/NC" },
+      { name: "description", content: "Support Signal to Noise Collective and help build an independent creator cooperative." },
+      { property: "og:title", content: "Support & Pricing - S/NC" },
+      { property: "og:description", content: "Support Signal to Noise Collective and help build an independent creator cooperative." },
       { property: "og:type", content: "website" },
     ],
     links: [{ rel: "canonical", href: "https://s-nc.org/pricing" }],
@@ -64,9 +64,13 @@ function PricingPage(): React.ReactElement {
 
   return (
     <div className={styles.pricingPage}>
-      <h1 className={pageHeadingStyles.heading}>Platform Subscription</h1>
+      <h1 className={pageHeadingStyles.heading}>Support the Collective</h1>
       <p className={styles.subheading}>
-        Get access to all content from every creator on S/NC.
+        We intend to grow a catalogue of interesting content like behind-the-scenes
+        access and fan interactions as well as early access to events, releases,
+        products, and promotions. In our startup phase, any support offered helps us
+        build a solid foundation so that we can make the dream of an independent
+        creator cooperative a reality.
       </p>
 
       {error !== null && (

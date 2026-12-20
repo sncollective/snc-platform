@@ -22,7 +22,7 @@ export function FeaturedCreators({
       {creators.length === 0 ? (
         <div className={sectionStyles.empty}>
           <Users size={32} aria-hidden="true" />
-          <p>No creators yet — be the first!</p>
+          <p>No creators listed yet.</p>
         </div>
       ) : (
         <div

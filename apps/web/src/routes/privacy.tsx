@@ -1,45 +1,105 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import type React from "react";
 
 import { PRIVACY_POLICY_VERSION } from "@snc/shared";
 
 const DESCRIPTION =
-  "How S/NC collects, uses, and protects your email address and notification preferences.";
+  "How Signal to Noise Collective collects, uses, and protects your personal information.";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
     meta: [
-      { title: "Privacy Policy — S/NC" },
+      { title: "Privacy Policy - S/NC" },
       { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "Privacy Policy — S/NC" },
+      { property: "og:title", content: "Privacy Policy - S/NC" },
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
     ],
+    links: [{ rel: "canonical", href: "https://s-nc.org/privacy" }],
   }),
   component: PrivacyPage,
 });
 
-/**
- * Placeholder privacy policy. The legal content is operator-supplied — org/legal
- * authors the real text; this route + the PRIVACY_POLICY_VERSION wiring are the
- * platform's. The consent checkbox on the join flow links here.
- */
 function PrivacyPage(): React.ReactElement {
   return (
-    <main style={{ maxWidth: 720, margin: "0 auto", padding: "2rem 1rem" }}>
+    <main style={{ maxWidth: 720, margin: "0 auto", padding: "2rem 1rem", lineHeight: 1.65 }}>
       <h1>Privacy Policy</h1>
+
       <p>
-        <em>
-          Placeholder — operator-supplied content pending. This page exists so the
-          consent flow has a policy to link to; the cooperative's legal text replaces
-          this copy.
-        </em>
+        Signal to Noise Collective is attempting to cut out the middle-men in the
+        funding, production, and support of creative projects. To that end, we want to
+        provide dignity to artists and fans via direct and honest products and services
+        without harvesting or selling data, or bombarding you with invasive ads and
+        algorithmic dopamine. I&apos;ve spent my career in software protecting sensitive
+        personal information, and I consider it a moral responsibility to steward your
+        data responsibly so that you can trust your time on our platform. We only
+        collect what&apos;s strictly necessary and opted-in to provide the platform and
+        services.
       </p>
       <p>
-        S/NC captures your email only with your explicit consent, to contact you about
-        the bands and content you choose to follow. You can change your notification
-        preferences or unsubscribe at any time from your account settings.
+        <strong>Kevin Cook</strong>, Co-founder and Executive Producer
       </p>
+
+      <h2>What we collect</h2>
+      <ul>
+        <li>
+          <strong>Accounts:</strong> Your email address, display name, and sign-in
+          credentials (hashed password or the OAuth provider you choose to sign in
+          with).
+        </li>
+        <li>
+          <strong>Cookies:</strong> We only use strictly-necessary session cookies to
+          keep you signed in. We do not use analytics, advertising, or third-party
+          tracking cookies.
+        </li>
+        <li>
+          <strong>Creator follows and updates:</strong> Your email address, the
+          creators and notifications you opt into, and a timestamped record of your
+          consent and the policy version you agreed to.
+        </li>
+        <li>
+          <strong>Studio inquiries:</strong> The contact and project details you submit
+          on the Studio Client Interest Form (name, email, optional phone number,
+          preferred contact method, links, project notes, and optional newsletter
+          opt-in) so our studio team can review and respond to your inquiry.
+        </li>
+        <li>
+          <strong>Payments and merch (when enabled):</strong> Processed by Stripe
+          (subscriptions) or Shopify (merchandise). S/NC stores only customer or
+          subscription status identifiers, never raw payment card numbers.
+        </li>
+        <li>
+          <strong>Server logs:</strong> Standard web and API request/error logs (such
+          as IP address, user-agent, and timestamp) used strictly to keep services
+          reliable and prevent abuse.
+        </li>
+      </ul>
+
+      <h2>What we do not do</h2>
+      <p>
+        We do not sell or rent your personal information, and we do not run third-party
+        advertising trackers. Information is only shared with the infrastructure, email
+        delivery, or payment providers strictly required to operate the services you
+        choose to use.
+      </p>
+
+      <h2>Retention, choices, and deletion</h2>
+      <p>
+        We keep account, follow, and studio inquiry records while your account,
+        subscription, or inquiry is active, or until you ask us to remove them. You can
+        unsubscribe from any email with one click (no sign-in required), adjust your
+        notification settings anytime in{" "}
+        <Link to="/settings/notifications">Notification Settings</Link>, or email{" "}
+        <a href="mailto:admin@s-nc.org">admin@s-nc.org</a> to request a copy,
+        correction, or deletion of your data (including Studio inquiries).
+      </p>
+
+      <h2>Policy updates</h2>
+      <p>
+        If any part of this policy changes or we detect unintended behavior, we will
+        promptly contact anyone affected.
+      </p>
+
       <p style={{ color: "var(--color-text-muted)", fontSize: "0.85rem", marginTop: "2rem" }}>
         Policy version: {PRIVACY_POLICY_VERSION}
       </p>

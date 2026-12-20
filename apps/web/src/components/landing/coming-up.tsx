@@ -22,7 +22,7 @@ export function ComingUp({ events, onToggleRemind, remindingEventId }: ComingUpP
         <h2 className={sectionStyles.heading}>Coming Up</h2>
         <div className={styles.emptyBand}>
           <Calendar size={18} aria-hidden="true" className={styles.emptyIcon} />
-          <p className={styles.emptyText}>No upcoming events — stay tuned!</p>
+          <p className={styles.emptyText}>No upcoming events scheduled.</p>
         </div>
       </section>
     );

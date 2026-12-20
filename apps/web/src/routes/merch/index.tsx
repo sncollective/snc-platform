@@ -74,7 +74,7 @@ function MerchPage(): React.ReactElement {
       ) : items.length === 0 ? (
         <div className={listingStyles.empty}>
           <Package size={32} aria-hidden="true" />
-          <p>No products found.</p>
+          <p>Merch coming soon.</p>
         </div>
       ) : (
         <>

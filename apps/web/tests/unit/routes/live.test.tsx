@@ -246,7 +246,7 @@ describe("LivePage", () => {
 
     render(<LivePage />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Nothing live right now" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Nothing live right now." })).toBeInTheDocument();
     expect(screen.getByText(/No channels are streaming at the moment/)).toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).toBeNull();
     // One h1 per page: the placeholder's own, with no second page heading beside it.
@@ -275,7 +275,7 @@ describe("LivePage", () => {
     // Skeleton renders synchronously before any fetch resolves
     expect(screen.getByRole("status", { name: "Loading channels" })).toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Nothing live right now" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Nothing live right now." })).toBeNull();
   });
 
   it("does not render offline placeholder while loading (initial is null)", () => {
@@ -284,7 +284,7 @@ describe("LivePage", () => {
     render(<LivePage />);
 
     // When initial is null, isLoading is true — offline state deferred until fetch completes
-    expect(screen.queryByRole("heading", { name: "Nothing live right now" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Nothing live right now." })).not.toBeInTheDocument();
   });
 
   it("renders channel selector when channels are active", () => {

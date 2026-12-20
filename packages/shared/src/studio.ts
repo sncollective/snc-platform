@@ -24,6 +24,8 @@ export const STUDIO_INQUIRY_SERVICES = [
   "mastering",
   "audio-podcast-production",
   "live-field-recording",
+  "video-photography",
+  "live-show-production",
   "not-sure-yet",
 ] as const;
 
@@ -35,6 +37,8 @@ export const STUDIO_INQUIRY_SERVICE_LABELS: Readonly<Record<StudioInquiryService
   mastering: "Mastering",
   "audio-podcast-production": "Audio & podcast production",
   "live-field-recording": "Live / field recording (audio & video)",
+  "video-photography": "Video & photography",
+  "live-show-production": "Live show production",
   "not-sure-yet": "Not sure yet",
 };
 

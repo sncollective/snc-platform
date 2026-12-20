@@ -91,11 +91,11 @@ beforeEach(() => {
 
 describe("LandingPricing", () => {
   describe("success state", () => {
-    it("renders section heading 'Get Access to Everything'", () => {
+    it("renders section heading 'Support the Collective'", () => {
       render(<LandingPricing plans={DEFAULT_PLANS} />);
 
       expect(
-        screen.getByRole("heading", { level: 2, name: "Get Access to Everything" }),
+        screen.getByRole("heading", { level: 2, name: "Support the Collective" }),
       ).toBeInTheDocument();
     });
 
@@ -103,7 +103,7 @@ describe("LandingPricing", () => {
       render(<LandingPricing plans={DEFAULT_PLANS} />);
 
       expect(
-        screen.getByText(/Subscribe to the platform and access all content/),
+        screen.getByText(/independent creator cooperative a reality/),
       ).toBeInTheDocument();
     });
 
@@ -208,7 +208,7 @@ describe("LandingPricing", () => {
     it("shows empty message when no plans available (empty array)", () => {
       render(<LandingPricing plans={[]} />);
 
-      expect(screen.getByText(/Plans coming soon/)).toBeInTheDocument();
+      expect(screen.getByText(/Membership plans coming soon/)).toBeInTheDocument();
     });
   });
 });

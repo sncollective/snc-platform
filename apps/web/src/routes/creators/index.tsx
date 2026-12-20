@@ -178,7 +178,7 @@ function CreatorsPage(): React.ReactElement {
       ) : items.length === 0 ? (
         <div className={listingStyles.empty}>
           <Users size={32} aria-hidden="true" />
-          <p>No creators found.</p>
+          <p>No creators listed yet.</p>
         </div>
       ) : (
         <>

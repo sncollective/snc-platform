@@ -17,9 +17,10 @@ describe("emissions standing-copy page", () => {
     expect(source).not.toContain("fetchApiServer");
   });
 
-  it("carries the visible draft-copy marker (copy governance)", () => {
-    expect(source).toContain("Draft copy");
-    expect(source).toContain("pending");
+  it("carries the human-authored attribution and Audiodrome Vinyl reference", () => {
+    expect(source).toContain("Kevin Cook");
+    expect(source).toContain("https://www.audiodromevinyl.com/our-philosophy");
+    expect(source).not.toContain("Draft copy");
   });
 
   it("keeps canonical + og meta", () => {

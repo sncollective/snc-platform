@@ -86,10 +86,10 @@ export const Route = createFileRoute("/")({
   },
   head: () => ({
     meta: [
-      { title: "S/NC — Platform Cooperative for Media" },
-      { name: "description", content: "A multi-stakeholder platform cooperative for media production and distribution." },
-      { property: "og:title", content: "S/NC — Platform Cooperative for Media" },
-      { property: "og:description", content: "A multi-stakeholder platform cooperative for media production and distribution." },
+      { title: "S/NC - Signal to Noise Collective" },
+      { name: "description", content: "A platform cooperative offering media services to connect content creators with fans." },
+      { property: "og:title", content: "S/NC - Signal to Noise Collective" },
+      { property: "og:description", content: "A platform cooperative offering media services to connect content creators with fans." },
       { property: "og:type", content: "website" },
     ],
     links: [{ rel: "canonical", href: "https://s-nc.org/" }],

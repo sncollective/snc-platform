@@ -110,7 +110,7 @@ describe("CreatorsPage", () => {
 
     render(<CreatorsPage />);
 
-    expect(screen.getByText("No creators found.")).toBeInTheDocument();
+    expect(screen.getByText("No creators listed yet.")).toBeInTheDocument();
   });
 
   it("renders page heading 'Creators'", () => {

@@ -98,7 +98,7 @@ describe("FeedPage", () => {
 
     render(<FeedPage />);
 
-    expect(screen.getByText("No content found.")).toBeInTheDocument();
+    expect(screen.getByText("No content published yet.")).toBeInTheDocument();
   });
 
   it("renders filter bar with All / Video / Audio / Written buttons", () => {

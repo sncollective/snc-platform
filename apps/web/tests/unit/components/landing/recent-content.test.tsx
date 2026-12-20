@@ -66,7 +66,7 @@ describe("RecentContent", () => {
   it("shows empty message when items array is empty", () => {
     render(<RecentContent items={[]} />);
 
-    expect(screen.getByText(/No content yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No content published yet/)).toBeInTheDocument();
   });
 
   it("renders first item in hero slot and rest in grid", () => {

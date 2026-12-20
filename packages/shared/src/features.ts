@@ -49,7 +49,7 @@ export const FEATURE_LABELS: Record<FeatureFlag, FeatureLabelInfo> = {
   },
   emissions: {
     name: "Emissions",
-    description: "Our carbon footprint — tracked, reduced, and offset.",
+    description: "Our carbon footprint commitments and ledger.",
   },
   federation: {
     name: "Federation",

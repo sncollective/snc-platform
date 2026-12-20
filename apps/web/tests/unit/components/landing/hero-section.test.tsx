@@ -89,7 +89,7 @@ describe("HeroSection", () => {
       render(<HeroSection plans={DEFAULT_PLANS} />);
 
       expect(
-        screen.getByText(/We boost the signal/),
+        screen.getByText(/A platform cooperative offering media services/),
       ).toBeInTheDocument();
     });
 
@@ -239,7 +239,7 @@ describe("HeroSection", () => {
       render(<HeroSection plans={[]} />);
 
       expect(
-        screen.getByText(/We're building something different/),
+        screen.getByText(/We're building a cooperatively-owned community platform/),
       ).toBeInTheDocument();
       expect(screen.getByText("Coming Soon")).toBeInTheDocument();
     });

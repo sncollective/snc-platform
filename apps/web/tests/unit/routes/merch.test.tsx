@@ -123,7 +123,7 @@ describe("MerchPage", () => {
     render(<MerchPage />);
 
     await waitFor(() => {
-      expect(screen.getByText("No products found.")).toBeInTheDocument();
+      expect(screen.getByText("Merch coming soon.")).toBeInTheDocument();
     });
   });
 

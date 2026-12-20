@@ -99,9 +99,9 @@ describe("auth and utility page metadata", () => {
     {
       page: "privacy policy",
       head: () => staticHead(privacyRoute)(),
-      title: "Privacy Policy — S/NC",
+      title: "Privacy Policy - S/NC",
       description:
-        "How S/NC collects, uses, and protects your email address and notification preferences.",
+        "How Signal to Noise Collective collects, uses, and protects your personal information.",
     },
   ])(
     "$page page carries its own title, description and Open Graph tags",

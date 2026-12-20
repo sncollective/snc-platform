@@ -234,10 +234,17 @@ export function StudioInquiryForm({
           </div>
           <div className={formStyles.fieldGroup}>
             <label htmlFor="inquiry-budget" className={formStyles.label}>{COPY.budgetRange}</label>
-            <select id="inquiry-budget" name="budgetRange" defaultValue="" className={formStyles.select}>
+            <select
+              id="inquiry-budget"
+              name="budgetRange"
+              defaultValue=""
+              aria-describedby="inquiry-budget-hint"
+              className={formStyles.select}
+            >
               <option value="">{COPY.selectPlaceholder}</option>
               {STUDIO_BUDGET_RANGES.map((range) => <option key={range} value={range}>{STUDIO_BUDGET_RANGE_LABELS[range]}</option>)}
             </select>
+            <span id="inquiry-budget-hint" className={formStyles.fieldHint}>{COPY.budgetRangeHint}</span>
           </div>
         </fieldset>
 

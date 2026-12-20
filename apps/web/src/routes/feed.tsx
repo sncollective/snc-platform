@@ -64,7 +64,7 @@ function FeedPage(): React.ReactElement {
       ) : items.length === 0 ? (
         <div className={listingStyles.empty}>
           <Inbox size={32} aria-hidden="true" />
-          <p>No content found.</p>
+          <p>No content published yet.</p>
         </div>
       ) : (
         <>

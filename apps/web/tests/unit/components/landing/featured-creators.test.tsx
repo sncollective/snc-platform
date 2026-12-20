@@ -53,6 +53,6 @@ describe("FeaturedCreators", () => {
   it("shows empty message when creators array is empty", () => {
     render(<FeaturedCreators creators={[]} />);
 
-    expect(screen.getByText(/No creators yet/)).toBeInTheDocument();
+    expect(screen.getByText(/No creators listed yet/)).toBeInTheDocument();
   });
 });

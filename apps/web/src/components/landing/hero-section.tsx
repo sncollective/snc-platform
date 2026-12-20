@@ -79,16 +79,11 @@ export function HeroSection({ plans }: HeroSectionProps): React.ReactElement {
     <section className={styles.hero}>
       <div className={styles.inner}>
         <h1 className={styles.heading}>Signal to Noise Collective</h1>
-        {underConstruction ? null : (
-          <p className={styles.subheading}>
-            <strong><em>We boost the signal — and cut through the noise.</em></strong>
-          </p>
-        )}
         {underConstruction ? (
           <>
             <p className={styles.constructionNote}>
-              We're building something different: A cooperatively-owned media
-              platform for creators. Stay tuned.
+              We&apos;re building a cooperatively-owned community platform and content
+              pipeline for creators. Stay tuned for more.
             </p>
             <div className={styles.actions}>
               <span className={styles.comingSoonBadge}>Coming Soon</span>
@@ -97,8 +92,8 @@ export function HeroSection({ plans }: HeroSectionProps): React.ReactElement {
         ) : (
           <>
             <p className={styles.subheading}>
-              A cooperatively-owned media organization. A federation of services
-              and platforms for creators, owned and governed by the people who run them.
+              A platform cooperative offering media services to connect content
+              creators with fans.
             </p>
             <div className={styles.actions}>
               {primaryAction}

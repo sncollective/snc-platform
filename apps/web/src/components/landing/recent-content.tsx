@@ -20,7 +20,7 @@ export function RecentContent({ items }: RecentContentProps): React.ReactElement
       {items.length === 0 ? (
         <div className={sectionStyles.empty}>
           <FileText size={32} aria-hidden="true" />
-          <p>No content yet — check back soon!</p>
+          <p>No content published yet.</p>
         </div>
       ) : (
         <>

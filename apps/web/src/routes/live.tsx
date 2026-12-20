@@ -749,7 +749,7 @@ function OfflinePlaceholder({
 }): React.ReactElement {
   return (
     <div className={styles.offline}>
-      <h1 className={styles.offlineHeading}>Nothing live right now</h1>
+      <h1 className={styles.offlineHeading}>Nothing live right now.</h1>
       <p className={styles.offlineText}>
         No channels are streaming at the moment. Check the calendar for upcoming
         shows and streams.

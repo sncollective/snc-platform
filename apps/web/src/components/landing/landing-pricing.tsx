@@ -34,12 +34,16 @@ export function LandingPricing({ plans }: LandingPricingProps): React.ReactEleme
 
   return (
     <section className={clsx(sectionStyles.section, styles.sectionElevated)}>
-      <h2 className={clsx(sectionStyles.heading, styles.headingCenter)}>Get Access to Everything</h2>
+      <h2 className={clsx(sectionStyles.heading, styles.headingCenter)}>Support the Collective</h2>
       <p className={styles.subheading}>
-        Subscribe to the platform and access all content from every creator.
+        We intend to grow a catalogue of interesting content like behind-the-scenes
+        access and fan interactions as well as early access to events, releases,
+        products, and promotions. In our startup phase, any support offered helps us
+        build a solid foundation so that we can make the dream of an independent
+        creator cooperative a reality.
       </p>
       {plans.length === 0 ? (
-        <p className={clsx(sectionStyles.loading, styles.loading)}>Plans coming soon!</p>
+        <p className={clsx(sectionStyles.loading, styles.loading)}>Membership plans coming soon.</p>
       ) : isSubscribedToPlatform ? (
         <div className={styles.subscribedBanner}>
           <p className={styles.subscribedText}>You're subscribed!</p>

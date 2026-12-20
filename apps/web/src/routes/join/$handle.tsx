@@ -569,9 +569,9 @@ function ExplainerStep({
         <section className={styles.sncBlock}>
           <h2 className={styles.sncHeading}>What is S/NC?</h2>
           <p className={styles.sncText}>
-            This band publishes on S/NC, a cooperative platform. Subscribing lets S/NC pick up
-            artists like this one as a label and help produce their work — you support the band
-            through the co-op.
+            This artist manages their community with the help of S/NC, a sustainably-governed
+            creator platform. Subscribing allows the collective to continue funding artists
+            and help produce their work with transparency about how your support is allocated.
           </p>
         </section>
       )}
