@@ -125,20 +125,45 @@ export function ContentRow({
   onDelete,
 }: ContentRowProps): React.ReactElement {
   const cellRenderers = buildCellRenderers(creatorSlug, deletingId, onDelete);
-  // Add 1fr for actions column
   const fullTemplate = `${gridTemplate} 5.5rem`;
+  const gridStyle = {
+    "--content-grid-columns": fullTemplate,
+  } as React.CSSProperties;
+
+  const titleColumn = columns.find((col) => col.key === "title");
+  const metaColumns = columns.filter((col) => col.key !== "title");
 
   return (
     <div
       className={styles.gridRow}
-      style={{ gridTemplateColumns: fullTemplate }}
+      style={gridStyle}
     >
-      {columns.map((col) => (
-        <div key={col.key} className={styles.gridCell}>
-          {cellRenderers[col.key]?.(item)}
+      {titleColumn && (
+        <div
+          key={titleColumn.key}
+          className={clsx(styles.gridCell, styles.titleCell)}
+          data-column={titleColumn.key}
+        >
+          {cellRenderers[titleColumn.key]?.(item)}
         </div>
-      ))}
-      <div className={styles.gridCell}>{cellRenderers._actions?.(item)}</div>
+      )}
+      <div className={styles.metaGroup}>
+        {metaColumns.map((col) => (
+          <div
+            key={col.key}
+            className={clsx(styles.gridCell, styles.metaCell)}
+            data-column={col.key}
+          >
+            {cellRenderers[col.key]?.(item)}
+          </div>
+        ))}
+      </div>
+      <div
+        className={clsx(styles.gridCell, styles.actionsCell)}
+        data-column="actions"
+      >
+        {cellRenderers._actions?.(item)}
+      </div>
     </div>
   );
 }
