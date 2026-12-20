@@ -2,8 +2,8 @@
 id: "ye41bf7k-fix-creator-manage-written-post-creation-400-draft-rename-reload-500-and-project-detail-slug-vs-uuid-500"
 title: "Fix Creator Manage Written Post creation 400, draft rename reload 500, and Project Detail slug-vs-UUID 500"
 created: "2026-12-20T03:39:27Z"
-updated: "2026-12-20T03:55:47Z"
-stage: "implementing"
+updated: "2026-12-20T05:13:44Z"
+stage: "done"
 tags: ["bug","review"]
 surfaces: ["api","ui","e2e"]
 release: "0.5.0"

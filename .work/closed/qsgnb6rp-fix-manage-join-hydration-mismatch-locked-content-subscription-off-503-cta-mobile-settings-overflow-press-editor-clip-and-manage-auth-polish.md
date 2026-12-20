@@ -2,8 +2,8 @@
 id: "qsgnb6rp-fix-manage-join-hydration-mismatch-locked-content-subscription-off-503-cta-mobile-settings-overflow-press-editor-clip-and-manage-auth-polish"
 title: "Fix /manage/join hydration mismatch, locked-content subscription-OFF 503 CTA, mobile Settings overflow, Press Editor clip, and Manage/Auth polish"
 created: "2026-12-20T03:39:37Z"
-updated: "2026-12-20T03:56:05Z"
-stage: "implementing"
+updated: "2026-12-20T05:13:52Z"
+stage: "done"
 tags: ["bug","review"]
 surfaces: ["ui"]
 release: "0.5.0"

@@ -2,8 +2,8 @@
 id: "yht4g9g1-fix-admin-playout-queue-position-overlap-escape-focus-and-status-labels-and-admin-creators-unstyled-buttons-and-mobile-table"
 title: "Fix /admin/playout queue position overlap, Escape focus and status labels, and /admin/creators unstyled buttons and mobile table"
 created: "2026-12-20T03:39:34Z"
-updated: "2026-12-20T03:56:01Z"
-stage: "implementing"
+updated: "2026-12-20T05:13:48Z"
+stage: "done"
 tags: ["bug","review"]
 surfaces: ["ui"]
 release: "0.5.0"
