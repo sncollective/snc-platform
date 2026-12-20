@@ -48,6 +48,8 @@ const makeChannel = (overrides?: Partial<{
   creator: null;
   startedAt: string | null;
   nowPlaying: null;
+  defaultPlayoutChannelId: string | null;
+  isCoreProtected: boolean;
 }>) => ({
   id: "channel-1",
   name: "S/NC Radio",
@@ -59,6 +61,8 @@ const makeChannel = (overrides?: Partial<{
   creator: null,
   startedAt: null,
   nowPlaying: null,
+  defaultPlayoutChannelId: null,
+  isCoreProtected: false,
   ...overrides,
 });
 
@@ -298,6 +302,46 @@ describe("streaming routes", () => {
       const body = await res.json();
       expect(body.channels[0]?.creator?.displayName).toBe("Maya");
       expect(body.channels[0]?.viewerCount).toBe(42);
+    });
+
+    it("exposes defaultPlayoutChannelId on broadcast channels and isCoreProtected on fallback playout channels", async () => {
+      mockGetChannelList.mockResolvedValue({
+        ok: true,
+        value: {
+          channels: [
+            makeChannel({
+              id: "broadcast-1",
+              name: "S/NC TV",
+              role: "broadcast",
+              defaultPlayoutChannelId: "playout-core",
+              isCoreProtected: false,
+            }),
+            makeChannel({
+              id: "playout-core",
+              name: "S/NC Classics",
+              role: "playout",
+              defaultPlayoutChannelId: null,
+              isCoreProtected: true,
+            }),
+          ],
+          defaultChannelId: "broadcast-1",
+        },
+      });
+
+      const res = await ctx.app.request("/api/streaming/status");
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.channels[0]).toMatchObject({
+        id: "broadcast-1",
+        defaultPlayoutChannelId: "playout-core",
+        isCoreProtected: false,
+      });
+      expect(body.channels[1]).toMatchObject({
+        id: "playout-core",
+        defaultPlayoutChannelId: null,
+        isCoreProtected: true,
+      });
     });
   });
 

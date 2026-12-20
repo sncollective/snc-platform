@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
-import { ok, err, AppError, NotFoundError, creatorSrsStreamName } from "@snc/shared";
+import { ok, err, AppError, ConflictError, NotFoundError, creatorSrsStreamName } from "@snc/shared";
 import type { Result, ChannelOwnership, ChannelRole, DprImage } from "@snc/shared";
 
 import { db } from "../db/connection.js";
@@ -33,6 +33,8 @@ export type ChannelInfo = {
     avatar: DprImage | null;
   } | null;
   isActive: boolean;
+  defaultPlayoutChannelId: string | null;
+  isCoreProtected: boolean;
 };
 
 export type PlayoutChannelDeactivation = {
@@ -128,6 +130,12 @@ export const getActiveChannels = async (): Promise<ChannelInfo[]> => {
     }
   }
 
+  const coreFallbackIds = new Set<string>(
+    rows
+      .filter((row) => row.role === "broadcast" && row.defaultPlayoutChannelId != null)
+      .map((row) => row.defaultPlayoutChannelId!),
+  );
+
   const result: ChannelInfo[] = rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -139,6 +147,9 @@ export const getActiveChannels = async (): Promise<ChannelInfo[]> => {
     creatorId: row.creatorId,
     creator: row.creatorId !== null ? (profileMap.get(row.creatorId) ?? null) : null,
     isActive: row.isActive,
+    defaultPlayoutChannelId:
+      row.role === "broadcast" ? (row.defaultPlayoutChannelId ?? null) : null,
+    isCoreProtected: row.role === "playout" && coreFallbackIds.has(row.id),
   }));
 
   // Sort by priority (lower number = higher priority)
@@ -170,6 +181,8 @@ export const listActivePlayoutChannels = async () => {
       startedAt: null,
       nowPlaying: null,
       liveState: "offline" as const,
+      defaultPlayoutChannelId: ch.defaultPlayoutChannelId,
+      isCoreProtected: ch.isCoreProtected,
     }));
 };
 
@@ -549,9 +562,15 @@ export const ensurePlayout = async (opts: {
 /**
  * Deactivate a playout channel and regenerate the rendered Liquidsoap config.
  *
- * Keeps the admin route thin: the service owns the playout-role lookup, DB state
- * transition, and regenerate/health probe workflow. A failed regenerate remains
- * a successful deactivation response with `engineRestarting=false`, matching the
+ * Preconditions: `channelId` must belong to a `role="playout"` channel and must
+ * not be referenced as `defaultPlayoutChannelId` by any active broadcast channel.
+ * Returns `NotFoundError` (404) when no matching playout channel exists,
+ * `ConflictError` (409) when the channel is protected as an active broadcast
+ * fallback, and `AppError` (500) on unexpected DB errors.
+ *
+ * Side effects: marks the channel inactive (`isActive=false`) and triggers
+ * Liquidsoap config regeneration + health probe. A failed regenerate remains a
+ * successful deactivation response with `engineRestarting=false`, matching the
  * legacy route behavior.
  */
 export const deactivatePlayoutChannel = async (
@@ -565,6 +584,25 @@ export const deactivatePlayoutChannel = async (
 
     if (!channel) {
       return err(new NotFoundError("Channel not found"));
+    }
+
+    const [referencingBroadcast] = await db
+      .select({ id: channels.id, name: channels.name })
+      .from(channels)
+      .where(
+        and(
+          eq(channels.role, "broadcast"),
+          eq(channels.isActive, true),
+          eq(channels.defaultPlayoutChannelId, channelId),
+        ),
+      );
+
+    if (referencingBroadcast) {
+      return err(
+        new ConflictError(
+          `Cannot delete "${channel.name}" because it is the fallback playout channel for ${referencingBroadcast.name}.`,
+        ),
+      );
     }
 
     await db

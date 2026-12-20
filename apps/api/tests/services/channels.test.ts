@@ -116,6 +116,7 @@ const makeChannelRow = (overrides?: Partial<{
   srsStreamName: string;
   creatorId: string | null;
   streamSessionId: string | null;
+  defaultPlayoutChannelId: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -128,6 +129,7 @@ const makeChannelRow = (overrides?: Partial<{
   srsStreamName: "channel-main",
   creatorId: null,
   streamSessionId: null,
+  defaultPlayoutChannelId: null,
   isActive: true,
   createdAt: new Date("2026-03-01T10:00:00Z"),
   updatedAt: new Date("2026-03-01T10:00:00Z"),
@@ -161,6 +163,8 @@ describe("channel service", () => {
       creatorId: ownership === "creator" ? "creator-1" : null,
       creator: null,
       isActive: true,
+      defaultPlayoutChannelId: null,
+      isCoreProtected: false,
     });
 
     it("picks the broadcast tier when available (highest priority)", async () => {
@@ -247,6 +251,77 @@ describe("channel service", () => {
       const result = await getActiveChannels();
 
       expect(result[0]?.creator?.displayName).toBe("Maya");
+    });
+
+    it("exposes defaultPlayoutChannelId on broadcast channels and marks referenced playout channels as core-protected", async () => {
+      const broadcastRow = makeChannelRow({
+        id: "broadcast-1",
+        name: "S/NC TV",
+        role: "broadcast",
+        srsStreamName: "snc-tv",
+        defaultPlayoutChannelId: "playout-core",
+      });
+      const corePlayoutRow = makeChannelRow({
+        id: "playout-core",
+        name: "S/NC Classics",
+        role: "playout",
+        srsStreamName: "channel-classics",
+      });
+      const extraPlayoutRow = makeChannelRow({
+        id: "playout-extra",
+        name: "Night Shift",
+        role: "playout",
+        srsStreamName: "channel-night-shift",
+      });
+      mockDbSelect.mockReturnValueOnce(
+        buildSelectWhereChain([corePlayoutRow, extraPlayoutRow, broadcastRow]),
+      );
+
+      const { getActiveChannels } = await setupService();
+      const result = await getActiveChannels();
+
+      const broadcast = result.find((c) => c.id === "broadcast-1");
+      const corePlayout = result.find((c) => c.id === "playout-core");
+      const extraPlayout = result.find((c) => c.id === "playout-extra");
+
+      expect(broadcast?.defaultPlayoutChannelId).toBe("playout-core");
+      expect(broadcast?.isCoreProtected).toBe(false);
+      expect(corePlayout?.defaultPlayoutChannelId).toBeNull();
+      expect(corePlayout?.isCoreProtected).toBe(true);
+      expect(extraPlayout?.isCoreProtected).toBe(false);
+    });
+  });
+
+  describe("listActivePlayoutChannels", () => {
+    it("marks playout channels referenced by an active broadcast channel as core-protected", async () => {
+      const broadcastRow = makeChannelRow({
+        id: "broadcast-1",
+        name: "S/NC TV",
+        role: "broadcast",
+        srsStreamName: "snc-tv",
+        defaultPlayoutChannelId: "playout-core",
+      });
+      const corePlayoutRow = makeChannelRow({
+        id: "playout-core",
+        name: "S/NC Classics",
+        role: "playout",
+      });
+      const extraPlayoutRow = makeChannelRow({
+        id: "playout-extra",
+        name: "Night Shift",
+        role: "playout",
+        srsStreamName: "channel-night-shift",
+      });
+      mockDbSelect.mockReturnValueOnce(
+        buildSelectWhereChain([broadcastRow, corePlayoutRow, extraPlayoutRow]),
+      );
+
+      const { listActivePlayoutChannels } = await setupService();
+      const result = await listActivePlayoutChannels();
+
+      expect(result).toHaveLength(2);
+      expect(result.find((c) => c.id === "playout-core")?.isCoreProtected).toBe(true);
+      expect(result.find((c) => c.id === "playout-extra")?.isCoreProtected).toBe(false);
     });
   });
 
@@ -551,7 +626,9 @@ describe("channel service", () => {
     it("selects a playout channel, deactivates it, regenerates config, and reports health", async () => {
       const channelRow = makeChannelRow({ id: "playout-1", role: "playout" });
       let updatedValues: Record<string, unknown> | null = null;
-      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([channelRow]));
+      mockDbSelect
+        .mockReturnValueOnce(buildSelectWhereEqChain([channelRow]))
+        .mockReturnValueOnce(buildSelectWhereEqChain([]));
       mockDbUpdate.mockReturnValueOnce({
         set: vi.fn().mockImplementation((vals) => {
           updatedValues = vals;
@@ -575,6 +652,31 @@ describe("channel service", () => {
       expect(mockWaitForHealth).toHaveBeenCalledTimes(1);
     });
 
+    it("returns CONFLICT (409) when the playout channel is referenced as an active broadcast fallback", async () => {
+      const channelRow = makeChannelRow({
+        id: "playout-core",
+        name: "S/NC Classics",
+        role: "playout",
+      });
+      mockDbSelect
+        .mockReturnValueOnce(buildSelectWhereEqChain([channelRow]))
+        .mockReturnValueOnce(buildSelectWhereEqChain([{ id: "broadcast-1", name: "S/NC TV" }]));
+
+      const { deactivatePlayoutChannel } = await setupService();
+      const result = await deactivatePlayoutChannel("playout-core");
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.statusCode).toBe(409);
+        expect(result.error.code).toBe("CONFLICT");
+        expect(result.error.message).toContain("S/NC Classics");
+        expect(result.error.message).toContain("S/NC TV");
+      }
+      expect(mockDbUpdate).not.toHaveBeenCalled();
+      expect(mockRegenerateAndRestart).not.toHaveBeenCalled();
+      expect(mockWaitForHealth).not.toHaveBeenCalled();
+    });
+
     it("returns NOT_FOUND when the channel is missing or not a playout channel", async () => {
       mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([]));
 
@@ -593,7 +695,9 @@ describe("channel service", () => {
 
     it("preserves the legacy response shape when regenerate fails", async () => {
       const channelRow = makeChannelRow({ id: "playout-1", role: "playout" });
-      mockDbSelect.mockReturnValueOnce(buildSelectWhereEqChain([channelRow]));
+      mockDbSelect
+        .mockReturnValueOnce(buildSelectWhereEqChain([channelRow]))
+        .mockReturnValueOnce(buildSelectWhereEqChain([]));
       mockDbUpdate.mockReturnValueOnce(buildUpdateSetWhereChain());
       mockRegenerateAndRestart.mockResolvedValue({ ok: false, error: new Error("restart failed") });
 
@@ -736,9 +840,9 @@ describe("channel service", () => {
     it("returns broadcast channel over all other roles", async () => {
       const { selectDefaultChannel } = await setupService();
       const channels = [
-        { id: "ch-broadcast", ownership: "platform" as const, role: "broadcast" as const, name: "b", srsStreamName: "snc-tv", thumbnailUrl: null, hlsUrl: null, creatorId: null, creator: null, isActive: true },
-        { id: "ch-live", ownership: "creator" as const, role: "live-ingest" as const, name: "l", srsStreamName: "l", thumbnailUrl: null, hlsUrl: null, creatorId: "creator-1", creator: null, isActive: true },
-        { id: "ch-playout", ownership: "platform" as const, role: "playout" as const, name: "p", srsStreamName: "p", thumbnailUrl: null, hlsUrl: null, creatorId: null, creator: null, isActive: true },
+        { id: "ch-broadcast", ownership: "platform" as const, role: "broadcast" as const, name: "b", srsStreamName: "snc-tv", thumbnailUrl: null, hlsUrl: null, creatorId: null, creator: null, isActive: true, defaultPlayoutChannelId: null, isCoreProtected: false },
+        { id: "ch-live", ownership: "creator" as const, role: "live-ingest" as const, name: "l", srsStreamName: "l", thumbnailUrl: null, hlsUrl: null, creatorId: "creator-1", creator: null, isActive: true, defaultPlayoutChannelId: null, isCoreProtected: false },
+        { id: "ch-playout", ownership: "platform" as const, role: "playout" as const, name: "p", srsStreamName: "p", thumbnailUrl: null, hlsUrl: null, creatorId: null, creator: null, isActive: true, defaultPlayoutChannelId: null, isCoreProtected: false },
       ];
       const result = selectDefaultChannel(channels);
       expect(result).toBe("ch-broadcast");

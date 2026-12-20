@@ -610,6 +610,61 @@ describe("delete channel — confirm dialog gate", () => {
 
     expect(mockDeleteChannel).not.toHaveBeenCalled();
   });
+
+  it("disables Delete channel with an accessible explanation when the selected tab is core-protected", async () => {
+    const user = userEvent.setup();
+    const corePlayout = makeMockPlayoutChannel({
+      id: "ch_core",
+      name: "S/NC Classics",
+      isCoreProtected: true,
+    });
+    const extraPlayout = makeMockPlayoutChannel({
+      id: "ch_extra",
+      name: "Night Shift",
+      isCoreProtected: false,
+    });
+    const broadcastChannel = makeMockPlayoutChannel({
+      id: "broadcast-1",
+      name: "S/NC TV",
+      role: "broadcast",
+      defaultPlayoutChannelId: "ch_core",
+    });
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [broadcastChannel, corePlayout, extraPlayout],
+      playoutChannels: [corePlayout, extraPlayout],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+
+    render(<PlayoutPage />);
+
+    const deleteButton = screen.getByRole("button", { name: "Delete channel" });
+    expect(deleteButton).toBeDisabled();
+    expect(deleteButton).toHaveAccessibleDescription("Core fallback channel cannot be deleted");
+    expect(screen.getByText("Core fallback channel cannot be deleted")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Night Shift" }));
+    expect(screen.getByRole("button", { name: "Delete channel" })).toBeEnabled();
+    expect(screen.queryByText("Core fallback channel cannot be deleted")).not.toBeInTheDocument();
+  });
+
+  it("also protects a fallback playout tab when SRS status is unavailable and only /api/playout/channels provides isCoreProtected", () => {
+    const corePlayout = makeMockPlayoutChannel({
+      id: "ch_core",
+      name: "S/NC Classics",
+      isCoreProtected: true,
+    });
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [],
+      playoutChannels: [corePlayout],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+
+    render(<PlayoutPage />);
+
+    const deleteButton = screen.getByRole("button", { name: "Delete channel" });
+    expect(deleteButton).toBeDisabled();
+    expect(deleteButton).toHaveAccessibleDescription("Core fallback channel cannot be deleted");
+  });
 });
 
 describe("Now Playing — disabled skip when nothing is playing", () => {
@@ -842,6 +897,34 @@ describe("BroadcastStatus", () => {
     renderBroadcast(FEATURED_STATE);
     expect(screen.getByText("SCHEDULED")).toBeInTheDocument();
     expect(screen.queryByText("On Air")).not.toBeInTheDocument();
+  });
+
+  it("displays the configured fallback playout channel name on the S/NC TV status card", () => {
+    const fallbackChannel = makeMockPlayoutChannel({
+      id: "ch_classics",
+      name: "S/NC Classics",
+      isCoreProtected: true,
+    });
+    const broadcastWithFallback = {
+      ...broadcast,
+      defaultPlayoutChannelId: fallbackChannel.id,
+    };
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [broadcastWithFallback, fallbackChannel],
+      playoutChannels: [fallbackChannel],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+
+    render(<PlayoutPage />);
+
+    expect(screen.getByText("Fallback playout:").parentElement).toHaveTextContent(
+      "Fallback playout: S/NC Classics",
+    );
+  });
+
+  it("omits the fallback playout label when S/NC TV has no defaultPlayoutChannelId", () => {
+    renderBroadcast(FEATURED_STATE);
+    expect(screen.queryByText("Fallback playout:")).not.toBeInTheDocument();
   });
 
   it("renders LIVE when broadcast liveState is live-creator and OFFLINE when offline", () => {

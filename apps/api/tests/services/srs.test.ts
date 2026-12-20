@@ -93,6 +93,8 @@ const makeChannel = (overrides: Record<string, unknown> = {}) => ({
   creatorId: null,
   creator: null,
   isActive: true,
+  defaultPlayoutChannelId: null,
+  isCoreProtected: false,
   ...overrides,
 });
 

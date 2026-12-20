@@ -60,6 +60,10 @@ export const ChannelSchema = z.object({
   nowPlaying: NowPlayingSchema.nullable(),
   /** Derived airing-state — see CHANNEL_LIVE_STATES. Computed in srs.ts, never stored. */
   liveState: z.enum(CHANNEL_LIVE_STATES),
+  /** Fallback playout channel ID for a broadcast channel (`null` when unset or non-broadcast). */
+  defaultPlayoutChannelId: z.string().nullable().optional(),
+  /** True when a playout channel is referenced as an active broadcast channel's fallback. */
+  isCoreProtected: z.boolean().optional(),
 });
 
 export type Channel = z.infer<typeof ChannelSchema>;

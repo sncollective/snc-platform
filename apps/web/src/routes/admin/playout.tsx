@@ -91,9 +91,11 @@ function channelStatusClass(liveState: ChannelLiveState): string | undefined {
 /** Show S/NC TV status and manage its opt-in creator carry selection. */
 function BroadcastStatus({
   channels,
+  playoutChannels,
   initialFeatured,
 }: {
   readonly channels: ChannelListResponse["channels"];
+  readonly playoutChannels: ChannelListResponse["channels"];
   readonly initialFeatured: BroadcastFeaturedLiveCreatorResponse | null;
 }): React.ReactElement | null {
   const [featured, setFeatured] = useState(initialFeatured);
@@ -131,6 +133,12 @@ function BroadcastStatus({
   });
 
   if (!broadcast) return null;
+
+  const fallbackPlayoutChannel = broadcast.defaultPlayoutChannelId
+    ? (channels.find((ch) => ch.id === broadcast.defaultPlayoutChannelId) ??
+      playoutChannels.find((ch) => ch.id === broadcast.defaultPlayoutChannelId) ??
+      null)
+    : null;
 
   const isLocked = featured?.isFeaturedCreatorLive ?? false;
   const carriedName = featured?.carriedCreator?.displayName ?? null;
@@ -186,6 +194,11 @@ function BroadcastStatus({
           {broadcast.nowPlaying.director != null && ` — ${broadcast.nowPlaying.director}`}
         </div>
       ) : null}
+      {fallbackPlayoutChannel !== null && (
+        <div className={styles.fallbackPlayout}>
+          <strong>Fallback playout:</strong> {fallbackPlayoutChannel.name}
+        </div>
+      )}
 
       <div className={styles.featuredCreatorControl}>
         <label htmlFor="featured-live-creator" className={styles.featuredCreatorLabel}>
@@ -298,6 +311,16 @@ function PlayoutPageInner(): React.ReactElement {
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(
     playoutChannels[0]?.id ?? null,
   );
+  const selectedChannel =
+    liveAllChannels.find((ch) => ch.id === selectedChannelId) ??
+    playoutChannels.find((ch) => ch.id === selectedChannelId) ??
+    null;
+  const isSelectedChannelProtected =
+    selectedChannel !== null &&
+    (selectedChannel.isCoreProtected === true ||
+      liveAllChannels.some(
+        (ch) => ch.role === "broadcast" && ch.defaultPlayoutChannelId === selectedChannel.id,
+      ));
 
   const [engineStatus, setEngineStatus] = useState<"ready" | "restarting" | null>(null);
   const engineHealthPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -447,7 +470,7 @@ function PlayoutPageInner(): React.ReactElement {
 
   // Delete (deactivate) the selected playout channel
   const handleDeleteChannel = async (): Promise<void> => {
-    if (!selectedChannelId) return;
+    if (!selectedChannelId || isSelectedChannelProtected) return;
     setIsDeletingChannel(true);
     try {
       await deleteChannel(selectedChannelId);
@@ -494,7 +517,11 @@ function PlayoutPageInner(): React.ReactElement {
     <div className={styles.page}>
       <h1 className={pageHeadingStyles.heading}>Playout</h1>
 
-      <BroadcastStatus channels={liveAllChannels} initialFeatured={featuredLiveCreator ?? null} />
+      <BroadcastStatus
+        channels={liveAllChannels}
+        playoutChannels={playoutChannels}
+        initialFeatured={featuredLiveCreator ?? null}
+      />
 
       {/* Channel Tabs */}
       <div>
@@ -579,14 +606,29 @@ function PlayoutPageInner(): React.ReactElement {
             </div>
           )}
           {selectedChannelId !== null && (
-            <button
-              type="button"
-              className={styles.deleteChannelButton}
-              onClick={() => setShowDeleteConfirm(true)}
-              disabled={isDeletingChannel}
-            >
-              Delete channel
-            </button>
+            <div className={styles.deleteChannelGroup}>
+              <button
+                type="button"
+                className={styles.deleteChannelButton}
+                onClick={() => {
+                  if (!isSelectedChannelProtected) setShowDeleteConfirm(true);
+                }}
+                disabled={isDeletingChannel || isSelectedChannelProtected}
+                aria-describedby={
+                  isSelectedChannelProtected ? "delete-channel-protected-reason" : undefined
+                }
+              >
+                Delete channel
+              </button>
+              {isSelectedChannelProtected && (
+                <span
+                  id="delete-channel-protected-reason"
+                  className={styles.deleteChannelReason}
+                >
+                  Core fallback channel cannot be deleted
+                </span>
+              )}
+            </div>
           )}
         </div>
       </div>
@@ -605,7 +647,7 @@ function PlayoutPageInner(): React.ReactElement {
       </ConfirmDialog>
 
       {/* Delete channel confirm dialog */}
-      {selectedChannelId !== null && (
+      {selectedChannelId !== null && !isSelectedChannelProtected && (
         <ConfirmDialog
           open={showDeleteConfirm}
           tone="danger"

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import {
   BroadcastFeaturedLiveCreatorResponseSchema,
+  ChannelSchema,
   StreamStatusSchema,
   StreamKeyCreatedResponseSchema,
   UpdateFeaturedLiveCreatorSchema,
@@ -29,6 +30,50 @@ describe("broadcast featured-live-creator contracts", () => {
       creators: [],
     });
     expect(result.carriedCreator?.displayName).toBe("Maya");
+  });
+});
+
+describe("ChannelSchema", () => {
+  const baseChannel = {
+    id: "ch-1",
+    name: "S/NC TV",
+    ownership: "platform",
+    role: "broadcast",
+    thumbnailUrl: null,
+    hlsUrl: "https://srs.example.com/snc-tv.m3u8",
+    viewerCount: 0,
+    creator: null,
+    startedAt: null,
+    nowPlaying: null,
+    liveState: "scheduled-playout",
+  } as const;
+
+  it("remains compatible with payloads omitting defaultPlayoutChannelId and isCoreProtected", () => {
+    const parsed = ChannelSchema.parse(baseChannel);
+    expect(parsed.id).toBe("ch-1");
+    expect(parsed.defaultPlayoutChannelId).toBeUndefined();
+    expect(parsed.isCoreProtected).toBeUndefined();
+  });
+
+  it("accepts defaultPlayoutChannelId on broadcast channels and isCoreProtected on playout channels", () => {
+    const broadcast = ChannelSchema.parse({
+      ...baseChannel,
+      defaultPlayoutChannelId: "ch-classics",
+      isCoreProtected: false,
+    });
+    expect(broadcast.defaultPlayoutChannelId).toBe("ch-classics");
+    expect(broadcast.isCoreProtected).toBe(false);
+
+    const playout = ChannelSchema.parse({
+      ...baseChannel,
+      id: "ch-classics",
+      name: "S/NC Classics",
+      role: "playout",
+      defaultPlayoutChannelId: null,
+      isCoreProtected: true,
+    });
+    expect(playout.defaultPlayoutChannelId).toBeNull();
+    expect(playout.isCoreProtected).toBe(true);
   });
 });
 

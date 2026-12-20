@@ -120,6 +120,8 @@ streamingRoutes.get(
         startedAt: null, // TODO: populate from session for live channels
         nowPlaying: ch.nowPlaying,
         liveState: ch.liveState,
+        defaultPlayoutChannelId: ch.defaultPlayoutChannelId ?? null,
+        isCoreProtected: ch.isCoreProtected ?? false,
       })),
       defaultChannelId,
     });
