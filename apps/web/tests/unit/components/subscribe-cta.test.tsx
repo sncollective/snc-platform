@@ -7,13 +7,20 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockCreateCheckout, mockUsePlatformAuth, mockNavigateExternal } = vi.hoisted(
+const { mockCreateCheckout, mockUsePlatformAuth, mockNavigateExternal, mockIsFeatureEnabled } = vi.hoisted(
   () => ({
     mockCreateCheckout: vi.fn(),
     mockUsePlatformAuth: vi.fn(),
     mockNavigateExternal: vi.fn(),
+    mockIsFeatureEnabled: vi.fn(),
   }),
 );
+
+vi.mock("../../../src/lib/config.js", () => ({
+  DEMO_MODE: false,
+  features: {},
+  isFeatureEnabled: mockIsFeatureEnabled,
+}));
 
 vi.mock("../../../src/lib/subscription.js", () => ({
   createCheckout: mockCreateCheckout,
@@ -36,6 +43,8 @@ import { SubscribeCta } from "../../../src/components/content/subscribe-cta.js";
 // ── Lifecycle ──
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  mockIsFeatureEnabled.mockReturnValue(true);
   mockUsePlatformAuth.mockReturnValue({ isAuthenticated: true, isSubscribed: false });
   mockCreateCheckout.mockResolvedValue("https://checkout.stripe.com/test");
 });
@@ -113,5 +122,23 @@ describe("SubscribeCta", () => {
     ];
     render(<SubscribeCta contentType="video" plans={plans} />);
     expect(screen.getByText("$4.99")).toBeInTheDocument();
+  });
+
+  it("hides active checkout CTA and shows unavailable message when subscription feature flag is off", () => {
+    mockIsFeatureEnabled.mockImplementation((flag: string) => flag !== "subscription");
+
+    render(
+      <SubscribeCta
+        contentType="video"
+        plans={[makeMockPlan({ id: "plan-42", price: 499, interval: "month" })]}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { name: "Subscriber-only content" })).toBeInTheDocument();
+    expect(screen.getByText(/subscriptions are currently unavailable/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /subscribe/i })).toBeNull();
+    expect(screen.queryByText("$4.99")).toBeNull();
+    expect(screen.queryByRole("link", { name: /subscribe to the platform/i })).toBeNull();
+    expect(mockCreateCheckout).not.toHaveBeenCalled();
   });
 });

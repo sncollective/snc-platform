@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
+import { hydrateRoot } from "react-dom/client";
 
 import { extractRouteComponent } from "../../../../helpers/route-test-utils.js";
 import { createRouterMock } from "../../../../helpers/router-mock.js";
@@ -72,5 +74,40 @@ describe("ManageJoinPage", () => {
       ),
     );
     expect(await screen.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("hydrates SSR HTML without a React hydration mismatch before resolving window.location.origin", async () => {
+    const ssrHtml = renderToString(<ManageJoinPage />);
+    expect(ssrHtml).toContain("/join/c1");
+    expect(ssrHtml).not.toContain(window.location.origin);
+
+    const container = document.createElement("div");
+    container.innerHTML = ssrHtml;
+    document.body.appendChild(container);
+
+    const onRecoverableError = vi.fn();
+    const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    try {
+      await act(async () => {
+        root = hydrateRoot(container, <ManageJoinPage />, { onRecoverableError });
+      });
+
+      expect(onRecoverableError).not.toHaveBeenCalled();
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+
+      await waitFor(() => {
+        expect(container.querySelector("code")?.textContent).toBe(
+          `${window.location.origin}/join/c1`,
+        );
+      });
+    } finally {
+      await act(async () => {
+        root?.unmount();
+      });
+      container.remove();
+      consoleErrorSpy.mockRestore();
+    }
   });
 });

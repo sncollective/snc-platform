@@ -83,7 +83,7 @@ export function ContentSettingsSidebar({
     <aside className={styles.sidebar}>
       {/* ── Details Section ── */}
       <section className={styles.section}>
-        <h3 className={styles.sectionHeading}>Details</h3>
+        <h2 className={styles.sectionHeading}>Details</h2>
 
         <label className={styles.fieldLabel} htmlFor="sidebar-title">Title</label>
         <input
@@ -118,7 +118,7 @@ export function ContentSettingsSidebar({
 
       {/* ── Access Section ── */}
       <section className={styles.section}>
-        <h3 className={styles.sectionHeading}>Access</h3>
+        <h2 className={styles.sectionHeading}>Access</h2>
 
         <label className={styles.fieldLabel} htmlFor="sidebar-visibility">Visibility</label>
         <select
@@ -141,7 +141,7 @@ export function ContentSettingsSidebar({
       {/* ── Media Status Section (audio/video only) ── */}
       {item.type !== "written" && (
         <section className={styles.section}>
-          <h3 className={styles.sectionHeading}>Media</h3>
+          <h2 className={styles.sectionHeading}>Media</h2>
           <div className={styles.mediaStatus}>
             {displayState.phase === "ready" && (
               <span className={styles.mediaReady}>Media uploaded</span>
@@ -164,7 +164,7 @@ export function ContentSettingsSidebar({
 
       {/* ── Publish Section ── */}
       <section className={styles.section}>
-        <h3 className={styles.sectionHeading}>Publish</h3>
+        <h2 className={styles.sectionHeading}>Publish</h2>
         {item.publishedAt ? (
           <>
             <p className={styles.publishedInfo}>

@@ -85,6 +85,8 @@ describe("ManageSettingsPage", () => {
   it("seeds the form from the manage layout's creator without fetching the profile again", async () => {
     render(<ManageSettingsPage />);
 
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
     expect(screen.getByLabelText("Display Name")).toHaveValue("Maya");
     expect(screen.getByLabelText("Handle")).toHaveValue("maya");
     expect(screen.getByLabelText("Bio")).toHaveValue("Drummer.");

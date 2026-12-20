@@ -33,6 +33,8 @@ function OverviewPage(): React.ReactElement {
 
   return (
     <div className={styles.overview}>
+      <h1 className={styles.heading}>Overview</h1>
+
       <section className={styles.section}>
         <h2 className={styles.sectionHeading}>Quick Links</h2>
         <div className={styles.quickLinks}>

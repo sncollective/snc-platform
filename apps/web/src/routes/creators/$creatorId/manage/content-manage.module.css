@@ -85,7 +85,7 @@
   align-items: flex-start;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .editColumns {
     flex-direction: row;
   }
@@ -94,6 +94,7 @@
 .editContent {
   flex: 1;
   min-width: 0; /* prevent flex overflow */
+  width: 100%;
 }
 
 .editError {

@@ -165,15 +165,35 @@ describe("ForgotPasswordForm", () => {
       return user;
     };
 
-    it("renders OTP and password fields", async () => {
+    it("renders OTP confirmation notice, fields, and resend controls", async () => {
       await advanceToOtpStep();
 
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /sent a reset code/i,
+      );
       expect(screen.getByLabelText("Reset code")).toBeInTheDocument();
       expect(screen.getByLabelText("New password")).toBeInTheDocument();
       expect(screen.getByLabelText("Confirm password")).toBeInTheDocument();
       expect(
         screen.getByRole("button", { name: /reset password/i }),
       ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /resend code/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("resends the reset code and updates the confirmation notice", async () => {
+      const user = await advanceToOtpStep();
+      mockSendVerificationOtp.mockResolvedValueOnce({ data: {}, error: null });
+
+      await user.click(screen.getByRole("button", { name: /resend code/i }));
+
+      await waitFor(() => {
+        expect(mockSendVerificationOtp).toHaveBeenCalledTimes(2);
+      });
+      expect(screen.getByRole("status")).toHaveTextContent(
+        /a new reset code has been sent/i,
+      );
     });
 
     it("validates required fields", async () => {
@@ -231,7 +251,7 @@ describe("ForgotPasswordForm", () => {
       });
     });
 
-    it("shows success message on completion", async () => {
+    it("shows success message and centered un-underlined Log in button on completion", async () => {
       const user = await advanceToOtpStep();
       mockResetPassword.mockResolvedValue({ data: {}, error: null });
 
@@ -250,9 +270,12 @@ describe("ForgotPasswordForm", () => {
           "Your password has been reset successfully",
         );
       });
+      const loginLink = screen.getByRole("link", { name: "Log in" });
+      expect(loginLink).toHaveAttribute("href", "/login");
+      expect(loginLink.className).toMatch(/submitLink/);
     });
 
-    it("shows server error on reset failure", async () => {
+    it("maps raw Invalid OTP server error to friendly reset-code copy", async () => {
       const user = await advanceToOtpStep();
       mockResetPassword.mockResolvedValue({
         data: null,
@@ -270,8 +293,11 @@ describe("ForgotPasswordForm", () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByRole("alert")).toHaveTextContent("Invalid OTP");
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          /reset code isn't valid/i,
+        );
       });
+      expect(screen.getByRole("alert")).not.toHaveTextContent("Invalid OTP");
     });
 
     it("shows error on network failure", async () => {

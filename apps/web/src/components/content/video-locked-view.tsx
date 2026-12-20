@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
+import { isFeatureEnabled } from "../../lib/config.js";
 import { ContentMeta } from "./content-meta.js";
 import { ContentFooter } from "./content-footer.js";
 
@@ -21,6 +22,7 @@ export interface VideoLockedViewProps {
 export function VideoLockedView({ item, plans }: VideoLockedViewProps): React.ReactElement {
   const [lockedImgBroken, setLockedImgBroken] = useState(false);
   const posterSrc = item.thumbnailUrl;
+  const subscriptionsEnabled = isFeatureEnabled("subscription");
 
   return (
     <>
@@ -41,7 +43,9 @@ export function VideoLockedView({ item, plans }: VideoLockedViewProps): React.Re
           <span className={styles.lockIcon} aria-hidden="true">
             &#x1F512;
           </span>
-          <span className={styles.lockedText}>Subscribe to watch</span>
+          <span className={styles.lockedText}>
+            {subscriptionsEnabled ? "Subscribe to watch" : "Subscriber-only video"}
+          </span>
         </div>
       </div>
       <div className={styles.meta}>

@@ -3,6 +3,7 @@ import type React from "react";
 import type { FormEvent } from "react";
 
 import { Link } from "@tanstack/react-router";
+import { clsx } from "clsx/lite";
 import { z, email as zodEmail, minLength, safeParse } from "zod/mini";
 
 import { authClient } from "../../lib/auth-client.js";
@@ -31,6 +32,24 @@ type EmailFieldErrors = Partial<Record<"email", string>>;
 type ResetFieldErrors = Partial<
   Record<"otp" | "newPassword" | "confirmPassword", string>
 >;
+
+// ── Private Helpers ──
+
+function formatResetError(message: string | undefined): string {
+  if (!message) {
+    return "Failed to reset password. Please try again.";
+  }
+  if (/invalid\s+otp/i.test(message)) {
+    return "That reset code isn't valid. Check the code from your email and try again.";
+  }
+  if (/expired/i.test(message)) {
+    return "That reset code has expired. Request a new code and try again.";
+  }
+  if (/too many/i.test(message)) {
+    return "Too many incorrect attempts. Request a new reset code to try again.";
+  }
+  return message;
+}
 
 // ── Private Components ──
 
@@ -78,6 +97,7 @@ function EmailStep({ email, onEmailChange, emailError, serverError, isSubmitting
 }
 
 interface OtpStepProps {
+  readonly email: string;
   readonly otp: string;
   readonly onOtpChange: (value: string) => void;
   readonly newPassword: string;
@@ -86,11 +106,16 @@ interface OtpStepProps {
   readonly onConfirmPasswordChange: (value: string) => void;
   readonly resetErrors: ResetFieldErrors;
   readonly serverError: string;
+  readonly sentNotice: string;
   readonly isSubmitting: boolean;
+  readonly isResending: boolean;
   readonly onSubmit: (e: FormEvent) => void;
+  readonly onResendCode: () => void;
+  readonly onChangeEmail: () => void;
 }
 
 function OtpStep({
+  email,
   otp,
   onOtpChange,
   newPassword,
@@ -99,11 +124,20 @@ function OtpStep({
   onConfirmPasswordChange,
   resetErrors,
   serverError,
+  sentNotice,
   isSubmitting,
+  isResending,
   onSubmit,
+  onResendCode,
+  onChangeEmail,
 }: OtpStepProps) {
   return (
     <form className={styles.form} onSubmit={onSubmit} noValidate>
+      <p className={styles.sentNotice} role="status" aria-live="polite">
+        {sentNotice ||
+          `If an account exists for ${email}, we've sent a reset code. Check your inbox and enter it below.`}
+      </p>
+
       <div
         className={formStyles.serverError}
         role={serverError ? "alert" : undefined}
@@ -153,6 +187,25 @@ function OtpStep({
       >
         {isSubmitting ? "Resetting\u2026" : "Reset password"}
       </button>
+
+      <div className={styles.otpActions}>
+        <button
+          type="button"
+          className={styles.inlineAction}
+          onClick={onResendCode}
+          disabled={isResending || isSubmitting}
+        >
+          {isResending ? "Sending new code\u2026" : "Resend code"}
+        </button>
+        <button
+          type="button"
+          className={styles.inlineAction}
+          onClick={onChangeEmail}
+          disabled={isResending || isSubmitting}
+        >
+          Use a different email
+        </button>
+      </div>
     </form>
   );
 }
@@ -168,8 +221,10 @@ export function ForgotPasswordForm(): React.ReactElement {
   const [emailErrors, setEmailErrors] = useState<EmailFieldErrors>({});
   const [resetErrors, setResetErrors] = useState<ResetFieldErrors>({});
   const [serverError, setServerError] = useState("");
+  const [sentNotice, setSentNotice] = useState("");
   const [success, setSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
 
   const handleSendCode = async (e: FormEvent) => {
     e.preventDefault();
@@ -196,6 +251,9 @@ export function ForgotPasswordForm(): React.ReactElement {
         return;
       }
 
+      setSentNotice(
+        `If an account exists for ${result.data.email}, we've sent a reset code. Check your inbox and enter it below.`,
+      );
       setStep("otp");
     } catch {
       setServerError(
@@ -203,6 +261,34 @@ export function ForgotPasswordForm(): React.ReactElement {
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setServerError("");
+    setIsResending(true);
+    try {
+      const res = await authClient.emailOtp.sendVerificationOtp({
+        email,
+        type: "forget-password",
+      });
+
+      if (res.error) {
+        setServerError(
+          "Could not resend the reset code right now. Please try again.",
+        );
+        return;
+      }
+
+      setSentNotice(
+        `A new reset code has been sent to ${email} if an account exists for that address.`,
+      );
+    } catch {
+      setServerError(
+        "Could not resend the reset code right now. Please try again.",
+      );
+    } finally {
+      setIsResending(false);
     }
   };
 
@@ -241,9 +327,7 @@ export function ForgotPasswordForm(): React.ReactElement {
       });
 
       if (res.error) {
-        setServerError(
-          res.error.message ?? "Failed to reset password. Please try again.",
-        );
+        setServerError(formatResetError(res.error.message));
         return;
       }
 
@@ -259,7 +343,10 @@ export function ForgotPasswordForm(): React.ReactElement {
     return (
       <div className={styles.form}>
         <p role="status">Your password has been reset successfully.</p>
-        <Link to="/login" className={formStyles.submitButton}>
+        <Link
+          to="/login"
+          className={clsx(formStyles.submitButton, styles.submitLink)}
+        >
           Log in
         </Link>
       </div>
@@ -281,6 +368,7 @@ export function ForgotPasswordForm(): React.ReactElement {
 
   return (
     <OtpStep
+      email={email}
       otp={otp}
       onOtpChange={setOtp}
       newPassword={newPassword}
@@ -289,8 +377,16 @@ export function ForgotPasswordForm(): React.ReactElement {
       onConfirmPasswordChange={setConfirmPassword}
       resetErrors={resetErrors}
       serverError={serverError}
+      sentNotice={sentNotice}
       isSubmitting={isSubmitting}
+      isResending={isResending}
       onSubmit={(e) => void handleResetPassword(e)}
+      onResendCode={() => void handleResendCode()}
+      onChangeEmail={() => {
+        setServerError("");
+        setResetErrors({});
+        setStep("email");
+      }}
     />
   );
 }

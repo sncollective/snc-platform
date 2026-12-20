@@ -415,7 +415,7 @@ export function PhotoTreatmentStudio({
       await uploadPhotoMaskOverride(canonicalCreatorId, selectedAssetId, file);
       const updatedMask = await fetchPhotoMaskState(canonicalCreatorId, selectedAssetId);
       setMaskState(updatedMask);
-      setPickerStatus("Uploaded edited PNG mask. Downstream print mediums will reuse it without re-running Stage 1.");
+      setPickerStatus("Uploaded edited PNG mask. Future treatments will reuse it automatically.");
     } catch (error) {
       setPickerError(formatPhotoTreatmentError(error).message);
     } finally {
@@ -480,7 +480,7 @@ export function PhotoTreatmentStudio({
               <div>
                 <strong>No band palette configured yet.</strong>
                 <p className={styles.metaText}>
-                  Create a starter W3C DTCG band palette to start running printmaking treatments immediately.
+                  Create a starter color palette to start running printmaking treatments immediately.
                 </p>
               </div>
               <button
@@ -548,10 +548,10 @@ export function PhotoTreatmentStudio({
                   <div className={styles.maskStatusRow}>
                     <span className={styles.metaText}>
                       {maskState?.override
-                        ? `Active cutout: human-confirmed override (${maskState.override.origin === "upload" ? "uploaded PNG" : "subject prompts"})`
+                        ? `Active cutout: confirmed override (${maskState.override.origin === "upload" ? "uploaded PNG" : "subject selection"})`
                         : maskState?.segmentation
-                          ? `Active cutout: cached segmentation (${maskState.segmentation.modelProfile} · ${maskState.segmentation.resolvedCutProfile})`
-                          : "No cutout mask cached yet — Stage 1 runs automatically on your first non-frame treatment, or click Adjust Cutout."}
+                          ? `Active cutout: cached segmentation (${maskState.segmentation.modelProfile === "fast-union" ? "Standard" : "Detailed"} · ${maskState.segmentation.resolvedCutProfile})`
+                          : "No cutout mask saved yet — subject cutout runs automatically on your first treatment, or click Adjust Cutout."}
                     </span>
                   </div>
                 )}

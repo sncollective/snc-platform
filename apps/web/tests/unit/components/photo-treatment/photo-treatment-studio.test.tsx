@@ -386,4 +386,23 @@ describe("PhotoTreatmentStudio", () => {
     });
     expect(mockFetchJobs).toHaveBeenCalledTimes(2);
   });
+
+  it("uses plain user-facing copy instead of internal engineering jargon", async () => {
+    mockFetchPalettes.mockResolvedValueOnce([]);
+    render(
+      <PhotoTreatmentStudio
+        canonicalCreatorId={CANONICAL_CREATOR_ID}
+        creatorName="Animal Future"
+        canEdit={true}
+        onAttachToPress={vi.fn()}
+      />,
+    );
+
+    await screen.findByRole("button", { name: /Create starter palette/i });
+    const bodyText = document.body.textContent ?? "";
+    expect(bodyText).not.toMatch(/W3C DTCG/i);
+    expect(bodyText).not.toMatch(/Stage 1/i);
+    expect(bodyText).not.toMatch(/fast-union/i);
+    expect(bodyText).not.toMatch(/served strictly as an attachment download/i);
+  });
 });

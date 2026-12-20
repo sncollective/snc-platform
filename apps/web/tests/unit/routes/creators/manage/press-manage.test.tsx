@@ -431,8 +431,10 @@ describe("manage press editor", () => {
     expect(screen.queryByRole("button", { name: "Light" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Dark" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Creator Accent/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/not draft-isolated/i)).toBeVisible();
-    expect(screen.getByText(/eligible federated creators automatically receive that color as non-text decoration/i)).toBeVisible();
+    expect(screen.getByText(/updates immediately on save/i)).toBeVisible();
+    expect(screen.getByText(/applies your brand color across your creator profile right away/i)).toBeVisible();
+    expect(screen.queryByText(/draft-isolated/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/records voice/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Preview full press PDF" })).toHaveAttribute(
       "href",
       "/api/creators/c1/press/one-pager.pdf",
@@ -521,5 +523,43 @@ describe("manage press editor", () => {
     expect(screen.getByText("Unsaved changes")).toBeVisible();
     expect(mockUpdateConfig).not.toHaveBeenCalled();
     expect(mockApiMutate).not.toHaveBeenCalled();
+  });
+
+  it("hides Complete badges and disables Unpublish and View live controls for an unpublished empty kit", async () => {
+    mockFetchConfig.mockResolvedValueOnce({
+      ...config,
+      enabled: false,
+      tagline: null,
+      shortBio: null,
+      longBio: null,
+      forFansOf: [],
+      members: [],
+      streamingLinks: [],
+      liveDatesUrl: null,
+      highlights: [],
+      pressContactEmail: null,
+      bookingContactEmail: null,
+      location: null,
+      gallery: [],
+      photos: [],
+    });
+
+    render(<ManagePressPage />);
+
+    await screen.findByRole("tab", { name: "Appearance & media" });
+    expect(screen.queryByText("Complete")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Unpublish · take offline" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /View live/i })).toBeDisabled();
+    expect(screen.queryByRole("link", { name: /View live/i })).not.toBeInTheDocument();
+  });
+
+  it("enables View live link and Unpublish button once the press page is published", async () => {
+    mockFetchConfig.mockResolvedValueOnce({ ...config, enabled: true });
+
+    render(<ManagePressPage />);
+
+    const viewLive = await screen.findByRole("link", { name: /View live/i });
+    expect(viewLive).toHaveAttribute("href", "/creators/c1/press");
+    expect(screen.getByRole("button", { name: "Unpublish · take offline" })).toBeEnabled();
   });
 });

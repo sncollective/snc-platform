@@ -35,10 +35,10 @@ import styles from "./treatment-recipe-form.module.css";
 // ── Constants ──
 
 const TIER_LABELS: Record<SurfaceTierId, string> = {
-  print_vinyl_12in: "Print — Vinyl 12\" (300 DPI, up to 3600px)",
-  print_promo_hero: "Print — Promo Hero (300 DPI, up to 2400px)",
-  print_spot_cutout: "Print — Spot Cutout (300 DPI, up to 1200px)",
-  web_responsive: "Web — Responsive (up to 1400px, continuous-tone guard)",
+  print_vinyl_12in: "Print — Vinyl 12\" (3600px)",
+  print_promo_hero: "Print — Promo Hero (2400px)",
+  print_spot_cutout: "Print — Spot Cutout (1200px)",
+  web_responsive: "Web — Responsive (1400px)",
 };
 
 const MEDIUM_LABELS: Record<MediumId, string> = {
@@ -263,7 +263,7 @@ export function TreatmentRecipeForm({
       {maskState?.override && (
         <div className={styles.maskNotice} role="status">
           Using your confirmed cutout mask ({maskState.override.origin === "upload" ? "uploaded PNG" : "subject selection"}).
-          Stage 1 segmentation will be skipped and reused across print mediums.
+          Your saved cutout will be reused automatically across print mediums.
         </div>
       )}
 
@@ -448,7 +448,7 @@ export function TreatmentRecipeForm({
 
         <div className={formStyles.fieldGroup}>
           <label htmlFor={`${idPrefix}-model-profile`} className={formStyles.label}>
-            Segmentation model profile
+            Cutout quality
           </label>
           <select
             id={`${idPrefix}-model-profile`}
@@ -458,7 +458,7 @@ export function TreatmentRecipeForm({
           >
             {MODEL_PROFILES.map((profile) => (
               <option key={profile} value={profile}>
-                {profile === "fast-union" ? "fast-union (Apache-2.0 default)" : "union (internal full cutout)"}
+                {profile === "fast-union" ? "Standard (faster)" : "Detailed (full cutout)"}
               </option>
             ))}
           </select>
@@ -498,8 +498,8 @@ export function TreatmentRecipeForm({
             Web-safe fallback (required for responsive web)
           </legend>
           <p className={styles.fallbackNote}>
-            Halftone and 1-bit mediums darken under browser sRGB downsampling. Choose a continuous-tone fallback for{" "}
-            <code>web_responsive</code> delivery.
+            Halftone and 1-bit mediums can appear darker when scaled down in browsers. Choose a continuous-tone fallback
+            for responsive web delivery.
           </p>
           <div className={styles.grid}>
             <div className={formStyles.fieldGroup}>
@@ -550,7 +550,7 @@ export function TreatmentRecipeForm({
           onChange={(e) => setEmitSvg(e.target.checked)}
         />
         <span>
-          Emit downloadable vector SVG cutpath (served strictly as an attachment download, never rendered inline)
+          Include downloadable vector cutpath (SVG)
         </span>
       </label>
 

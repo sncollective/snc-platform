@@ -183,6 +183,8 @@ function SettingsForm({ creator }: { readonly creator: CreatorProfileResponse })
 
   return (
     <div className={settingsStyles.page}>
+      <h1 className={styles.heading}>Settings</h1>
+
       {serverError && (
         <div className={errorStyles.error} role="alert">
           {serverError}
