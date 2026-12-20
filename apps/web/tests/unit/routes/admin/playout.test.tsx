@@ -16,7 +16,8 @@ import type {
   ChannelContent,
 } from "@snc/shared";
 import { createRouterMock } from "../../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../../helpers/route-test-utils.js";
+import { extractRoute } from "../../../helpers/route-test-utils.js";
+import { ApiServerError } from "../../../../src/lib/errors.js";
 
 // ── Fixtures ──
 
@@ -86,6 +87,7 @@ function makeMockChannelContent(
 // ── Hoisted Mocks ──
 
 const {
+  mockFetchApiServer,
   mockFetchChannelQueue,
   mockFetchChannelContent,
   mockSkipChannelTrack,
@@ -103,6 +105,7 @@ const {
   mockFetchStreamingStatus,
   mockToastError,
 } = vi.hoisted(() => ({
+  mockFetchApiServer: vi.fn(),
   mockFetchChannelQueue: vi.fn(),
   mockFetchChannelContent: vi.fn(),
   mockSkipChannelTrack: vi.fn(),
@@ -135,7 +138,7 @@ vi.mock("../../../../src/lib/api-server.js", () => ({
     user: { id: "u1" },
     roles: ["admin"],
   }),
-  fetchApiServer: vi.fn(),
+  fetchApiServer: mockFetchApiServer,
 }));
 
 vi.mock("../../../../src/lib/playout-channels.js", () => ({
@@ -181,9 +184,16 @@ vi.mock("../../../../src/contexts/upload-context.js", () => ({
 
 // ── Component Under Test ──
 
-const PlayoutPage = extractRouteComponent(
+const { component: PlayoutPage, route: playoutRoute } = extractRoute(
   () => import("../../../../src/routes/admin/playout.js"),
 );
+
+type PlayoutLoaderData = {
+  readonly allChannels: ChannelListResponse["channels"];
+  readonly playoutChannels: ChannelListResponse["channels"];
+  readonly featuredLiveCreator: BroadcastFeaturedLiveCreatorResponse | null;
+};
+type PlayoutLoader = () => Promise<PlayoutLoaderData>;
 
 // ── Lifecycle ──
 
@@ -240,6 +250,71 @@ beforeEach(() => {
 });
 
 // ── Tests ──
+
+describe("route loader", () => {
+  it("falls back to GET /api/playout/channels when GET /api/streaming/status rejects with 503", async () => {
+    const fallbackChannel = makeMockPlayoutChannel({ id: "ch_fallback", name: "S/NC Music" });
+    mockFetchApiServer.mockImplementation(({ data }: { data: string }) => {
+      if (data === "/api/streaming/status") {
+        return Promise.reject(
+          new ApiServerError("SRS streaming is not configured", 503, "STREAMING_NOT_CONFIGURED"),
+        );
+      }
+      if (data === "/api/playout/channels") {
+        return Promise.resolve({ channels: [fallbackChannel] });
+      }
+      if (data === "/api/playout/broadcast/featured-live-creator") {
+        return Promise.resolve(FEATURED_STATE);
+      }
+      return Promise.reject(new Error(`Unexpected endpoint: ${data}`));
+    });
+
+    const loader = playoutRoute.loader as PlayoutLoader;
+    const result = await loader();
+
+    expect(result).toEqual({
+      allChannels: [],
+      playoutChannels: [fallbackChannel],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/streaming/status" });
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/playout/channels" });
+  });
+
+  it("uses playout channels from GET /api/streaming/status when SRS is configured", async () => {
+    const broadcastChannel = makeMockPlayoutChannel({
+      id: "ch_broadcast",
+      name: "S/NC TV",
+      role: "broadcast",
+    });
+    const statusPlayout = makeMockPlayoutChannel({ id: "ch_status", name: "Classics" });
+    const fallbackPlayout = makeMockPlayoutChannel({ id: "ch_fallback", name: "Fallback" });
+    mockFetchApiServer.mockImplementation(({ data }: { data: string }) => {
+      if (data === "/api/streaming/status") {
+        return Promise.resolve({
+          channels: [broadcastChannel, statusPlayout],
+          defaultChannelId: broadcastChannel.id,
+        });
+      }
+      if (data === "/api/playout/channels") {
+        return Promise.resolve({ channels: [fallbackPlayout] });
+      }
+      if (data === "/api/playout/broadcast/featured-live-creator") {
+        return Promise.resolve(FEATURED_STATE);
+      }
+      return Promise.reject(new Error(`Unexpected endpoint: ${data}`));
+    });
+
+    const loader = playoutRoute.loader as PlayoutLoader;
+    const result = await loader();
+
+    expect(result).toEqual({
+      allChannels: [broadcastChannel, statusPlayout],
+      playoutChannels: [statusPlayout],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+  });
+});
 
 describe("PlayoutPage", () => {
   it("renders page heading 'Playout'", () => {
@@ -1010,6 +1085,68 @@ describe("content pool", () => {
 
       vi.useRealTimers();
       vi.unstubAllGlobals();
+    });
+
+    it("keeps fallback channels intact and stops polling /api/streaming/status after 503 STREAMING_NOT_CONFIGURED", async () => {
+      try {
+        const playoutChannel = makeMockPlayoutChannel({ id: "ch_playout_1", name: "Classics" });
+        mockUseLoaderData.mockReturnValue({
+          allChannels: [],
+          playoutChannels: [playoutChannel],
+          featuredLiveCreator: FEATURED_STATE,
+        });
+        mockFetchStreamingStatus.mockRejectedValue(
+          new ApiServerError("SRS streaming is not configured", 503, "STREAMING_NOT_CONFIGURED"),
+        );
+
+        render(<PlayoutPage />);
+
+        act(() => lastSource().emitConnected(["playout", "live"]));
+        await waitFor(() => {
+          expect(mockFetchStreamingStatus).toHaveBeenCalledTimes(1);
+        });
+        await waitFor(() => {
+          expect(screen.getAllByText("Metropolis").length).toBeGreaterThan(0);
+        });
+
+        // Subsequent spine events do not re-hit /api/streaming/status once SRS is known unconfigured.
+        act(() => lastSource().emitEvent("playout.queue-changed", { channelId: playoutChannel.id }));
+        act(() => lastSource().emitEvent("live.channel-updated", { channelId: playoutChannel.id }));
+        await act(async () => {
+          await Promise.resolve();
+        });
+
+        expect(mockFetchStreamingStatus).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("tab", { name: "Classics" })).toBeInTheDocument();
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("retries /api/streaming/status after transient errors", async () => {
+      try {
+        mockFetchStreamingStatus
+          .mockRejectedValueOnce(new ApiServerError("Bad gateway", 502, "SRS_ERROR"))
+          .mockResolvedValue({
+            channels: [makeMockPlayoutChannel()],
+            defaultChannelId: "ch_playout_1",
+          });
+
+        render(<PlayoutPage />);
+
+        act(() => lastSource().emitConnected(["playout", "live"]));
+        await waitFor(() => {
+          expect(mockFetchStreamingStatus).toHaveBeenCalledTimes(1);
+        });
+
+        act(() => lastSource().emitEvent("playout.now-playing-changed", { channelId: "ch_playout_1" }));
+        await waitFor(() => {
+          expect(mockFetchStreamingStatus).toHaveBeenCalledTimes(2);
+        });
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
   });
 });
