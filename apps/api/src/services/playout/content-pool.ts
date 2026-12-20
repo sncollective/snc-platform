@@ -32,6 +32,18 @@ type ContentPoolLogger = {
 const escapeLikePattern = (term: string): string =>
   term.replace(/[\\%_]/g, "\\$&");
 
+/**
+ * Normalize a timestamp returned by raw `db.execute(sql...)` to an ISO 8601
+ * UTC string. `postgres.js` returns raw `timestamptz` columns as strings (e.g.
+ * `"2026-04-18 12:00:00+00"`), whereas unit tests or Drizzle typed queries may
+ * supply `Date` instances.
+ */
+const toIsoTimestamp = (value: Date | string): string => {
+  if (value instanceof Date) return value.toISOString();
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toISOString();
+};
+
 /** Assign items to a channel's content pool. */
 export const assignContent = async (
   channelId: string,
@@ -137,7 +149,12 @@ export const removeContent = async (
   return ok(undefined);
 };
 
-/** List content pool items for a channel, enriched with title, duration, and source type. */
+/**
+ * List content pool items for a channel ordered by `createdAt` ascending,
+ * enriched with title, duration, and source type. Returns `NotFoundError` if
+ * the channel does not exist. Creator-owned channels only return that creator's
+ * non-deleted content rows.
+ */
 export const listContent = async (
   channelId: string,
 ): Promise<Result<ChannelContent[], AppError>> => {
@@ -203,9 +220,9 @@ export const listContent = async (
     processingStatus: string | null;
     title: string | null;
     duration: number | null;
-    lastPlayedAt: Date | null;
+    lastPlayedAt: Date | string | null;
     playCount: number;
-    createdAt: Date;
+    createdAt: Date | string;
   }>;
 
   return ok(
@@ -218,11 +235,12 @@ export const listContent = async (
       processingStatus: (row.processingStatus as PlayoutProcessingStatus | null) ?? null,
       title: row.title,
       duration: row.duration ?? null,
-      lastPlayedAt: row.lastPlayedAt?.toISOString() ?? null,
+      lastPlayedAt:
+        row.lastPlayedAt !== null && row.lastPlayedAt !== undefined
+          ? toIsoTimestamp(row.lastPlayedAt)
+          : null,
       playCount: row.playCount,
-      createdAt: row.createdAt instanceof Date
-        ? row.createdAt.toISOString()
-        : String(row.createdAt),
+      createdAt: toIsoTimestamp(row.createdAt),
     })),
   );
 };

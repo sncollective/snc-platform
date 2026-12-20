@@ -448,6 +448,51 @@ describe("playout orchestrator", () => {
       expect(result.value[1]?.sourceType).toBe("content");
       expect(result.value[1]?.title).toBe("Creator Video");
     });
+
+    it("serializes non-null lastPlayedAt timestamps whether returned as Date or raw SQL string", async () => {
+      const orchestrator = await setupModule();
+
+      mockDbExecute
+        .mockResolvedValueOnce([{ ownership: "platform", creatorId: null }])
+        .mockResolvedValueOnce([
+          {
+            id: "cc-1",
+            channelId: "channel-1",
+            playoutItemId: "item-1",
+            contentId: null,
+            sourceType: "playout",
+            processingStatus: "ready",
+            title: "String Timestamp Film",
+            duration: 90,
+            lastPlayedAt: "2026-04-18 12:34:56.789+00",
+            playCount: 3,
+            createdAt: "2026-04-01 08:00:00+00",
+          },
+          {
+            id: "cc-2",
+            channelId: "channel-1",
+            playoutItemId: null,
+            contentId: "content-1",
+            sourceType: "content",
+            processingStatus: null,
+            title: "Date Timestamp Video",
+            duration: 120,
+            lastPlayedAt: new Date("2026-04-18T14:00:00.000Z"),
+            playCount: 1,
+            createdAt: new Date("2026-04-02T09:00:00.000Z"),
+          },
+        ]);
+
+      const result = await orchestrator.listContent("channel-1");
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.value).toHaveLength(2);
+      expect(result.value[0]?.lastPlayedAt).toBe("2026-04-18T12:34:56.789Z");
+      expect(result.value[0]?.createdAt).toBe("2026-04-01T08:00:00.000Z");
+      expect(result.value[1]?.lastPlayedAt).toBe("2026-04-18T14:00:00.000Z");
+      expect(result.value[1]?.createdAt).toBe("2026-04-02T09:00:00.000Z");
+    });
   });
 
   // ── insertIntoQueue ──
