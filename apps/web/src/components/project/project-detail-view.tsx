@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type React from "react";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { LinkProps } from "@tanstack/react-router";
@@ -46,6 +46,14 @@ export function ProjectDetailView({
   const [events, setEvents] = useState<CalendarEvent[]>([...initialEvents]);
   const [error, setError] = useState<string | null>(null);
   const [showEventForm, setShowEventForm] = useState(false);
+
+  useEffect(() => {
+    setProject(initialProject);
+  }, [initialProject]);
+
+  useEffect(() => {
+    setEvents([...initialEvents]);
+  }, [initialEvents]);
 
   const handleToggleComplete = async (id: string) => {
     setError(null);
@@ -140,6 +148,7 @@ export function ProjectDetailView({
         {showEventForm && (
           <div className={styles.formWrapper}>
             <EventForm
+              creatorId={project.creatorId ?? undefined}
               defaultProjectId={project.id}
               onSuccess={handleEventFormSuccess}
               onCancel={() => setShowEventForm(false)}

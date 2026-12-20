@@ -715,10 +715,10 @@ describe("project routes (real DB)", () => {
         for (const route of ROW_ROUTES) {
           const missing = await answer(route, randomUUID());
           expect(missing.status).toBe(404);
-          // The `:id` routes validate UUIDs only, so a slug is refused at validation alike
-          // for an existing and an unknown slug: it discloses nothing either way.
+          // Row routes accept both UUIDs and slugs; an unauthorized existing slug must
+          // answer with the exact same 404 as an unknown slug or missing UUID.
           const unknownSlug = await answer(route, `no-such-project-${randomUUID()}`);
-          expect(unknownSlug.status).toBe(400);
+          expect(unknownSlug).toStrictEqual(missing);
 
           const byUuid = await answer(route, project.id);
           expect(byUuid, `${route.name} by UUID`).toStrictEqual(missing);
@@ -737,18 +737,20 @@ describe("project routes (real DB)", () => {
     );
 
     it.each(ALLOWED_ACCESS)(
-      "serve the $key project and its timeline to $callerLabel",
+      "serve the $key project and its timeline to $callerLabel by UUID and by slug",
       async ({ userId, key }) => {
         signInAs(userId);
         const project = fixture(key);
 
-        const detail = await app.request(`/api/projects/${project.id}`);
-        expect(detail.status).toBe(200);
-        const body = (await detail.json()) as { project: { id: string } };
-        expect(body.project.id).toBe(project.id);
+        for (const identifier of [project.id, project.slug]) {
+          const detail = await app.request(`/api/projects/${identifier}`);
+          expect(detail.status).toBe(200);
+          const body = (await detail.json()) as { project: { id: string } };
+          expect(body.project.id).toBe(project.id);
 
-        const timeline = await app.request(`/api/projects/${project.id}/events`);
-        expect(timeline.status).toBe(200);
+          const timeline = await app.request(`/api/projects/${identifier}/events`);
+          expect(timeline.status).toBe(200);
+        }
       },
     );
   });

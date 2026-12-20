@@ -63,10 +63,6 @@ contentRoutes.post(
     const body = c.req.valid("json");
     const user = c.get("user");
 
-    if (body.type === "written" && !body.body) {
-      throw new ValidationError("Body is required for written content");
-    }
-
     await requireCreatorPermission(user.id, body.creatorId, "manageContent");
 
     const id = randomUUID();
@@ -411,6 +407,10 @@ contentRoutes.post(
 
     if (existing.publishedAt) {
       throw new ValidationError("Content is already published");
+    }
+
+    if (existing.type === "written" && !existing.body?.trim()) {
+      throw new ValidationError("Written content requires body text before publishing");
     }
 
     if (existing.type !== "written" && !existing.mediaKey) {

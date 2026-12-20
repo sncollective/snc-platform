@@ -79,8 +79,22 @@ vi.mock("../../../../src/components/calendar/event-card.js", () => ({
 }));
 
 vi.mock("../../../../src/components/calendar/event-form.js", () => ({
-  EventForm: ({ onSuccess, onCancel }: { onSuccess: () => void; onCancel: () => void }) => (
-    <div data-testid="event-form">
+  EventForm: ({
+    creatorId,
+    defaultProjectId,
+    onSuccess,
+    onCancel,
+  }: {
+    creatorId?: string;
+    defaultProjectId?: string;
+    onSuccess: () => void;
+    onCancel: () => void;
+  }) => (
+    <div
+      data-testid="event-form"
+      data-creator-id={creatorId ?? ""}
+      data-project-id={defaultProjectId ?? ""}
+    >
       <button type="button" onClick={onSuccess}>Save Event</button>
       <button type="button" onClick={onCancel}>Cancel Form</button>
     </div>
@@ -179,5 +193,23 @@ describe("ProjectDetailView", () => {
 
     expect(screen.queryByTestId("event-form")).not.toBeInTheDocument();
     expect(mockUseRouterInvalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes creatorId to EventForm for creator projects and refreshes events when loader props update", async () => {
+    const creatorProject = makeMockProject({ creatorId: "creator-uuid-42" });
+    const newEvent = makeMockCalendarEvent({ id: "event-2", title: "Mix Down Task", eventType: "task" });
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <ProjectDetailView project={creatorProject} events={[event]} listLink={LIST_LINK} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add Event" }));
+    expect(screen.getByTestId("event-form")).toHaveAttribute("data-creator-id", "creator-uuid-42");
+    expect(screen.getByTestId("event-form")).toHaveAttribute("data-project-id", creatorProject.id);
+
+    rerender(
+      <ProjectDetailView project={creatorProject} events={[event, newEvent]} listLink={LIST_LINK} />,
+    );
+    expect(screen.getByText("Mix Down Task")).toBeInTheDocument();
   });
 });

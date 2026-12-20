@@ -45,7 +45,7 @@ import {
 } from "../services/creator-team.js";
 import { generateUniqueSlug } from "../services/slug.js";
 import { toISO, toISOOrNull } from "../lib/response-helpers.js";
-import { IdParam } from "./route-params.js";
+import { ProjectIdParam } from "./route-params.js";
 
 // ── Private Types ──
 
@@ -295,7 +295,7 @@ projectRoutes.get(
 projectRoutes.get(
   "/:id",
   describeRoute({
-    description: "Get a single project by ID",
+    description: "Get a single project by ID or slug",
     tags: ["projects"],
     responses: {
       200: {
@@ -310,7 +310,7 @@ projectRoutes.get(
       404: ERROR_404,
     },
   }),
-  validator("param", IdParam),
+  validator("param", ProjectIdParam),
   async (c) => {
     const { id } = c.req.valid("param");
 
@@ -402,7 +402,7 @@ projectRoutes.patch(
       404: ERROR_404,
     },
   }),
-  validator("param", IdParam),
+  validator("param", ProjectIdParam),
   validator("json", UpdateProjectSchema),
   async (c) => {
     const { id } = c.req.valid("param");
@@ -459,7 +459,7 @@ projectRoutes.delete(
       404: ERROR_404,
     },
   }),
-  validator("param", IdParam),
+  validator("param", ProjectIdParam),
   async (c) => {
     const { id } = c.req.valid("param");
 
@@ -498,7 +498,7 @@ projectRoutes.get(
       404: ERROR_404,
     },
   }),
-  validator("param", IdParam),
+  validator("param", ProjectIdParam),
   validator("query", ProjectEventsQuerySchema),
   async (c) => {
     const { id } = c.req.valid("param");
