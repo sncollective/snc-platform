@@ -2,10 +2,10 @@
 id: "4wzcjt49-add-account-display-name-editor-on-settings-and-user-search-on-admin"
 title: "Add account display-name editor on /settings and user search on /admin"
 created: "2026-12-20T06:03:20Z"
-updated: "2026-12-20T06:03:20Z"
+updated: "2026-12-20T06:42:57Z"
 tags: ["review"]
 surfaces: ["code","api","ui"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["identity","creators"]
