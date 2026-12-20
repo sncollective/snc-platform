@@ -2,10 +2,10 @@
 id: "1q3nvq92-show-s-nc-tv-fallback-playout-channel-lock-core-channels-from-deletion-and-sync-user-stories"
 title: "Show S/NC TV fallback playout channel, lock core channels from deletion, and sync user stories"
 created: "2026-12-20T06:03:24Z"
-updated: "2026-12-20T06:03:24Z"
+updated: "2026-12-20T06:37:02Z"
 tags: ["review"]
 surfaces: ["code","api","ui","docs"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["playout","streaming"]
