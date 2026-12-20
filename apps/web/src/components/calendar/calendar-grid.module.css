@@ -1,15 +1,24 @@
+.wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+  max-width: 100%;
+}
+
 .grid {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   overflow: hidden;
+  width: 100%;
   max-width: 100%;
 }
 
 .headerRow {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   border-bottom: 1px solid var(--color-border);
 }
 
@@ -18,18 +27,19 @@
   font-size: var(--font-size-xs);
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0;
   color: var(--color-text-muted);
-  padding: var(--space-xs) var(--space-sm);
+  padding: var(--space-xs) var(--space-2xs);
   background: var(--color-bg-elevated);
   text-align: center;
+  overflow: hidden;
 }
 
 .weekRow {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   position: relative;
-  min-height: 100px;
+  min-height: 48px;
 }
 
 .weekRow:not(:last-child) {
@@ -37,13 +47,12 @@
 }
 
 .cell {
-  min-height: 100px;
+  min-height: 48px;
   min-width: 0;
-  padding: var(--space-xs);
+  padding: 0;
   border-right: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
-  gap: 2px;
   position: relative;
 }
 
@@ -56,7 +65,79 @@
   opacity: 0.5;
 }
 
+.mobileDayButton {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-xs);
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  padding: var(--space-xs) var(--space-2xs);
+  border: none;
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  cursor: pointer;
+}
+
+.mobileDayButton:hover {
+  background: var(--color-hover-bg);
+}
+
+.mobileDayButton:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.mobileDayButtonSelected {
+  background: var(--color-selected-bg);
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+
+.mobileDayNumber {
+  font-weight: 500;
+  color: var(--color-text-muted);
+  line-height: 1.2;
+}
+
+.mobileDayButtonSelected .mobileDayNumber {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.mobileDots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 8px;
+}
+
+.eventDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-data-1);
+  flex-shrink: 0;
+}
+
+.eventDotSpan {
+  background: var(--color-data-2);
+}
+
+.mobileDotOverflow {
+  font-size: 0.625rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
 .cellDay {
+  display: none;
   font-family: var(--font-body);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
@@ -66,7 +147,7 @@
 }
 
 .cellEvents {
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 2px;
   flex: 1;
@@ -95,6 +176,7 @@
 }
 
 .spanBar {
+  display: none;
   position: absolute;
   z-index: var(--z-base);
   font-family: var(--font-body);
@@ -131,4 +213,121 @@
 
 .overflow:hover {
   color: var(--color-accent);
+}
+
+.mobileAgenda {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: var(--space-md);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.mobileAgendaHeading {
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-text);
+  margin: 0;
+}
+
+.mobileAgendaList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.mobileAgendaListItem {
+  min-width: 0;
+}
+
+.mobileAgendaItem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-data-1);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.mobileAgendaItem:hover {
+  background: var(--color-hover-bg);
+}
+
+.mobileAgendaItemSpan {
+  border-left-color: var(--color-data-2);
+}
+
+.mobileAgendaTitle {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.mobileAgendaBadge {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.mobileAgendaEmpty {
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .dayHeader {
+    letter-spacing: 0.05em;
+    padding: var(--space-xs) var(--space-sm);
+  }
+
+  .weekRow {
+    min-height: 100px;
+  }
+
+  .cell {
+    min-height: 100px;
+    padding: var(--space-xs);
+    gap: 2px;
+  }
+
+  .mobileDayButton {
+    display: none;
+  }
+
+  .cellDay {
+    display: block;
+  }
+
+  .cellEvents {
+    display: flex;
+  }
+
+  .spanBar {
+    display: block;
+  }
+
+  .mobileAgenda {
+    display: none;
+  }
 }
