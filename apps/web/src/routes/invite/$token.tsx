@@ -1,4 +1,4 @@
-import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, redirect, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import type React from "react";
 
@@ -6,6 +6,7 @@ import type { ValidateInviteResponse } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { fetchApiServer, fetchAuthStateServer } from "../../lib/api-server.js";
+import { isApiServerError } from "../../lib/errors.js";
 import { apiMutate } from "../../lib/fetch-utils.js";
 import { buildLoginRedirect } from "../../lib/return-to.js";
 import formStyles from "../../styles/form.module.css";
@@ -24,6 +25,7 @@ export const Route = createFileRoute("/invite/$token")({
     }
   },
   errorComponent: RouteErrorBoundary,
+  notFoundComponent: InviteNotFound,
   head: () => ({
     meta: [
       { title: "Accept Invite — S/NC" },
@@ -34,13 +36,41 @@ export const Route = createFileRoute("/invite/$token")({
     ],
   }),
   loader: async ({ params }) => {
-    const invite = await fetchApiServer({
-      data: `/api/invites/${encodeURIComponent(params.token)}`,
-    }) as ValidateInviteResponse;
-    return { invite, token: params.token };
+    try {
+      const invite = await fetchApiServer({
+        data: `/api/invites/${encodeURIComponent(params.token)}`,
+      }) as ValidateInviteResponse;
+      return { invite, token: params.token };
+    } catch (error) {
+      // The API answers invalid, expired and already-used tokens with the same
+      // non-enumerating 404, so all three render the same guidance instead of a 500.
+      if (isApiServerError(error) && error.statusCode === 404) throw notFound();
+      throw error;
+    }
   },
   component: AcceptInvitePage,
 });
+
+// ── Not Found ──
+
+/**
+ * Guidance for a token the API refuses. The API never says whether an invite was invalid,
+ * expired or already used, so the page does not claim to know either.
+ */
+function InviteNotFound(): React.ReactElement {
+  return (
+    <div className={styles.page}>
+      <div className={styles.card}>
+        <h1>Invite invalid or expired</h1>
+        <p>This invite link is invalid, has expired, or was already used.</p>
+        <p>
+          Ask the person who invited you for a new link, or{" "}
+          <Link to="/">go to the home page</Link>.
+        </p>
+      </div>
+    </div>
+  );
+}
 
 // ── Component ──
 

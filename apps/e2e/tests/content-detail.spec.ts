@@ -37,15 +37,22 @@ test.describe("Content detail (public)", () => {
     await expect(lockedIndicator.first()).toBeVisible();
   });
 
-  test("non-existent content returns error", async ({ page }) => {
-    await page.goto("/content/maya-chen/non-existent-draft-slug");
-
-    // Should show not found or error state
-    const errorIndicator = page.getByText(/not found/i)
-      .or(page.getByText(/404/i))
-      .or(page.getByText(/error/i));
-
-    await expect(errorIndicator.first()).toBeVisible();
+  test("unknown content returns a clean 404 instead of a 500", async ({ page }) => {
+    // An unknown slug, an unknown creator, and an unknown or malformed id all mean the
+    // same thing to a visitor: there is no such post.
+    for (const path of [
+      "/content/maya-chen/non-existent-draft-slug",
+      "/content/nonexistent-creator-xyz/nonexistent-slug",
+      "/content/00000000-0000-0000-0000-000000000000",
+      "/content/not-a-content-id",
+    ]) {
+      const response = await page.goto(path);
+      expect(response?.status()).toBe(404);
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Page not found" }),
+      ).toBeVisible();
+      await expect(page.getByText("Something went wrong")).toHaveCount(0);
+    }
   });
 });
 

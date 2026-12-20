@@ -1,11 +1,12 @@
 import type React from "react";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, notFound } from "@tanstack/react-router";
 import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../../components/error/route-error-boundary.js";
 import { ContentDetail } from "../../../components/content/content-detail.js";
 import { fetchApiServer, fetchAuthStateServer } from "../../../lib/api-server.js";
 import { fetchLockedContentPlans, resolveCanManage } from "../../../lib/content-loader.js";
+import { isApiServerError } from "../../../lib/errors.js";
 import { buildContentJsonLd } from "../../../lib/json-ld.js";
 
 // ── Route Types ──
@@ -21,13 +22,19 @@ export interface SlugContentDetailLoaderData {
 export const Route = createFileRoute("/content/$creatorSlug/$contentSlug")({
   errorComponent: RouteErrorBoundary,
   loader: async ({ params }): Promise<SlugContentDetailLoaderData> => {
-    const item = (await fetchApiServer({
-      data: `/api/content/by-creator/${encodeURIComponent(params.creatorSlug)}/${encodeURIComponent(params.contentSlug)}`,
-    })) as FeedItem;
+    let item: FeedItem;
+    try {
+      item = (await fetchApiServer({
+        data: `/api/content/by-creator/${encodeURIComponent(params.creatorSlug)}/${encodeURIComponent(params.contentSlug)}`,
+      })) as FeedItem;
+    } catch (error) {
+      if (isApiServerError(error) && error.statusCode === 404) throw notFound();
+      throw error;
+    }
 
     // Block drafts from public access
     if (!item.publishedAt) {
-      throw new Error("Not found");
+      throw notFound();
     }
 
     const [plans, authState] = await Promise.all([

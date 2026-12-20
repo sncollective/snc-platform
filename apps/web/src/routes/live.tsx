@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
 import { Maximize2, PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import type React from "react";
@@ -141,6 +141,7 @@ const LIVE_TOPICS = ["live"] as const;
 function LivePageInner(): React.ReactElement {
   const { initial } = Route.useLoaderData();
   const { channel: channelFromUrl } = Route.useSearch();
+  const navigate = useNavigate({ from: Route.fullPath });
   const { data: channelList, isLoading, refetch } = useChannelList(initial);
   const { actions, chatPortalRef, state: playerState } = useGlobalPlayer();
   const session = useSession();
@@ -305,13 +306,28 @@ function LivePageInner(): React.ReactElement {
     return () => window.removeEventListener("keydown", handler);
   }, [prefs.theater, isOnAir, updatePrefs]);
 
-  // Auto-select channel on first load only.
-  // Priority: URL `channel` param (e.g. from mini-player expand) > default channel from API.
+  // Auto-select channel on first load only, once the channel list is known.
+  // Priority: the URL `channel` param (e.g. from mini-player expand) when it names a listed
+  // channel > the API default. An unknown or stale id is never selected: it would leave the
+  // page with no selected channel while the dropdown still shows its first option.
   useEffect(() => {
     if (selectedChannelId) return;
-    const seed = channelFromUrl ?? channelList?.defaultChannelId ?? null;
-    if (seed) setSelectedChannelId(seed);
-  }, [channelFromUrl, channelList?.defaultChannelId, selectedChannelId]);
+    const seed = resolveChannelSeed(channelList, channelFromUrl);
+    if (seed !== null) setSelectedChannelId(seed);
+  }, [channelFromUrl, channelList, selectedChannelId]);
+
+  // Keep the selection and the URL honest once the list is known. A selected channel that
+  // leaves the list (ended or removed) is re-seeded like a first load, and a `?channel=` id
+  // that is not listed is dropped from the URL so it matches what is actually playing.
+  useEffect(() => {
+    if (channelList === null) return;
+    if (selectedChannelId !== null && !isListedChannel(channelList, selectedChannelId)) {
+      setSelectedChannelId(resolveChannelSeed(channelList, channelFromUrl));
+    }
+    if (channelFromUrl !== undefined && !isListedChannel(channelList, channelFromUrl)) {
+      void navigate({ search: {}, replace: true });
+    }
+  }, [channelFromUrl, channelList, navigate, selectedChannelId]);
 
   // Signal expanded mode while /live is mounted with a selected channel
   useEffect(() => {
@@ -493,6 +509,26 @@ function LivePageInner(): React.ReactElement {
   );
 }
 
+
+/**
+ * The channel the page selects for a deep-link once the channel list is known: the URL
+ * `?channel=` id when it names a listed channel, otherwise the API default. `null` until the
+ * list has loaded or when it is empty.
+ */
+function resolveChannelSeed(
+  channelList: ChannelListResponse | null,
+  requestedChannelId: string | undefined,
+): string | null {
+  if (channelList === null) return null;
+  if (requestedChannelId !== undefined && isListedChannel(channelList, requestedChannelId)) {
+    return requestedChannelId;
+  }
+  return channelList.defaultChannelId;
+}
+
+function isListedChannel(channelList: ChannelListResponse, channelId: string): boolean {
+  return channelList.channels.some((channel) => channel.id === channelId);
+}
 
 /** Channel info overlay shown during theater mode. Visibility is driven by the parent's `visible` prop. */
 function TheaterOverlay({

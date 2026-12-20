@@ -25,6 +25,38 @@ test.describe("Live streaming page", () => {
     await page.goto("/live");
     await expect(page).toHaveTitle(/Live/);
   });
+
+  test("an unknown ?channel= deep-link falls back to the default channel and drops the stale param", async ({
+    page,
+    request,
+  }) => {
+    test.skip(PLAYOUT_SPECS_SKIPPED, PLAYOUT_SKIP_REASON);
+    const statusRes = await request.get("/api/streaming/status");
+    expect(statusRes.ok()).toBe(true);
+    const status = (await statusRes.json()) as {
+      channels: Array<{ id: string; name: string }>;
+      defaultChannelId: string | null;
+    };
+    const fallback =
+      status.channels.find((ch) => ch.id === status.defaultChannelId) ??
+      status.channels[0];
+    expect(fallback).toBeDefined();
+
+    const response = await page.goto("/live?channel=no-such-channel-404");
+    expect(response?.status()).toBe(200);
+
+    // The stale id leaves the URL, the dropdown names a real channel, and the page shows
+    // that channel's airing state instead of a blank void under the selector.
+    await expect(page).not.toHaveURL(/channel=/);
+    await expect(page.getByRole("combobox", { name: "Select channel" })).toHaveValue(
+      fallback!.id,
+    );
+    const airingState = page
+      .getByText("Scheduled", { exact: true })
+      .or(page.getByText("LIVE", { exact: true }))
+      .or(page.getByText("Off air.", { exact: true }));
+    await expect(airingState.first()).toBeVisible();
+  });
 });
 
 test.describe("Live streaming page (authenticated)", () => {
