@@ -28,7 +28,7 @@ test.describe("Feature gates", () => {
   test("/emissions renders its standing stance page", async ({ page }) => {
     await page.goto("/emissions");
     await expect(
-      page.getByRole("heading", { name: "Where we stand on emissions" }),
+      page.getByRole("heading", { name: "Emissions", exact: true }),
     ).toBeVisible();
   });
 });

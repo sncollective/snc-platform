@@ -32,7 +32,7 @@ function EmissionsStancePage(): React.ReactElement {
   return (
     <main className={styles.stancePage}>
       <header className={styles.stanceHeader}>
-        <h1 className={styles.stanceHeading}>Where we stand on emissions</h1>
+        <h1 className={styles.stanceHeading}>Emissions</h1>
         <p className={styles.stanceLede}>
           At S/NC we believe in sustainable practices, so we&apos;re committed to
           environmental stewardship, human dignity, and working with goods, services,
