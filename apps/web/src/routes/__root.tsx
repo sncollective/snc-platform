@@ -176,8 +176,14 @@ function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
         <GlobalPlayer />
         <div className={clsx(isLiveLayout && styles.outletColumn)}>
           <RouteVoiceOutlet />
-          {isLiveLayout && !isTheater && <Footer />}
         </div>
+        {/* In the live layout the footer is a grid cell of its own, under the status row, so
+            the viewport-height grid never clips it. Elsewhere it follows <main> as usual. */}
+        {isLiveLayout && !isTheater && (
+          <div className={styles.liveGridFooter}>
+            <Footer />
+          </div>
+        )}
         <div
           ref={chatPortalRef}
           className={clsx(

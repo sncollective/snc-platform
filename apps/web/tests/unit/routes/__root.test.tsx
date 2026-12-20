@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeAll } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import type React from "react";
 import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
@@ -9,6 +9,7 @@ import type { ErrorComponentProps } from "@tanstack/react-router";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { logClientError } from "../../../src/lib/client-logger.js";
+import type { GlobalPlayerState } from "../../../src/contexts/global-player-context.js";
 
 // ── Hoisted Mocks ──
 
@@ -43,23 +44,14 @@ vi.mock("../../../src/contexts/audio-player-context.js", async () => {
   };
 });
 
+const { mockUseGlobalPlayer } = vi.hoisted(() => ({ mockUseGlobalPlayer: vi.fn() }));
+
 vi.mock("../../../src/contexts/global-player-context.js", async () => {
   const React = await import("react");
   return {
     GlobalPlayerProvider: ({ children }: { children: React.ReactNode }) =>
       React.createElement(React.Fragment, null, children),
-    useGlobalPlayer: () => ({
-      state: { media: null, activeDetailId: null, shouldAutoPlay: false, liveLayout: null, chatCollapsed: false },
-      presentation: "hidden",
-      actions: {
-        play: () => {},
-        clear: () => {},
-        setActiveDetail: () => {},
-        setLiveLayout: () => {},
-        setChatCollapsed: () => {},
-      },
-      chatPortalRef: { current: null },
-    }),
+    useGlobalPlayer: mockUseGlobalPlayer,
   };
 });
 
@@ -83,8 +75,13 @@ vi.mock("../../../src/components/media/global-player.js", () => ({
 vi.mock("../../../src/routes/__root.module.css", () => ({
   default: {
     outletColumn: "outlet-column",
-    chatPortal: "chat-target",
-    chatPortalHidden: "chat-target",
+    chatPortal: "chat-portal",
+    chatPortalHidden: "chat-portal-hidden",
+    liveGrid: "live-grid",
+    liveGridTheater: "live-grid-theater",
+    liveGridChatCollapsed: "live-grid-chat-collapsed",
+    liveGridMobileChat: "live-grid-mobile-chat",
+    liveGridFooter: "live-grid-footer",
   },
 }));
 
@@ -108,6 +105,22 @@ vi.mock("../../../src/styles/global.css?url", () => ({
   default: "global.css",
 }));
 
+// ── Global player state ──
+
+/** The live page's layout signals as the root shell reads them. */
+function playerState(overrides: Partial<GlobalPlayerState> = {}): GlobalPlayerState {
+  return {
+    media: null,
+    activeDetailId: null,
+    shouldAutoPlay: false,
+    liveLayout: null,
+    chatCollapsed: false,
+    liveMobileChatOpen: false,
+    liveBadgeHidden: false,
+    ...overrides,
+  };
+}
+
 // ── Component Under Test ──
 
 let RootLayout: () => React.ReactElement;
@@ -125,6 +138,25 @@ beforeAll(async () => {
 });
 
 // ── Tests ──
+
+beforeEach(() => {
+  mockUseGlobalPlayer.mockReset();
+  mockUseGlobalPlayer.mockReturnValue({
+    state: playerState(),
+    presentation: "hidden",
+    actions: {
+      play: () => {},
+      clear: () => {},
+      setActiveDetail: () => {},
+      setLiveLayout: () => {},
+      setChatCollapsed: () => {},
+      setLiveMobileChatOpen: () => {},
+      setLiveBadgeHidden: () => {},
+    },
+    chatPortalRef: { current: null },
+    playerChromeRef: { current: null },
+  });
+});
 
 describe("RootLayout", () => {
   describe("skip-to-content link", () => {
@@ -181,7 +213,7 @@ describe("RootLayout", () => {
       const boundary = container.querySelector("[data-route]");
       const player = screen.getByTestId("global-player");
       const footer = screen.getByTestId("shell-footer");
-      const chatTarget = container.querySelector<HTMLElement>(".chat-target");
+      const chatTarget = container.querySelector<HTMLElement>(".chat-portal-hidden");
 
       expect(boundary).toHaveAttribute("data-route", "parent");
       expect(boundary).toHaveStyle({ display: "contents" });
@@ -192,6 +224,75 @@ describe("RootLayout", () => {
       expect(boundary).not.toContainElement(player);
       expect(boundary).not.toContainElement(footer);
       expect(boundary).not.toContainElement(chatTarget);
+    });
+  });
+
+  describe("live layout", () => {
+    const shellWith = (overrides: Partial<GlobalPlayerState>) => {
+      mockUseGlobalPlayer.mockReturnValue({
+        state: playerState(overrides),
+        presentation: "hidden",
+        actions: {},
+        chatPortalRef: { current: null },
+        playerChromeRef: { current: null },
+      });
+      return render(<RootLayout />).container;
+    };
+
+    it("switches <main> to the live grid only while the live page asks for it", () => {
+      expect(within(shellWith({})).getByRole("main")).not.toHaveClass("live-grid");
+
+      const container = shellWith({ liveLayout: "default" });
+      const main = within(container).getByRole("main");
+      expect(main).toHaveClass("live-grid");
+      expect(main).not.toHaveClass("live-grid-theater");
+      expect(main).not.toHaveClass("live-grid-chat-collapsed");
+      expect(main).not.toHaveClass("live-grid-mobile-chat");
+      expect(container.querySelector(".chat-portal")).not.toBeNull();
+      expect(container.querySelector(".chat-portal-hidden")).toBeNull();
+    });
+
+    it("marks theater, a collapsed chat rail and the mobile chat tab as the page signals them", () => {
+      const theater = within(shellWith({ liveLayout: "theater" })).getByRole("main");
+      expect(theater).toHaveClass("live-grid", "live-grid-theater");
+
+      const collapsed = within(
+        shellWith({ liveLayout: "default", chatCollapsed: true }),
+      ).getByRole("main");
+      expect(collapsed).toHaveClass("live-grid-chat-collapsed");
+
+      const mobileChat = within(
+        shellWith({ liveLayout: "default", liveMobileChatOpen: true }),
+      ).getByRole("main");
+      expect(mobileChat).toHaveClass("live-grid-mobile-chat");
+    });
+
+    it("gives the footer a grid cell of its own inside <main>, outside the scrolling column", () => {
+      const container = shellWith({ liveLayout: "default" });
+      const main = within(container).getByRole("main");
+      const footer = within(container).getByTestId("shell-footer");
+      const cell = footer.parentElement;
+
+      expect(cell).toHaveClass("live-grid-footer");
+      expect(main).toContainElement(footer);
+      expect(main.querySelector(".outlet-column")).not.toContainElement(footer);
+      // The outlet column stays the route's own cell.
+      expect(main.querySelector(".outlet-column")).toContainElement(
+        within(container).getByTestId("outlet"),
+      );
+    });
+
+    it("renders no footer in theater mode", () => {
+      const container = shellWith({ liveLayout: "theater" });
+      expect(within(container).queryByTestId("shell-footer")).toBeNull();
+    });
+
+    it("keeps the footer after <main> outside the live layout", () => {
+      const { container } = render(<RootLayout />);
+      const main = within(container).getByRole("main");
+      const footer = within(container).getByTestId("shell-footer");
+      expect(main).not.toContainElement(footer);
+      expect(footer.parentElement).not.toHaveClass("live-grid-footer");
     });
   });
 

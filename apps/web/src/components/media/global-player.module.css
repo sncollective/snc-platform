@@ -4,11 +4,24 @@
   width: 100%;
   border-radius: var(--radius-md);
   overflow: hidden;
+  /* Anchor for the skeleton, error overlay and the chrome layer below. */
+  position: relative;
 }
 
 .expanded :global(media-player) {
   width: 100%;
   aspect-ratio: 16 / 9;
+}
+
+/* ── Chrome layer: where the live page portals its player controls and theater overlay ──
+   Transparent to the pointer so Vidstack's controls underneath stay usable; the controls opt
+   back in with `pointer-events: auto`. Raw z-index: above Vidstack's control groups (up to 50)
+   and gesture layers (99), which the token scale has no role for (see tokens/elevation.css). */
+.chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
 }
 
 /* ── Collapsed: audio bottom bar ── */

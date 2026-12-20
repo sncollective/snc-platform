@@ -143,7 +143,7 @@ function LivePageInner(): React.ReactElement {
   const { channel: channelFromUrl } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
   const { data: channelList, isLoading, refetch } = useChannelList(initial);
-  const { actions, chatPortalRef, state: playerState } = useGlobalPlayer();
+  const { actions, chatPortalRef, playerChromeRef, state: playerState } = useGlobalPlayer();
   const session = useSession();
   const currentUserId = session.data?.user?.id ?? null;
   const routeVoiceAttributes = useRouteVoiceAttributes();
@@ -159,6 +159,7 @@ function LivePageInner(): React.ReactElement {
   }, [spineStatus, refetch]);
 
   const channels = channelList?.channels ?? [];
+  const hasChannels = channels.length > 0;
 
   // Offline-page notify-me target: prefer the broadcast channel (S/NC TV — the
   // always-present anchor), else the first known channel. Undefined when none.
@@ -194,7 +195,6 @@ function LivePageInner(): React.ReactElement {
 
   const selectedChannel =
     channels.find((c) => c.id === selectedChannelId) ?? null;
-  const hasChannels = channels.length > 0;
   // Both creator broadcasts and scheduled playout use the same persistent live
   // player. Only an actually offline channel can transition to the OFF AIR slate.
   const rawIsOnAir = selectedChannel?.hlsUrl != null &&
@@ -212,6 +212,9 @@ function LivePageInner(): React.ReactElement {
     (selectedMediaIsLoaded && heldOnAirChannelId === selectedChannel?.id);
   const isLiveChatOpen = selectedChannel?.hlsUrl != null &&
     selectedChannel.liveState === "live-creator";
+  // The player's LIVE badge is a creator-broadcast claim: scheduled playout, and the offline
+  // hold after any stream ends, keep the video playing without it.
+  const hideLiveBadge = isOnAir && selectedChannel?.liveState !== "live-creator";
 
   useEffect(() => {
     if (!isLiveChatOpen) setMobileChatOpen(false);
@@ -272,10 +275,19 @@ function LivePageInner(): React.ReactElement {
   }, [liveLayout, isOnAir, actions]);
 
   // ── Chat collapse signal: tell root layout to collapse chat column ──
+  // The column only exists for chat: when the channel is not live (scheduled playout, or the
+  // offline hold after a stream ends) it would be an empty rail beside the player, so it is
+  // collapsed until chat returns, whatever the saved preference says.
   useEffect(() => {
-    actions.setChatCollapsed(isOnAir && prefs.chatCollapsed);
+    actions.setChatCollapsed(isOnAir && (!isLiveChatOpen || prefs.chatCollapsed));
     return () => actions.setChatCollapsed(false);
-  }, [prefs.chatCollapsed, isOnAir, actions]);
+  }, [prefs.chatCollapsed, isLiveChatOpen, isOnAir, actions]);
+
+  // ── LIVE badge signal: tell the player whether to show it ──
+  useEffect(() => {
+    actions.setLiveBadgeHidden(hideLiveBadge);
+    return () => actions.setLiveBadgeHidden(false);
+  }, [hideLiveBadge, actions]);
 
   // ── Mobile chat tab signal: tell root layout to swap cells on mobile ──
   useEffect(() => {
@@ -378,13 +390,24 @@ function LivePageInner(): React.ReactElement {
     isOnAir,
   ]);
 
-  // ── Portal target ──
+  // ── Portal targets ──
   const portalTarget = chatPortalRef.current;
+  // The player mounts its chrome layer once a channel is expanded; the controls join it on the
+  // next render, which the selection and play effects above always trigger.
+  const playerChromeTarget = playerChromeRef.current;
 
   return (
     <>
       {/* Route content renders in the Outlet grid cell (below player, left column) */}
       <div className={styles.routeContent}>
+        {/* The offline placeholder carries its own h1; every other state names the page here
+            for assistive technology — the channel selector below is the visible control and
+            the player is the visible content. */}
+        {(hasChannels || isLoading) && (
+          <h1 className="sr-only">
+            {selectedChannel ? `Live — ${selectedChannel.name}` : "Live"}
+          </h1>
+        )}
         {isLoading && <ChannelZoneSkeleton />}
         {!hasChannels && !isLoading && (
           <OfflinePlaceholder
@@ -449,30 +472,48 @@ function LivePageInner(): React.ReactElement {
         </div>
       </div>
 
-      {/* Player controls stay mounted across scheduled/live-creator transitions. */}
-      {isOnAir && (
-        <>
-          <button
-            type="button"
-            className={clsx(
-              styles.theaterToggle,
-              prefs.theater && styles.theaterToggleActive,
-              prefs.chatCollapsed && styles.theaterToggleCollapsed,
-              controlsVisible && styles.controlVisible,
-            )}
-            onClick={() => updatePrefs({ theater: !prefs.theater })}
-            aria-label="Theater mode"
-            aria-pressed={prefs.theater}
-            title="Theater mode (t)"
-          >
-            {prefs.theater ? <X size={16} /> : <Maximize2 size={16} />}
-          </button>
+      {/* Player controls and the theater overlay are portaled into the player's own chrome
+          layer, so they sit on the video box wherever the layout puts it (rail, theater, a
+          height-capped player) and stay mounted across scheduled/live-creator transitions. */}
+      {isOnAir && playerChromeTarget &&
+        createPortal(
+          <>
+            <button
+              type="button"
+              className={clsx(
+                styles.theaterToggle,
+                prefs.theater && styles.theaterToggleActive,
+                controlsVisible && styles.controlVisible,
+              )}
+              onClick={() => updatePrefs({ theater: !prefs.theater })}
+              aria-label="Theater mode"
+              aria-pressed={prefs.theater}
+              title="Theater mode (t)"
+            >
+              {prefs.theater ? <X size={16} /> : <Maximize2 size={16} />}
+            </button>
 
-          {prefs.theater && (
-            <TheaterOverlay channel={selectedChannel} visible={controlsVisible} />
-          )}
-        </>
-      )}
+            {isLiveChatOpen && (
+              <button
+                type="button"
+                className={clsx(
+                  styles.chatToggleTab,
+                  controlsVisible && styles.controlVisible,
+                )}
+                onClick={() => updatePrefs({ chatCollapsed: !prefs.chatCollapsed })}
+                aria-label={prefs.chatCollapsed ? "Show chat" : "Hide chat"}
+                title={prefs.chatCollapsed ? "Show chat" : "Hide chat"}
+              >
+                {prefs.chatCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
+              </button>
+            )}
+
+            {prefs.theater && (
+              <TheaterOverlay channel={selectedChannel} visible={controlsVisible} />
+            )}
+          </>,
+          playerChromeTarget,
+        )}
 
       {isLiveChatOpen && (
         <ChatProvider userId={currentUserId}>
@@ -488,27 +529,11 @@ function LivePageInner(): React.ReactElement {
               </div>,
               portalTarget,
             )}
-
-          <button
-            type="button"
-            className={clsx(
-              styles.chatToggleTab,
-              prefs.theater && styles.chatToggleTheater,
-              prefs.chatCollapsed && styles.chatToggleCollapsed,
-              controlsVisible && styles.controlVisible,
-            )}
-            onClick={() => updatePrefs({ chatCollapsed: !prefs.chatCollapsed })}
-            aria-label={prefs.chatCollapsed ? "Show chat" : "Hide chat"}
-            title={prefs.chatCollapsed ? "Show chat" : "Hide chat"}
-          >
-            {prefs.chatCollapsed ? <PanelRightOpen size={16} /> : <PanelRightClose size={16} />}
-          </button>
         </ChatProvider>
       )}
     </>
   );
 }
-
 
 /**
  * The channel the page selects for a deep-link once the channel list is known: the URL

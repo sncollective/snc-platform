@@ -3,6 +3,8 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import { DESTINATION_NOT_CREATED_SEARCH_PARAM } from "@snc/shared";
 
+import { ApiServerError } from "../../../../../src/lib/errors.js";
+
 import { extractRoute } from "../../../../helpers/route-test-utils.js";
 import { createRouterMock } from "../../../../helpers/router-mock.js";
 
@@ -15,6 +17,8 @@ const {
   mockFetchStreamKeys,
   mockCreateStreamKey,
   mockRevokeStreamKey,
+  mockApiMutate,
+  mockNavigateExternal,
 } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
   mockUseParams: vi.fn(),
@@ -22,6 +26,8 @@ const {
   mockFetchStreamKeys: vi.fn(),
   mockCreateStreamKey: vi.fn(),
   mockRevokeStreamKey: vi.fn(),
+  mockApiMutate: vi.fn(),
+  mockNavigateExternal: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => {
@@ -53,11 +59,11 @@ vi.mock("../../../../../src/lib/streaming.js", () => ({
 }));
 
 vi.mock("../../../../../src/lib/fetch-utils.js", () => ({
-  apiMutate: vi.fn(),
+  apiMutate: mockApiMutate,
 }));
 
 vi.mock("../../../../../src/lib/url.js", () => ({
-  navigateExternal: vi.fn(),
+  navigateExternal: mockNavigateExternal,
 }));
 
 // ── Component Under Test ──
@@ -80,6 +86,8 @@ beforeEach(() => {
   mockFetchStreamKeys.mockResolvedValue({ keys: [] });
   mockCreateStreamKey.mockReset();
   mockRevokeStreamKey.mockReset();
+  mockApiMutate.mockReset();
+  mockNavigateExternal.mockReset();
 });
 
 afterEach(() => {
@@ -210,6 +218,96 @@ describe("StreamingPage", () => {
     expect(screen.getByRole("button", { name: "Revoke key OBS Home" })).toBeInTheDocument();
   });
 
+  it("ends an active and a revoked key prefix with a real ellipsis, never an escape sequence", async () => {
+    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+    mockFetchStreamKeys.mockResolvedValue({
+      keys: [
+        makeKey({ id: "key-1", name: "OBS Home" }),
+        makeKey({ id: "key-2", name: "Old Phone", revokedAt: "2026-03-26T00:00:00.000Z" }),
+      ],
+    });
+
+    render(<StreamingPage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Revoked Keys")).toBeInTheDocument();
+    });
+    // One prefix per list, each ended by the ellipsis character.
+    const prefix = makeKey().keyPrefix;
+    expect(codeTexts()).toEqual([`${prefix}…`, `${prefix}…`]);
+    expect(document.body.innerHTML).not.toContain("\\u");
+  });
+
+  // ── Streaming account connect ──
+  // The connect buttons start an OAuth flow the server may not be able to offer: the API
+  // answers 503 when a platform's credentials are not configured on the deployment.
+
+  it("leaves for the platform's authorization page when the connect start succeeds", async () => {
+    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+    mockApiMutate.mockResolvedValue({ authorizationUrl: "https://id.twitch.tv/oauth2/authorize?state=s" });
+
+    render(<StreamingPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Twitch" }));
+
+    await waitFor(() => {
+      expect(mockNavigateExternal).toHaveBeenCalledWith(
+        "https://id.twitch.tv/oauth2/authorize?state=s",
+      );
+    });
+    expect(mockApiMutate).toHaveBeenCalledWith("/api/streaming/connect/twitch/start", {
+      method: "POST",
+      body: { creatorId: "creator-123" },
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("says the platform is not configured instead of failing silently on a 503", async () => {
+    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+    mockApiMutate.mockRejectedValue(
+      new ApiServerError("YouTube is not configured", 503, "YOUTUBE_NOT_CONFIGURED"),
+    );
+
+    render(<StreamingPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Connect YouTube" }));
+
+    const notice = await screen.findByRole("alert");
+    expect(notice).toHaveTextContent(
+      "Couldn't connect to YouTube: YouTube is not configured. " +
+        "You can still add the destination manually below.",
+    );
+    // The button is usable again rather than stuck on its connecting state.
+    expect(screen.getByRole("button", { name: "Connect YouTube" })).toBeEnabled();
+  });
+
+  it("reports any other refused connect request with the API's message", async () => {
+    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+    mockApiMutate.mockRejectedValue(new ApiServerError("Too many requests", 429, "RATE_LIMITED"));
+
+    render(<StreamingPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Twitch" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't connect to Twitch: Too many requests.");
+    expect(screen.queryByText(/add the destination manually/)).toBeNull();
+  });
+
+  it("clears an earlier connect failure when the next attempt starts", async () => {
+    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+    mockApiMutate.mockRejectedValueOnce(new ApiServerError("Twitch is not configured", 503, "TWITCH_NOT_CONFIGURED"));
+    render(<StreamingPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Twitch" }));
+    await screen.findByRole("alert");
+
+    let resolveStart: (value: { authorizationUrl: string }) => void = () => {};
+    mockApiMutate.mockReturnValueOnce(new Promise((resolve) => { resolveStart = resolve; }));
+    fireEvent.click(screen.getByRole("button", { name: "Connect Twitch" }));
+
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByRole("button", { name: "Connecting to Twitch…" })).toBeDisabled();
+  });
+
   it("masks a new key by default: neither the raw key nor `?key=` reaches the DOM", async () => {
     await createKey("New Key", RAW_KEY);
 
@@ -329,7 +427,7 @@ describe("StreamingPage", () => {
     expect(document.body.innerHTML).not.toContain("?key=");
   });
 
-  it("renders next-publish semantics copy in simulcast section", async () => {
+  it("states next-stream simulcast timing once, with no contradicting immediate-effect copy", async () => {
     mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
 
     render(<StreamingPage />);
@@ -338,9 +436,10 @@ describe("StreamingPage", () => {
       expect(screen.getByRole("button", { name: "Create Key" })).toBeInTheDocument();
     });
 
-    expect(
-      screen.getByText(/Changes apply the next time you start streaming/),
-    ).toBeInTheDocument();
+    // A creator's forward is rebuilt per publish, so a change waits for the next stream;
+    // the sentence appears once (under the destinations header), not also in the intro.
+    expect(screen.getAllByText(/Changes apply the next time you start streaming/)).toHaveLength(1);
+    expect(screen.queryByText(/take effect immediately/)).toBeNull();
   });
 
   it("confirm path: revoke confirmation dialog confirms revoke and shows success", async () => {

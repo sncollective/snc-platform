@@ -21,6 +21,7 @@ import {
 import { SimulcastDestinationManager } from "../../../../components/simulcast/simulcast-destination-manager.js";
 import { ConfirmDialog } from "../../../../components/ui/confirm-dialog.js";
 import { apiMutate } from "../../../../lib/fetch-utils.js";
+import { isApiServerError } from "../../../../lib/errors.js";
 import { navigateExternal } from "../../../../lib/url.js";
 import {
   fetchStreamKeys,
@@ -75,33 +76,32 @@ const OBS_STREAM_KEY_MASK = "••••••••••••";
 const obsStreamKeyOf = (creatorId: string, rawKey: string): string =>
   `${creatorSrsStreamName(creatorId)}?key=${rawKey}`;
 
-// ── ConnectButton ──
+// ── Connect Streaming Accounts ──
 
-function ConnectButton({ platform, creatorId, label }: {
-  readonly platform: "twitch" | "youtube";
-  readonly creatorId: string;
+type ConnectPlatform = "twitch" | "youtube";
+
+/** The notice shown when a connect request fails, built from the API's own message. */
+function connectFailureMessage(label: string, error: unknown): string {
+  const reason = error instanceof Error && error.message !== ""
+    ? error.message
+    : "Something went wrong.";
+  // The API answers 503 when the platform's OAuth is not configured on this deployment.
+  const manualHint = isApiServerError(error) && error.statusCode === 503
+    ? " You can still add the destination manually below."
+    : "";
+  return `Couldn't connect to ${label}: ${reason}.${manualHint}`;
+}
+
+function ConnectButton({ label, isConnecting, onConnect }: {
   readonly label: string;
+  readonly isConnecting: boolean;
+  readonly onConnect: () => void;
 }) {
-  const [isConnecting, setIsConnecting] = useState(false);
-
-  const handleConnect = async () => {
-    setIsConnecting(true);
-    try {
-      const result = await apiMutate<{ authorizationUrl: string }>(
-        `/api/streaming/connect/${platform}/start`,
-        { method: "POST", body: { creatorId } },
-      );
-      navigateExternal(result.authorizationUrl);
-    } catch {
-      setIsConnecting(false);
-    }
-  };
-
   return (
     <button
       type="button"
       className={buttonStyles.secondaryButton}
-      onClick={handleConnect}
+      onClick={onConnect}
       disabled={isConnecting}
     >
       {isConnecting ? `Connecting to ${label}…` : `Connect ${label}`}
@@ -126,6 +126,8 @@ function StreamingPage(): React.ReactElement {
   const [keyCopied, setKeyCopied] = useState(false);
   const [isNewKeyRevealed, setIsNewKeyRevealed] = useState(false);
   const [keyPendingRevoke, setKeyPendingRevoke] = useState<{ id: string; name: string } | null>(null);
+  const [connectingPlatform, setConnectingPlatform] = useState<ConnectPlatform | null>(null);
+  const [connectFailure, setConnectFailure] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -197,6 +199,26 @@ function StreamingPage(): React.ReactElement {
     const { id, name } = keyPendingRevoke;
     setKeyPendingRevoke(null);
     await handleRevoke(id, name);
+  };
+
+  // ── Streaming account connect ──
+
+  /** Start the platform's OAuth flow; on success the browser leaves for the authorization page. */
+  const handleConnect = async (platform: ConnectPlatform, label: string): Promise<void> => {
+    setConnectFailure(null);
+    setConnectingPlatform(platform);
+    try {
+      const result = await apiMutate<{ authorizationUrl: string }>(
+        `/api/streaming/connect/${platform}/start`,
+        { method: "POST", body: { creatorId } },
+      );
+      navigateExternal(result.authorizationUrl);
+    } catch (err) {
+      // Never silent: an unconfigured platform (503) or a refused request is said here.
+      setConnectFailure(connectFailureMessage(label, err));
+    } finally {
+      setConnectingPlatform(null);
+    }
   };
 
   // ── Simulcast API callbacks (closed over creatorId) ──
@@ -327,7 +349,7 @@ function StreamingPage(): React.ReactElement {
           className={buttonStyles.primaryButton}
           disabled={isCreating || !newKeyName.trim()}
         >
-          {isCreating ? "Creating\u2026" : "Create Key"}
+          {isCreating ? "Creating…" : "Create Key"}
         </button>
       </form>
 
@@ -340,7 +362,7 @@ function StreamingPage(): React.ReactElement {
               <li key={key.id} className={styles.keyItem}>
                 <div className={styles.keyInfo}>
                   <span className={styles.keyName}>{key.name}</span>
-                  <code className={styles.keyPrefix}>{key.keyPrefix}\u2026</code>
+                  <code className={styles.keyPrefix}>{key.keyPrefix}…</code>
                   <span className={styles.keyDate}>
                     Created {new Date(key.createdAt).toLocaleDateString()}
                   </span>
@@ -368,7 +390,7 @@ function StreamingPage(): React.ReactElement {
               <li key={key.id} className={styles.keyItemRevoked}>
                 <div className={styles.keyInfo}>
                   <span className={styles.keyName}>{key.name}</span>
-                  <code className={styles.keyPrefix}>{key.keyPrefix}\u2026</code>
+                  <code className={styles.keyPrefix}>{key.keyPrefix}…</code>
                   <span className={styles.keyDate}>
                     Revoked {new Date(key.revokedAt!).toLocaleDateString()}
                   </span>
@@ -408,9 +430,23 @@ function StreamingPage(): React.ReactElement {
         )}
 
         <div className={styles.connectButtons}>
-          <ConnectButton platform="twitch" creatorId={creatorId} label="Twitch" />
-          <ConnectButton platform="youtube" creatorId={creatorId} label="YouTube" />
+          <ConnectButton
+            label="Twitch"
+            isConnecting={connectingPlatform === "twitch"}
+            onConnect={() => { void handleConnect("twitch", "Twitch"); }}
+          />
+          <ConnectButton
+            label="YouTube"
+            isConnecting={connectingPlatform === "youtube"}
+            onConnect={() => { void handleConnect("youtube", "YouTube"); }}
+          />
         </div>
+
+        {connectFailure !== null && (
+          <div className={errorStyles.error} role="alert">
+            {connectFailure}
+          </div>
+        )}
       </section>
 
       {/* ── Simulcast Destinations ── */}
@@ -419,7 +455,6 @@ function StreamingPage(): React.ReactElement {
         <p className={styles.description}>
           Simulcast your stream to external platforms like Twitch and YouTube.
           Destinations stay active across all your streams until you toggle them off.
-          Changes apply the next time you start streaming.
         </p>
 
         <SimulcastDestinationManager
@@ -429,6 +464,7 @@ function StreamingPage(): React.ReactElement {
           deleteDestination={deleteDest}
           maxDestinations={MAX_CREATOR_SIMULCAST_DESTINATIONS}
           variant="list"
+          changesTakeEffect="next-stream"
         />
       </section>
 

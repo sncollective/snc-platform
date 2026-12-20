@@ -27,7 +27,7 @@ type PlayerStatus = "loading" | "ready" | "error";
 
 /** Single persistent media player rendered in the root layout. CSS controls expanded/collapsed/hidden presentation. */
 export function GlobalPlayer(): React.ReactElement | null {
-  const { state, presentation, actions } = useGlobalPlayer();
+  const { state, presentation, actions, playerChromeRef } = useGlobalPlayer();
   const modules = useVidstackModules();
 
   // PlayerStatus drives the skeleton and error overlays (non-audio only).
@@ -91,6 +91,11 @@ export function GlobalPlayer(): React.ReactElement | null {
   const { media } = state;
   const isAudio = media.contentType === "audio";
   const isLive = media.streamType === "live";
+  // A live HLS stream has no timeline to seek. The red LIVE badge is a creator-broadcast
+  // claim the live page withdraws for scheduled playout, so it is dropped on that signal.
+  const liveSlots = isLive
+    ? { timeSlider: null, ...(state.liveBadgeHidden && { liveButton: null }) }
+    : null;
 
   const containerClass = (() => {
     if (presentation === "hidden") return styles.hidden;
@@ -133,7 +138,7 @@ export function GlobalPlayer(): React.ReactElement | null {
             ) : (
               <DefaultVideoLayout
                 icons={defaultLayoutIcons}
-                {...(isLive ? { slots: { timeSlider: null } } : {})}
+                {...(liveSlots !== null ? { slots: liveSlots } : {})}
               />
             )}
           </MediaPlayer>
@@ -172,6 +177,9 @@ export function GlobalPlayer(): React.ReactElement | null {
           <CloseButton onClose={actions.clear} />
         </div>
       )}
+      {/* Last, so the live page's portaled controls sit above Vidstack's own chrome. Only the
+          expanded player has room for them; the collapsed mini player has none. */}
+      {presentation === "expanded" && <div ref={playerChromeRef} className={styles.chrome} />}
     </div>
   );
 }
