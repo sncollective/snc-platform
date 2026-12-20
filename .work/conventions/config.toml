@@ -138,7 +138,7 @@ shared = true
 [workflows.dev.checks.stage-isolation]
 stage = "implementing"
 command = 'NEXTUP_ISOLATION_REVIEW=closing sh "$NEXTUP_ROOT/checks/stage-isolation"'
-fingerprint_command = '''
+subject = { command = '''
 observations="$NEXTUP_ROOT/records/observations/${NEXTUP_ITEM_ID%%-*}.jsonl"
 {
   git hash-object "$NEXTUP_ROOT/checks/stage-isolation" || exit
@@ -148,7 +148,7 @@ observations="$NEXTUP_ROOT/records/observations/${NEXTUP_ITEM_ID%%-*}.jsonl"
     printf 'no observations\n'
   fi
 }
-'''
+''' }
 time_limit = 60
 round_limit = 3
 

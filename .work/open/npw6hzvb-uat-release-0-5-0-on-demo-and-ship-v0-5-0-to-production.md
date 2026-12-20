@@ -2,7 +2,7 @@
 id: "npw6hzvb-uat-release-0-5-0-on-demo-and-ship-v0-5-0-to-production"
 title: "UAT release/0.5.0 on Demo and ship v0.5.0 to Production"
 created: "2026-12-19T20:38:02Z"
-updated: "2026-12-19T20:38:02Z"
+updated: "2026-12-20T10:33:00Z"
 workflow: "operator"
 stage: "waiting"
 kind: "task"
@@ -11,18 +11,31 @@ kind: "task"
 
 Run UAT against the frozen `release/0.5.0` candidate (superseding `release/0.4.1` and rolling all security hardening, January soft-launch features, Studio intake, Bandsintown sync, List-Unsubscribe, Photo Studio, and Tier B S/NC TV stabilization into `0.5.0`), then tag and deploy `v0.5.0` to Production.
 
-### 1. Pre-deploy secrets checklist (Forgejo repository secrets)
+### 1. Pre-deploy secrets & host checklist (Forgejo + Production host)
 
-Confirm required and optional secrets are populated in Forgejo before dispatching:
+Confirm required and optional secrets are populated in Forgejo (`PROD_<KEY>` or shared `<KEY>` fallback, since Forgejo 17.0.3 has no Deployment Environments) before dispatching:
 
-- **Required:**
-  - `TUSD_HOOK_SECRET` (min 32 chars; also append `?secret=<value>` to tusd's `-hooks-http` URL per `deploy/snc-tusd.service.example`) — API refuses all tusd hooks in production when unset.
-  - `SRS_CALLBACK_SECRET` (min 32 chars; must match SRS callback URLs) — API refuses to start outside `development` when unset.
-  - `SIMULCAST_ENCRYPTION_KEY` (exactly 32 bytes: 64 hex chars, e.g. `openssl rand -hex 32`, or canonical base64/base64url) — API refuses to start in `production` when unset.
+- **Deploy & SSH plumbing (Prod):**
+  - `PROD_SSH_HOST`, `PROD_SSH_USER`, `PROD_SSH_PRIVATE_KEY` (dedicated deploy keypair authorized in Prod `~/.ssh/authorized_keys`), and `PROD_APP_DIR` (if not `/opt/snc`).
+  - Prod host git remote / `~/.ssh/config` can `git fetch origin` over SSH from the standalone `sncollective/snc-platform` repo (avoiding LAN→WAN HTTPS `:443` hairpinning if on the same network).
+- **Required secrets (API refuses to start in `production` without them):**
+  - `PROD_BETTER_AUTH_SECRET` — verify Prod `.env` / Forgejo secret has a real `openssl rand -base64 32` value (not the `GENERATE_WITH_...` placeholder).
+  - `TUSD_HOOK_SECRET` / `PROD_TUSD_HOOK_SECRET` (min 32 chars; also append `?secret=<value>` to tusd's `-hooks-http` URL per `deploy/snc-tusd.service.example`) — API refuses all tusd hooks in production when unset.
+  - `SRS_CALLBACK_SECRET` / `PROD_SRS_CALLBACK_SECRET` (min 32 chars; must match Prod SRS callback URLs) — API refuses to start outside `development` when unset.
+  - `PLAYOUT_CALLBACK_SECRET` / `PROD_PLAYOUT_CALLBACK_SECRET` (min 32 chars) — required in `production`.
+  - `GARAGE_ADMIN_TOKEN` / `PROD_GARAGE_ADMIN_TOKEN` — required in `production`.
+  - `SIMULCAST_ENCRYPTION_KEY` / `PROD_SIMULCAST_ENCRYPTION_KEY` (exactly 32 bytes: 64 hex chars, e.g. `openssl rand -hex 32`, or canonical base64/base64url) — required in `production`.
+  - `IMGPROXY_KEY` + `IMGPROXY_SALT` (`PROD_*`) — required in `production` whenever `IMGPROXY_URL` is set.
 - **Optional (feature-specific):**
   - `BANDSINTOWN_APP_ID` (platform fallback key) and `BANDSINTOWN_ENCRYPTION_KEY` (32 bytes; falls back to key derived from `SIMULCAST_ENCRYPTION_KEY`).
   - `STUDIO_INQUIRY_EMAIL` (stakeholder recipient for `/studio/inquire`; defaults to `EMAIL_FROM`).
+  - Soft-launch feature flags (`PROD_FEATURE_*` default `false` in `deploy-prod.yml`; opt in explicitly as needed).
   - Note: Better Auth 1.7 (`0040_jazzy_zarek.sql`) migrates to `@better-auth/oauth-provider` — Seafile OAuth users will re-authenticate once after deploy.
+- **Production host checks (lessons learned on Demo):**
+  - **Systemd `EnvironmentFile=` alignment & stale per-app `.env` cleanup:** check `systemctl cat snc-api` and `systemctl cat snc-web` on Prod and confirm both load the monorepo root `/opt/snc/.env` (chmod `600`, which `Deploy Production`, `db:migrate`, and `db:encrypt-simulcast-keys` update/read) rather than stale `/opt/snc/apps/api/.env` or `/opt/snc/apps/web/.env.local`. Preserve any unique keys (`API_INTERNAL_URL`, `VITE_API_URL`, etc.) into `/opt/snc/.env`, move/remove the stale per-app `.env*` files so `src/env.ts` cannot silently load old `STORAGE_TYPE=local` values ahead of `../../.env`, confirm `snc-web.service` sets `Environment=PORT=3001 NITRO_PORT=3001`, and run `sudo systemctl daemon-reload`.
+  - **S3 / Garage reachability without LAN hairpinning:** verify `S3_ENDPOINT` is directly reachable from the Prod host (e.g. internal `http://<garage-lan-ip>:3900`, or split-DNS `/etc/hosts` if using `https://storage.s-nc.org`) so media streaming and uploads don't hang on router NAT loopback.
+  - **Memory headroom for `vite build`:** verify Prod has **≥ 4 GiB RAM** (or ≥ 2 GiB RAM + ≥ 2 GiB swap) before dispatching `Deploy Production`, since `@snc/web` `vite build` + Nitro peaks around ~2.6 GiB RSS (unless deploy workflows are first switched to ship CI-built `.output` artifacts).
+  - **Forgejo runner hygiene:** verify `capacity:` in `forgejo-runner`'s `config.yaml` (e.g. `1` or `2` on a shared Forgejo+runner host) so concurrent builds don't starve the Forgejo web UI.
 
 ### 2. Deploy `release/0.5.0` to Demo for UAT
 
@@ -58,6 +71,7 @@ Confirm required and optional secrets are populated in Forgejo before dispatchin
 
 ## Done when
 
+- Production host pre-deploy checks (systemd `EnvironmentFile=/opt/snc/.env`, `PROD_*` secrets including non-placeholder `BETTER_AUTH_SECRET`, and ≥ 4 GiB RAM / swap for build) are verified.
 - `release/0.5.0` has passed UAT on Demo (including Studio intake + site-wide copy sign-offs).
 - `CHANGELOG.md` is cut for `0.5.0`, tag `v0.5.0` is pushed, and `Deploy Production` has succeeded on `v0.5.0`.
 - `db:encrypt-simulcast-keys -- --apply` and `--check` (exit 0) have completed on production.

@@ -24,14 +24,19 @@ observed result, and external evidence location.
 For browser or UI targets, inspect representative desktop and mobile viewports
 and dark/light themes where supported. Capture and visually inspect a
 **screenshot** of relevant states rather than treating DOM assertions as visual
-proof. Inspect browser console errors and `pageerror` events, overflow,
-overlap, focus, keyboard operation, loading/empty/error states, and copy that
-leaks internal implementation vocabulary. For CLI, API, daemon, and service
-targets, inspect initial invocation and help, exit status, `stdout` and
-`stderr`, durable state after restart or reread, one-rule-at-a-time invalid
-inputs, role/permission boundaries, and whether errors give an actionable
-remedy. For docs and developer-experience targets, follow the published steps
-in a clean environment and record missing prerequisites or assumptions.
+proof — including interactive states that resting page loads miss: hovered
+primary links and buttons (checking text remains legible against hover
+backgrounds), active and collapsed persistent chrome (such as docked audio or
+video mini-players after client-side navigation), and surfaces enabled under
+Demo or staging feature flags. Inspect browser console errors and `pageerror`
+events, overflow, overlap, focus, keyboard operation, loading/empty/error
+states, and copy that leaks internal implementation vocabulary. For CLI, API,
+daemon, and service targets, inspect initial invocation and help, exit status,
+`stdout` and `stderr`, durable state after restart or reread, one-rule-at-a-time
+invalid inputs, role/permission boundaries, and whether errors give an
+actionable remedy. For docs and developer-experience targets, follow the
+published steps in a clean environment and record missing prerequisites or
+assumptions.
 
 Confirm each suspected defect with one clean replay from a fresh known state.
 Separate reproducible defects from environment failures and unresolved
