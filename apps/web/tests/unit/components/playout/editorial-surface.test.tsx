@@ -376,6 +376,42 @@ describe("EditorialSurface — Queue add/remove", () => {
       expect(mockRemoveQueueItem).toHaveBeenCalledWith("ch_playout_1", "entry_002"),
     );
   });
+
+  it("renders human-readable 1-based queue indices instead of raw 6-digit DB positions", async () => {
+    mockFetchChannelQueue.mockResolvedValue(
+      makeMockQueueStatus({
+        upcoming: [
+          { ...UPCOMING_ENTRY, id: "entry_101", position: 610071, title: "First Feature" },
+          { ...UPCOMING_ENTRY, id: "entry_102", position: 610072, title: "Second Feature" },
+        ],
+      }),
+    );
+    renderSurface();
+
+    const list = await screen.findByRole("list", { name: "Upcoming queue" });
+    expect(list).toHaveTextContent("1First Feature");
+    expect(list).toHaveTextContent("2Second Feature");
+    expect(list).not.toHaveTextContent("610071");
+    expect(list).not.toHaveTextContent("610072");
+  });
+});
+
+describe("EditorialSurface — Create New inline form focus and Escape", () => {
+  it("focuses the Title input on open, dismisses on Escape, and returns focus to + Create New", async () => {
+    const user = userEvent.setup();
+    renderSurface();
+
+    const trigger = screen.getByRole("button", { name: "+ Create New" });
+    await user.click(trigger);
+
+    const titleInput = screen.getByLabelText("Title");
+    expect(titleInput).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByLabelText("Title")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
 });
 
 describe("EditorialSurface — Content Pool add/remove", () => {
@@ -706,5 +742,17 @@ describe("EditorialSurface — spine-driven refetch", () => {
     await waitFor(() =>
       expect(mockFetchChannelQueue.mock.calls.length).toBeGreaterThan(callsBefore),
     );
+  });
+
+  it("labels the open spine connection as Connected rather than a channel Live badge", async () => {
+    renderSurface();
+    await waitFor(() => expect(mockFetchChannelQueue).toHaveBeenCalled());
+
+    const source = FakeEventSource.instances.at(-1);
+    if (!source) throw new Error("no FakeEventSource");
+    act(() => source.emitConnected(["playout"]));
+
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.queryByText("Live")).not.toBeInTheDocument();
   });
 });

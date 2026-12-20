@@ -4,6 +4,7 @@ import type React from "react";
 import type {
   BroadcastFeaturedLiveCreatorResponse,
   ChannelListResponse,
+  ChannelLiveState,
 } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
@@ -11,15 +12,17 @@ import { EditorialSurface } from "../../components/playout/editorial-surface.js"
 import { EditorialApiProvider, ADMIN_EDITORIAL_API } from "../../components/playout/editorial-api.js";
 import { ConfirmDialog } from "../../components/ui/confirm-dialog.js";
 import { toaster } from "../../components/ui/toast.js";
+import { usePolling } from "../../hooks/use-polling.js";
 import { fetchApiServer } from "../../lib/api-server.js";
 import {
   createChannel,
   deleteChannel,
   fetchBroadcastFeaturedLiveCreator,
   fetchChannelQueue,
+  fetchStreamingStatus,
   updateBroadcastFeaturedLiveCreator,
 } from "../../lib/playout-channels.js";
-import { SpineProvider, useSpineTopic } from "../../contexts/spine-context.js";
+import { SpineProvider, useSpineStatus, useSpineTopic } from "../../contexts/spine-context.js";
 import errorStyles from "../../styles/error-alert.module.css";
 import formStyles from "../../styles/form.module.css";
 import pageHeadingStyles from "../../styles/page-heading.module.css";
@@ -53,6 +56,28 @@ export const Route = createFileRoute("/admin/playout")({
   component: PlayoutPage,
 });
 
+// ── Constants ──
+
+const BROADCAST_STATUS_POLL_MS = 15_000;
+
+/** Channel airing-state labels shared with `/live` (`LIVE` / `SCHEDULED` / `OFFLINE`). */
+const CHANNEL_STATUS_LABELS: Record<ChannelLiveState, string> = {
+  "live-creator": "LIVE",
+  "scheduled-playout": "SCHEDULED",
+  offline: "OFFLINE",
+};
+
+function channelStatusClass(liveState: ChannelLiveState): string | undefined {
+  switch (liveState) {
+    case "live-creator":
+      return styles.statusLive;
+    case "scheduled-playout":
+      return styles.statusScheduled;
+    case "offline":
+      return styles.statusOffline;
+  }
+}
+
 // ── Broadcast Status Component ──
 
 /** Show S/NC TV status and manage its opt-in creator carry selection. */
@@ -67,6 +92,7 @@ function BroadcastStatus({
   const [isSaving, setIsSaving] = useState(false);
   const [showForceClear, setShowForceClear] = useState(false);
   const broadcast = channels.find((ch) => ch.role === "broadcast");
+  const refreshFeaturedRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -83,12 +109,18 @@ function BroadcastStatus({
         refreshing = false;
       }
     };
-    const interval = setInterval(() => { void refresh(); }, 15_000);
+    refreshFeaturedRef.current = () => { void refresh(); };
+    const interval = setInterval(() => { void refresh(); }, BROADCAST_STATUS_POLL_MS);
     return () => {
       cancelled = true;
+      refreshFeaturedRef.current = null;
       clearInterval(interval);
     };
   }, []);
+
+  useSpineTopic("live", () => {
+    refreshFeaturedRef.current?.();
+  });
 
   if (!broadcast) return null;
 
@@ -127,8 +159,8 @@ function BroadcastStatus({
     <section className={styles.broadcastSection}>
       <h2 className={styles.sectionHeading}>S/NC TV</h2>
       <div className={styles.broadcastStatus}>
-        <span className={broadcast.hlsUrl ? styles.statusLive : styles.statusOffline}>
-          {broadcast.hlsUrl ? "On Air" : "Offline"}
+        <span className={channelStatusClass(broadcast.liveState)}>
+          {CHANNEL_STATUS_LABELS[broadcast.liveState]}
         </span>
         {broadcast.viewerCount > 0 && (
           <span className={styles.viewerCount}>
@@ -221,11 +253,20 @@ function PlayoutPage(): React.ReactElement {
   );
 }
 
-const PLAYOUT_TOPICS = ["playout"] as const;
+const PLAYOUT_TOPICS = ["playout", "live"] as const;
 
 /** Channel tabs, queue, and content pool. */
 function PlayoutPageInner(): React.ReactElement {
-  const { allChannels, playoutChannels, featuredLiveCreator } = Route.useLoaderData();
+  const { allChannels: initialAllChannels, playoutChannels, featuredLiveCreator } = Route.useLoaderData();
+
+  const { data: liveChannelList, refetch: refetchChannels } = usePolling<ChannelListResponse>(
+    fetchStreamingStatus,
+    BROADCAST_STATUS_POLL_MS,
+    {
+      initial: { channels: initialAllChannels, defaultChannelId: null },
+    },
+  );
+  const liveAllChannels = liveChannelList?.channels ?? initialAllChannels;
 
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(
     playoutChannels[0]?.id ?? null,
@@ -253,15 +294,29 @@ function PlayoutPageInner(): React.ReactElement {
   // mid-restart and never shows the pulsing tab).
   const [reloadWhenReady, setReloadWhenReady] = useState(false);
 
-  // Resolve engine-restart honestly off the real event (not a 500ms race). The surface
-  // owns queue refetch on its own `playout` subscription; this admin-only handler shares
-  // the topic (the spine store fans the event out to every subscribed handler).
+  // Resolve engine-restart honestly off the real event (not a 500ms race), and keep
+  // the top S/NC TV broadcast summary synced whenever playout or live state changes.
   useSpineTopic("playout", (event) => {
     if (event.type === "playout.engine-restarted") {
       stopEngineHealthPoll();
       setEngineStatus("ready");
+      refetchChannels();
+    } else if (
+      event.type === "playout.now-playing-changed" ||
+      event.type === "playout.queue-changed"
+    ) {
+      refetchChannels();
     }
   });
+
+  useSpineTopic("live", () => {
+    refetchChannels();
+  });
+
+  const spineStatus = useSpineStatus().status;
+  useEffect(() => {
+    if (spineStatus === "open") refetchChannels();
+  }, [spineStatus, refetchChannels]);
 
   useEffect(() => {
     if (reloadWhenReady && engineStatus === "ready") {
@@ -274,6 +329,20 @@ function PlayoutPageInner(): React.ReactElement {
   const [newChannelName, setNewChannelName] = useState("");
   const [isCreatingChannel, setIsCreatingChannel] = useState(false);
   const [showCreateConfirm, setShowCreateConfirm] = useState(false);
+  const newChannelTriggerRef = useRef<HTMLButtonElement>(null);
+  const newChannelInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (showCreateChannel) {
+      newChannelInputRef.current?.focus();
+    }
+  }, [showCreateChannel]);
+
+  const dismissCreateChannel = (): void => {
+    setShowCreateChannel(false);
+    setNewChannelName("");
+    newChannelTriggerRef.current?.focus();
+  };
 
   // Channel deletion state
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -398,7 +467,7 @@ function PlayoutPageInner(): React.ReactElement {
     <div className={styles.page}>
       <h1 className={pageHeadingStyles.heading}>Playout</h1>
 
-      <BroadcastStatus channels={allChannels} initialFeatured={featuredLiveCreator ?? null} />
+      <BroadcastStatus channels={liveAllChannels} initialFeatured={featuredLiveCreator ?? null} />
 
       {/* Channel Tabs */}
       <div>
@@ -436,6 +505,7 @@ function PlayoutPageInner(): React.ReactElement {
         )}
         <div className={styles.newChannelRow}>
           <button
+            ref={newChannelTriggerRef}
             type="button"
             className={styles.addButton}
             onClick={() => setShowCreateChannel(!showCreateChannel)}
@@ -443,8 +513,18 @@ function PlayoutPageInner(): React.ReactElement {
             + New Channel
           </button>
           {showCreateChannel && (
-            <div className={styles.newChannelForm}>
+            <div
+              className={styles.newChannelForm}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && !isCreatingChannel && !showCreateConfirm) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  dismissCreateChannel();
+                }
+              }}
+            >
               <input
+                ref={newChannelInputRef}
                 type="text"
                 className={[formStyles.input, styles.newChannelInput].join(" ")}
                 value={newChannelName}
@@ -464,7 +544,7 @@ function PlayoutPageInner(): React.ReactElement {
               <button
                 type="button"
                 className={styles.cancelButton}
-                onClick={() => { setShowCreateChannel(false); setNewChannelName(""); }}
+                onClick={dismissCreateChannel}
                 disabled={isCreatingChannel}
               >
                 Cancel
@@ -538,6 +618,7 @@ function PlayoutPageInner(): React.ReactElement {
               channelId={selectedChannelId}
               spineTopic="playout"
               capabilities={{ channelCrud: true, broadcastBanner: true, channelTabs: true, canCreateContent: true }}
+              onPlayoutStateChange={refetchChannels}
             />
           </EditorialApiProvider>
         </div>

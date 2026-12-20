@@ -92,10 +92,11 @@ function relativeAge(lastUpdatedAt: number | null): string {
 }
 
 /**
- * Connection-state indicator + stale banner. A persistent subtle "Live"/"Reconnecting"
- * pill, plus a prominent banner when the spine isn't open OR the data has aged past the
- * threshold — killing the silent-stale failure mode. Designed as a single status slot
- * that the future drift/restart banner (bold-channel-topology-drift-detection) can share.
+ * Connection-state indicator + stale banner. A persistent subtle "Connected"/"Reconnecting"
+ * pill (distinct from channel airing states LIVE/SCHEDULED/OFFLINE), plus a prominent banner
+ * when the spine isn't open OR the data has aged past the threshold — killing the silent-stale
+ * failure mode. Designed as a single status slot that the future drift/restart banner
+ * (bold-channel-topology-drift-detection) can share.
  */
 function PlayoutStatusBar({
   spineStatus,
@@ -117,7 +118,7 @@ function PlayoutStatusBar({
         aria-live="polite"
       >
         <span className={styles.connDot} aria-hidden="true" />
-        {spineStatus === "open" ? "Live" : "Reconnecting…"}
+        {spineStatus === "open" ? "Connected" : "Reconnecting…"}
       </span>
       {isStale && (
         <div className={styles.staleBanner} role="status">
@@ -152,6 +153,12 @@ export interface EditorialSurfaceProps {
      */
     readonly canCreateContent: boolean;
   };
+  /**
+   * Optional callback invoked when the surface observes a now-playing transition or
+   * completes a skip, so mount-level summaries (such as the S/NC TV broadcast banner)
+   * stay synced even when SSE is unavailable.
+   */
+  readonly onPlayoutStateChange?: () => void;
 }
 
 /**
@@ -164,6 +171,7 @@ export function EditorialSurface({
   channelId,
   spineTopic,
   capabilities,
+  onPlayoutStateChange,
 }: EditorialSurfaceProps): React.ReactElement {
   const api = useEditorialApi();
   const {
@@ -209,7 +217,30 @@ export function EditorialSurface({
   const [showSearchPicker, setShowSearchPicker] = useState<SearchPickerKind | null>(null);
   const queuePickerTriggerRef = useRef<HTMLButtonElement>(null);
   const poolPickerTriggerRef = useRef<HTMLButtonElement>(null);
+  const createNewTriggerRef = useRef<HTMLButtonElement>(null);
   const focusRestoreFrameRef = useRef<number | null>(null);
+  const observedNowPlayingRef = useRef<{
+    initialized: boolean;
+    key: string | null;
+  }>({ initialized: false, key: null });
+
+  const onPlayoutStateChangeRef = useRef(onPlayoutStateChange);
+  onPlayoutStateChangeRef.current = onPlayoutStateChange;
+
+  useEffect(() => {
+    if (queueStatus === null) return;
+    const nextKey = queueStatus.nowPlaying
+      ? `${queueStatus.nowPlaying.id}:${queueStatus.nowPlaying.title ?? ""}`
+      : null;
+    if (!observedNowPlayingRef.current.initialized) {
+      observedNowPlayingRef.current = { initialized: true, key: nextKey };
+      return;
+    }
+    if (observedNowPlayingRef.current.key !== nextKey) {
+      observedNowPlayingRef.current.key = nextKey;
+      onPlayoutStateChangeRef.current?.();
+    }
+  }, [queueStatus]);
 
   useEffect(() => () => {
     if (focusRestoreFrameRef.current !== null) {
@@ -323,6 +354,8 @@ export function EditorialSurface({
     setSkipError(null);
     try {
       await skipChannelTrack(channelId);
+      refetchQueue();
+      onPlayoutStateChangeRef.current?.();
     } catch (e) {
       setSkipError(e instanceof Error ? e.message : "Failed to skip track");
     }
@@ -512,10 +545,11 @@ export function EditorialSurface({
 
         {upcomingWithEstimates.length > 0 ? (
           <ul className={styles.queueList} aria-label="Upcoming queue">
-            {upcomingWithEstimates.map(({ entry, estimatedStart }) => (
+            {upcomingWithEstimates.map(({ entry, estimatedStart }, index) => (
               <QueueItemRow
                 key={entry.id}
                 entry={entry}
+                position={index + 1}
                 estimatedStart={estimatedStart}
                 onRemove={() => void handleRemoveQueueItem(entry.id)}
               />
@@ -557,6 +591,7 @@ export function EditorialSurface({
                 playout-item assignment, which the creator content path rejects. */}
             {capabilities.canCreateContent && (
               <button
+                ref={createNewTriggerRef}
                 type="button"
                 className={styles.addButton}
                 onClick={() => setShowAddForm(!showAddForm)}
@@ -586,7 +621,10 @@ export function EditorialSurface({
               })();
             }}
             onUploadComplete={handleUploadComplete}
-            onCancel={() => setShowAddForm(false)}
+            onCancel={() => {
+              setShowAddForm(false);
+              createNewTriggerRef.current?.focus();
+            }}
           />
         )}
 
