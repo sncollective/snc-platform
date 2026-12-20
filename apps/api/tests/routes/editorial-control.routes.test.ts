@@ -127,7 +127,9 @@ const poolCtx = setupRouteTest({
     }));
     // Minimal mocks for other services playout-channels.routes.ts imports
     vi.doMock("../../src/services/channels.js", () => ({
+      deactivatePlayoutChannel: vi.fn(),
       ensurePlayout: vi.fn().mockResolvedValue(ok({ id: "ch-1", name: "Test" })),
+      listActivePlayoutChannels: vi.fn().mockResolvedValue([]),
     }));
     vi.doMock("../../src/services/liquidsoap-config.js", () => ({
       regenerateAndRestart: vi.fn().mockResolvedValue(ok(undefined)),

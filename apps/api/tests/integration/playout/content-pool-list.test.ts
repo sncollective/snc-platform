@@ -8,9 +8,14 @@
  *
  * Covers:
  * - Platform channel with played (`last_played_at IS NOT NULL`) and unplayed items across
- *   both playout and creator-content sources, validating every row against `ChannelContentSchema`.
+ *   both playout and creator-content sources (excluding soft-deleted content), validating
+ *   every row against `ChannelContentSchema`.
  * - Empty channel pool returning `[]`.
- * - Creator-scoped channel with non-null `last_played_at` excluding foreign creator rows.
+ * - Creator-scoped channel with non-null `last_played_at` excluding soft-deleted own
+ *   content, foreign creator rows, and polluted platform playout items.
+ * - Consistency between `listContent` and `poolSize` in both `getChannelQueueStatus` and
+ *   `getMultiChannelQueueStatus` across platform, creator, empty, and orphan-creator
+ *   channels so soft-deleted or out-of-scope rows never produce a count/list mismatch.
  * - Unknown channel returning `NotFoundError`.
  *
  * Requires: real dev DB (PostgreSQL) accessible via DATABASE_URL in .env.
@@ -31,15 +36,26 @@ const CREATOR_B_ID = `${PREFIX}-creator-b`;
 const PLATFORM_CHANNEL_ID = `${PREFIX}-platform-ch`;
 const EMPTY_CHANNEL_ID = `${PREFIX}-empty-ch`;
 const CREATOR_CHANNEL_ID = `${PREFIX}-creator-ch`;
+const ORPHAN_CREATOR_CHANNEL_ID = `${PREFIX}-orphan-creator-ch`;
 const PLAYOUT_PLAYED_ID = `${PREFIX}-item-played`;
 const PLAYOUT_UNPLAYED_ID = `${PREFIX}-item-unplayed`;
 const CONTENT_A_PLAYED_ID = `${PREFIX}-content-a-played`;
+const CONTENT_A_DELETED_ID = `${PREFIX}-content-a-deleted`;
 const CONTENT_B_FOREIGN_ID = `${PREFIX}-content-b-foreign`;
 
-const CHANNEL_IDS = [PLATFORM_CHANNEL_ID, EMPTY_CHANNEL_ID, CREATOR_CHANNEL_ID];
+const CHANNEL_IDS = [
+  PLATFORM_CHANNEL_ID,
+  EMPTY_CHANNEL_ID,
+  CREATOR_CHANNEL_ID,
+  ORPHAN_CREATOR_CHANNEL_ID,
+];
 const CREATOR_IDS = [CREATOR_A_ID, CREATOR_B_ID];
 const ITEM_IDS = [PLAYOUT_PLAYED_ID, PLAYOUT_UNPLAYED_ID];
-const CONTENT_IDS = [CONTENT_A_PLAYED_ID, CONTENT_B_FOREIGN_ID];
+const CONTENT_IDS = [
+  CONTENT_A_PLAYED_ID,
+  CONTENT_A_DELETED_ID,
+  CONTENT_B_FOREIGN_ID,
+];
 
 // ── Cleanup helper ──
 const cleanupFixtures = async (): Promise<void> => {
@@ -110,6 +126,15 @@ const seedFixtures = async (): Promise<void> => {
       srsStreamName: CREATOR_CHANNEL_ID,
       isActive: false,
     },
+    {
+      id: ORPHAN_CREATOR_CHANNEL_ID,
+      name: "Pool List Orphan Creator Channel",
+      ownership: "creator",
+      role: "live-ingest",
+      creatorId: null,
+      srsStreamName: ORPHAN_CREATOR_CHANNEL_ID,
+      isActive: false,
+    },
   ]);
 
   await db.insert(playoutItems).values([
@@ -139,6 +164,15 @@ const seedFixtures = async (): Promise<void> => {
       title: "Played Creator Feature",
       duration: 300,
       processingStatus: "ready",
+    },
+    {
+      id: CONTENT_A_DELETED_ID,
+      creatorId: CREATOR_A_ID,
+      type: "video",
+      title: "Soft-Deleted Creator Feature",
+      duration: 210,
+      processingStatus: "ready",
+      deletedAt: new Date("2026-04-17T09:00:00.000Z"),
     },
     {
       id: CONTENT_B_FOREIGN_ID,
@@ -179,6 +213,15 @@ const seedFixtures = async (): Promise<void> => {
       createdAt: new Date("2026-04-12T10:00:00.000Z"),
     },
     {
+      id: `${PREFIX}-cc-platform-deleted`,
+      channelId: PLATFORM_CHANNEL_ID,
+      playoutItemId: null,
+      contentId: CONTENT_A_DELETED_ID,
+      lastPlayedAt: null,
+      playCount: 0,
+      createdAt: new Date("2026-04-12T12:00:00.000Z"),
+    },
+    {
       id: `${PREFIX}-cc-creator-own`,
       channelId: CREATOR_CHANNEL_ID,
       playoutItemId: null,
@@ -188,6 +231,15 @@ const seedFixtures = async (): Promise<void> => {
       createdAt: new Date("2026-04-13T10:00:00.000Z"),
     },
     {
+      id: `${PREFIX}-cc-creator-deleted`,
+      channelId: CREATOR_CHANNEL_ID,
+      playoutItemId: null,
+      contentId: CONTENT_A_DELETED_ID,
+      lastPlayedAt: new Date("2026-04-18T15:30:00.000Z"),
+      playCount: 1,
+      createdAt: new Date("2026-04-13T12:00:00.000Z"),
+    },
+    {
       id: `${PREFIX}-cc-creator-foreign`,
       channelId: CREATOR_CHANNEL_ID,
       playoutItemId: null,
@@ -195,6 +247,24 @@ const seedFixtures = async (): Promise<void> => {
       lastPlayedAt: new Date("2026-04-18T16:00:00.000Z"),
       playCount: 3,
       createdAt: new Date("2026-04-14T10:00:00.000Z"),
+    },
+    {
+      id: `${PREFIX}-cc-creator-playout`,
+      channelId: CREATOR_CHANNEL_ID,
+      playoutItemId: PLAYOUT_PLAYED_ID,
+      contentId: null,
+      lastPlayedAt: null,
+      playCount: 0,
+      createdAt: new Date("2026-04-14T12:00:00.000Z"),
+    },
+    {
+      id: `${PREFIX}-cc-orphan-content`,
+      channelId: ORPHAN_CREATOR_CHANNEL_ID,
+      playoutItemId: null,
+      contentId: CONTENT_A_PLAYED_ID,
+      lastPlayedAt: null,
+      playCount: 0,
+      createdAt: new Date("2026-04-14T14:00:00.000Z"),
     },
   ]);
 };
@@ -267,6 +337,104 @@ describe("content-pool listContent (real DB)", () => {
     expect(result.value[0]?.contentId).toBe(CONTENT_A_PLAYED_ID);
     expect(result.value[0]?.lastPlayedAt).toBe("2026-04-18T15:00:00.000Z");
     expect(ChannelContentSchema.safeParse(result.value[0]).success).toBe(true);
+  });
+
+  it("keeps poolSize consistent with listContent when soft-deleted, foreign, or polluted rows exist", async () => {
+    const { listContent } = await import(
+      "../../../src/services/playout/content-pool.js"
+    );
+    const { getChannelQueueStatus, getMultiChannelQueueStatus } = await import(
+      "../../../src/services/playout/queue-status.js"
+    );
+
+    const [
+      platformList,
+      creatorList,
+      emptyList,
+      platformStatus,
+      creatorStatus,
+      emptyStatus,
+      orphanStatus,
+      batchStatus,
+    ] = await Promise.all([
+      listContent(PLATFORM_CHANNEL_ID),
+      listContent(CREATOR_CHANNEL_ID),
+      listContent(EMPTY_CHANNEL_ID),
+      getChannelQueueStatus(PLATFORM_CHANNEL_ID),
+      getChannelQueueStatus(CREATOR_CHANNEL_ID),
+      getChannelQueueStatus(EMPTY_CHANNEL_ID),
+      getChannelQueueStatus(ORPHAN_CREATOR_CHANNEL_ID),
+      getMultiChannelQueueStatus(CHANNEL_IDS),
+    ]);
+
+    expect(platformList.ok).toBe(true);
+    expect(creatorList.ok).toBe(true);
+    expect(emptyList.ok).toBe(true);
+    expect(platformStatus.ok).toBe(true);
+    expect(creatorStatus.ok).toBe(true);
+    expect(emptyStatus.ok).toBe(true);
+    expect(orphanStatus.ok).toBe(true);
+    if (
+      !platformList.ok ||
+      !creatorList.ok ||
+      !emptyList.ok ||
+      !platformStatus.ok ||
+      !creatorStatus.ok ||
+      !emptyStatus.ok ||
+      !orphanStatus.ok
+    ) {
+      return;
+    }
+
+    // Platform channel: 2 playout items + 1 active content item (soft-deleted excluded)
+    expect(platformList.value).toHaveLength(3);
+    expect(platformStatus.value.poolSize).toBe(platformList.value.length);
+    expect(batchStatus.get(PLATFORM_CHANNEL_ID)?.poolSize).toBe(platformList.value.length);
+
+    // Creator channel: 1 own active content item (soft-deleted, foreign, playout excluded)
+    expect(creatorList.value).toHaveLength(1);
+    expect(creatorStatus.value.poolSize).toBe(creatorList.value.length);
+    expect(batchStatus.get(CREATOR_CHANNEL_ID)?.poolSize).toBe(creatorList.value.length);
+
+    // Empty channel: 0 in list and both status queries
+    expect(emptyList.value).toHaveLength(0);
+    expect(emptyStatus.value.poolSize).toBe(0);
+    expect(batchStatus.get(EMPTY_CHANNEL_ID)?.poolSize).toBe(0);
+
+    // Creator channel with null creatorId: fail-closed poolSize of 0
+    expect(orphanStatus.value.poolSize).toBe(0);
+    expect(batchStatus.get(ORPHAN_CREATOR_CHANNEL_ID)?.poolSize).toBe(0);
+  });
+
+  it("drops poolSize to 0 after a creator soft-deletes their sole pooled content item", async () => {
+    const { db } = await import("../../../src/db/connection.js");
+    const { content } = await import("../../../src/db/schema/content.schema.js");
+    const { eq } = await import("drizzle-orm");
+    const { listContent } = await import(
+      "../../../src/services/playout/content-pool.js"
+    );
+    const { getChannelQueueStatus, getMultiChannelQueueStatus } = await import(
+      "../../../src/services/playout/queue-status.js"
+    );
+
+    await db
+      .update(content)
+      .set({ deletedAt: new Date("2026-04-19T00:00:00.000Z") })
+      .where(eq(content.id, CONTENT_A_PLAYED_ID));
+
+    const [creatorList, creatorStatus, batchStatus] = await Promise.all([
+      listContent(CREATOR_CHANNEL_ID),
+      getChannelQueueStatus(CREATOR_CHANNEL_ID),
+      getMultiChannelQueueStatus([CREATOR_CHANNEL_ID]),
+    ]);
+
+    expect(creatorList.ok).toBe(true);
+    expect(creatorStatus.ok).toBe(true);
+    if (!creatorList.ok || !creatorStatus.ok) return;
+
+    expect(creatorList.value).toHaveLength(0);
+    expect(creatorStatus.value.poolSize).toBe(0);
+    expect(batchStatus.get(CREATOR_CHANNEL_ID)?.poolSize).toBe(0);
   });
 
   it("returns NotFoundError for an unknown channel", async () => {

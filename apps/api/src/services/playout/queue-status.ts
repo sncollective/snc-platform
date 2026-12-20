@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { NotFoundError, err, ok } from "@snc/shared";
 import type { AppError, ChannelQueueStatus, Result } from "@snc/shared";
 
@@ -15,12 +15,42 @@ import {
   toQueueEntry,
 } from "./queue-projections.js";
 
-/** Get the current queue status for a channel. */
+/**
+ * Predicate matching the exact `channel_content` rows surfaced by `listContent`:
+ * - Platform channels (`ownership !== "creator"`): playout items, plus any
+ *   non-deleted creator content.
+ * - Creator channels (`ownership === "creator"`): only non-deleted content
+ *   owned by the channel's `creatorId` (creator channels with a null
+ *   `creatorId` match nothing).
+ */
+const activePoolRowCondition = () =>
+  or(
+    and(
+      ne(channels.ownership, "creator"),
+      or(
+        isNotNull(playoutItems.id),
+        and(isNotNull(content.id), isNull(content.deletedAt)),
+      ),
+    ),
+    and(
+      eq(channels.ownership, "creator"),
+      isNotNull(channels.creatorId),
+      isNotNull(content.id),
+      eq(content.creatorId, channels.creatorId),
+      isNull(content.deletedAt),
+    ),
+  );
+
+/**
+ * Get the current queue status and active content-pool count for a channel.
+ * Returns `NotFoundError` when the channel does not exist. `poolSize` applies
+ * the same active/ownership filter as `listContent`.
+ */
 export const getChannelQueueStatus = async (
   channelId: string,
 ): Promise<Result<ChannelQueueStatus, AppError>> => {
   const [channel] = await db
-    .select()
+    .select({ id: channels.id, name: channels.name })
     .from(channels)
     .where(eq(channels.id, channelId));
 
@@ -44,7 +74,15 @@ export const getChannelQueueStatus = async (
     db
       .select({ count: sql<number>`count(*)::int` })
       .from(channelContent)
-      .where(eq(channelContent.channelId, channelId)),
+      .innerJoin(channels, eq(channelContent.channelId, channels.id))
+      .leftJoin(playoutItems, eq(channelContent.playoutItemId, playoutItems.id))
+      .leftJoin(content, eq(channelContent.contentId, content.id))
+      .where(
+        and(
+          eq(channelContent.channelId, channelId),
+          activePoolRowCondition(),
+        ),
+      ),
   ]);
 
   const nowPlaying =
@@ -60,7 +98,12 @@ export const getChannelQueueStatus = async (
   });
 };
 
-/** Batch-fetch queue status for multiple channels in two queries instead of 3×N. */
+/**
+ * Batch-fetch queue status and active content-pool counts for multiple channels
+ * in three concurrent queries instead of 3×N. Unknown channel IDs are omitted
+ * from the returned map; `poolSize` applies the same active/ownership filter as
+ * `listContent`.
+ */
 export const getMultiChannelQueueStatus = async (
   channelIds: string[],
 ): Promise<Map<string, ChannelQueueStatus>> => {
@@ -90,7 +133,15 @@ export const getMultiChannelQueueStatus = async (
         count: sql<number>`count(*)::int`,
       })
       .from(channelContent)
-      .where(inArray(channelContent.channelId, channelIds))
+      .innerJoin(channels, eq(channelContent.channelId, channels.id))
+      .leftJoin(playoutItems, eq(channelContent.playoutItemId, playoutItems.id))
+      .leftJoin(content, eq(channelContent.contentId, content.id))
+      .where(
+        and(
+          inArray(channelContent.channelId, channelIds),
+          activePoolRowCondition(),
+        ),
+      )
       .groupBy(channelContent.channelId),
   ]);
 

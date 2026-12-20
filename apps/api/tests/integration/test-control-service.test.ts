@@ -2,13 +2,16 @@ import { describe, it, expect, beforeAll, beforeEach, afterEach } from "vitest";
 import { eq } from "drizzle-orm";
 
 import {
+  resetAdminPlayoutPool,
   resetMayaCreatorProgramming,
+  seedAdminPlayoutPool,
   seedMayaCreatorProgramming,
 } from "../../src/services/test-control.js";
 import { db } from "../../src/db/connection.js";
 import { content } from "../../src/db/schema/content.schema.js";
 import { creatorProfiles } from "../../src/db/schema/creator.schema.js";
 import { channelContent, playoutQueue } from "../../src/db/schema/playout-queue.schema.js";
+import { playoutItems } from "../../src/db/schema/playout.schema.js";
 import { channels } from "../../src/db/schema/streaming.schema.js";
 
 const MAYA_CREATOR_ID = "00000000-0000-4000-a000-000000000002";
@@ -201,5 +204,89 @@ describe("test-control service", () => {
     if (result.ok) return;
     expect(result.error.code).toBe("TEST_CONTROL_INVALID_SEED");
     expect(result.error.statusCode).toBe(400);
+  });
+});
+
+describe("test-control service — admin playout pool fixture", () => {
+  const ADMIN_FIXTURE_A = "admin-playout-int-fixture-a";
+  const ADMIN_FIXTURE_B = "admin-playout-int-fixture-b";
+
+  afterEach(async () => {
+    await resetAdminPlayoutPool({ fixtureId: ADMIN_FIXTURE_A });
+    await resetAdminPlayoutPool({ fixtureId: ADMIN_FIXTURE_B });
+  });
+
+  it("seeds a played platform-channel pool row with non-null last_played_at and resets it cleanly", async () => {
+    const lastPlayedAtIso = "2026-01-15T11:30:00.000Z";
+    const seeded = await seedAdminPlayoutPool({
+      fixtureId: ADMIN_FIXTURE_A,
+      title: "Admin Playout Played Integration Track",
+      lastPlayedAtIso,
+      playCount: 3,
+    });
+
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok) return;
+    expect(seeded.value.lastPlayedAt).toBe(lastPlayedAtIso);
+    expect(seeded.value.playCount).toBe(3);
+
+    const [poolRow] = await db
+      .select()
+      .from(channelContent)
+      .where(eq(channelContent.id, seeded.value.poolRowId));
+    expect(poolRow).toBeDefined();
+    expect(poolRow?.channelId).toBe(seeded.value.channelId);
+    expect(poolRow?.playoutItemId).toBe(seeded.value.playoutItemId);
+    expect(poolRow?.lastPlayedAt?.toISOString()).toBe(lastPlayedAtIso);
+    expect(poolRow?.playCount).toBe(3);
+
+    const [itemRow] = await db
+      .select()
+      .from(playoutItems)
+      .where(eq(playoutItems.id, seeded.value.playoutItemId));
+    expect(itemRow?.title).toBe("Admin Playout Played Integration Track");
+
+    const reset = await resetAdminPlayoutPool({ fixtureId: ADMIN_FIXTURE_A });
+    expect(reset.ok).toBe(true);
+
+    const remainingPool = await db
+      .select()
+      .from(channelContent)
+      .where(eq(channelContent.id, seeded.value.poolRowId));
+    const remainingItem = await db
+      .select()
+      .from(playoutItems)
+      .where(eq(playoutItems.id, seeded.value.playoutItemId));
+    expect(remainingPool).toHaveLength(0);
+    expect(remainingItem).toHaveLength(0);
+  });
+
+  it("scopes admin playout fixture reset to the requested fixtureId", async () => {
+    const seededA = await seedAdminPlayoutPool({
+      fixtureId: ADMIN_FIXTURE_A,
+      title: "Admin Playout Fixture A",
+    });
+    const seededB = await seedAdminPlayoutPool({
+      fixtureId: ADMIN_FIXTURE_B,
+      title: "Admin Playout Fixture B",
+    });
+
+    expect(seededA.ok).toBe(true);
+    expect(seededB.ok).toBe(true);
+    if (!seededA.ok || !seededB.ok) return;
+
+    const resetA = await resetAdminPlayoutPool({ fixtureId: ADMIN_FIXTURE_A });
+    expect(resetA.ok).toBe(true);
+
+    const remainingA = await db
+      .select()
+      .from(channelContent)
+      .where(eq(channelContent.id, seededA.value.poolRowId));
+    const remainingB = await db
+      .select()
+      .from(channelContent)
+      .where(eq(channelContent.id, seededB.value.poolRowId));
+    expect(remainingA).toHaveLength(0);
+    expect(remainingB).toHaveLength(1);
   });
 });

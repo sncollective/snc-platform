@@ -11,7 +11,9 @@ import { validator } from "../lib/validator.js";
 import { config } from "../config.js";
 import {
   cleanupSoftLaunchE2eState,
+  resetAdminPlayoutPool,
   resetMayaCreatorProgramming,
+  seedAdminPlayoutPool,
   seedMayaCreatorProgramming,
 } from "../services/test-control.js";
 
@@ -25,6 +27,17 @@ const MayaProgrammingSeedSchema = z.object({
   timestampIso: z.string().datetime().optional(),
   channelActive: z.boolean().optional(),
   syncPlaybackEngine: z.boolean().optional(),
+});
+
+const AdminPlayoutResetSchema = z.object({
+  fixtureId: z.string().min(3).max(121),
+});
+
+const AdminPlayoutSeedSchema = AdminPlayoutResetSchema.extend({
+  title: z.string().min(1).max(200).optional(),
+  lastPlayedAtIso: z.string().datetime().optional(),
+  playCount: z.number().int().min(1).max(10_000).optional(),
+  createdAtIso: z.string().datetime().optional(),
 });
 
 const TEST_CONTROL_SECRET_HEADER = "x-test-control-secret";
@@ -141,6 +154,47 @@ testControlRoutes.post(
   async (c) => {
     const body = c.req.valid("json");
     const result = await seedMayaCreatorProgramming(body);
+    if (!result.ok) throw result.error;
+    return c.json(result.value);
+  },
+);
+
+testControlRoutes.post(
+  "/admin-playout/reset",
+  describeRoute({
+    description: "Reset deterministic admin-playout e2e fixture rows.",
+    tags: ["test-control"],
+    responses: {
+      200: { description: "Admin playout fixture reset" },
+      400: { description: "Invalid fixture options" },
+      403: { description: "Missing or invalid test-control secret" },
+    },
+  }),
+  validator("json", AdminPlayoutResetSchema),
+  async (c) => {
+    const body = c.req.valid("json");
+    const result = await resetAdminPlayoutPool(body);
+    if (!result.ok) throw result.error;
+    return c.json(result.value);
+  },
+);
+
+testControlRoutes.post(
+  "/admin-playout/seed",
+  describeRoute({
+    description:
+      "Reset then seed a platform-channel played pool fixture (non-null last_played_at) for admin playout e2e setup.",
+    tags: ["test-control"],
+    responses: {
+      200: { description: "Admin playout fixture seeded" },
+      400: { description: "Invalid seed options" },
+      403: { description: "Missing or invalid test-control secret" },
+    },
+  }),
+  validator("json", AdminPlayoutSeedSchema),
+  async (c) => {
+    const body = c.req.valid("json");
+    const result = await seedAdminPlayoutPool(body);
     if (!result.ok) throw result.error;
     return c.json(result.value);
   },

@@ -152,8 +152,9 @@ export const removeContent = async (
 /**
  * List content pool items for a channel ordered by `createdAt` ascending,
  * enriched with title, duration, and source type. Returns `NotFoundError` if
- * the channel does not exist. Creator-owned channels only return that creator's
- * non-deleted content rows.
+ * the channel does not exist or has an empty creator scope. Soft-deleted
+ * content rows are excluded for all channels; creator-owned channels
+ * additionally restrict to that creator's own content rows.
  */
 export const listContent = async (
   channelId: string,
@@ -187,8 +188,7 @@ export const listContent = async (
 `;
 
   const contentOwnershipFilter = creatorScoped
-    ? sql`AND c.creator_id = ${scope.creatorId}
-      AND c.deleted_at IS NULL`
+    ? sql`AND c.creator_id = ${scope.creatorId}`
     : sql``;
 
   const rows = (await db.execute(sql`${playoutBranch}
@@ -208,6 +208,7 @@ export const listContent = async (
     JOIN content c ON c.id = cc.content_id
     WHERE cc.channel_id = ${channelId}
       AND cc.content_id IS NOT NULL
+      AND c.deleted_at IS NULL
       ${contentOwnershipFilter}
 
     ORDER BY "createdAt" ASC
@@ -278,8 +279,7 @@ export const searchAvailableContent = async (
 `;
 
   const contentOwnershipFilter = creatorScoped
-    ? sql`AND c.creator_id = ${scope.creatorId}
-      AND c.deleted_at IS NULL`
+    ? sql`AND c.creator_id = ${scope.creatorId}`
     : sql``;
 
   const rows = (await db.execute(sql`${playoutBranch}
@@ -294,6 +294,7 @@ export const searchAvailableContent = async (
     WHERE c.title ILIKE ${searchPattern}
       AND c.type = 'video'
       AND (c.processing_status = 'ready' OR c.processing_status IS NULL)
+      AND c.deleted_at IS NULL
       ${contentOwnershipFilter}
       AND c.id NOT IN (
         SELECT content_id FROM channel_content

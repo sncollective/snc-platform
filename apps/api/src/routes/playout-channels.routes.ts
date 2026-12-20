@@ -18,7 +18,11 @@ import { requireRole } from "../middleware/require-role.js";
 import { config } from "../config.js";
 import { db } from "../db/connection.js";
 import { channels } from "../db/schema/streaming.schema.js";
-import { deactivatePlayoutChannel, ensurePlayout } from "../services/channels.js";
+import {
+  deactivatePlayoutChannel,
+  ensurePlayout,
+  listActivePlayoutChannels,
+} from "../services/channels.js";
 import { regenerateAndRestart, waitForHealth } from "../services/liquidsoap-config.js";
 import { eventBus } from "../services/event-bus.js";
 import { setAiringSource } from "../services/playout-live-state.js";
@@ -62,6 +66,24 @@ const hasValidPlayoutCallbackSecret = (authorization: string | undefined): boole
 
   return constantTimeSecretEqual(authorization.slice(BEARER_PREFIX.length), expected);
 };
+
+// ── Active Playout Channels (admin) ──
+
+playoutChannelRoutes.get(
+  "/channels",
+  requireAuth,
+  requireRole("admin"),
+  describeRoute({
+    description: "List active playout channels directly from the database.",
+    tags: ["playout"],
+    responses: {
+      200: { description: "Active playout channels" },
+      401: { description: "Unauthorized" },
+      403: { description: "Forbidden" },
+    },
+  }),
+  async (c) => c.json({ channels: await listActivePlayoutChannels() }),
+);
 
 // ── Channel Creation (admin) ──
 

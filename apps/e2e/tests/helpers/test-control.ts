@@ -24,6 +24,26 @@ export type MayaProgrammingState = {
   playbackEngineSynced: boolean;
 };
 
+export type AdminPlayoutSeedOptions = {
+  fixtureId: string;
+  title?: string;
+  lastPlayedAtIso?: string;
+  playCount?: number;
+  createdAtIso?: string;
+};
+
+export type AdminPlayoutPoolState = {
+  channelId: string;
+  channelName: string;
+  playoutItemId: string;
+  poolRowId: string;
+  title: string;
+  fixtureId: string;
+  lastPlayedAt: string;
+  playCount: number;
+  createdChannel: boolean;
+};
+
 const DEFAULT_TEST_CONTROL_SECRET = "dev-e2e-test-control-secret-minimum-32-chars";
 const TEST_CONTROL_HEADERS = {
   "x-test-control-secret": process.env.TEST_CONTROL_SECRET ?? DEFAULT_TEST_CONTROL_SECRET,
@@ -34,11 +54,11 @@ const parseJson = async (response: Awaited<ReturnType<APIRequestContext["post"]>
   return text ? JSON.parse(text) : null;
 };
 
-const assertOk = async (
+const assertOk = async <T>(
   response: Awaited<ReturnType<APIRequestContext["post"]>>,
   action: string,
-): Promise<MayaProgrammingState> => {
-  if (response.ok()) return (await parseJson(response)) as MayaProgrammingState;
+): Promise<T> => {
+  if (response.ok()) return (await parseJson(response)) as T;
 
   throw new Error(
     `Test-control ${action} failed with ${response.status()}: ${await response.text()}`,
@@ -82,7 +102,7 @@ export const resetMayaProgramming = async (
     data: options,
     headers: TEST_CONTROL_HEADERS,
   });
-  return assertOk(response, "reset Maya programming");
+  return assertOk<MayaProgrammingState>(response, "reset Maya programming");
 };
 
 /** Reset Maya's programming state, then seed deterministic pool/queue rows as requested. */
@@ -94,5 +114,32 @@ export const seedMayaProgramming = async (
     data: options,
     headers: TEST_CONTROL_HEADERS,
   });
-  return assertOk(response, "seed Maya programming");
+  return assertOk<MayaProgrammingState>(response, "seed Maya programming");
+};
+
+/** Remove deterministic admin-playout fixture rows for a single fixtureId. */
+export const resetAdminPlayoutPool = async (
+  request: APIRequestContext,
+  options: Pick<AdminPlayoutSeedOptions, "fixtureId">,
+): Promise<{ fixtureId: string; reset: true }> => {
+  const response = await request.post("/api/test-control/admin-playout/reset", {
+    data: options,
+    headers: TEST_CONTROL_HEADERS,
+  });
+  return assertOk<{ fixtureId: string; reset: true }>(
+    response,
+    "reset admin playout pool",
+  );
+};
+
+/** Reset then seed a played platform-channel pool row (non-null last_played_at). */
+export const seedAdminPlayoutPool = async (
+  request: APIRequestContext,
+  options: AdminPlayoutSeedOptions,
+): Promise<AdminPlayoutPoolState> => {
+  const response = await request.post("/api/test-control/admin-playout/seed", {
+    data: options,
+    headers: TEST_CONTROL_HEADERS,
+  });
+  return assertOk<AdminPlayoutPoolState>(response, "seed admin playout pool");
 };

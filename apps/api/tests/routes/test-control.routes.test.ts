@@ -6,6 +6,8 @@ import { setupRouteTest } from "../helpers/route-test-factory.js";
 // ── Service Mocks ──
 
 const mockCleanupSoftLaunchE2eState = vi.fn();
+const mockResetAdminPlayoutPool = vi.fn();
+const mockSeedAdminPlayoutPool = vi.fn();
 
 // ── Test Context ──
 
@@ -26,7 +28,9 @@ const ctx = setupRouteTest({
     }));
     vi.doMock("../../src/services/test-control.js", () => ({
       cleanupSoftLaunchE2eState: mockCleanupSoftLaunchE2eState,
+      resetAdminPlayoutPool: mockResetAdminPlayoutPool,
       resetMayaCreatorProgramming: vi.fn(),
+      seedAdminPlayoutPool: mockSeedAdminPlayoutPool,
       seedMayaCreatorProgramming: vi.fn(),
     }));
   },
@@ -37,6 +41,24 @@ const ctx = setupRouteTest({
   beforeEach: () => {
     config.TEST_CONTROL_SECRET = SECRET;
     mockCleanupSoftLaunchE2eState.mockResolvedValue({ inquiriesDeleted: 0, usersDeleted: 0 });
+    mockResetAdminPlayoutPool.mockResolvedValue({
+      ok: true,
+      value: { fixtureId: "admin-playout-fixture", reset: true },
+    });
+    mockSeedAdminPlayoutPool.mockResolvedValue({
+      ok: true,
+      value: {
+        channelId: "ch-1",
+        channelName: "S/NC Classics",
+        playoutItemId: "e2e-tc-admin-playout-item-admin-playout-fixture",
+        poolRowId: "e2e-tc-admin-playout-pool-admin-playout-fixture",
+        title: "Played Track",
+        fixtureId: "admin-playout-fixture",
+        lastPlayedAt: "2026-01-15T11:30:00.000Z",
+        playCount: 2,
+        createdChannel: false,
+      },
+    });
   },
 });
 
@@ -120,5 +142,66 @@ describe("POST /api/test-control/soft-launch/cleanup", () => {
       },
     });
     expect(mockCleanupSoftLaunchE2eState).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/test-control/admin-playout/{seed,reset}", () => {
+  const postAdminPlayout = async (
+    action: "seed" | "reset",
+    body: unknown,
+    secret: string | null = SECRET,
+  ): Promise<Response> => {
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (secret !== null) headers.set("x-test-control-secret", secret);
+    return ctx.app.request(`/api/test-control/admin-playout/${action}`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+    });
+  };
+
+  it("seeds a played admin playout pool fixture with a valid secret", async () => {
+    const res = await postAdminPlayout("seed", {
+      fixtureId: "admin-playout-fixture",
+      title: "Played Track",
+      lastPlayedAtIso: "2026-01-15T11:30:00.000Z",
+      playCount: 2,
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toMatchObject({
+      channelName: "S/NC Classics",
+      fixtureId: "admin-playout-fixture",
+      lastPlayedAt: "2026-01-15T11:30:00.000Z",
+      playCount: 2,
+    });
+    expect(mockSeedAdminPlayoutPool).toHaveBeenCalledOnce();
+  });
+
+  it("resets an admin playout pool fixture with a valid secret", async () => {
+    const res = await postAdminPlayout("reset", {
+      fixtureId: "admin-playout-fixture",
+    });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      fixtureId: "admin-playout-fixture",
+      reset: true,
+    });
+    expect(mockResetAdminPlayoutPool).toHaveBeenCalledOnce();
+  });
+
+  it("rejects admin playout seed without a valid secret", async () => {
+    const res = await postAdminPlayout("seed", { fixtureId: "admin-playout-fixture" }, null);
+
+    expect(res.status).toBe(403);
+    expect(mockSeedAdminPlayoutPool).not.toHaveBeenCalled();
+  });
+
+  it("rejects admin playout seed with an invalid fixture payload", async () => {
+    const res = await postAdminPlayout("seed", { fixtureId: "x" });
+
+    expect(res.status).toBe(400);
+    expect(mockSeedAdminPlayoutPool).not.toHaveBeenCalled();
   });
 });
