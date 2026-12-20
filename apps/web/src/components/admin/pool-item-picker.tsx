@@ -11,6 +11,7 @@ import styles from "../../routes/admin/playout.module.css";
 
 export interface PoolItemPickerProps {
   readonly poolItems: readonly ChannelContent[];
+  readonly error?: string | null;
   readonly onSelect: (item: ChannelContent) => void;
   readonly onClose: () => void;
 }
@@ -25,6 +26,7 @@ export interface PoolItemPickerProps {
  */
 export function PoolItemPicker({
   poolItems,
+  error = null,
   onSelect,
   onClose,
 }: PoolItemPickerProps): React.ReactElement {
@@ -70,9 +72,11 @@ export function PoolItemPicker({
       <ul className={styles.searchPickerResults} {...listbox.getListboxProps()}>
         {filtered.length === 0 && (
           <li role="presentation" className={styles.emptyMessage} style={{ padding: "var(--space-sm) var(--space-md)", margin: 0 }}>
-            {poolItems.length === 0
-              ? <>No items in pool. Add content or playout items to the pool, then queue them here.</>
-              : "No matching items"}
+            {error
+              ? error
+              : poolItems.length === 0
+                ? <>No items in pool. Add content or playout items to the pool, then queue them here.</>
+                : "No matching items"}
           </li>
         )}
         {filtered.map((item, index) => (

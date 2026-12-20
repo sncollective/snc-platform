@@ -627,6 +627,71 @@ describe("EditorialSurface — pool request lifecycle", () => {
   });
 });
 
+describe("EditorialSurface — content pool fetch error handling", () => {
+  it("renders an explicit error alert instead of the empty-pool message when fetching pool fails", async () => {
+    mockFetchChannelQueue.mockResolvedValue(makeMockQueueStatus({ poolSize: 3 }));
+    mockFetchChannelContent.mockRejectedValue(new Error("Internal server error"));
+
+    renderSurface();
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Content Pool (3 items)" })).toBeInTheDocument();
+    });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Internal server error");
+    expect(screen.queryByText(/No content in pool/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the pool fetch error inside the '+ Add to Queue' picker instead of 'No items in pool'", async () => {
+    const user = userEvent.setup();
+    mockFetchChannelQueue.mockResolvedValue(makeMockQueueStatus({ poolSize: 3 }));
+    mockFetchChannelContent.mockRejectedValue(new Error("Pool service down"));
+
+    renderSurface();
+
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("button", { name: "+ Add to Queue" }));
+
+    const listbox = await screen.findByRole("listbox", { name: "Content pool results" });
+    expect(listbox).toHaveTextContent("Pool service down");
+    expect(listbox).not.toHaveTextContent(/No items in pool/i);
+  });
+
+  it("ignores a previous channel's rejected pool fetch after switching to a healthy channel", async () => {
+    let rejectFirst!: (reason: Error) => void;
+    const firstResponse = new Promise<{ items: ChannelContent[] }>((_resolve, reject) => {
+      rejectFirst = reject;
+    });
+    mockFetchChannelContent.mockImplementation((channelId: string) =>
+      channelId === "ch_playout_1"
+        ? firstResponse
+        : Promise.resolve({
+            items: [
+              makeMockChannelContent({
+                id: "cc_002",
+                channelId: "ch_playout_2",
+                title: "Healthy Channel Track",
+              }),
+            ],
+          }),
+    );
+
+    const view = renderSurface();
+    view.rerender(makeSurface({ channelId: "ch_playout_2" }));
+    await waitFor(() =>
+      expect(screen.getAllByText("Healthy Channel Track").length).toBeGreaterThan(0),
+    );
+
+    await act(async () => {
+      rejectFirst(new Error("Stale channel failure"));
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Healthy Channel Track").length).toBeGreaterThan(0);
+  });
+});
+
 describe("EditorialSurface — spine-driven refetch", () => {
   it("re-fetches the queue on a topic event (not waiting for the 3s poll)", async () => {
     renderSurface();

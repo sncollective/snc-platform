@@ -32,6 +32,11 @@ const POOL_INGEST_MAX_CONSECUTIVE_FAILURES = 3;
 
 type SearchPickerKind = "queue" | "pool";
 
+type PoolState =
+  | { readonly status: "loading"; readonly channelId: string }
+  | { readonly status: "loaded"; readonly channelId: string; readonly items: ChannelContent[] }
+  | { readonly status: "error"; readonly channelId: string; readonly message: string };
+
 /** Default staleness threshold: ~2× the spine's 25s heartbeat — a missed window. */
 const STALE_THRESHOLD_MS = 50_000;
 
@@ -189,7 +194,16 @@ export function EditorialSurface({
     lastUpdatedAt !== null &&
     (spineStatus !== "open" || Date.now() - lastUpdatedAt > STALE_THRESHOLD_MS);
 
-  const [poolItems, setPoolItems] = useState<ChannelContent[]>([]);
+  const [poolState, setPoolState] = useState<PoolState>({
+    status: "loading",
+    channelId,
+  });
+  const currentPool: PoolState =
+    poolState.channelId === channelId
+      ? poolState
+      : { status: "loading", channelId };
+  const poolItems = currentPool.status === "loaded" ? currentPool.items : [];
+  const poolError = currentPool.status === "error" ? currentPool.message : null;
   const [poolPollRevision, setPoolPollRevision] = useState(0);
   const [showAddForm, setShowAddForm] = useState(false);
   const [showSearchPicker, setShowSearchPicker] = useState<SearchPickerKind | null>(null);
@@ -237,15 +251,25 @@ export function EditorialSurface({
   const [skipError, setSkipError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  // Fetch content pool when the channel changes. A slower response from the previous
-  // channel must not replace the newly selected channel's pool.
+  // Fetch content pool when the channel changes. A slower response or failure
+  // from the previous channel must not replace the newly selected channel's pool.
   useEffect(() => {
     let active = true;
-    fetchChannelContent(channelId)
-      .then((data) => {
-        if (active) setPoolItems(data.items);
-      })
-      .catch(() => {});
+    const loadPool = async (): Promise<void> => {
+      try {
+        const data = await fetchChannelContent(channelId);
+        if (!active) return;
+        setPoolState({ status: "loaded", channelId, items: data.items });
+      } catch (e) {
+        if (!active) return;
+        setPoolState({
+          status: "error",
+          channelId,
+          message: e instanceof Error ? e.message : "Failed to load content pool",
+        });
+      }
+    };
+    void loadPool();
     return () => {
       active = false;
     };
@@ -270,7 +294,7 @@ export function EditorialSurface({
         const data = await fetchChannelContent(channelId);
         if (!active) return;
         consecutiveFailures = 0;
-        setPoolItems(data.items);
+        setPoolState({ status: "loaded", channelId, items: data.items });
         const ingestInProgress = data.items.some(
           (item) =>
             item.processingStatus === "pending" ||
@@ -343,7 +367,7 @@ export function EditorialSurface({
       }
       // Refresh pool
       const data = await fetchChannelContent(channelId);
-      setPoolItems(data.items);
+      setPoolState({ status: "loaded", channelId, items: data.items });
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Failed to assign content");
     }
@@ -357,7 +381,15 @@ export function EditorialSurface({
       } else if (item.contentId !== null) {
         await removeChannelContent(channelId, undefined, [item.contentId]);
       }
-      setPoolItems((prev) => prev.filter((p) => p.id !== item.id));
+      setPoolState((prev) =>
+        prev.channelId === channelId && prev.status === "loaded"
+          ? {
+              status: "loaded",
+              channelId,
+              items: prev.items.filter((p) => p.id !== item.id),
+            }
+          : prev,
+      );
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Failed to remove content");
     }
@@ -370,7 +402,7 @@ export function EditorialSurface({
       await retryPlayoutIngest(item.playoutItemId);
       // Refresh the pool to reflect the new processingStatus
       const data = await fetchChannelContent(channelId);
-      setPoolItems(data.items);
+      setPoolState({ status: "loaded", channelId, items: data.items });
     } catch (e) {
       setActionError(e instanceof Error ? e.message : "Failed to retry ingest");
     }
@@ -470,6 +502,7 @@ export function EditorialSurface({
             {showSearchPicker === "queue" && (
               <PoolItemPicker
                 poolItems={poolItems}
+                error={poolError}
                 onSelect={(item) => void handlePlayNext(item)}
                 onClose={closeSearchPicker}
               />
@@ -538,21 +571,38 @@ export function EditorialSurface({
           <AddContentForm
             channelId={channelId}
             onAdded={() => {
-              fetchChannelContent(channelId)
-                .then((data) => setPoolItems(data.items))
-                .catch(() => {});
               setShowAddForm(false);
+              void (async () => {
+                try {
+                  const data = await fetchChannelContent(channelId);
+                  setPoolState((prev) =>
+                    prev.channelId === channelId
+                      ? { status: "loaded", channelId, items: data.items }
+                      : prev,
+                  );
+                } catch {
+                  // Retain the last fetched pool (or existing error) on a transient post-add refresh failure.
+                }
+              })();
             }}
             onUploadComplete={handleUploadComplete}
             onCancel={() => setShowAddForm(false)}
           />
         )}
 
-        <ContentPoolTable
-          items={poolItems}
-          onRemove={(item) => void handleRemovePoolItem(item)}
-          onRetry={(item) => void handleRetryPoolItem(item)}
-        />
+        {currentPool.status === "error" ? (
+          <div className={errorStyles.error} role="alert">
+            {currentPool.message}
+          </div>
+        ) : currentPool.status === "loading" ? (
+          <p className={listingStyles.status}>Loading…</p>
+        ) : (
+          <ContentPoolTable
+            items={currentPool.items}
+            onRemove={(item) => void handleRemovePoolItem(item)}
+            onRetry={(item) => void handleRetryPoolItem(item)}
+          />
+        )}
       </section>
     </>
   );
