@@ -165,53 +165,66 @@ jobs:
         env:
           DEPLOY_SHA: ${{ github.sha }}
           DEPLOY_REF: ${{ github.ref }}
+          APP_DIR: ${{ vars.PROD_APP_DIR || '/opt/snc/platform' }}
           SSH_PRIVATE_KEY: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
           DEPLOY_HOST: ${{ secrets.PROD_DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.PROD_DEPLOY_USER || 'snc' }}
-          SEAFILE_OIDC_CLIENT_ID: ${{ secrets.SEAFILE_OIDC_CLIENT_ID }}
-          SEAFILE_OIDC_CLIENT_SECRET: ${{ secrets.SEAFILE_OIDC_CLIENT_SECRET }}
-          S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
-          S3_REGION: ${{ secrets.S3_REGION }}
-          S3_BUCKET: ${{ secrets.S3_BUCKET }}
-          S3_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
-          S3_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           CORS_ORIGIN: ${{ secrets.PROD_CORS_ORIGIN }}
           BETTER_AUTH_URL: ${{ secrets.PROD_BETTER_AUTH_URL }}
-          GARAGE_ADMIN_TOKEN: ${{ secrets.GARAGE_ADMIN_TOKEN }}
-          GARAGE_IMGPROXY_ACCESS_KEY: ${{ secrets.GARAGE_IMGPROXY_ACCESS_KEY }}
-          GARAGE_IMGPROXY_SECRET_KEY: ${{ secrets.GARAGE_IMGPROXY_SECRET_KEY }}
-          IMGPROXY_URL: ${{ secrets.IMGPROXY_URL }}
-          IMGPROXY_KEY: ${{ secrets.IMGPROXY_KEY }}
-          IMGPROXY_SALT: ${{ secrets.IMGPROXY_SALT }}
-          SRS_API_URL: ${{ secrets.SRS_API_URL }}
-          SRS_HLS_URL: ${{ secrets.SRS_HLS_URL }}
-          SRS_CALLBACK_SECRET: ${{ secrets.SRS_CALLBACK_SECRET }}
-          PLAYOUT_STREAM_KEY: ${{ secrets.PLAYOUT_STREAM_KEY }}
-          PLAYOUT_CALLBACK_SECRET: ${{ secrets.PLAYOUT_CALLBACK_SECRET }}
-          SIMULCAST_ENCRYPTION_KEY: ${{ secrets.SIMULCAST_ENCRYPTION_KEY }}
-          BANDSINTOWN_APP_ID: ${{ secrets.BANDSINTOWN_APP_ID }}
-          BANDSINTOWN_ENCRYPTION_KEY: ${{ secrets.BANDSINTOWN_ENCRYPTION_KEY }}
-          TUSD_HOOK_SECRET: ${{ secrets.TUSD_HOOK_SECRET }}
-          LIQUIDSOAP_API_URL: ${{ secrets.LIQUIDSOAP_API_URL }}
-          LIQUIDSOAP_RTMP_URL: ${{ secrets.LIQUIDSOAP_RTMP_URL }}
-          SMTP_HOST: ${{ secrets.SMTP_HOST }}
-          SMTP_PORT: ${{ secrets.SMTP_PORT }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
-          STUDIO_INQUIRY_EMAIL: ${{ secrets.STUDIO_INQUIRY_EMAIL }}
-          STUDIO_FREE_DEMO_ENABLED: ${{ vars.STUDIO_FREE_DEMO_ENABLED || 'true' }}
-          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
-          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-          APPLE_CLIENT_ID: ${{ secrets.APPLE_CLIENT_ID }}
-          APPLE_CLIENT_SECRET: ${{ secrets.APPLE_CLIENT_SECRET }}
-          TWITCH_CLIENT_ID: ${{ secrets.TWITCH_CLIENT_ID }}
-          TWITCH_CLIENT_SECRET: ${{ secrets.TWITCH_CLIENT_SECRET }}
-          MASTODON_REDIRECT_URI: ${{ secrets.MASTODON_REDIRECT_URI }}
-          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
+          # Environment-specific override (`PROD_<KEY>`) falls back to shared `<KEY>`.
+          SEAFILE_OIDC_CLIENT_ID: ${{ secrets.PROD_SEAFILE_OIDC_CLIENT_ID || secrets.SEAFILE_OIDC_CLIENT_ID }}
+          SEAFILE_OIDC_CLIENT_SECRET: ${{ secrets.PROD_SEAFILE_OIDC_CLIENT_SECRET || secrets.SEAFILE_OIDC_CLIENT_SECRET }}
+          S3_ENDPOINT: ${{ secrets.PROD_S3_ENDPOINT || secrets.S3_ENDPOINT }}
+          S3_REGION: ${{ secrets.PROD_S3_REGION || secrets.S3_REGION }}
+          S3_BUCKET: ${{ secrets.PROD_S3_BUCKET || secrets.S3_BUCKET }}
+          S3_ACCESS_KEY_ID: ${{ secrets.PROD_S3_ACCESS_KEY_ID || secrets.S3_ACCESS_KEY_ID }}
+          S3_SECRET_ACCESS_KEY: ${{ secrets.PROD_S3_SECRET_ACCESS_KEY || secrets.S3_SECRET_ACCESS_KEY }}
+          GARAGE_ADMIN_TOKEN: ${{ secrets.PROD_GARAGE_ADMIN_TOKEN || secrets.GARAGE_ADMIN_TOKEN }}
+          GARAGE_IMGPROXY_ACCESS_KEY: ${{ secrets.PROD_GARAGE_IMGPROXY_ACCESS_KEY || secrets.GARAGE_IMGPROXY_ACCESS_KEY }}
+          GARAGE_IMGPROXY_SECRET_KEY: ${{ secrets.PROD_GARAGE_IMGPROXY_SECRET_KEY || secrets.GARAGE_IMGPROXY_SECRET_KEY }}
+          IMGPROXY_URL: ${{ secrets.PROD_IMGPROXY_URL || secrets.IMGPROXY_URL }}
+          IMGPROXY_KEY: ${{ secrets.PROD_IMGPROXY_KEY || secrets.IMGPROXY_KEY }}
+          IMGPROXY_SALT: ${{ secrets.PROD_IMGPROXY_SALT || secrets.IMGPROXY_SALT }}
+          SRS_API_URL: ${{ secrets.PROD_SRS_API_URL || secrets.SRS_API_URL }}
+          SRS_HLS_URL: ${{ secrets.PROD_SRS_HLS_URL || secrets.SRS_HLS_URL }}
+          SRS_CALLBACK_SECRET: ${{ secrets.PROD_SRS_CALLBACK_SECRET || secrets.SRS_CALLBACK_SECRET }}
+          PLAYOUT_STREAM_KEY: ${{ secrets.PROD_PLAYOUT_STREAM_KEY || secrets.PLAYOUT_STREAM_KEY }}
+          PLAYOUT_CALLBACK_SECRET: ${{ secrets.PROD_PLAYOUT_CALLBACK_SECRET || secrets.PLAYOUT_CALLBACK_SECRET }}
+          SIMULCAST_ENCRYPTION_KEY: ${{ secrets.PROD_SIMULCAST_ENCRYPTION_KEY || secrets.SIMULCAST_ENCRYPTION_KEY }}
+          BANDSINTOWN_APP_ID: ${{ secrets.PROD_BANDSINTOWN_APP_ID || secrets.BANDSINTOWN_APP_ID }}
+          BANDSINTOWN_ENCRYPTION_KEY: ${{ secrets.PROD_BANDSINTOWN_ENCRYPTION_KEY || secrets.BANDSINTOWN_ENCRYPTION_KEY }}
+          TUSD_HOOK_SECRET: ${{ secrets.PROD_TUSD_HOOK_SECRET || secrets.TUSD_HOOK_SECRET }}
+          LIQUIDSOAP_API_URL: ${{ secrets.PROD_LIQUIDSOAP_API_URL || secrets.LIQUIDSOAP_API_URL }}
+          LIQUIDSOAP_RTMP_URL: ${{ secrets.PROD_LIQUIDSOAP_RTMP_URL || secrets.LIQUIDSOAP_RTMP_URL }}
+          PHOTO_WORKER_URL: ${{ secrets.PROD_PHOTO_WORKER_URL || secrets.PHOTO_WORKER_URL }}
+          PHOTO_WORKER_SECRET: ${{ secrets.PROD_PHOTO_WORKER_SECRET || secrets.PHOTO_WORKER_SECRET }}
+          PHOTO_WORKER_ALLOW_INSECURE_HTTP: ${{ vars.PROD_PHOTO_WORKER_ALLOW_INSECURE_HTTP || vars.PHOTO_WORKER_ALLOW_INSECURE_HTTP }}
+          SMTP_HOST: ${{ secrets.PROD_SMTP_HOST || secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.PROD_SMTP_PORT || secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.PROD_SMTP_USER || secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.PROD_SMTP_PASS || secrets.SMTP_PASS }}
+          EMAIL_FROM: ${{ secrets.PROD_EMAIL_FROM || secrets.EMAIL_FROM }}
+          STUDIO_INQUIRY_EMAIL: ${{ secrets.PROD_STUDIO_INQUIRY_EMAIL || secrets.STUDIO_INQUIRY_EMAIL }}
+          STUDIO_FREE_DEMO_ENABLED: ${{ vars.PROD_STUDIO_FREE_DEMO_ENABLED || vars.STUDIO_FREE_DEMO_ENABLED || 'true' }}
+          GOOGLE_CLIENT_ID: ${{ secrets.PROD_GOOGLE_CLIENT_ID || secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.PROD_GOOGLE_CLIENT_SECRET || secrets.GOOGLE_CLIENT_SECRET }}
+          APPLE_CLIENT_ID: ${{ secrets.PROD_APPLE_CLIENT_ID || secrets.APPLE_CLIENT_ID }}
+          APPLE_CLIENT_SECRET: ${{ secrets.PROD_APPLE_CLIENT_SECRET || secrets.APPLE_CLIENT_SECRET }}
+          TWITCH_CLIENT_ID: ${{ secrets.PROD_TWITCH_CLIENT_ID || secrets.TWITCH_CLIENT_ID }}
+          TWITCH_CLIENT_SECRET: ${{ secrets.PROD_TWITCH_CLIENT_SECRET || secrets.TWITCH_CLIENT_SECRET }}
+          MASTODON_REDIRECT_URI: ${{ secrets.PROD_MASTODON_REDIRECT_URI || secrets.MASTODON_REDIRECT_URI }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.PROD_YOUTUBE_CLIENT_ID || secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.PROD_YOUTUBE_CLIENT_SECRET || secrets.YOUTUBE_CLIENT_SECRET }}
+          STRIPE_SECRET_KEY: ${{ secrets.PROD_STRIPE_SECRET_KEY || secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET: ${{ secrets.PROD_STRIPE_WEBHOOK_SECRET || secrets.STRIPE_WEBHOOK_SECRET }}
+          SHOPIFY_STORE_DOMAIN: ${{ secrets.PROD_SHOPIFY_STORE_DOMAIN || secrets.SHOPIFY_STORE_DOMAIN }}
+          SHOPIFY_STOREFRONT_TOKEN: ${{ secrets.PROD_SHOPIFY_STOREFRONT_TOKEN || secrets.SHOPIFY_STOREFRONT_TOKEN }}
+          # Soft-launch feature flags default OFF in production unless explicitly enabled via vars.
+          FEATURE_SUBSCRIPTION: ${{ vars.PROD_FEATURE_SUBSCRIPTION || 'false' }}
+          FEATURE_MERCH: ${{ vars.PROD_FEATURE_MERCH || 'false' }}
+          FEATURE_BOOKING: ${{ vars.PROD_FEATURE_BOOKING || 'false' }}
+          FEATURE_EMISSIONS: ${{ vars.PROD_FEATURE_EMISSIONS || 'false' }}
+          FEATURE_FEDERATION: ${{ vars.PROD_FEATURE_FEDERATION || 'false' }}
         run: |
           set -euo pipefail
 
@@ -248,6 +261,8 @@ jobs:
           set_env_line S3_SECRET_ACCESS_KEY "$S3_SECRET_ACCESS_KEY"
           set_env_line CORS_ORIGIN "$CORS_ORIGIN"
           set_env_line BETTER_AUTH_URL "$BETTER_AUTH_URL"
+          set_env_line VITE_SITE_URL "$BETTER_AUTH_URL"
+          set_env_line VITE_DEMO_MODE "false"
           set_env_line GARAGE_ADMIN_TOKEN "$GARAGE_ADMIN_TOKEN"
           set_env_line GARAGE_IMGPROXY_ACCESS_KEY "$GARAGE_IMGPROXY_ACCESS_KEY"
           set_env_line GARAGE_IMGPROXY_SECRET_KEY "$GARAGE_IMGPROXY_SECRET_KEY"
@@ -265,6 +280,9 @@ jobs:
           set_env_line TUSD_HOOK_SECRET "$TUSD_HOOK_SECRET"
           set_env_line LIQUIDSOAP_API_URL "$LIQUIDSOAP_API_URL"
           set_env_line LIQUIDSOAP_RTMP_URL "$LIQUIDSOAP_RTMP_URL"
+          set_env_line PHOTO_WORKER_URL "$PHOTO_WORKER_URL"
+          set_env_line PHOTO_WORKER_SECRET "$PHOTO_WORKER_SECRET"
+          set_env_line PHOTO_WORKER_ALLOW_INSECURE_HTTP "$PHOTO_WORKER_ALLOW_INSECURE_HTTP"
           set_env_line SMTP_HOST "$SMTP_HOST"
           set_env_line SMTP_PORT "$SMTP_PORT"
           set_env_line SMTP_USER "$SMTP_USER"
@@ -274,15 +292,32 @@ jobs:
           set_env_line STUDIO_FREE_DEMO_ENABLED "$STUDIO_FREE_DEMO_ENABLED"
           set_env_line GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID"
           set_env_line GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET"
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then set_env_line VITE_SOCIAL_GOOGLE "true"; fi
           set_env_line APPLE_CLIENT_ID "$APPLE_CLIENT_ID"
           set_env_line APPLE_CLIENT_SECRET "$APPLE_CLIENT_SECRET"
+          if [ -n "$APPLE_CLIENT_ID" ]; then set_env_line VITE_SOCIAL_APPLE "true"; fi
           set_env_line TWITCH_CLIENT_ID "$TWITCH_CLIENT_ID"
           set_env_line TWITCH_CLIENT_SECRET "$TWITCH_CLIENT_SECRET"
+          if [ -n "$TWITCH_CLIENT_ID" ]; then set_env_line VITE_SOCIAL_TWITCH "true"; fi
           set_env_line MASTODON_REDIRECT_URI "$MASTODON_REDIRECT_URI"
+          if [ -n "$MASTODON_REDIRECT_URI" ]; then set_env_line VITE_SOCIAL_MASTODON "true"; fi
           set_env_line YOUTUBE_CLIENT_ID "$YOUTUBE_CLIENT_ID"
           set_env_line YOUTUBE_CLIENT_SECRET "$YOUTUBE_CLIENT_SECRET"
           set_env_line STRIPE_SECRET_KEY "$STRIPE_SECRET_KEY"
           set_env_line STRIPE_WEBHOOK_SECRET "$STRIPE_WEBHOOK_SECRET"
+          set_env_line SHOPIFY_STORE_DOMAIN "$SHOPIFY_STORE_DOMAIN"
+          set_env_line SHOPIFY_STOREFRONT_TOKEN "$SHOPIFY_STOREFRONT_TOKEN"
+          # Explicit soft-launch feature flags (prevent config.ts true defaults on fresh hosts)
+          set_env_line FEATURE_SUBSCRIPTION "$FEATURE_SUBSCRIPTION"
+          set_env_line FEATURE_MERCH "$FEATURE_MERCH"
+          set_env_line FEATURE_BOOKING "$FEATURE_BOOKING"
+          set_env_line FEATURE_EMISSIONS "$FEATURE_EMISSIONS"
+          set_env_line FEATURE_FEDERATION "$FEATURE_FEDERATION"
+          set_env_line VITE_FEATURE_SUBSCRIPTION "$FEATURE_SUBSCRIPTION"
+          set_env_line VITE_FEATURE_MERCH "$FEATURE_MERCH"
+          set_env_line VITE_FEATURE_BOOKING "$FEATURE_BOOKING"
+          set_env_line VITE_FEATURE_EMISSIONS "$FEATURE_EMISSIONS"
+          set_env_line VITE_FEATURE_FEDERATION "$FEATURE_FEDERATION"
           echo "::endgroup::"
 
           # ── Copy patch to remote (single file — no heredoc quoting games) ──
@@ -298,10 +333,11 @@ jobs:
           echo "Deploying ${DEPLOY_REF} at exact tested commit ${DEPLOY_SHA}"
 
           # ── Remote deploy — quoted heredoc so no local expansion ──
-          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$DEPLOY_SHA" <<'DEPLOY'
+          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$DEPLOY_SHA" "$APP_DIR" <<'DEPLOY'
           set -euo pipefail
           DEPLOY_SHA="$1"
-          cd /opt/snc/platform
+          APP_DIR="$2"
+          cd "$APP_DIR"
 
           # Merge env patch into .env (remove any existing matching KEY= lines, then append)
           echo "::group::Merge env patch"
