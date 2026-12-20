@@ -11,6 +11,8 @@ import { projects } from "../../src/db/schema/project.schema.js";
 import { userRoles, users } from "../../src/db/schema/user.schema.js";
 import { rootLogger } from "../../src/logging/logger.js";
 import { errorHandler } from "../../src/middleware/error-handler.js";
+import { calendarRoutes } from "../../src/routes/calendar.routes.js";
+import { creatorEventRoutes } from "../../src/routes/creator-events.routes.js";
 import { projectRoutes } from "../../src/routes/project.routes.js";
 
 // Project authorization against real PostgreSQL: governance projects stay with the
@@ -336,6 +338,8 @@ const signInAs = (userId: string | null): void => {
 
 const app = new Hono();
 app.onError(errorHandler);
+app.route("/api/calendar", calendarRoutes);
+app.route("/api/creators", creatorEventRoutes);
 app.route("/api/projects", projectRoutes);
 
 const withJson = (method: string, body: unknown): RequestInit => ({
@@ -504,6 +508,17 @@ beforeEach(() => {
 
 afterEach(async () => {
   // Rows created through the API or for a mutation test live for one test only.
+  const eventRows = await db
+    .select({ id: calendarEvents.id })
+    .from(calendarEvents)
+    .where(inArray(calendarEvents.createdBy, USER_IDS));
+  const mutableEventIds = eventRows
+    .map((row) => row.id)
+    .filter((id) => !EVENT_IDS.includes(id));
+  if (mutableEventIds.length > 0) {
+    await db.delete(calendarEvents).where(inArray(calendarEvents.id, mutableEventIds));
+  }
+
   const rows = await db
     .select({ id: projects.id })
     .from(projects)
@@ -514,6 +529,7 @@ afterEach(async () => {
 
 afterAll(async () => {
   await db.delete(calendarEvents).where(inArray(calendarEvents.id, EVENT_IDS));
+  await db.delete(calendarEvents).where(inArray(calendarEvents.createdBy, USER_IDS));
   await db.delete(projects).where(inArray(projects.createdBy, USER_IDS));
   // Member rows cascade from the profile; roles cascade from the user.
   await db.delete(creatorProfiles).where(inArray(creatorProfiles.id, [CREATOR_A_ID, CREATOR_B_ID]));
@@ -839,5 +855,76 @@ describe("project routes (real DB)", () => {
       );
       expect(body.items.map((item) => item.id)).not.toContain(pastEventId);
     });
+
+    it.each([CALLERS.ownerA, CALLERS.editorA])(
+      "lets $label create and complete a creator project task via the creator-scoped route while org calendar complete rejects them with 403",
+      async (caller) => {
+        signInAs(caller.userId);
+        const projectId = await mutableProject(CREATOR_A_ID);
+
+        const created = await app.request(
+          `/api/creators/${CREATOR_A_ID}/events`,
+          withJson("POST", {
+            title: `Creator task ${RUN_SUFFIX}`,
+            startAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+            eventType: "task",
+            projectId,
+          }),
+        );
+        expect(created.status).toBe(201);
+        const { event } = (await created.json()) as {
+          event: { id: string; completedAt: string | null };
+        };
+        expect(event.completedAt).toBeNull();
+
+        // Org-scoped completion requires the stakeholder role, which this creator member lacks.
+        const orgToggle = await app.request(
+          `/api/calendar/events/${event.id}/complete`,
+          { method: "PATCH" },
+        );
+        expect(orgToggle.status).toBe(403);
+
+        // Creator-scoped completion authorizes via manageScheduling and persists completion.
+        const creatorComplete = await app.request(
+          `/api/creators/${CREATOR_A_ID}/events/${event.id}/complete`,
+          { method: "PATCH" },
+        );
+        expect(creatorComplete.status).toBe(200);
+        const completedBody = (await creatorComplete.json()) as {
+          event: { id: string; completedAt: string | null };
+        };
+        expect(completedBody.event.completedAt).not.toBeNull();
+
+        // Toggling again returns completedAt to null.
+        const creatorReopen = await app.request(
+          `/api/creators/${CREATOR_A_ID}/events/${event.id}/complete`,
+          { method: "PATCH" },
+        );
+        expect(creatorReopen.status).toBe(200);
+        const reopenedBody = (await creatorReopen.json()) as {
+          event: { id: string; completedAt: string | null };
+        };
+        expect(reopenedBody.event.completedAt).toBeNull();
+      },
+    );
+
+    it.each([CALLERS.viewerA, CALLERS.outsider, CALLERS.ownerB, CALLERS.stakeholder])(
+      "refuses $label creator-scoped task completion with 403 without mutating the task",
+      async (caller) => {
+        signInAs(caller.userId);
+
+        const res = await app.request(
+          `/api/creators/${CREATOR_A_ID}/events/${openTaskId}/complete`,
+          { method: "PATCH" },
+        );
+        expect(res.status).toBe(403);
+
+        const [row] = await db
+          .select({ completedAt: calendarEvents.completedAt })
+          .from(calendarEvents)
+          .where(eq(calendarEvents.id, openTaskId));
+        expect(row?.completedAt).toBeNull();
+      },
+    );
   });
 });

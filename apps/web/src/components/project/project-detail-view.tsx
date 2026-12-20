@@ -6,7 +6,7 @@ import type { CalendarEvent, Project } from "@snc/shared";
 
 import { EventCard } from "../calendar/event-card.js";
 import { EventForm } from "../calendar/event-form.js";
-import { toggleEventComplete } from "../../lib/calendar.js";
+import { toggleCreatorEventComplete, toggleEventComplete } from "../../lib/calendar.js";
 import { deleteProject, updateProject } from "../../lib/project.js";
 import listingStyles from "../../styles/listing-page.module.css";
 import styles from "./project-detail-view.module.css";
@@ -58,7 +58,9 @@ export function ProjectDetailView({
   const handleToggleComplete = async (id: string) => {
     setError(null);
     try {
-      const updated = await toggleEventComplete(id);
+      const updated = project.creatorId
+        ? await toggleCreatorEventComplete(project.creatorId, id)
+        : await toggleEventComplete(id);
       setEvents((prev) => prev.map((e) => (e.id === id ? updated : e)));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to update task");
