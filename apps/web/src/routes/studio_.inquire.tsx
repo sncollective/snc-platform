@@ -17,8 +17,9 @@ export const Route = createFileRoute("/studio_/inquire")({
     }
   },
   head: () => {
-    const siteUrl = import.meta.env.VITE_SITE_URL ?? "https://s-nc.org";
+    const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/+$/, "");
     const canonicalUrl = `${siteUrl}/studio/inquire`;
+    const studioOgImage = `${siteUrl}/og/studio.png`;
     return {
       meta: [
         { title: COPY.page.title },
@@ -27,9 +28,11 @@ export const Route = createFileRoute("/studio_/inquire")({
         { property: "og:description", content: COPY.page.description },
         { property: "og:type", content: "website" },
         { property: "og:url", content: canonicalUrl },
-        { name: "twitter:card", content: "summary" },
+        { property: "og:image", content: studioOgImage },
+        { name: "twitter:card", content: "summary_large_image" },
         { name: "twitter:title", content: COPY.page.title },
         { name: "twitter:description", content: COPY.page.description },
+        { name: "twitter:image", content: studioOgImage },
       ],
       links: [{ rel: "canonical", href: canonicalUrl }],
     };

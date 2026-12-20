@@ -90,6 +90,8 @@ export const Route = createFileRoute("/live")({
       firstHlsUrl !== null
         ? [{ rel: "dns-prefetch", href: new URL(firstHlsUrl).origin }]
         : [];
+    const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/+$/, "");
+    const liveOgImage = `${siteUrl}/og/live.png`;
     return {
       meta: [
         { title: "Live — S/NC" },
@@ -97,6 +99,10 @@ export const Route = createFileRoute("/live")({
         { property: "og:title", content: "Live — S/NC" },
         { property: "og:description", content: "Watch live streams from S/NC creators." },
         { property: "og:type", content: "website" },
+        { property: "og:image", content: liveOgImage },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: "Live — S/NC" },
+        { name: "twitter:image", content: liveOgImage },
       ],
       links: [{ rel: "canonical", href: "https://s-nc.org/live" }, ...dnsPrefetchLinks],
     };

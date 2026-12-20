@@ -66,20 +66,6 @@ export const Route = createRootRoute({
       { rel: "icon", href: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
       {
         rel: "icon",
-        href: "/favicon-16-light.png",
-        type: "image/png",
-        sizes: "16x16",
-        media: "(prefers-color-scheme: light)",
-      },
-      {
-        rel: "icon",
-        href: "/favicon-16-dark.png",
-        type: "image/png",
-        sizes: "16x16",
-        media: "(prefers-color-scheme: dark)",
-      },
-      {
-        rel: "icon",
         href: "/favicon-32-light.png",
         type: "image/png",
         sizes: "32x32",
@@ -90,6 +76,20 @@ export const Route = createRootRoute({
         href: "/favicon-32-dark.png",
         type: "image/png",
         sizes: "32x32",
+        media: "(prefers-color-scheme: dark)",
+      },
+      {
+        rel: "icon",
+        href: "/favicon-16-light.png",
+        type: "image/png",
+        sizes: "16x16",
+        media: "(prefers-color-scheme: light)",
+      },
+      {
+        rel: "icon",
+        href: "/favicon-16-dark.png",
+        type: "image/png",
+        sizes: "16x16",
         media: "(prefers-color-scheme: dark)",
       },
       {

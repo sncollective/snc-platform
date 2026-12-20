@@ -12,16 +12,24 @@ import { STUDIO_INQUIRY_COPY } from "../components/studio/studio-inquiry-copy.js
 import styles from "./studio.module.css";
 
 export const Route = createFileRoute("/studio")({
-  head: () => ({
-    meta: [
-      { title: "Studio — S/NC" },
-      { name: "description", content: "Book recording sessions at the S/NC studio." },
-      { property: "og:title", content: "Studio — S/NC" },
-      { property: "og:description", content: "Book recording sessions at the S/NC studio." },
-      { property: "og:type", content: "website" },
-    ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/studio" }],
-  }),
+  head: () => {
+    const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/+$/, "");
+    const studioOgImage = `${siteUrl}/og/studio.png`;
+    return {
+      meta: [
+        { title: "Studio - S/NC" },
+        { name: "description", content: "Recording, mixing, mastering, audio & video production, and live field recording at S/NC Studio." },
+        { property: "og:title", content: "S/NC Studio" },
+        { property: "og:description", content: "Recording, mixing, mastering, audio & video production, and live field recording at S/NC Studio." },
+        { property: "og:type", content: "website" },
+        { property: "og:image", content: studioOgImage },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: "S/NC Studio" },
+        { name: "twitter:image", content: studioOgImage },
+      ],
+      links: [{ rel: "canonical", href: "https://s-nc.org/studio" }],
+    };
+  },
   component: StudioPage,
 });
 

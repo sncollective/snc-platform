@@ -43,9 +43,10 @@ export const Route = createFileRoute("/creators/$creatorId/press/releases/$relea
       ? `${siteUrl}/creators/${canonicalSlug}/press/releases/${encodeURIComponent(release.slug)}`
       : `${siteUrl}/creators/press/releases/${encodeURIComponent(release.slug)}`;
     const description = `${release.title} — one-sheet for ${displayName}.`;
+    const ogFallback = `${(siteUrl || "https://s-nc.org").replace(/\/+$/, "")}/og/press.png`;
     const imageUrl = press?.content.photos[0]
       ? `${siteUrl}/api/creators/${encodeURIComponent(press.creator.id)}/press/photos/0`
-      : null;
+      : ogFallback;
 
     return {
       meta: [
@@ -55,11 +56,11 @@ export const Route = createFileRoute("/creators/$creatorId/press/releases/$relea
         { property: "og:description", content: description },
         { property: "og:type", content: "music.song" },
         { property: "og:url", content: canonicalUrl },
-        ...(imageUrl ? [{ property: "og:image", content: imageUrl }] : []),
-        { name: "twitter:card", content: imageUrl ? "summary_large_image" : "summary" },
+        { property: "og:image", content: imageUrl },
+        { name: "twitter:card", content: "summary_large_image" },
         { name: "twitter:title", content: `${release.title} — ${displayName}` },
         { name: "twitter:description", content: description },
-        ...(imageUrl ? [{ name: "twitter:image", content: imageUrl }] : []),
+        { name: "twitter:image", content: imageUrl },
       ],
       links: [{ rel: "canonical", href: canonicalUrl }],
     };

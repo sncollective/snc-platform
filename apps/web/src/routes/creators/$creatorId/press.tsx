@@ -34,7 +34,8 @@ export const Route = createFileRoute("/creators/$creatorId/press")({
     const canonicalUrl = `${siteUrl}/creators/${canonicalSlug}/press`;
     const description = content.shortBio ?? `Press kit for ${creator.displayName}.`;
     const deliveredImage = content.banner ?? content.aboutPhoto ?? content.gallery[0] ?? null;
-    const imageUrl = deliveredImage ? absoluteImageUrl(deliveredImage.src, siteUrl) : null;
+    const ogFallback = `${(siteUrl || "https://s-nc.org").replace(/\/+$/, "")}/og/press.png`;
+    const imageUrl = deliveredImage ? absoluteImageUrl(deliveredImage.src, siteUrl) : ogFallback;
 
     return {
       meta: [
@@ -44,11 +45,11 @@ export const Route = createFileRoute("/creators/$creatorId/press")({
         { property: "og:description", content: description },
         { property: "og:type", content: "profile" },
         { property: "og:url", content: canonicalUrl },
-        ...(imageUrl ? [{ property: "og:image", content: imageUrl }] : []),
-        { name: "twitter:card", content: imageUrl ? "summary_large_image" : "summary" },
+        { property: "og:image", content: imageUrl },
+        { name: "twitter:card", content: "summary_large_image" },
         { name: "twitter:title", content: `${creator.displayName} — Press kit` },
         { name: "twitter:description", content: description },
-        ...(imageUrl ? [{ name: "twitter:image", content: imageUrl }] : []),
+        { name: "twitter:image", content: imageUrl },
       ],
       links: [{ rel: "canonical", href: canonicalUrl }],
     };
