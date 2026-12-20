@@ -284,6 +284,10 @@
   max-width: 65ch;
 }
 
+.stanceSection p + p {
+  margin-top: var(--space-md);
+}
+
 .stanceDraftNote {
   margin-top: var(--space-lg);
   font-family: var(--font-mono);
