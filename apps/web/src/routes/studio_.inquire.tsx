@@ -17,7 +17,7 @@ export const Route = createFileRoute("/studio_/inquire")({
     }
   },
   head: () => {
-    const siteUrl = import.meta.env.VITE_SITE_URL ?? "https://snc.coop";
+    const siteUrl = import.meta.env.VITE_SITE_URL ?? "https://s-nc.org";
     const canonicalUrl = `${siteUrl}/studio/inquire`;
     return {
       meta: [

@@ -27,7 +27,7 @@ export const Route = createFileRoute("/emissions")({
       },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://snc.coop/emissions" }],
+    links: [{ rel: "canonical", href: "https://s-nc.org/emissions" }],
   }),
   component: EmissionsStancePage,
 });

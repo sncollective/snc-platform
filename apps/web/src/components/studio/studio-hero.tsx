@@ -10,8 +10,8 @@ export function StudioHero(): React.ReactElement {
       <div className={styles.inner}>
         <h1 className={styles.heading}>S/NC Studio</h1>
         <p className={styles.subheading}>
-          Recording studio for tracking, mixing, mastering, podcast, practice
-          space, live shows, and venue rental.
+          Recording, mixing, mastering, audio/podcast production, and live field
+          recording.
         </p>
       </div>
     </section>

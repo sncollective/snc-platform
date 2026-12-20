@@ -29,7 +29,7 @@ export const Route = createFileRoute("/merch/")({
       { property: "og:description", content: "Browse merch from S/NC creators." },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://snc.coop/merch" }],
+    links: [{ rel: "canonical", href: "https://s-nc.org/merch" }],
   }),
   component: MerchPage,
 });

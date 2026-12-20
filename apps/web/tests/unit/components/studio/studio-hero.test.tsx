@@ -16,7 +16,7 @@ describe("StudioHero", () => {
     render(<StudioHero />);
 
     expect(
-      screen.getByText(/tracking, mixing, mastering, podcast/i),
+      screen.getByText(/recording, mixing, mastering, audio\/podcast production/i),
     ).toBeInTheDocument();
   });
 });

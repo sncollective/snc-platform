@@ -98,7 +98,7 @@ export const Route = createFileRoute("/live")({
         { property: "og:description", content: "Watch live streams from S/NC creators." },
         { property: "og:type", content: "website" },
       ],
-      links: [{ rel: "canonical", href: "https://snc.coop/live" }, ...dnsPrefetchLinks],
+      links: [{ rel: "canonical", href: "https://s-nc.org/live" }, ...dnsPrefetchLinks],
     };
   },
   component: LivePage,

@@ -5,8 +5,7 @@ import { CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION } from "./consent.js";
 export const STUDIO_SERVICES = [
   "recording",
   "podcast",
-  "practice-space",
-  "venue-hire",
+  "live-field",
 ] as const;
 
 /** A bookable studio service category used by the studio marketing placeholder. */
@@ -14,10 +13,9 @@ export type StudioService = (typeof STUDIO_SERVICES)[number];
 
 /** Human-readable labels for the studio marketing placeholder's service types. */
 export const STUDIO_SERVICE_LABELS: Readonly<Record<StudioService, string>> = {
-  recording: "Recording",
-  podcast: "Podcast Production",
-  "practice-space": "Practice Space",
-  "venue-hire": "Venue Hire",
+  recording: "Recording, Mixing & Mastering",
+  podcast: "Audio & Podcast Production",
+  "live-field": "Live & Field Recording",
 };
 
 export const STUDIO_INQUIRY_SERVICES = [

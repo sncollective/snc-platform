@@ -299,7 +299,7 @@ describe("supporting token contracts", () => {
     expect(globalCss).toContain(
       "a {\n  color: var(--color-link);\n  text-decoration: underline;\n  text-underline-offset: 0.15em;\n}",
     );
-    expect(globalCss).toContain("a:hover {\n  color: var(--color-link-hover);\n}");
+    expect(globalCss).toContain(":where(a:hover) {\n  color: var(--color-link-hover);\n}");
     expect(globalCss).toContain(
       ':where(nav, [role="navigation"], [role="tablist"]) a {\n  text-decoration: none;\n}',
     );

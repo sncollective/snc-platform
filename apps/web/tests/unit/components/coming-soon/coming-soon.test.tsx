@@ -20,7 +20,9 @@ describe("ComingSoon", () => {
     render(<ComingSoon feature="booking" />);
 
     expect(
-      screen.getByText("Recording studio, podcast production, practice space, and venue hire."),
+      screen.getByText(
+        "Recording, mixing, mastering, audio/podcast production, and live field recording.",
+      ),
     ).toBeInTheDocument();
   });
 

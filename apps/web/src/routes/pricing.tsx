@@ -35,7 +35,7 @@ export const Route = createFileRoute("/pricing")({
       { property: "og:description", content: "Subscribe to S/NC for access to all content from every creator." },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://snc.coop/pricing" }],
+    links: [{ rel: "canonical", href: "https://s-nc.org/pricing" }],
   }),
   component: PricingPage,
 });

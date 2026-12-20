@@ -48,6 +48,7 @@
 
 .ctaLink:hover {
   background: var(--color-accent-hover);
+  color: var(--color-on-accent);
 }
 
 .backLink {

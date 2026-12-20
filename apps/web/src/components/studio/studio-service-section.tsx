@@ -37,27 +37,16 @@ const SERVICE_DETAILS: Record<
     ],
     rateRange: "From $25/hr",
   },
-  "practice-space": {
+  "live-field": {
     description:
-      "Rehearsal and practice space with backline available. Book by the hour or take out a monthly membership.",
+      "On-location audio and video capture for live shows, sessions, and community events.",
     features: [
-      "PA system included",
-      "Backline available",
-      "Hourly or membership rates",
-      "Climate controlled",
+      "Multi-track live audio capture",
+      "Multi-camera video recording available",
+      "Post-production mixing and editing",
+      "Tailored to venue and ensemble size",
     ],
-    rateRange: "From $15/hr",
-  },
-  "venue-hire": {
-    description:
-      "Versatile event space for intimate gigs, listening parties, workshops, and community events.",
-    features: [
-      "Capacity up to 50",
-      "PA and basic lighting",
-      "Green room available",
-      "Catering arrangements possible",
-    ],
-    rateRange: "From $150/half-day",
+    rateRange: "Custom quote",
   },
 };
 

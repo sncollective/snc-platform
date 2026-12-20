@@ -32,7 +32,7 @@ export const Route = createFileRoute("/feed")({
       { property: "og:description", content: "Browse the latest content from S/NC creators." },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://snc.coop/feed" }],
+    links: [{ rel: "canonical", href: "https://s-nc.org/feed" }],
   }),
   component: FeedPage,
 });

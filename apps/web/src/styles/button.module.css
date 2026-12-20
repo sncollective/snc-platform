@@ -41,6 +41,7 @@
 
 .primaryButtonLink:hover {
   background: var(--color-accent-hover);
+  color: var(--color-on-accent);
 }
 
 /* ── Shared Secondary Button ── */

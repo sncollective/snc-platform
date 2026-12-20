@@ -56,7 +56,7 @@ export const Route = createFileRoute("/creators/")({
         { property: "og:description", content: "Discover creators on the S/NC platform." },
         { property: "og:type", content: "website" },
       ],
-      links: [{ rel: "canonical", href: "https://snc.coop/creators" }],
+      links: [{ rel: "canonical", href: "https://s-nc.org/creators" }],
       ...(itemList && {
         scripts: [{ type: "application/ld+json", children: JSON.stringify(itemList) }],
       }),

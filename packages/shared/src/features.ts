@@ -45,7 +45,7 @@ export const FEATURE_LABELS: Record<FeatureFlag, FeatureLabelInfo> = {
   },
   booking: {
     name: "Studio",
-    description: "Recording studio, podcast production, practice space, and venue hire.",
+    description: "Recording, mixing, mastering, audio/podcast production, and live field recording.",
   },
   emissions: {
     name: "Emissions",
@@ -53,6 +53,6 @@ export const FEATURE_LABELS: Record<FeatureFlag, FeatureLabelInfo> = {
   },
   federation: {
     name: "Federation",
-    description: "ActivityPub federation — discover S/NC creators from the Fediverse.",
+    description: "Discover S/NC creators on the Fediverse via ActivityPub.",
   },
 };

@@ -47,14 +47,18 @@ describe("StudioPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders all 4 service section headings when booking feature is enabled", () => {
+  it("renders all 3 studio service section headings when booking feature is enabled", () => {
     render(<StudioPage />);
 
-    // Use level:2 to disambiguate from the Equipment category "Recording" heading (level:3)
-    expect(screen.getByRole("heading", { level: 2, name: "Recording" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Podcast Production" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Practice Space" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Venue Hire" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Recording, Mixing & Mastering" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Audio & Podcast Production" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Live & Field Recording" }),
+    ).toBeInTheDocument();
   });
 
   it("renders the Equipment section when booking feature is enabled", () => {
@@ -63,10 +67,16 @@ describe("StudioPage", () => {
     expect(screen.getByRole("heading", { name: "Equipment" })).toBeInTheDocument();
   });
 
-  it("renders the inquiry form when booking feature is enabled", () => {
+  it("links to the standalone inquiry page instead of embedding the form inline", () => {
     render(<StudioPage />);
 
-    expect(screen.getByRole("heading", { name: STUDIO_INQUIRY_COPY.heading })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: STUDIO_INQUIRY_COPY.heading }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Submit a Studio inquiry" }),
+    ).toHaveAttribute("href", "/studio/inquire");
+    expect(screen.queryByRole("button", { name: STUDIO_INQUIRY_COPY.submit })).not.toBeInTheDocument();
   });
 
   it("keeps the Coming Soon render inside the Studio route boundary", () => {

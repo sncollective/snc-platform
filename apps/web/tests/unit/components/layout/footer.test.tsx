@@ -22,6 +22,12 @@ describe("Footer", () => {
     );
   });
 
+  it("renders Privacy link", () => {
+    render(<Footer />);
+    const link = screen.getByRole("link", { name: "Privacy" });
+    expect(link).toHaveAttribute("href", "/privacy");
+  });
+
   it("renders copyright year", () => {
     render(<Footer />);
     expect(screen.getByText(/© 2026/)).toBeInTheDocument();

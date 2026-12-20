@@ -501,7 +501,7 @@ function WelcomeStep({
 }): React.ReactElement {
   return (
     <div className={styles.step}>
-      <h2 className={styles.welcomeHeading}>You're in! 🎉</h2>
+      <h2 className={styles.welcomeHeading}>You're in!</h2>
       <p className={styles.lead}>
         You're now following {displayName}. We'll let you know when there's something new.
       </p>
@@ -542,7 +542,7 @@ function PreferencesStep({ onNext }: { onNext: () => void }): React.ReactElement
       <h2 className={styles.welcomeHeading}>How should we reach you?</h2>
       <label className={styles.consent}>
         <input type="checkbox" checked={goLive} onChange={(e) => setGoLive(e.target.checked)} />
-        <span>Email me when the band goes live</span>
+        <span>Email me when this creator goes live</span>
       </label>
       <label className={styles.consent}>
         <input type="checkbox" checked={newContent} onChange={(e) => setNewContent(e.target.checked)} />

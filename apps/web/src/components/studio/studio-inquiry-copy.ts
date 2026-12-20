@@ -42,7 +42,7 @@ export const STUDIO_INQUIRY_COPY = {
     phone: "Enter a phone number with at least 7 characters for phone or SMS contact",
   },
   page: {
-    heading: "S/NC Studio — Client Interest Form",
+    heading: "S/NC Studio Client Interest Form",
     preamble: [
       "Signal to Noise Collective Studio (S/NC Studio) is a professional recording studio providing music recording, mixing, mastering, audio/podcast production, and live field recording for the Northern Colorado music community and beyond. The studio is committed to worker dignity, financial sustainability, community access, and environmental stewardship.",
       "Please share the following information so we can best support your creative endeavors. We look forward to working with you!",

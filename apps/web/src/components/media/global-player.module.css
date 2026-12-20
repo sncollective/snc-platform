@@ -8,7 +8,7 @@
   position: relative;
 }
 
-.expanded :global(media-player) {
+.expanded :global(media-player:not([data-view-type="audio"])) {
   width: 100%;
   aspect-ratio: 16 / 9;
 }
@@ -33,10 +33,23 @@
   right: 0;
   height: 64px;
   z-index: 200;
-  background: var(--color-bg-elevated);
-  border-top: 1px solid var(--color-border);
-  /* Leave room for action buttons on the right */
-  padding-right: 60px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm) 0 0;
+  background: var(--color-media-bg);
+  border-top: 1px solid var(--color-media-border);
+  /* Blend Vidstack's DefaultAudioLayout seamlessly into the single docked bar */
+  --audio-bg: transparent;
+  --audio-border: none;
+  --audio-border-radius: 0px;
+  --audio-filter: none;
+}
+
+.collapsedBar :global([data-media-player]),
+.collapsedBar :global(media-player) {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 /* ── Collapsed: video/live mini overlay ── */
@@ -121,17 +134,33 @@
   z-index: 50;
 }
 
-/* Audio bar: restore grouped right-side layout (both buttons together in the
-   reserved 60px right padding zone). The audio bar is not the MediaPlayer tap
-   surface, so corner-crowding is not a concern here; keep the tight grouping. */
+/* Audio bar: sit inline as a non-overlapping flex group to the right of Vidstack's
+   controls instead of overlaying on top of the gear icon. */
 .collapsedBar .collapsedActions {
-  top: 50%;
+  position: static;
+  top: auto;
   left: auto;
-  /* Compensate right offset for 10px padding so visible circle stays near the bar edge */
-  right: max(0px, calc(var(--space-sm) - 10px));
-  transform: translateY(-50%);
+  right: auto;
+  transform: none;
+  flex-shrink: 0;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 0;
+  padding-left: var(--space-xs);
+  border-left: 1px solid var(--color-media-border);
+}
+
+.collapsedBar .expandButton,
+.collapsedBar .closeButton {
+  background: transparent;
+  color: var(--color-on-media-muted);
+  font-size: 0.9375rem;
+}
+
+.collapsedBar .expandButton:hover,
+.collapsedBar .closeButton:hover {
+  background: var(--color-media-border);
+  background-clip: content-box;
+  color: var(--color-on-media);
 }
 
 .expandButton,

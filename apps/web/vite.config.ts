@@ -127,6 +127,11 @@ function patchManifestCss(): Plugin {
 }
 
 export default defineConfig({
+  build: {
+    // Computing gzip sizes across all font + route chunks adds noticeable CPU/memory
+    // overhead during production builds without affecting emitted assets.
+    reportCompressedSize: false,
+  },
   plugins: [
     tsConfigPaths({
       projects: ["./tsconfig.json"],

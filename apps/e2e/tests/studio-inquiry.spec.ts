@@ -32,7 +32,7 @@ test.describe("Studio inquiry client validation", () => {
     });
 
     await page.goto(INQUIRE_PATH, { waitUntil: "networkidle" });
-    await expect(page.getByRole("heading", { level: 1, name: "S/NC Studio — Client Interest Form" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "S/NC Studio Client Interest Form" })).toBeVisible();
     await waitForHydration(page);
 
     const submit = page.getByRole("button", { name: "Send Inquiry" });
@@ -141,7 +141,7 @@ test.describe("Studio inquiry submission", () => {
       to: submitted.email,
       subjectPattern: CONFIRMATION_SUBJECT,
     });
-    expect(confirmation.Text).toContain("Thanks for contacting S/NC Studio");
+    expect(confirmation.Text).toContain("Thanks for contacting Signal to Noise Collective");
     expect(confirmation.Text).toContain("- Recording");
 
     // The stakeholder address is deployment configuration; the submitter in Reply-To is

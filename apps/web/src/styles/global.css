@@ -71,7 +71,9 @@ a {
   text-underline-offset: 0.15em;
 }
 
-a:hover {
+/* Zero-specificity :where() so class-styled button links (.primaryButtonLink, etc.)
+   keep their own text color on hover instead of being clobbered by (0,1,1) a:hover. */
+:where(a:hover) {
   color: var(--color-link-hover);
 }
 

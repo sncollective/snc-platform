@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+import { waitForHydration } from "./helpers/hydration.js";
+
 test.describe("Content detail (public)", () => {
   test("public content loads via slug URL", async ({ page }) => {
     await page.goto("/content/maya-chen/midnight-frequencies");
@@ -26,15 +28,87 @@ test.describe("Content detail (public)", () => {
     ).toBeVisible();
   });
 
-  test("subscriber-only content shows locked view for unauthenticated users", async ({ page }) => {
+  test("subscriber-only content shows locked view and keeps CTA link readable on hover", async ({
+    page,
+  }) => {
     await page.goto("/content/maya-chen/synthesis-lab-episode-3");
+    await waitForHydration(page);
 
-    // Should show some indication of locked/gated content
+    // Should show locked/gated state (Subscribe CTA when subscriptions are enabled,
+    // or the Subscriber-only notice when soft-launch subscription flag is off).
     const lockedIndicator = page.getByText(/subscribe/i)
       .or(page.getByText(/locked/i))
       .or(page.getByText(/members only/i));
-
     await expect(lockedIndicator.first()).toBeVisible();
+
+    const subscribeLink = page.getByRole("link", { name: "Subscribe", exact: true });
+    if ((await subscribeLink.count()) > 0) {
+      await subscribeLink.hover();
+      const { color, backgroundColor } = await subscribeLink.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { color: style.color, backgroundColor: style.backgroundColor };
+      });
+      expect(backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+      expect(color).not.toBe(backgroundColor);
+    }
+  });
+
+  test("primary accent button links keep ink readable against hover background", async ({
+    page,
+  }) => {
+    // /studio renders an accent CTA link to /studio/inquire in both booking=true and
+    // booking=false (Coming Soon) modes, exercising global :where(a:hover) specificity.
+    await page.goto("/studio");
+    await waitForHydration(page);
+
+    const ctaLink = page.getByRole("link", { name: "Submit a Studio inquiry" });
+    await expect(ctaLink).toBeVisible();
+    await ctaLink.hover();
+
+    const { color, backgroundColor } = await ctaLink.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { color: style.color, backgroundColor: style.backgroundColor };
+    });
+    expect(backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(color).not.toBe(backgroundColor);
+  });
+
+  test("collapsed audio bar keeps action buttons separate from player controls", async ({
+    page,
+  }) => {
+    await page.goto("/content/maya-chen/midnight-frequencies");
+    await waitForHydration(page);
+
+    await page.getByRole("button", { name: "Play audio" }).click();
+    await expect(page.locator("[data-presentation='expanded'] [data-media-player]")).toBeVisible();
+
+    // Navigate via SPA link so GlobalPlayer stays mounted and collapses to the bottom audio bar.
+    await page.getByRole("link", { name: "Creators" }).first().click();
+    await expect(page).toHaveURL(/\/creators$/);
+
+    const collapsed = page.locator("[data-presentation='collapsed']");
+    await expect(collapsed).toBeVisible();
+
+    const audioLayout = collapsed.locator(".vds-audio-layout");
+    const expandBtn = collapsed.getByRole("link", { name: "Go to content" });
+    const closeBtn = collapsed.getByRole("button", { name: "Close player" });
+
+    await expect(audioLayout).toBeVisible();
+    await expect(expandBtn).toBeVisible();
+    await expect(closeBtn).toBeVisible();
+
+    const [audioBox, expandBox, closeBox] = await Promise.all([
+      audioLayout.boundingBox(),
+      expandBtn.boundingBox(),
+      closeBtn.boundingBox(),
+    ]);
+    expect(audioBox).not.toBeNull();
+    expect(expandBox).not.toBeNull();
+    expect(closeBox).not.toBeNull();
+
+    // Vidstack controls must end before the expand button starts, and buttons must not overlap.
+    expect(audioBox!.x + audioBox!.width).toBeLessThanOrEqual(expandBox!.x + 1);
+    expect(expandBox!.x + expandBox!.width).toBeLessThanOrEqual(closeBox!.x + 1);
   });
 
   test("unknown content returns a clean 404 instead of a 500", async ({ page }) => {
