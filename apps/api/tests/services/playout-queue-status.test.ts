@@ -58,11 +58,11 @@ const setupModule = async () => {
   }));
 
   vi.doMock("../../src/db/schema/content.schema.js", () => ({
-    content: { id: {}, title: {}, duration: {} },
+    content: { id: {}, title: {}, duration: {}, creatorId: {}, deletedAt: {} },
   }));
 
   vi.doMock("../../src/db/schema/playout-queue.schema.js", () => ({
-    channelContent: { channelId: {} },
+    channelContent: { channelId: {}, playoutItemId: {}, contentId: {} },
     playoutQueue: {
       id: {},
       channelId: {},
@@ -80,7 +80,7 @@ const setupModule = async () => {
   }));
 
   vi.doMock("../../src/db/schema/streaming.schema.js", () => ({
-    channels: { id: {}, name: {} },
+    channels: { id: {}, name: {}, ownership: {}, creatorId: {} },
   }));
 
   return import("../../src/services/playout/queue-status.js");
@@ -120,7 +120,13 @@ describe("playout queue status", () => {
         }),
       })
       .mockReturnValueOnce({
-        from: vi.fn().mockReturnValue({ where: poolWhere }),
+        from: vi.fn().mockReturnValue({
+          innerJoin: vi.fn().mockReturnValue({
+            leftJoin: vi.fn().mockReturnValue({
+              leftJoin: vi.fn().mockReturnValue({ where: poolWhere }),
+            }),
+          }),
+        }),
       });
 
     const statusPromise = getChannelQueueStatus("channel-1");
@@ -222,7 +228,13 @@ describe("playout queue status", () => {
       })
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValue({
-          where: vi.fn().mockReturnValue({ groupBy: poolGroupBy }),
+          innerJoin: vi.fn().mockReturnValue({
+            leftJoin: vi.fn().mockReturnValue({
+              leftJoin: vi.fn().mockReturnValue({
+                where: vi.fn().mockReturnValue({ groupBy: poolGroupBy }),
+              }),
+            }),
+          }),
         }),
       });
 

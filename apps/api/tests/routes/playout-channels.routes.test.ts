@@ -35,6 +35,7 @@ const mockRemoveContent = vi.fn();
 const mockSearchAvailableContent = vi.fn();
 const mockDeactivatePlayoutChannel = vi.fn();
 const mockEnsurePlayout = vi.fn();
+const mockListActivePlayoutChannels = vi.fn();
 
 // ── Fixtures ──
 
@@ -114,6 +115,7 @@ const ctx = setupRouteTest({
     vi.doMock("../../src/services/channels.js", () => ({
       deactivatePlayoutChannel: mockDeactivatePlayoutChannel,
       ensurePlayout: mockEnsurePlayout,
+      listActivePlayoutChannels: mockListActivePlayoutChannels,
     }));
   },
   mountRoute: async (app) => {
@@ -149,12 +151,64 @@ const ctx = setupRouteTest({
       value: { engineRestarting: true, engineReady: true },
     });
     mockEnsurePlayout.mockResolvedValue({ ok: true, value: { channelId: "channel-1" } });
+    mockListActivePlayoutChannels.mockResolvedValue([
+      {
+        id: "channel-1",
+        name: "S/NC Classics",
+        ownership: "platform",
+        role: "playout",
+        thumbnailUrl: null,
+        hlsUrl: null,
+        viewerCount: 0,
+        creator: null,
+        startedAt: null,
+        nowPlaying: null,
+        liveState: "offline",
+      },
+    ]);
   },
 });
 
 // ── Tests ──
 
 describe("playout channel routes", () => {
+  // ── Active Playout Channels ──
+
+  describe("GET /api/playout/channels", () => {
+    it("returns active playout channels for admin callers", async () => {
+      const res = await ctx.app.request("/api/playout/channels");
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.channels).toHaveLength(1);
+      expect(body.channels[0]).toMatchObject({
+        id: "channel-1",
+        name: "S/NC Classics",
+        role: "playout",
+      });
+      expect(mockListActivePlayoutChannels).toHaveBeenCalledOnce();
+    });
+
+    it("returns 401 when unauthenticated", async () => {
+      ctx.auth.user = null;
+      ctx.auth.session = null;
+
+      const res = await ctx.app.request("/api/playout/channels");
+
+      expect(res.status).toBe(401);
+      expect(mockListActivePlayoutChannels).not.toHaveBeenCalled();
+    });
+
+    it("returns 403 for non-admin callers", async () => {
+      ctx.auth.roles = ["member"];
+
+      const res = await ctx.app.request("/api/playout/channels");
+
+      expect(res.status).toBe(403);
+      expect(mockListActivePlayoutChannels).not.toHaveBeenCalled();
+    });
+  });
+
   // ── Channel Deactivation ──
 
   describe("DELETE /api/playout/channels/:channelId", () => {
@@ -971,6 +1025,7 @@ describe("POST /api/playout/broadcast/input-switch", () => {
     vi.doMock("../../src/services/channels.js", () => ({
       deactivatePlayoutChannel: vi.fn(),
       ensurePlayout: vi.fn(),
+      listActivePlayoutChannels: vi.fn().mockResolvedValue([]),
       SNC_TV_BROADCAST: { name: "S/NC TV", srsStreamName: "snc-tv", ownership: "platform", role: "broadcast" },
     }));
 

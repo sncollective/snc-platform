@@ -34,16 +34,23 @@ export const Route = createFileRoute("/admin/playout")({
     playoutChannels: ChannelListResponse["channels"];
     featuredLiveCreator: BroadcastFeaturedLiveCreatorResponse | null;
   }> => {
-    // Queue status remains client-side; both banner inputs fail soft independently.
-    const [channels, featuredLiveCreator] = await Promise.all([
+    // Queue status remains client-side; banner and channel-list inputs fail soft independently.
+    const [channels, playoutFallback, featuredLiveCreator] = await Promise.all([
       (fetchApiServer({ data: "/api/streaming/status" }) as Promise<ChannelListResponse>)
         .catch(() => null),
+      (fetchApiServer({
+        data: "/api/playout/channels",
+      }) as Promise<Pick<ChannelListResponse, "channels">>).catch(() => null),
       (fetchApiServer({
         data: "/api/playout/broadcast/featured-live-creator",
       }) as Promise<BroadcastFeaturedLiveCreatorResponse>).catch(() => null),
     ]);
     const allChannels = channels?.channels ?? [];
-    const playoutChannels = allChannels.filter((c) => c.role === "playout");
+    const statusPlayoutChannels = allChannels.filter((c) => c.role === "playout");
+    const playoutChannels =
+      statusPlayoutChannels.length > 0
+        ? statusPlayoutChannels
+        : (playoutFallback?.channels ?? []);
     return { allChannels, playoutChannels, featuredLiveCreator };
   },
   head: () => ({

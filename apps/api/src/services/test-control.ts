@@ -1,10 +1,11 @@
-import { and, eq, like, or } from "drizzle-orm";
+import { and, asc, eq, like, or } from "drizzle-orm";
 import { AppError, ok, err } from "@snc/shared";
 import type { Result } from "@snc/shared";
 
 import { db } from "../db/connection.js";
 import { content } from "../db/schema/content.schema.js";
 import { channelContent, playoutQueue } from "../db/schema/playout-queue.schema.js";
+import { playoutItems } from "../db/schema/playout.schema.js";
 import { channels } from "../db/schema/streaming.schema.js";
 import { studioInquiries } from "../db/schema/studio.schema.js";
 import { users } from "../db/schema/user.schema.js";
@@ -23,6 +24,33 @@ const STUDIO_TOUR_CONTENT_ID = "00000000-0000-4000-a000-000000000103";
 const MAYA_POOL_ROW_ID = `${TEST_CONTROL_PREFIX}-pool-studio-tour`;
 const MAYA_QUEUE_ROW_ID = `${TEST_CONTROL_PREFIX}-queue-studio-tour`;
 const DEFAULT_QUEUE_POSITION = 1;
+
+const ADMIN_PLAYOUT_PREFIX = "e2e-tc-admin-playout";
+const DEFAULT_ADMIN_PLAYOUT_TITLE = "E2E Played Playout Track";
+const DEFAULT_ADMIN_PLAYOUT_LAST_PLAYED_ISO = "2026-01-15T11:30:00.000Z";
+const DEFAULT_ADMIN_PLAYOUT_CREATED_ISO = "2026-01-15T10:00:00.000Z";
+const DEFAULT_ADMIN_PLAYOUT_PLAY_COUNT = 2;
+const DEFAULT_ADMIN_PLAYOUT_POSITION = 9900;
+
+export type AdminPlayoutSeedOptions = {
+  readonly fixtureId: string;
+  readonly title?: string | undefined;
+  readonly lastPlayedAtIso?: string | undefined;
+  readonly playCount?: number | undefined;
+  readonly createdAtIso?: string | undefined;
+};
+
+export type AdminPlayoutPoolState = {
+  readonly channelId: string;
+  readonly channelName: string;
+  readonly playoutItemId: string;
+  readonly poolRowId: string;
+  readonly title: string;
+  readonly fixtureId: string;
+  readonly lastPlayedAt: string;
+  readonly playCount: number;
+  readonly createdChannel: boolean;
+};
 
 export type MayaProgrammingSeedOptions = {
   pool?: boolean | undefined;
@@ -59,13 +87,22 @@ const fixtureQueueRowId = (fixtureId: string): string =>
 
 const fixtureSlug = (fixtureId: string): string => `${TEST_CONTROL_PREFIX}-${fixtureId}`;
 
+const adminPlayoutChannelId = (fixtureId: string): string =>
+  `${ADMIN_PLAYOUT_PREFIX}-channel-${fixtureId}`;
+
+const adminPlayoutItemId = (fixtureId: string): string =>
+  `${ADMIN_PLAYOUT_PREFIX}-item-${fixtureId}`;
+
+const adminPlayoutPoolRowId = (fixtureId: string): string =>
+  `${ADMIN_PLAYOUT_PREFIX}-pool-${fixtureId}`;
+
 const assertValidFixtureId = (fixtureId: string): Result<void, AppError> => {
   if (/^[a-z0-9][a-z0-9-]{2,120}$/.test(fixtureId)) return ok(undefined);
 
   return err(
     new AppError(
       "TEST_CONTROL_INVALID_FIXTURE",
-      "Maya programming fixtureId must be a stable lowercase slug",
+      "Test-control fixtureId must be a stable lowercase slug",
       400,
     ),
   );
@@ -397,5 +434,136 @@ export const seedMayaCreatorProgramming = async (
     seededQueue: seedQueue,
     channelActive: options.channelActive ?? false,
     playbackEngineSynced: options.syncPlaybackEngine ?? false,
+  });
+};
+
+/**
+ * Remove deterministic admin-playout fixture rows for a single `fixtureId`.
+ * Deletes queue rows, pool rows, the fixture playout item, and — only if the
+ * seed created a temporary fixture channel — that prefixed channel row. Real
+ * platform playout channels (such as S/NC Classics) are never deleted.
+ */
+export const resetAdminPlayoutPool = async (
+  options: Pick<AdminPlayoutSeedOptions, "fixtureId">,
+): Promise<Result<{ readonly fixtureId: string; readonly reset: true }, AppError>> => {
+  const validFixture = assertValidFixtureId(options.fixtureId);
+  if (!validFixture.ok) return validFixture;
+
+  const itemId = adminPlayoutItemId(options.fixtureId);
+  const poolRowId = adminPlayoutPoolRowId(options.fixtureId);
+  const tempChannelId = adminPlayoutChannelId(options.fixtureId);
+
+  await db
+    .delete(playoutQueue)
+    .where(eq(playoutQueue.playoutItemId, itemId));
+
+  await db
+    .delete(channelContent)
+    .where(
+      or(
+        eq(channelContent.id, poolRowId),
+        eq(channelContent.playoutItemId, itemId),
+      ),
+    );
+
+  await db.delete(playoutItems).where(eq(playoutItems.id, itemId));
+  await db.delete(channels).where(eq(channels.id, tempChannelId));
+
+  return ok({ fixtureId: options.fixtureId, reset: true });
+};
+
+/**
+ * Reset then seed a deterministic played pool row (`last_played_at IS NOT NULL`)
+ * on an active platform playout channel for admin playout e2e setup.
+ *
+ * Targets the first active platform playout channel when one is already seeded;
+ * in bare CI databases without `db:seed-channels`, creates a temporary prefixed
+ * active platform playout channel that `resetAdminPlayoutPool` removes cleanly.
+ */
+export const seedAdminPlayoutPool = async (
+  options: AdminPlayoutSeedOptions,
+): Promise<Result<AdminPlayoutPoolState, AppError>> => {
+  const reset = await resetAdminPlayoutPool({ fixtureId: options.fixtureId });
+  if (!reset.ok) return reset;
+
+  const title = options.title ?? DEFAULT_ADMIN_PLAYOUT_TITLE;
+  const lastPlayedAtIso = options.lastPlayedAtIso ?? DEFAULT_ADMIN_PLAYOUT_LAST_PLAYED_ISO;
+  const createdAtIso = options.createdAtIso ?? DEFAULT_ADMIN_PLAYOUT_CREATED_ISO;
+  const playCount = options.playCount ?? DEFAULT_ADMIN_PLAYOUT_PLAY_COUNT;
+  const lastPlayedAt = new Date(lastPlayedAtIso);
+  const createdAt = new Date(createdAtIso);
+
+  const [existingChannel] = await db
+    .select({ id: channels.id, name: channels.name })
+    .from(channels)
+    .where(
+      and(
+        eq(channels.ownership, "platform"),
+        eq(channels.role, "playout"),
+        eq(channels.isActive, true),
+      ),
+    )
+    .orderBy(asc(channels.createdAt), asc(channels.id))
+    .limit(1);
+
+  let targetChannelId: string;
+  let targetChannelName: string;
+  let createdChannel = false;
+
+  if (existingChannel) {
+    targetChannelId = existingChannel.id;
+    targetChannelName = existingChannel.name;
+  } else {
+    targetChannelId = adminPlayoutChannelId(options.fixtureId);
+    targetChannelName = "E2E Playout Channel";
+    createdChannel = true;
+
+    await db.insert(channels).values({
+      id: targetChannelId,
+      name: targetChannelName,
+      ownership: "platform",
+      role: "playout",
+      srsStreamName: `${ADMIN_PLAYOUT_PREFIX}-${options.fixtureId}`,
+      isActive: true,
+      createdAt,
+      updatedAt: createdAt,
+    });
+  }
+
+  const itemId = adminPlayoutItemId(options.fixtureId);
+  const poolRowId = adminPlayoutPoolRowId(options.fixtureId);
+
+  await db.insert(playoutItems).values({
+    id: itemId,
+    title,
+    duration: 180,
+    s3KeyPrefix: `${ADMIN_PLAYOUT_PREFIX}/${options.fixtureId}/`,
+    processingStatus: "ready",
+    position: DEFAULT_ADMIN_PLAYOUT_POSITION,
+    enabled: true,
+    createdAt,
+    updatedAt: createdAt,
+  });
+
+  await db.insert(channelContent).values({
+    id: poolRowId,
+    channelId: targetChannelId,
+    playoutItemId: itemId,
+    contentId: null,
+    lastPlayedAt,
+    playCount,
+    createdAt,
+  });
+
+  return ok({
+    channelId: targetChannelId,
+    channelName: targetChannelName,
+    playoutItemId: itemId,
+    poolRowId,
+    title,
+    fixtureId: options.fixtureId,
+    lastPlayedAt: lastPlayedAt.toISOString(),
+    playCount,
+    createdChannel,
   });
 };

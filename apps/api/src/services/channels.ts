@@ -150,6 +150,30 @@ export const getActiveChannels = async (): Promise<ChannelInfo[]> => {
 };
 
 /**
+ * List active playout channels directly from PostgreSQL without probing SRS or
+ * Liquidsoap. Returns the channel status projection with offline defaults so
+ * admin playout management stays functional when the media stack is absent.
+ */
+export const listActivePlayoutChannels = async () => {
+  const active = await getActiveChannels();
+  return active
+    .filter((ch) => ch.role === "playout")
+    .map((ch) => ({
+      id: ch.id,
+      name: ch.name,
+      ownership: ch.ownership,
+      role: ch.role,
+      thumbnailUrl: ch.thumbnailUrl,
+      hlsUrl: ch.hlsUrl,
+      viewerCount: 0,
+      creator: ch.creator,
+      startedAt: null,
+      nowPlaying: null,
+      liveState: "offline" as const,
+    }));
+};
+
+/**
  * Select the default channel from a list of active channels.
  *
  * Picks from the highest-priority tier. Within the same tier, selection is

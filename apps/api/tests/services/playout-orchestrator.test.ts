@@ -680,7 +680,13 @@ describe("playout orchestrator", () => {
         })
         .mockReturnValueOnce({
           from: vi.fn().mockReturnValue({
-            where: vi.fn().mockResolvedValue([{ count: 2 }]),
+            innerJoin: vi.fn().mockReturnValue({
+              leftJoin: vi.fn().mockReturnValue({
+                leftJoin: vi.fn().mockReturnValue({
+                  where: vi.fn().mockResolvedValue([{ count: 2 }]),
+                }),
+              }),
+            }),
           }),
         });
 
