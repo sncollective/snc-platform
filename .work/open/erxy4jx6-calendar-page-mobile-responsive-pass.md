@@ -2,12 +2,14 @@
 id: "erxy4jx6-calendar-page-mobile-responsive-pass"
 title: "Calendar page mobile responsive pass"
 created: "2026-12-01T01:06:56Z"
-updated: "2026-12-01T07:43:00Z"
+updated: "2026-12-20T03:55:54Z"
 workflow: "dev"
-stage: "backlog"
-domain: ["design-system"]
-tags: ["bug"]
+stage: "implementing"
+domain: ["calendar","design-system"]
+tags: ["bug","review"]
 kind: "story"
+surfaces: ["ui","e2e"]
+release: "0.5.0"
 ---
 The `/calendar` + `/governance/calendar` page (shared `routes/calendar.module.css`) isn't mobile-responsive. At 320-420px viewport:
 
@@ -46,3 +48,11 @@ grid)", so this is net-new mobile treatment, not a re-do. Likely shape (one of):
 - `/governance/calendar` overflows horizontally by `+96px` (`scrollWidth: 486` at `390×844`) in both Month and Timeline views (light & dark) because `.filterRow` in `apps/web/src/routes/calendar.module.css` uses `flex-wrap: nowrap`.
 - Active `Month` / `Timeline` toggle button fails WCAG AA contrast on `:hover` (**1.71:1** in dark mode, **3.09:1** in light mode) because `.toggleButton:hover { color: var(--color-text) }` overrides `.toggleButtonActive` (`color: var(--color-on-accent)`) in `apps/web/src/components/calendar/view-toggle.module.css`.
 - **Test gap:** Add `/governance/calendar` (Month & Timeline) to `apps/e2e/tests/responsive/no-horizontal-scroll.spec.ts` and assert active toggle hover contrast `>= 4.5:1`.
+
+## Acceptance
+
+- [ ] `/governance/calendar` (and shared `routes/calendar.module.css`) renders with zero horizontal overflow (`scrollWidth <= clientWidth`) at `320px`–`420px` in both Month and Timeline views (light & dark), with `.navRow`, `.filterRow`, and `.headerRow` wrapping/stacking cleanly and the ContextShell chip bar aligned in-bounds.
+- [ ] Month view is usable at `320px`–`420px` without single-character illegible event truncation (e.g. responsive chip/dot treatment or mobile-friendly day display), and desktop (`>= 768px`) layout is preserved.
+- [ ] Active `Month` / `Timeline` toggle button in `apps/web/src/components/calendar/view-toggle.module.css` preserves `--color-on-accent` (WCAG AA `>= 4.5:1` contrast) on `:hover` in both light and dark modes.
+- [ ] Add `/governance/calendar` (Month & Timeline) mobile overflow assertions and active-toggle hover contrast verification to unit/E2E tests (`apps/e2e/tests/responsive/no-horizontal-scroll.spec.ts` or dedicated spec).
+- [ ] Commit product changes on the item branch with `Item: erxy4jx6` in the commit trailer; do not edit `.work/` files inside the worktree.

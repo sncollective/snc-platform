@@ -2,12 +2,14 @@
 id: "hrzcd1tf-creator-content-management-list-is-not-responsive-at-mobile-title-link-collapses-to-width-0"
 title: "Creator content-management list is not responsive at mobile — title link collapses to width:0"
 created: "2026-12-01T01:07:27Z"
-updated: "2026-12-01T07:43:06Z"
+updated: "2026-12-20T03:55:50Z"
 workflow: "dev"
-tags: ["bug"]
-stage: "backlog"
-domain: ["design-system"]
+tags: ["bug","review"]
+stage: "implementing"
+domain: ["content","design-system"]
 kind: "story"
+surfaces: ["ui","e2e"]
+release: "0.5.0"
 ---
 Found during `e2e-suite-drift-triage` (2026-06-15) running the suite against the live
 stack. On `/creators/<handle>/manage/content` at mobile viewport (412px / Pixel 7),
@@ -51,3 +53,10 @@ Breaks two mobile assertions, both skip-linked to this item until fixed:
 `content-manage.spec.ts` "content list shows published and draft sections" (:14) and
 "content title links to edit page" (:39). Both pass at desktop. The chipBar mobile
 nav itself is fine — this is purely the content-row layout.
+
+## Acceptance
+
+- [ ] `.gridRow` and `.gridCell` in `apps/web/src/components/content/content-management-list.module.css` apply `min-width: 0` and responsive mobile layout (`<= 767px`) via CSS custom property / media query instead of forcing an inline 9-column desktop `gridTemplateColumns` at narrow viewports.
+- [ ] At mobile viewports (`390x844` and `412px` Pixel 7), every content-item title link on `/creators/:handle/manage/content` is visible and clickable (`width > 0`) with zero horizontal page overflow (`scrollWidth <= clientWidth`), while desktop (`>= 768px`) preserves the multi-column layout.
+- [ ] Unskip and pass both mobile tests in `apps/e2e/tests/content-manage.spec.ts` ("content list shows published and draft sections" and "content title links to edit page") plus unit coverage for responsive row structure.
+- [ ] Commit product changes on the item branch with `Item: hrzcd1tf` in the commit trailer; do not edit `.work/` files inside the worktree.
