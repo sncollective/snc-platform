@@ -6,6 +6,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
 } from "react";
 import type React from "react";
 import type { ReactNode } from "react";
@@ -74,11 +75,15 @@ export interface GlobalPlayerContextValue {
   /** Ref to the chat portal target element, set by root layout. Null when not mounted. */
   readonly chatPortalRef: React.RefObject<HTMLDivElement | null>;
   /**
-   * Ref to the expanded player's chrome layer (a pointer-transparent overlay the size of the
+   * The expanded player's chrome layer (a pointer-transparent overlay the size of the
    * video box). The live page portals its player controls and theater overlay into it, so they
-   * track the video box wherever the layout places it. Null unless the player is expanded.
+   * track the video box wherever the layout places it. Stored in state rather than a mutable ref
+   * so consumers re-render as soon as it mounts or unmounts on expansion/collapse. Null unless
+   * the player is expanded.
    */
-  readonly playerChromeRef: React.RefObject<HTMLDivElement | null>;
+  readonly playerChrome: HTMLDivElement | null;
+  /** Callback ref attached by GlobalPlayer to its expanded chrome layer. */
+  readonly setPlayerChrome: (element: HTMLDivElement | null) => void;
 }
 
 // ── Constants ──
@@ -139,7 +144,7 @@ export function GlobalPlayerProvider({
 }: Readonly<{ children: ReactNode }>): React.ReactElement {
   const [state, dispatch] = useReducer(globalPlayerReducer, INITIAL_STATE);
   const chatPortalRef = useRef<HTMLDivElement | null>(null);
-  const playerChromeRef = useRef<HTMLDivElement | null>(null);
+  const [playerChrome, setPlayerChrome] = useState<HTMLDivElement | null>(null);
 
   const presentation = useMemo<PlayerPresentation>(() => {
     if (!state.media) return "hidden";
@@ -176,8 +181,8 @@ export function GlobalPlayerProvider({
   );
 
   const value = useMemo<GlobalPlayerContextValue>(
-    () => ({ state, presentation, actions, chatPortalRef, playerChromeRef }),
-    [state, presentation, actions],
+    () => ({ state, presentation, actions, chatPortalRef, playerChrome, setPlayerChrome }),
+    [state, presentation, actions, playerChrome],
   );
 
   return (

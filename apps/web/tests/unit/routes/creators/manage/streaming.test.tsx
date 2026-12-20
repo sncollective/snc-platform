@@ -293,6 +293,25 @@ describe("StreamingPage", () => {
     expect(screen.queryByText(/add the destination manually/)).toBeNull();
   });
 
+  it("avoids double periods when a connect error has no message or ends with a period", async () => {
+    mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
+    mockApiMutate
+      .mockRejectedValueOnce(new Error(""))
+      .mockRejectedValueOnce(new ApiServerError("YouTube is not configured.", 503, "YOUTUBE_NOT_CONFIGURED"));
+
+    render(<StreamingPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Connect Twitch" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Couldn't connect to Twitch: Something went wrong\.$/,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Connect YouTube" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /^Couldn't connect to YouTube: YouTube is not configured\. You can still add the destination manually below\.$/,
+    );
+  });
+
   it("clears an earlier connect failure when the next attempt starts", async () => {
     mockUseLoaderData.mockReturnValue({ creator: { id: "creator-123" }, memberRole: "owner", isAdmin: false });
     mockApiMutate.mockRejectedValueOnce(new ApiServerError("Twitch is not configured", 503, "TWITCH_NOT_CONFIGURED"));

@@ -259,6 +259,22 @@ describe("GlobalPlayerProvider — live layout", () => {
     expect(result.current.chatPortalRef).toBeDefined();
     expect(result.current.chatPortalRef.current).toBeNull();
   });
+
+  it("tracks the mounted playerChrome element in state via setPlayerChrome", () => {
+    const { result } = renderHook(() => useGlobalPlayer(), { wrapper });
+    expect(result.current.playerChrome).toBeNull();
+
+    const chrome = document.createElement("div");
+    act(() => {
+      result.current.setPlayerChrome(chrome);
+    });
+    expect(result.current.playerChrome).toBe(chrome);
+
+    act(() => {
+      result.current.setPlayerChrome(null);
+    });
+    expect(result.current.playerChrome).toBeNull();
+  });
 });
 
 // ── Mobile Chat Tab Reducer Tests ──

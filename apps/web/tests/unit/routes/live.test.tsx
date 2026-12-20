@@ -37,6 +37,12 @@ vi.mock("@vidstack/react", () => ({
   MediaProvider: () => createElement("div", { "data-testid": "media-provider" }),
 }));
 
+vi.mock("@vidstack/react/player/layouts/default", () => ({
+  DefaultAudioLayout: () => createElement("div", { "data-testid": "audio-layout" }),
+  DefaultVideoLayout: () => createElement("div", { "data-testid": "video-layout" }),
+  defaultLayoutIcons: {},
+}));
+
 vi.mock("../../../src/lib/api-server.js", () => ({
   fetchApiServer: vi.fn(),
 }));
@@ -48,9 +54,11 @@ vi.mock("../../../src/lib/fetch-utils.js", () => ({
 
 // ── Stateful global-player mock ──
 const {
+  mockUseRealGlobalPlayer,
   mockSetLiveMobileChatOpen,
   mockChatPortalRef,
-  mockPlayerChromeRef,
+  mockPlayerChrome,
+  mockSetPlayerChrome,
   mockPlayerState,
   mockPlay,
   mockClear,
@@ -76,9 +84,11 @@ const {
   const setLiveMobileChatOpen = vi.fn();
   const setLiveBadgeHidden = vi.fn();
   return {
+    mockUseRealGlobalPlayer: { current: false },
     mockSetLiveMobileChatOpen: setLiveMobileChatOpen,
     mockChatPortalRef: { current: null as HTMLDivElement | null },
-    mockPlayerChromeRef: { current: null as HTMLDivElement | null },
+    mockPlayerChrome: { current: null as HTMLDivElement | null },
+    mockSetPlayerChrome: vi.fn(),
     mockPlayerState: playerState,
     mockPlay: play,
     mockClear: clear,
@@ -96,16 +106,27 @@ const {
   };
 });
 
-// Mock GlobalPlayerProvider/useGlobalPlayer — live route calls actions on channel selection
-vi.mock("../../../src/contexts/global-player-context.js", () => ({
-  useGlobalPlayer: () => ({
-    state: mockPlayerState,
-    presentation: "hidden",
-    actions: mockPlayerActions,
-    chatPortalRef: mockChatPortalRef,
-    playerChromeRef: mockPlayerChromeRef,
-  }),
-}));
+// Mock GlobalPlayerProvider/useGlobalPlayer — live route calls actions on channel selection.
+// Integration-style chrome tests opt into the real provider via `mockUseRealGlobalPlayer`.
+vi.mock("../../../src/contexts/global-player-context.js", async () => {
+  const actual = await vi.importActual<
+    typeof import("../../../src/contexts/global-player-context.js")
+  >("../../../src/contexts/global-player-context.js");
+  return {
+    ...actual,
+    useGlobalPlayer: () =>
+      mockUseRealGlobalPlayer.current
+        ? actual.useGlobalPlayer()
+        : {
+            state: mockPlayerState,
+            presentation: "hidden",
+            actions: mockPlayerActions,
+            chatPortalRef: mockChatPortalRef,
+            playerChrome: mockPlayerChrome.current,
+            setPlayerChrome: mockSetPlayerChrome,
+          },
+  };
+});
 
 // Mock ChatProvider to avoid WebSocket connections in tests
 vi.mock("../../../src/contexts/chat-context.js", () => ({
@@ -136,6 +157,9 @@ vi.mock("../../../src/components/chat/chat-panel.js", () => ({
 
 // ── Component Under Test ──
 
+import { GlobalPlayer } from "../../../src/components/media/global-player.js";
+import { GlobalPlayerProvider } from "../../../src/contexts/global-player-context.js";
+
 const LivePage = extractRouteComponent(() => import("../../../src/routes/live.js"));
 
 // ── Test Lifecycle ──
@@ -144,13 +168,15 @@ const LivePage = extractRouteComponent(() => import("../../../src/routes/live.js
 let playerChrome: HTMLDivElement;
 
 beforeEach(() => {
+  mockUseRealGlobalPlayer.current = false;
   mockIsFeatureEnabled.mockReturnValue(true);
   mockUseSearch.mockReturnValue({});
   mockNavigate.mockReset();
   mockChatPortalRef.current = null;
   playerChrome = document.createElement("div");
   document.body.append(playerChrome);
-  mockPlayerChromeRef.current = playerChrome;
+  mockPlayerChrome.current = playerChrome;
+  mockSetPlayerChrome.mockClear();
   mockPlayerState.media = null;
   mockApiGet.mockReset().mockResolvedValue({ channels: [], defaultChannelId: null });
   mockPlay.mockClear();
@@ -851,7 +877,7 @@ describe("LivePage — desktop layout signals", () => {
     act(() => source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" }));
 
     expect(await screen.findByText("LIVE")).toBeInTheDocument();
-    expect(mockSetLiveBadgeHidden).toHaveBeenLastCalledWith(false);
+    await waitFor(() => expect(mockSetLiveBadgeHidden).toHaveBeenLastCalledWith(false));
   });
 
   it("withdraws the LIVE badge while a stream that ended is held before the off-air slate", async () => {
@@ -917,6 +943,88 @@ describe("LivePage — desktop layout signals", () => {
     );
     expect(within(playerChrome).getByText("S/NC Radio")).toBeInTheDocument();
     expect(within(playerChrome).getByText("42 viewers")).toBeInTheDocument();
+  });
+
+  it("portals controls and TheaterOverlay immediately when GlobalPlayer expands and mounts its chrome layer", async () => {
+    mockUseRealGlobalPlayer.current = true;
+    localStorage.setItem("snc-live-layout", JSON.stringify({ theater: true, chatCollapsed: false }));
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({
+        channels: [makeChannel(liveOverrides({ name: "Live: Maya", viewerCount: 17 }))],
+      }),
+    });
+
+    try {
+      const { container } = render(
+        <GlobalPlayerProvider>
+          <GlobalPlayer />
+          <LivePage />
+        </GlobalPlayerProvider>,
+      );
+
+      // GlobalPlayer starts hidden (null) on initial render and mounts its chrome div only once
+      // LivePage selects and plays the channel. Without any pointer or SSE event, controls and
+      // the restored TheaterOverlay must portal into that newly mounted chrome layer.
+      const expandedPlayer = container.querySelector<HTMLElement>('[data-presentation="expanded"]');
+      expect(expandedPlayer).not.toBeNull();
+      expect(within(expandedPlayer!).getByRole("button", { name: "Theater mode" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(within(expandedPlayer!).getByRole("button", { name: "Hide chat" })).toBeInTheDocument();
+      expect(within(expandedPlayer!).getByText("Live: Maya")).toBeInTheDocument();
+      expect(within(expandedPlayer!).getByText("17 viewers")).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem("snc-live-layout");
+    }
+  });
+
+  it("re-portals controls and TheaterOverlay when returning from collapsed mini-player to expanded", () => {
+    mockUseRealGlobalPlayer.current = true;
+    localStorage.setItem("snc-live-layout", JSON.stringify({ theater: true, chatCollapsed: false }));
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({
+        channels: [makeChannel(liveOverrides({ name: "Live: Maya", viewerCount: 17 }))],
+      }),
+    });
+
+    try {
+      const { container, rerender } = render(
+        <GlobalPlayerProvider>
+          <GlobalPlayer />
+          <LivePage />
+        </GlobalPlayerProvider>,
+      );
+
+      // Navigate away from /live: LivePage unmounts while media stays playing in the collapsed mini-player.
+      rerender(
+        <GlobalPlayerProvider>
+          <GlobalPlayer />
+        </GlobalPlayerProvider>,
+      );
+      expect(container.querySelector('[data-presentation="collapsed"]')).not.toBeNull();
+
+      // Return to /live: media is already loaded, so GlobalPlayer transitions collapsed -> expanded
+      // without calling play(). LivePage must still re-render once the chrome div mounts.
+      rerender(
+        <GlobalPlayerProvider>
+          <GlobalPlayer />
+          <LivePage />
+        </GlobalPlayerProvider>,
+      );
+
+      const expandedPlayer = container.querySelector<HTMLElement>('[data-presentation="expanded"]');
+      expect(expandedPlayer).not.toBeNull();
+      expect(within(expandedPlayer!).getByRole("button", { name: "Theater mode" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      expect(within(expandedPlayer!).getByRole("button", { name: "Hide chat" })).toBeInTheDocument();
+      expect(within(expandedPlayer!).getByText("Live: Maya")).toBeInTheDocument();
+      expect(within(expandedPlayer!).getByText("17 viewers")).toBeInTheDocument();
+    } finally {
+      localStorage.removeItem("snc-live-layout");
+    }
   });
 });
 

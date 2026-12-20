@@ -237,6 +237,12 @@ describe("SimulcastDestinationManager – address guard", () => {
       screen.getByText("Built-in simulcast platforms must use their approved RTMP ingest domain"),
     ).toBeInTheDocument();
     expect(mockCreateDestination).not.toHaveBeenCalled();
+
+    // Switching platforms resets the URL prefix and clears the stale RTMP URL error.
+    fireEvent.change(screen.getByLabelText("Platform"), { target: { value: "youtube" } });
+    expect(
+      screen.queryByText("Built-in simulcast platforms must use their approved RTMP ingest domain"),
+    ).not.toBeInTheDocument();
   });
 
   it("still states the scheme rule first for a non-RTMP URL", async () => {

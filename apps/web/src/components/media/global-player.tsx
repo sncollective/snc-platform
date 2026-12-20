@@ -27,7 +27,7 @@ type PlayerStatus = "loading" | "ready" | "error";
 
 /** Single persistent media player rendered in the root layout. CSS controls expanded/collapsed/hidden presentation. */
 export function GlobalPlayer(): React.ReactElement | null {
-  const { state, presentation, actions, playerChromeRef } = useGlobalPlayer();
+  const { state, presentation, actions, setPlayerChrome } = useGlobalPlayer();
   const modules = useVidstackModules();
 
   // PlayerStatus drives the skeleton and error overlays (non-audio only).
@@ -179,7 +179,7 @@ export function GlobalPlayer(): React.ReactElement | null {
       )}
       {/* Last, so the live page's portaled controls sit above Vidstack's own chrome. Only the
           expanded player has room for them; the collapsed mini player has none. */}
-      {presentation === "expanded" && <div ref={playerChromeRef} className={styles.chrome} />}
+      {presentation === "expanded" && <div ref={setPlayerChrome} className={styles.chrome} />}
     </div>
   );
 }
