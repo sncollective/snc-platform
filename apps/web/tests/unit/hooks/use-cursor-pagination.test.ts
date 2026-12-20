@@ -244,6 +244,116 @@ describe("useCursorPagination", () => {
     expect(result.current.error).toBeNull();
   });
 
+  it("keeps isLoading true while a replacement request is still pending after the previous request aborts", async () => {
+    let firstAborted = false;
+    let resolveSecond: ((v: Response) => void) | null = null;
+    let callCount = 0;
+
+    const mockFetch = vi.fn().mockImplementation((_url: string, opts?: RequestInit) => {
+      callCount++;
+      if (callCount === 1) {
+        return new Promise<Response>((_resolve, reject) => {
+          opts?.signal?.addEventListener("abort", () => {
+            firstAborted = true;
+            reject(new DOMException("The operation was aborted.", "AbortError"));
+          });
+        });
+      }
+      return new Promise<Response>((resolve) => {
+        resolveSecond = resolve;
+      });
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { result, rerender } = renderHook(
+      ({ filter }: { filter: string }) =>
+        useCursorPagination<string>({
+          buildUrl: () => `http://localhost/api/items?filter=${filter}`,
+          deps: [filter],
+        }),
+      { initialProps: { filter: "first" } },
+    );
+
+    expect(result.current.isLoading).toBe(true);
+
+    // Trigger replacement fetch while the first is still in flight
+    rerender({ filter: "second" });
+
+    // Flush microtasks so the aborted first request's catch/finally run
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(firstAborted).toBe(true);
+    expect(result.current.isLoading).toBe(true);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.error).toBeNull();
+
+    // Now resolve the second request
+    await act(async () => {
+      resolveSecond?.(makeResponse({ items: ["second-result"], nextCursor: null }));
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+    expect(result.current.items).toEqual(["second-result"]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("ignores stale responses and errors from superseded requests that settle late", async () => {
+    let resolveFirst: ((v: Response) => void) | null = null;
+    let rejectSecond: ((err: Error) => void) | null = null;
+    let callCount = 0;
+
+    const mockFetch = vi.fn().mockImplementation(() => {
+      callCount++;
+      if (callCount === 1) {
+        return new Promise<Response>((resolve) => {
+          resolveFirst = resolve;
+        });
+      }
+      if (callCount === 2) {
+        return new Promise<Response>((_resolve, reject) => {
+          rejectSecond = reject;
+        });
+      }
+      return Promise.resolve(makeResponse({ items: ["third"], nextCursor: "cur-3" }));
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const { result, rerender } = renderHook(
+      ({ filter }: { filter: string }) =>
+        useCursorPagination<string>({
+          buildUrl: () => `http://localhost/api/items?filter=${filter}`,
+          deps: [filter],
+        }),
+      { initialProps: { filter: "one" } },
+    );
+
+    rerender({ filter: "two" });
+    rerender({ filter: "three" });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+      expect(result.current.items).toEqual(["third"]);
+    });
+
+    // Settle both superseded requests after the third already succeeded
+    await act(async () => {
+      resolveFirst?.(makeResponse({ items: ["stale-one"], nextCursor: "stale-cur" }));
+      rejectSecond?.(new Error("Stale network failure"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.items).toEqual(["third"]);
+    expect(result.current.nextCursor).toBe("cur-3");
+    expect(result.current.error).toBeNull();
+    expect(result.current.isLoading).toBe(false);
+  });
+
   it("appends items on loadMore", async () => {
     let callCount = 0;
     vi.stubGlobal(

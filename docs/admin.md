@@ -1,6 +1,6 @@
 # Platform Administration
 
-The admin domain provides user management and role assignment for platform operators. Admin endpoints are always mounted and require authenticated users with the `admin` role. The frontend exposes a single `/admin` page where admins can browse all registered users and manage their platform roles. There is no user search endpoint — the user list is cursor-paginated and fetched in order of registration (newest first).
+The admin domain provides user management and role assignment for platform operators. Admin endpoints are always mounted and require authenticated users with the `admin` role. The frontend exposes a single `/admin` page where admins can browse and search registered users and manage their platform roles. The user list is cursor-paginated in order of registration (newest first) and supports an optional case-insensitive search query (`q`) across `name` and `email`.
 
 ## How It Works
 
@@ -22,13 +22,13 @@ All routes are mounted at `/api/admin` (`apps/api/src/app.ts`).
 
 | Method | Path | Auth | Description | Request Body | Response |
 |--------|------|------|-------------|-------------|----------|
-| `GET` | `/users` | `admin` | List users with roles (cursor-paginated) | — | `{ items: AdminUser[], nextCursor: string \| null }` |
+| `GET` | `/users` | `admin` | List or search users with roles (cursor-paginated, optional `q` query) | — | `{ items: AdminUser[], nextCursor: string \| null }` |
 | `POST` | `/users/:userId/roles` | `admin` | Assign a role to a user (idempotent) | `{ role: "admin" \| "stakeholder" }` | `{ user: AdminUser }` |
 | `DELETE` | `/users/:userId/roles` | `admin` | Revoke a role from a user | `{ role: "admin" \| "stakeholder" }` | `{ user: AdminUser }` |
 
 Every route requires both `requireAuth` (session validation, 401 on failure) and `requireRole("admin")` (role check, 403 on failure).
 
-**Pagination:** The user list uses cursor-based keyset pagination ordered by `createdAt DESC, id DESC`. Query parameters: `cursor` (opaque string, optional) and `limit` (1-100, default 20). The frontend requests pages of 20 via `useCursorPagination<AdminUser>` with a "Load more" button.
+**Pagination & search:** The user list uses cursor-based keyset pagination ordered by `createdAt DESC, id DESC`. Query parameters: `cursor` (opaque string, optional), `limit` (1-100, default 20), and `q` (optional trimmed search string, max 254 characters). When `q` is non-empty after trimming, the endpoint filters case-insensitively (`ILIKE`) across `name` and `email` with `%`, `_`, and `\` escaped as literal characters, composing with cursor pagination. The frontend requests pages of 20 via `useCursorPagination<AdminUser>` with a debounced search input and a "Load more" button.
 
 ## Schema
 
@@ -49,7 +49,7 @@ The `Role` type is derived from the `ROLES` constant: `["stakeholder", "admin"] 
 ### Shared types (`packages/shared/src/admin.ts`)
 
 - `AdminUserSchema` — extends `UserSchema` with a `roles: Role[]` array
-- `AdminUsersQuerySchema` — cursor pagination (max 100, default 20)
+- `AdminUsersQuerySchema` — cursor pagination (max 100, default 20) plus optional trimmed `q` search query (max 254 characters)
 - `AdminUsersResponseSchema` — `{ items: AdminUser[], nextCursor: string | null }`
 - `AssignRoleRequestSchema` / `RevokeRoleRequestSchema` — `{ role: Role }`
 - `AdminUserResponseSchema` — `{ user: AdminUser }`
@@ -61,7 +61,7 @@ No configuration gates the admin domain: there is no feature flag, API key or se
 ## Key Decisions
 
 - **Additive role model.** Users have zero roles by default. Roles are granted explicitly, not inferred from payment status or account age. This keeps authorization auditable — every role has a corresponding `user_roles` row with a timestamp.
-- **No user search.** The user list endpoint provides cursor pagination but no search/filter parameter. The frontend pages through users in registration order.
+- **Substring search on `name` and `email`.** `GET /api/admin/users` accepts an optional trimmed `q` parameter (max 254 characters) matched case-insensitively with `ILIKE` across `name` and `email`. Wildcard and escape metacharacters (`%`, `_`, `\`) are escaped so user input matches literally, and the search predicate composes directly with keyset cursor pagination.
 - **Idempotent assignment.** `ON CONFLICT DO NOTHING` means repeated `POST` calls are safe. Clients do not need to check current roles before assigning.
 - **Self-revocation blocked.** Admins cannot revoke their own `admin` role. This is enforced server-side with a `ForbiddenError`.
 - **Structured audit logging.** Role changes are logged with actor, target, role, and IP — not stored in a database audit table, but emitted via the structured logger (pino).

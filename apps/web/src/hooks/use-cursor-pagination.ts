@@ -65,6 +65,7 @@ export function useCursorPagination<T>({
           items: T[];
           nextCursor: string | null;
         };
+        if (abortRef.current !== controller || controller.signal.aborted) return;
         if (append) {
           setItems((prev) => [...prev, ...data.items]);
         } else {
@@ -72,11 +73,14 @@ export function useCursorPagination<T>({
         }
         setNextCursor(data.nextCursor);
       } catch (e) {
+        if (abortRef.current !== controller || controller.signal.aborted) return;
         // Ignore abort errors — they're expected when deps change or component unmounts
         if (e instanceof DOMException && e.name === "AbortError") return;
         setError(e instanceof Error ? e.message : "Failed to load");
       } finally {
-        setIsLoading(false);
+        if (abortRef.current === controller && !controller.signal.aborted) {
+          setIsLoading(false);
+        }
       }
     },
     // deps controls when fetchPage is recreated (i.e., when to reset and refetch)
