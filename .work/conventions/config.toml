@@ -152,6 +152,9 @@ observations="$NEXTUP_ROOT/records/observations/${NEXTUP_ITEM_ID%%-*}.jsonl"
 time_limit = 60
 round_limit = 3
 
+# Each kind is a context-window and review boundary: size an item so one
+# assignee prompt and one reviewer prompt can hold it, and let a larger kind or
+# child items carry the rest.
 [workflows.dev.fields.kind]
 cardinality = "one"
 order = "hierarchical"
@@ -160,20 +163,20 @@ required_enforcement = "refuse"
 
 [[workflows.dev.fields.kind.values]]
 name = "epic"
-description = "Multi-item work coordinated through child features or stories under one parent Acceptance ledger. Defaults to lightweight coordinating; add tags = [\"architecture\"] when children share cross-cutting architecture or an earlier child's result reshapes later sibling seams."
+description = "Multi-deliverable or rolling-wave work whose slices need their own feature design or review windows, or a shared architecture seam settled up front, coordinated through child features or stories under one parent Acceptance ledger. Defaults to lightweight coordinating; add tags = [\"architecture\"] when children share cross-cutting architecture or an earlier child's result reshapes later sibling seams."
 stages = ["coordinating"]
 sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }]
 
 [[workflows.dev.fields.kind.values]]
 name = "feature"
-description = "Work with competing mechanisms to choose between, a defect whose cause is not isolated or has known unknowns, multi-surface or broad scope, or slices that may become children. Design records the chosen approach, any children and the labelled Acceptance lines each delivers. Every feature visits designing then implementing, with Design required before implementing and designing runnable warm in-session, forked, or cold; add design-review to require that review entering implementing and done."
+description = "One coherent capability whose mechanism fits one shared Design window and one integrated closing review: work with competing mechanisms to choose between, a defect whose cause is not isolated or has known unknowns, multi-surface or broad scope, or slices that may become children. Design records the chosen approach, any children and the labelled Acceptance lines each delivers; child story slices are carved once designing (and any design review) settles. Every feature visits designing then implementing, with Design required before implementing and designing runnable warm in-session, forked, or cold; add design-review to require that review entering implementing and done."
 stages = ["designing", "implementing"]
 sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }, { name = "Design", from = "implementing", enforcement = "refuse" }]
 reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
 
 [[workflows.dev.fields.kind.values]]
 name = "story"
-description = "A single-slice change or a known-cause defect repair with one settled mechanism; its tests prove its own Acceptance or the parent lines it delivers."
+description = "One settled-mechanism coding pass that fits one worker context window: a single-slice change or a known-cause defect repair whose tests prove its own Acceptance or the parent lines it delivers. Mechanical checks verify it; a closing review applies when it is tagged review, and a child slice is covered by its parent feature's closing review."
 stages = ["implementing"]
 sections = [{ name = "Acceptance", from = "open", enforcement = "refuse" }]
 
@@ -231,7 +234,7 @@ reviews = [{ name = "closing", entering = "done", enforcement = "refuse" }]
 
 [[workflows.dev.fields.tags.values]]
 name = "design-review"
-description = "Features only: require the cross-family design review entering implementing and done when decomposing into child items, changing a shared interface, persisted format or API contract, carrying data, concurrency or security risk, making a hard-to-reverse change (including data migrations, published formats and deletions), or when an operator asks."
+description = "Features only: require the cross-family design review entering implementing and done when decomposing into child story items, changing a shared interface, persisted format or API contract, carrying data, concurrency or security risk, making a hard-to-reverse change (including data migrations, published formats and deletions), or when an operator asks. The review judges one Design window; a design that crams several independent capabilities is escalated to an epic, not reworked round after round."
 with = { kind = ["feature"] }
 reviews = [{ name = "design", entering = "implementing", enforcement = "refuse" }, { name = "design", entering = "done", enforcement = "refuse" }]
 

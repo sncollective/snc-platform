@@ -19,6 +19,15 @@ the mechanism is clear. Diagnostic or survey items may probe first to settle
 the mechanism; record what the probe establishes in `## Design` before making
 the implementation changes.
 
+Stop early when the item is under-sized for what it uncovers. A `story` that
+finds competing mechanisms, a root cause that will not isolate, or a domain
+brief no declared value selects, before its coding is settled, reports
+`incomplete` or `stuck` (or escalates inline when warm) so the item steps up to
+a `feature` at `designing` or gains the missing property; it does not
+improvise unreviewed design in code. An isolated pre-existing defect is carved
+out and reported as a focused blocker story rather than repaired inside the
+item's patch.
+
 Assess the acceptance statements with the relevant evidence available in the
 project. Preserve useful evidence and name its limits. Keep durable discoveries,
 decisions, incomplete work and remaining context in the item so another session

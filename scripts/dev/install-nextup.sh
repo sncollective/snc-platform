@@ -24,7 +24,7 @@
 #       with the reason on stderr.
 set -euo pipefail
 
-readonly NEXTUP_VERSION="0.4.6"
+readonly NEXTUP_VERSION="0.4.7"
 readonly RELEASES_URL="https://code.s-nc.org/Kevoun/NextUp/releases/download"
 readonly TARGET="x86_64-unknown-linux-musl"
 

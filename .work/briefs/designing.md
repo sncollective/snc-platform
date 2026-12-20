@@ -12,17 +12,26 @@ assessed. Internal expressions, micro-algorithms, and line-by-line code
 mechanics belong to `implementing` (or child items). Resolve implementation
 intent without redesigning the parent's accepted architecture.
 
+Stop early when the item is the wrong size for what designing reveals. A
+`feature` whose slices each need their own `## Design` window (child
+features) does not get a monolithic spec: report the seams before writing one,
+so the item steps up to an `epic` whose children design and review
+independently. A missing domain brief is a missing declared property to add,
+not prose to improvise here.
+
 In the Design section, describe any decomposition in prose: which children
 are expected, what each is for, their kinds and order, the interfaces, and the
 labelled parent Acceptance lines each claims. Whether a child's goal is
-self-contained or contributes to a parent line is the decomposer's call.
-Children are carved later, as the lines become clear. Park follow-ups
-unparented, never beneath in-flight work. Give Acceptance lines stable labels
-(A1, A2, and so on); a revision rewrites the line under its label. When a
-design review applies, it judges Design and Acceptance, so changing either
-after it passes moves the item back for review: the reviewed section stays
-under its review subject hash through `done`. Before `submit`, check the draft
-against all delivered briefs, including domain and boundary rules.
+self-contained or contributes to a parent line is the decomposer's call. Keep
+child splits as prose here: children are carved once `designing` and any
+`design` review have settled, so review revisions never thrash pre-carved
+child files. Park follow-ups unparented, never beneath in-flight work. Give
+Acceptance lines stable labels (A1, A2, and so on); a revision rewrites the
+line under its label. When a design review applies, it judges Design and
+Acceptance, so changing either after it passes moves the item back for review:
+the reviewed section stays under its review subject hash through `done`.
+Before `submit`, check the draft against all delivered briefs, including
+domain and boundary rules.
 
 Settle routine internal mechanisms, local conventions, and clear implications
 of accepted `Intent`/`Acceptance` autonomously in the item. Surface changes to

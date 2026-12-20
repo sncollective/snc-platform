@@ -133,6 +133,77 @@ when a declared check reads observations (such as `stage-isolation`): its
 observation-store fingerprint makes a pre-review pending pass stale, and the
 recheck judges the review before `move`.
 
+## Sizing, child stories, and reclassifying mid-flight
+
+Each `dev` kind is a context-window and review boundary: a `story` is one
+settled-mechanism coding pass, a `feature` is one coherent capability whose
+mechanism fits one shared `## Design` and one integrated `closing` review,
+and an `epic` is multi-deliverable or rolling-wave work whose slices need
+their own design or review windows. Declared `surfaces` and `tags` select the
+topical briefs and reviews each assignee and reviewer receives, so read
+`query <id>`'s `resolution.briefs` and `resolution.review_briefs` beside
+`open_stages` and `requirements` before dispatch, and add a missing selector
+rather than let anyone work without the brief its surface needs.
+
+**Carving and draining a feature's child stories.** A feature's `## Design`
+describes its decomposition in prose. Carve the child `story` slices on
+entering `implementing`, once `designing` (and any `design` review) has
+settled, so review revisions never thrash pre-carved child files:
+
+```sh
+nextup --root <root> new "<slice title>" --parent <feature-id> --field kind=story --field surfaces=<surface> --to implementing --body <file> --who <actor>
+```
+
+Each child claims its labelled parent Acceptance lines and closes on its own
+checks; the workflow's `descendants:closed` requirement holds the feature's
+close until every child has closed, so the feature's integrated `closing`
+review judges the whole. Drain the children with `query --parent <feature-id>`.
+
+**Reclassifying mid-flight.** When an early stage report or an R1/R2 review
+says an item is under-sized or under-briefed, reclassify inside the accepted
+`Intent` and `Acceptance`, directly in a warm or inline flow or from a
+delegated worker's report. A `set` that changes the kind keeps every tag, and
+a tag whose `with` companions exclude the new kind is then reported on every
+later `query`, `set` and `move`, so drop it on the same `set`:
+
+- `story -> feature`, when `implementing` uncovers competing mechanisms or an
+  un-isolated root cause. Drop the story-only `review` tag; the feature's own
+  `closing` review covers it:
+
+  ```sh
+  # one of the two sets, the second swapping in a feature-valid tag:
+  nextup --root <root> set <id> --field kind=feature --unset tags --who <actor>
+  nextup --root <root> set <id> --field kind=feature --field tags=design-review --who <actor>
+  nextup --root <root> move <id> --to designing --reason "<why>" --who <actor>
+  ```
+
+- `feature -> epic`, when `designing` reveals slices that each need their own
+  `## Design`. Drop the feature-only `design-review` tag, keeping
+  `architecture` only when the slices share cross-cutting architecture:
+
+  ```sh
+  # unhold only when a round limit left the item held
+  nextup --root <root> unhold <id> --who <actor>
+  # one of the two sets:
+  nextup --root <root> set <id> --field kind=epic --unset tags --who <actor>
+  nextup --root <root> set <id> --field kind=epic --field tags=architecture --who <actor>
+  # then the move matching the set: coordinating, or architecting with architecture
+  nextup --root <root> move <id> --to coordinating --reason "<why>" --who <actor>
+  nextup --root <root> move <id> --to architecting --reason "<why>" --who <actor>
+  ```
+
+- A missing brief selector: `set <id> --field tags=<kept> --field tags=<added>
+  --who <actor>`, or `set <id> --field surfaces=<kept> --field surfaces=<added>
+  --who <actor>`. `set` replaces a `many` field whole and raises no finding for
+  the values it dropped, so repeat every kept tag: a dropped `design-review` or
+  `review` tag takes its review with it, unreported.
+
+A `set` that changes the kind or adds a review-bearing tag can return
+transient `required-section`, `required-review` or `stage-not-contributed`
+findings and leave readiness `unavailable` until the item moves to a stage its
+new values fit; the accompanying `move` clears them. A change to `Intent`,
+`Acceptance` or appetite goes to the operator instead (next section).
+
 ## Operator inbox and escalation
 
 After `review:architecture` passes with no unratified user-facing contracts or

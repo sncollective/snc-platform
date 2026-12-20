@@ -29,6 +29,13 @@ contradict an invariant or `Acceptance` line or lock brittle implementation
 mechanics into the hashed section. Section reviews do not demand code-level
 implementation detail before `implementing`.
 
+When findings, or rework churn past the second round, stem from several
+independent features crammed into one `## Design`, or from a missing
+domain-brief property no declared value selects, name that scope or property
+mismatch explicitly among the findings so the item splits or reclassifies
+before exhausting `round_limit`, rather than failing the same overload each
+round.
+
 A parent's closing review checks the children against the decomposition and
 the labelled lines' coverage, using the descendants index. Implementation and
 closing reviews hunt code-level defects and weak tests in the submitted patch
