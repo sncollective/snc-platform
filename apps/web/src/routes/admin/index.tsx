@@ -1,7 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type React from "react";
+import { clsx } from "clsx/lite";
 import { Users } from "lucide-react";
+
 import type { AdminUser, Role } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
@@ -9,6 +11,7 @@ import { assignRole, revokeRole } from "../../lib/admin.js";
 import { useCursorPagination } from "../../hooks/use-cursor-pagination.js";
 import { UserRoleManager } from "../../components/admin/user-role-manager.js";
 import errorStyles from "../../styles/error-alert.module.css";
+import formStyles from "../../styles/form.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
 import pageHeadingStyles from "../../styles/page-heading.module.css";
 import styles from "../admin.module.css";
@@ -19,7 +22,21 @@ export const Route = createFileRoute("/admin/")({
   component: AdminPage,
 });
 
+const SEARCH_DEBOUNCE_MS = 200;
+
 function AdminPage(): React.ReactElement {
+  const [searchInput, setSearchInput] = useState("");
+  const [activeQuery, setActiveQuery] = useState("");
+
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === activeQuery) return;
+    const timer = setTimeout(() => {
+      setActiveQuery(trimmed);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput, activeQuery]);
+
   const {
     items: users,
     nextCursor,
@@ -31,8 +48,10 @@ function AdminPage(): React.ReactElement {
       const params = new URLSearchParams();
       if (cursor) params.set("cursor", cursor);
       params.set("limit", "20");
+      if (activeQuery) params.set("q", activeQuery);
       return `/api/admin/users?${params.toString()}`;
     },
+    deps: [activeQuery],
     fetchOptions: { credentials: "include" },
   });
 
@@ -67,9 +86,49 @@ function AdminPage(): React.ReactElement {
     }
   };
 
+  const handleSearchSubmit = (e: React.FormEvent): void => {
+    e.preventDefault();
+    setActiveQuery(searchInput.trim());
+  };
+
+  const handleClearSearch = (): void => {
+    setSearchInput("");
+    setActiveQuery("");
+  };
+
   return (
     <div className={styles.page}>
       <h1 className={pageHeadingStyles.heading}>Admin</h1>
+
+      <form
+        className={styles.searchForm}
+        role="search"
+        onSubmit={handleSearchSubmit}
+      >
+        <label htmlFor="admin-user-search" className={formStyles.label}>
+          Search users
+        </label>
+        <div className={styles.searchRow}>
+          <input
+            id="admin-user-search"
+            type="search"
+            className={clsx(formStyles.input, styles.searchInput)}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by name or email"
+          />
+          {searchInput.length > 0 && (
+            <button
+              type="button"
+              className={styles.clearButton}
+              onClick={handleClearSearch}
+              aria-label="Clear search"
+            >
+              Clear
+            </button>
+          )}
+        </div>
+      </form>
 
       {actionError !== null && (
         <div className={errorStyles.error} role="alert">{actionError}</div>
@@ -95,7 +154,11 @@ function AdminPage(): React.ReactElement {
           {users.length === 0 && !isLoading && (
             <div className={listingStyles.empty}>
               <Users size={32} aria-hidden="true" />
-              <p>No users found</p>
+              <p>
+                {activeQuery
+                  ? `No users matching \u201C${activeQuery}\u201D`
+                  : "No users found"}
+              </p>
             </div>
           )}
 

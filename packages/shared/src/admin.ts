@@ -14,7 +14,12 @@ export const AdminUserSchema = UserSchema.extend({
   roles: z.array(RoleSchema),
 });
 
-export const AdminUsersQuerySchema = createPaginationQuery({ max: 100, default: 20 });
+export const AdminUsersQuerySchema = createPaginationQuery({
+  max: 100,
+  default: 20,
+}).extend({
+  q: z.string().trim().max(254).optional(),
+});
 
 export const AdminUsersResponseSchema = z.object({
   items: z.array(AdminUserSchema),
