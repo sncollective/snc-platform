@@ -100,6 +100,7 @@ const {
   mockCreatePlayoutItem,
   mockFetchBroadcastFeaturedLiveCreator,
   mockUpdateBroadcastFeaturedLiveCreator,
+  mockFetchStreamingStatus,
   mockToastError,
 } = vi.hoisted(() => ({
   mockFetchChannelQueue: vi.fn(),
@@ -116,6 +117,7 @@ const {
   mockCreatePlayoutItem: vi.fn(),
   mockFetchBroadcastFeaturedLiveCreator: vi.fn(),
   mockUpdateBroadcastFeaturedLiveCreator: vi.fn(),
+  mockFetchStreamingStatus: vi.fn(),
   mockToastError: vi.fn(),
 }));
 
@@ -149,6 +151,7 @@ vi.mock("../../../../src/lib/playout-channels.js", () => ({
   deleteChannel: mockDeleteChannel,
   fetchBroadcastFeaturedLiveCreator: mockFetchBroadcastFeaturedLiveCreator,
   updateBroadcastFeaturedLiveCreator: mockUpdateBroadcastFeaturedLiveCreator,
+  fetchStreamingStatus: mockFetchStreamingStatus,
 }));
 
 vi.mock("../../../../src/components/ui/toast.js", () => ({
@@ -204,6 +207,10 @@ beforeEach(() => {
   });
   mockFetchBroadcastFeaturedLiveCreator.mockResolvedValue(FEATURED_STATE);
   mockUpdateBroadcastFeaturedLiveCreator.mockResolvedValue(FEATURED_STATE);
+  mockFetchStreamingStatus.mockResolvedValue({
+    channels: [playoutChannel],
+    defaultChannelId: playoutChannel.id,
+  });
   mockFetchChannelQueue.mockResolvedValue(makeMockQueueStatus());
   mockFetchChannelContent.mockResolvedValue({ items: [makeMockChannelContent()] });
   mockSkipChannelTrack.mockResolvedValue(undefined);
@@ -294,6 +301,27 @@ describe("PlayoutPage", () => {
     const channelInput = screen.getByPlaceholderText("Channel name");
     // The input should not have an inline style attribute (class handles sizing).
     expect(channelInput.closest("div")?.getAttribute("style")).toBeNull();
+  });
+
+  it("focuses the new channel input on open, dismisses on Escape, and restores trigger focus", async () => {
+    const userSetup = userEvent.setup();
+    render(<PlayoutPage />);
+
+    const newChannelBtn = screen.getByRole("button", { name: "+ New Channel" });
+    await userSetup.click(newChannelBtn);
+
+    const channelInput = screen.getByPlaceholderText("Channel name");
+    expect(channelInput).toHaveFocus();
+
+    await userSetup.type(channelInput, "Draft Channel");
+    await userSetup.keyboard("{Escape}");
+
+    expect(screen.queryByPlaceholderText("Channel name")).not.toBeInTheDocument();
+    expect(newChannelBtn).toHaveFocus();
+
+    // Reopening starts clean after Escape cleared the draft
+    await userSetup.click(newChannelBtn);
+    expect(screen.getByPlaceholderText("Channel name")).toHaveValue("");
   });
 
   it("shows multiple channel tabs when multiple channels exist", () => {
@@ -734,6 +762,149 @@ describe("BroadcastStatus", () => {
     expect(screen.getByRole("combobox", { name: "Featured live creator (S/NC TV carry)" })).toBeDisabled();
     expect(screen.getByText("Carry selection is locked while Maya Chen is live on S/NC TV.")).toBeInTheDocument();
   });
+
+  it("renders channel status labels aligned with /live (SCHEDULED / LIVE / OFFLINE)", () => {
+    renderBroadcast(FEATURED_STATE);
+    expect(screen.getByText("SCHEDULED")).toBeInTheDocument();
+    expect(screen.queryByText("On Air")).not.toBeInTheDocument();
+  });
+
+  it("renders LIVE when broadcast liveState is live-creator and OFFLINE when offline", () => {
+    const liveBroadcast = { ...broadcast, liveState: "live-creator" as const };
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [liveBroadcast, playout],
+      playoutChannels: [playout],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+    const { unmount } = render(<PlayoutPage />);
+    expect(screen.getByText("LIVE")).toBeInTheDocument();
+    unmount();
+
+    const offlineBroadcast = { ...broadcast, hlsUrl: null, liveState: "offline" as const };
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [offlineBroadcast, playout],
+      playoutChannels: [playout],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+    render(<PlayoutPage />);
+    expect(screen.getByText("OFFLINE")).toBeInTheDocument();
+    expect(screen.queryByText("On Air")).not.toBeInTheDocument();
+  });
+
+  it("keeps the top S/NC TV Now Playing summary synced on playout events and skip", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    try {
+      const initialBroadcast = {
+        ...broadcast,
+        nowPlaying: {
+          itemId: "item_001",
+          title: "Metropolis",
+          year: 1927,
+          director: "Fritz Lang",
+          duration: 9000,
+          elapsed: 10,
+          remaining: 8990,
+        },
+      };
+      const updatedBroadcast = {
+        ...broadcast,
+        nowPlaying: {
+          itemId: "item_002",
+          title: "Nosferatu",
+          year: 1922,
+          director: "F. W. Murnau",
+          duration: 5400,
+          elapsed: 1,
+          remaining: 5399,
+        },
+      };
+      mockUseLoaderData.mockReturnValue({
+        allChannels: [initialBroadcast, playout],
+        playoutChannels: [playout],
+        featuredLiveCreator: FEATURED_STATE,
+      });
+      mockFetchStreamingStatus
+        .mockResolvedValueOnce({
+          channels: [initialBroadcast, playout],
+          defaultChannelId: initialBroadcast.id,
+        })
+        .mockResolvedValue({
+          channels: [updatedBroadcast, playout],
+          defaultChannelId: updatedBroadcast.id,
+        });
+
+      render(<PlayoutPage />);
+      expect(screen.getByText("Now Playing:").parentElement).toHaveTextContent(
+        "Now Playing: Metropolis — Fritz Lang",
+      );
+
+      const source = FakeEventSource.instances.at(-1);
+      if (!source) throw new Error("no FakeEventSource");
+      act(() => source.emitConnected(["playout", "live"]));
+      act(() => source.emitEvent("playout.now-playing-changed", { channelId: playout.id }));
+
+      await waitFor(() => {
+        expect(screen.getByText("Now Playing:").parentElement).toHaveTextContent(
+          "Now Playing: Nosferatu — F. W. Murnau",
+        );
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("refreshes the top S/NC TV Now Playing summary after clicking Skip even without SSE", async () => {
+    const user = userEvent.setup();
+    const initialBroadcast = {
+      ...broadcast,
+      nowPlaying: {
+        itemId: "item_001",
+        title: "Metropolis",
+        year: 1927,
+        director: "Fritz Lang",
+        duration: 9000,
+        elapsed: 10,
+        remaining: 8990,
+      },
+    };
+    const skippedBroadcast = {
+      ...broadcast,
+      nowPlaying: {
+        itemId: "item_003",
+        title: "Sunrise",
+        year: 1927,
+        director: "F. W. Murnau",
+        duration: 5700,
+        elapsed: 2,
+        remaining: 5698,
+      },
+    };
+    mockUseLoaderData.mockReturnValue({
+      allChannels: [initialBroadcast, playout],
+      playoutChannels: [playout],
+      featuredLiveCreator: FEATURED_STATE,
+    });
+    mockFetchStreamingStatus.mockResolvedValue({
+      channels: [skippedBroadcast, playout],
+      defaultChannelId: skippedBroadcast.id,
+    });
+
+    render(<PlayoutPage />);
+    expect(screen.getByText("Now Playing:").parentElement).toHaveTextContent(
+      "Now Playing: Metropolis — Fritz Lang",
+    );
+
+    const skipButton = await screen.findByRole("button", { name: "Skip" });
+    await user.click(skipButton);
+
+    await waitFor(() => {
+      expect(mockSkipChannelTrack).toHaveBeenCalledWith(playout.id);
+      expect(screen.getByText("Now Playing:").parentElement).toHaveTextContent(
+        "Now Playing: Sunrise — F. W. Murnau",
+      );
+    });
+  });
 });
 
 describe("content pool", () => {
@@ -799,8 +970,8 @@ describe("content pool", () => {
     it("shows the stale banner when the spine connection drops", async () => {
       render(<PlayoutPage />);
       act(() => lastSource().emitConnected(["playout"]));
-      // Healthy: quiet Live indicator, no stale banner.
-      expect(screen.getByText("Live")).toBeInTheDocument();
+      // Healthy: quiet Connected indicator, no stale banner.
+      expect(screen.getByText("Connected")).toBeInTheDocument();
 
       act(() => lastSource().emitError(FakeEventSource.CLOSED));
 

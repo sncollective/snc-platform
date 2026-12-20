@@ -8,6 +8,8 @@ import styles from "../../routes/admin/playout.module.css";
 
 export interface QueueItemRowProps {
   readonly entry: PlayoutQueueEntry;
+  /** 1-based human-readable queue position (decoupled from raw DB ordering keys). */
+  readonly position: number;
   /** Seconds until this item starts playing (cumulative duration of prior items), or null if unknown. */
   readonly estimatedStart: number | null;
   readonly onRemove: () => void;
@@ -19,6 +21,7 @@ export interface QueueItemRowProps {
 /** Single row in the channel queue list. */
 export function QueueItemRow({
   entry,
+  position,
   estimatedStart,
   onRemove,
 }: QueueItemRowProps): React.ReactElement {
@@ -31,7 +34,7 @@ export function QueueItemRow({
 
   return (
     <li className={styles.queueItem}>
-      <span className={styles.queueItemPosition}>{entry.position}</span>
+      <span className={styles.queueItemPosition}>{position}</span>
       <span className={styles.queueItemTitle}>{entry.title ?? "—"}</span>
       <span className={styles.queueItemEstimate}>{estimateLabel}</span>
       <button

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type React from "react";
 import type { PlayoutItem } from "@snc/shared";
 
@@ -29,12 +29,25 @@ export function AddContentForm({
 }: AddContentFormProps): React.ReactElement {
   const { actions } = useUpload();
   const { assignChannelContent } = useEditorialApi();
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const [year, setYear] = useState("");
   const [director, setDirector] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    titleInputRef.current?.focus();
+  }, []);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLFormElement>): void => {
+    if (e.key === "Escape" && !isSubmitting) {
+      e.preventDefault();
+      e.stopPropagation();
+      onCancel();
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault();
@@ -77,12 +90,17 @@ export function AddContentForm({
   };
 
   return (
-    <form className={styles.addFilmForm} onSubmit={(e) => void handleSubmit(e)}>
+    <form
+      className={styles.addFilmForm}
+      onSubmit={(e) => void handleSubmit(e)}
+      onKeyDown={handleKeyDown}
+    >
       <div className={formStyles.fieldGroup}>
         <label className={formStyles.label} htmlFor="content-title">
           Title
         </label>
         <input
+          ref={titleInputRef}
           id="content-title"
           type="text"
           className={formStyles.input}

@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import type React from "react";
 
+import { Button } from "../../components/ui/button.js";
 import {
   DialogRoot,
   DialogBackdrop,
@@ -54,6 +55,12 @@ export const Route = createFileRoute("/admin/creators")({
 // ── Column Helper ──
 
 const columnHelper = createColumnHelper<CreatorProfileResponse>();
+
+const MOBILE_CARD_LABELS: Readonly<Record<string, string>> = {
+  handle: "Handle",
+  status: "Status",
+  contentCount: "Content",
+};
 
 // ── Private Components ──
 
@@ -199,12 +206,12 @@ function InviteCreatorDialog({ open, onClose, onSuccess }: InviteCreatorDialogPr
             />
           </label>
           <div className={styles.dialogActions}>
-            <button type="button" onClick={onClose}>
+            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
               Cancel
-            </button>
-            <button type="submit" disabled={isSubmitting}>
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={isSubmitting}>
               {isSubmitting ? "Sending..." : "Send Invite"}
-            </button>
+            </Button>
           </div>
         </form>
       </DialogContent>
@@ -226,6 +233,20 @@ function AdminCreatorsPage(): React.ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
+  const createTriggerRef = useRef<HTMLButtonElement>(null);
+  const createInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (showCreateForm) {
+      createInputRef.current?.focus();
+    }
+  }, [showCreateForm]);
+
+  const dismissCreateForm = (): void => {
+    setShowCreateForm(false);
+    setNewName("");
+    createTriggerRef.current?.focus();
+  };
 
   const handleCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -317,7 +338,7 @@ function AdminCreatorsPage(): React.ReactElement {
       }),
       columnHelper.display({
         id: "actions",
-        header: "",
+        header: () => <span className="sr-only">Actions</span>,
         cell: (info) => (
           <StatusActions
             creator={info.row.original}
@@ -346,12 +367,23 @@ function AdminCreatorsPage(): React.ReactElement {
       <div className={styles.header}>
         <h1 className={listingStyles.heading}>Creators</h1>
         <div className={styles.actions}>
-          <button type="button" onClick={() => { setShowInviteDialog(true); setInviteSuccess(false); }}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => { setShowInviteDialog(true); setInviteSuccess(false); }}
+          >
             Invite Creator
-          </button>
-          <button type="button" onClick={() => { setShowCreateForm(true); setError(null); }}>
+          </Button>
+          <Button
+            ref={createTriggerRef}
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => { setShowCreateForm(true); setError(null); }}
+          >
             Create Creator
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -367,20 +399,32 @@ function AdminCreatorsPage(): React.ReactElement {
 
       {/* Create form (inline, toggleable) */}
       {showCreateForm && (
-        <form onSubmit={(e) => { void handleCreate(e); }} className={styles.createForm}>
+        <form
+          onSubmit={(e) => { void handleCreate(e); }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && !isSubmitting) {
+              e.preventDefault();
+              e.stopPropagation();
+              dismissCreateForm();
+            }
+          }}
+          className={styles.createForm}
+        >
           <input
+            ref={createInputRef}
             className={formStyles.input}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Display name"
+            aria-label="Creator display name"
             required
           />
-          <button type="submit" disabled={isSubmitting}>
+          <Button type="submit" variant="primary" size="sm" disabled={isSubmitting}>
             {isSubmitting ? "Creating..." : "Create"}
-          </button>
-          <button type="button" onClick={() => { setShowCreateForm(false); setNewName(""); }}>
+          </Button>
+          <Button type="button" variant="secondary" size="sm" onClick={dismissCreateForm}>
             Cancel
-          </button>
+          </Button>
         </form>
       )}
 
@@ -447,11 +491,18 @@ function AdminCreatorsPage(): React.ReactElement {
           <tbody>
             {table.getRowModel().rows.map((row) => (
               <tr key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <td key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
+                {row.getVisibleCells().map((cell) => {
+                  const mobileLabel = MOBILE_CARD_LABELS[cell.column.id];
+                  return (
+                    <td
+                      key={cell.id}
+                      data-column={cell.column.id}
+                      {...(mobileLabel !== undefined ? { "data-label": mobileLabel } : {})}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>

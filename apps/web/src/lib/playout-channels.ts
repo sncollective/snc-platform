@@ -1,4 +1,7 @@
-import type { BroadcastFeaturedLiveCreatorResponse } from "@snc/shared";
+import type {
+  BroadcastFeaturedLiveCreatorResponse,
+  ChannelListResponse,
+} from "@snc/shared";
 
 import { createPlayoutChannelApi } from "./playout-channel-api.js";
 import { apiGet, apiMutate } from "./fetch-utils.js";
@@ -35,6 +38,10 @@ export const assignChannelContent = channelApi.assignChannelContent;
 
 /** Remove playout items or creator content from a channel's pool. */
 export const removeChannelContent = channelApi.removeChannelContent;
+
+/** Fetch current channel list, live states, viewer counts, and broadcast now-playing summary. */
+export const fetchStreamingStatus = (): Promise<ChannelListResponse> =>
+  apiGet<ChannelListResponse>("/api/streaming/status");
 
 /** Fetch the S/NC TV carry selection, active creator options, and current carry lock. */
 export const fetchBroadcastFeaturedLiveCreator = (): Promise<BroadcastFeaturedLiveCreatorResponse> =>

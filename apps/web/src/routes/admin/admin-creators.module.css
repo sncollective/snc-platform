@@ -16,6 +16,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
@@ -23,6 +24,7 @@
 
 .filterTabs {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-xs);
   border-bottom: 1px solid var(--color-border);
   padding-bottom: var(--space-xs);
@@ -74,21 +76,40 @@
   color: var(--color-text);
 }
 
-/* ── Table ── */
+/* ── Table (mobile-first stacked cards; desktop table >= 768px) ── */
 
 .table {
   width: 100%;
   border-collapse: collapse;
   display: block;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
 }
 
-@media (min-width: 768px) {
-  .table {
-    display: table;
-    overflow-x: visible;
-  }
+.table thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+.table tbody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.table tbody tr {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 .table th {
@@ -110,14 +131,90 @@
 }
 
 .table td {
-  padding: var(--space-sm);
-  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: var(--space-2xs) 0;
+  border-bottom: none;
   font-size: var(--font-size-sm);
   vertical-align: middle;
 }
 
-.table tr:hover td {
-  background: var(--color-hover-bg);
+.table td[data-label]::before {
+  content: attr(data-label);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-text-muted);
+  flex-shrink: 0;
+}
+
+.table td[data-column="displayName"] {
+  justify-content: flex-start;
+  padding-bottom: var(--space-xs);
+  font-size: var(--font-size-base);
+}
+
+.table td[data-column="actions"] {
+  justify-content: flex-start;
+  padding-top: var(--space-sm);
+  margin-top: var(--space-2xs);
+  border-top: 1px solid var(--color-border);
+}
+
+@media (min-width: 768px) {
+  .table {
+    display: table;
+  }
+
+  .table thead {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .table tbody {
+    display: table-row-group;
+  }
+
+  .table tbody tr {
+    display: table-row;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+  }
+
+  .table td {
+    display: table-cell;
+    padding: var(--space-sm);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .table td[data-label]::before {
+    display: none;
+  }
+
+  .table td[data-column="displayName"] {
+    padding: var(--space-sm);
+    font-size: var(--font-size-sm);
+  }
+
+  .table td[data-column="actions"] {
+    padding: var(--space-sm);
+    margin-top: 0;
+    border-top: none;
+  }
+
+  .table tr:hover td {
+    background: var(--color-hover-bg);
+  }
 }
 
 /* Reserve a fixed-width slot on sortable headers so the arrow appearing/disappearing
@@ -196,6 +293,7 @@
 
 .actionButtons {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-xs);
 }
 
@@ -203,6 +301,7 @@
 
 .createForm {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
   align-items: center;
 }
@@ -219,6 +318,8 @@
   width: 100%;
   margin-top: var(--space-xs);
   padding: var(--space-xs) var(--space-sm);
+  background: var(--color-bg-input);
+  color: var(--color-text);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
