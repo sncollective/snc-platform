@@ -23,11 +23,16 @@
   border-right: none;
 }
 
-.toggleButton:hover {
+.toggleButton:not(.toggleButtonActive):hover {
   color: var(--color-text);
 }
 
 .toggleButtonActive {
   background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.toggleButtonActive:hover {
+  background: var(--color-accent-hover);
   color: var(--color-on-accent);
 }

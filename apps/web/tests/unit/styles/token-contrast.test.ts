@@ -572,4 +572,30 @@ describe("brand token contrast matrix", () => {
       );
     }
   });
+
+  it.each(MODES)("keeps the calendar view toggle active hover AA-safe in %s mode", (mode) => {
+    const viewTogglePath = resolve(WEB_SRC_DIR, "components/calendar/view-toggle.module.css");
+    const viewToggleCss = readFileSync(viewTogglePath, "utf-8");
+
+    // Inactive hover must not override .toggleButtonActive's --color-on-accent ink.
+    expect(viewToggleCss).not.toMatch(/\.toggleButton:hover\s*\{/);
+    expect(cssRule(viewToggleCss, ".toggleButton:not(.toggleButtonActive):hover", viewTogglePath)).toContain(
+      "color: var(--color-text)",
+    );
+
+    const activeHover = cssRule(viewToggleCss, ".toggleButtonActive:hover", viewTogglePath);
+    expect(activeHover).toContain("background: var(--color-accent-hover)");
+    expect(activeHover).toContain("color: var(--color-on-accent)");
+
+    const tokens = tokensForMode(mode);
+    for (const voice of VOICE_NAMES) {
+      expect(
+        contrast(
+          color(tokens, `--voice-${voice}-on-accent`),
+          color(tokens, `--voice-${voice}-accent-hover`),
+        ),
+        `${voice} active view toggle hover`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });

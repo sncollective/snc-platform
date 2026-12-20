@@ -6,17 +6,34 @@ import { makeMockCalendarEvent } from "../../../helpers/calendar-fixtures.js";
 
 vi.mock("../../../../src/components/calendar/calendar-grid.module.css", () => ({
   default: {
+    wrapper: "wrapper",
     grid: "grid",
     headerRow: "headerRow",
     dayHeader: "dayHeader",
     weekRow: "weekRow",
     cell: "cell",
     cellOtherMonth: "cellOtherMonth",
+    mobileDayButton: "mobileDayButton",
+    mobileDayButtonSelected: "mobileDayButtonSelected",
+    mobileDayNumber: "mobileDayNumber",
+    mobileDots: "mobileDots",
+    eventDot: "eventDot",
+    eventDotSpan: "eventDotSpan",
+    mobileDotOverflow: "mobileDotOverflow",
     cellDay: "cellDay",
     cellEvents: "cellEvents",
     eventPill: "eventPill",
     spanBar: "spanBar",
     overflow: "overflow",
+    mobileAgenda: "mobileAgenda",
+    mobileAgendaHeading: "mobileAgendaHeading",
+    mobileAgendaList: "mobileAgendaList",
+    mobileAgendaListItem: "mobileAgendaListItem",
+    mobileAgendaItem: "mobileAgendaItem",
+    mobileAgendaItemSpan: "mobileAgendaItemSpan",
+    mobileAgendaTitle: "mobileAgendaTitle",
+    mobileAgendaBadge: "mobileAgendaBadge",
+    mobileAgendaEmpty: "mobileAgendaEmpty",
   },
 }));
 
@@ -365,5 +382,111 @@ describe("CalendarGrid", () => {
     expect(screen.queryByText("Event 3")).not.toBeInTheDocument();
     expect(screen.queryByText("Event 4")).not.toBeInTheDocument();
     expect(screen.queryByText("Show less")).not.toBeInTheDocument();
+  });
+
+  it("shows dot indicators and lists full single-day and multi-day event titles when a mobile day button is tapped", async () => {
+    const user = userEvent.setup();
+    const onEventClick = vi.fn();
+    const singleDay = makeMockCalendarEvent({
+      id: "evt-single-mobile",
+      title: "Monthly Cooperative General Assembly",
+      startAt: "2026-03-10T14:00:00.000Z",
+      endAt: "2026-03-10T16:00:00.000Z",
+    });
+    const multiDay = makeMockCalendarEvent({
+      id: "evt-multi-mobile",
+      title: "Spring Studio Recording Week",
+      startAt: "2026-03-09T00:00:00.000Z",
+      endAt: "2026-03-12T00:00:00.000Z",
+    });
+
+    const { container } = render(
+      <CalendarGrid
+        events={[singleDay, multiDay]}
+        year={2026}
+        month={2}
+        onEventClick={onEventClick}
+      />,
+    );
+
+    const dayButton = screen.getByRole("button", { name: /Tuesday, March 10, 2 events/i });
+    expect(dayButton.querySelectorAll(".eventDot")).toHaveLength(2);
+    expect(dayButton.querySelectorAll(".eventDotSpan")).toHaveLength(1);
+
+    await user.click(dayButton);
+
+    const agenda = container.querySelector(".mobileAgenda");
+    expect(agenda).not.toBeNull();
+    expect(agenda?.textContent).toContain("Tuesday, March 10");
+    expect(agenda?.textContent).toContain("Monthly Cooperative General Assembly");
+    expect(agenda?.textContent).toContain("Spring Studio Recording Week");
+    expect(agenda?.textContent).toContain("Multi-day");
+
+    const agendaButtons = agenda!.querySelectorAll("button");
+    expect(agendaButtons).toHaveLength(2);
+    await user.click(agendaButtons[0]!);
+    expect(onEventClick).toHaveBeenCalledWith("evt-single-mobile");
+  });
+
+  it("shows an empty day message in the mobile agenda when tapping a day without events", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <CalendarGrid
+        events={[]}
+        year={2026}
+        month={2}
+        onEventClick={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /Sunday, March 15, no events/i }));
+
+    expect(screen.getByText("Sunday, March 15")).toBeInTheDocument();
+    expect(screen.getByText("No events on this day.")).toBeInTheDocument();
+  });
+
+  it("auto-selects the first day with events in the mobile agenda on narrow viewports", () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      writable: true,
+      configurable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: query === "(max-width: 767px)",
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      })),
+    });
+
+    try {
+      const event = makeMockCalendarEvent({
+        id: "evt-narrow",
+        title: "Day-Long Soundcheck & Stage Setup",
+        startAt: "2026-03-18T00:00:00.000Z",
+        endAt: "2026-03-18T23:59:00.000Z",
+        allDay: true,
+      });
+
+      const { container } = render(
+        <CalendarGrid
+          events={[event]}
+          year={2026}
+          month={2}
+          onEventClick={vi.fn()}
+        />,
+      );
+
+      const agenda = container.querySelector(".mobileAgenda");
+      expect(agenda?.textContent).toContain("Wednesday, March 18");
+      expect(agenda?.textContent).toContain("Day-Long Soundcheck & Stage Setup");
+      expect(agenda?.textContent).toContain("All day");
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        writable: true,
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });
