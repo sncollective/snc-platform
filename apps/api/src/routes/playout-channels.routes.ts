@@ -147,6 +147,7 @@ playoutChannelRoutes.delete(
       401: { description: "Unauthorized" },
       403: { description: "Forbidden" },
       404: { description: "Channel not found" },
+      409: { description: "Channel is protected as an active broadcast fallback playout channel" },
     },
   }),
   validator("param", ChannelIdParamSchema),
@@ -157,7 +158,7 @@ playoutChannelRoutes.delete(
     if (!result.ok) {
       return c.json(
         { error: { code: result.error.code, message: result.error.message } },
-        result.error.statusCode as 404 | 500,
+        result.error.statusCode as 404 | 409 | 500,
       );
     }
 

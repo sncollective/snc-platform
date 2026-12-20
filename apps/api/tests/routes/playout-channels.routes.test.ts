@@ -238,6 +238,28 @@ describe("playout channel routes", () => {
       expect(body.error).toEqual({ code: "NOT_FOUND", message: "Channel not found" });
     });
 
+    it("returns 409 when the playout channel is protected as an active broadcast fallback", async () => {
+      mockDeactivatePlayoutChannel.mockResolvedValue({
+        ok: false,
+        error: {
+          code: "CONFLICT",
+          message: 'Cannot delete "S/NC Classics" because it is the fallback playout channel for S/NC TV.',
+          statusCode: 409,
+        },
+      });
+
+      const res = await ctx.app.request("/api/playout/channels/channel-classics", {
+        method: "DELETE",
+      });
+
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body.error).toEqual({
+        code: "CONFLICT",
+        message: 'Cannot delete "S/NC Classics" because it is the fallback playout channel for S/NC TV.',
+      });
+    });
+
     it("returns 401 when unauthenticated", async () => {
       ctx.auth.user = null;
       ctx.auth.session = null;

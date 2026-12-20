@@ -416,7 +416,8 @@
   font-size: var(--font-size-sm);
 }
 
-.nowPlaying {
+.nowPlaying,
+.fallbackPlayout {
   margin-top: var(--space-sm);
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
@@ -811,6 +812,14 @@
 
 /* ── Delete Channel Button ── */
 
+.deleteChannelGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
 .deleteChannelButton {
   padding: var(--space-xs) var(--space-md);
   background: transparent;
@@ -822,7 +831,6 @@
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s, color 0.15s;
-  margin-left: auto;
 }
 
 .deleteChannelButton:hover:not(:disabled) {
@@ -833,4 +841,10 @@
 .deleteChannelButton:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.deleteChannelReason {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-style: italic;
 }
