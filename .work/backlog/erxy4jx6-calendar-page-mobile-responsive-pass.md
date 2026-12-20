@@ -41,3 +41,8 @@ grid)", so this is net-new mobile treatment, not a re-do. Likely shape (one of):
 - [ ] `/governance/calendar` renders the ContextShell chip bar at correct position (not "off-screen horizontally" — should resolve as a side-effect of fixing the page's own overflow)
 - [ ] Month grid usable for browsing + tapping events at 320×568; day-long event titles legible (not truncated to a single character); view toggle still works after whatever mobile default is chosen
 - [ ] No regression at ≥768px
+
+## Additional evidence (QA Probe 3, `y7m784tn`)
+- `/governance/calendar` overflows horizontally by `+96px` (`scrollWidth: 486` at `390×844`) in both Month and Timeline views (light & dark) because `.filterRow` in `apps/web/src/routes/calendar.module.css` uses `flex-wrap: nowrap`.
+- Active `Month` / `Timeline` toggle button fails WCAG AA contrast on `:hover` (**1.71:1** in dark mode, **3.09:1** in light mode) because `.toggleButton:hover { color: var(--color-text) }` overrides `.toggleButtonActive` (`color: var(--color-on-accent)`) in `apps/web/src/components/calendar/view-toggle.module.css`.
+- **Test gap:** Add `/governance/calendar` (Month & Timeline) to `apps/e2e/tests/responsive/no-horizontal-scroll.spec.ts` and assert active toggle hover contrast `>= 4.5:1`.

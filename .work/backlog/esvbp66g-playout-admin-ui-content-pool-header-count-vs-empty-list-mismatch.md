@@ -21,3 +21,8 @@ Investigate the admin playout component's content pool fetch logic (`listContent
 Scope: backend check whether `GET /channels/:id/content` + its count endpoint return consistent data, then audit the frontend render for the two-fetches / filter-drift pattern. Files likely: `apps/web/src/routes/admin/playout.tsx` and `apps/api/src/routes/playout-channels.routes.ts`.
 
 Discovery: 2026-04-18 during `/review` of `streaming-callback-rate-limit`.
+
+## Root cause isolated (QA Probe 1, `shw28mwt`)
+- `GET /api/playout/channels/:channelId/content` returns HTTP `500 INTERNAL_ERROR` for any channel with played pool items (`last_played_at IS NOT NULL`) because `apps/api/src/services/playout/content-pool.ts:221` calls `row.lastPlayedAt?.toISOString()` on a string timestamp returned by raw `db.execute(sql...)` (unlike `createdAt` two lines below, which guards `instanceof Date`).
+- `EditorialSurface` swallows the rejected `fetchChannelContent` call without an error alert and falls through to `"No content in pool"` directly beneath `"Content Pool (3 items)"`, breaking both the Content Pool list and `+ Add to Queue`.
+- **Test gap:** Add a real-DB integration test for `listContent` with non-null `last_played_at`, a unit test asserting `EditorialSurface` displays an error banner on failed pool fetch, and Playwright E2E coverage for `/admin/playout`.
