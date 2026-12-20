@@ -14,6 +14,7 @@ import { ConfirmDialog } from "../../components/ui/confirm-dialog.js";
 import { toaster } from "../../components/ui/toast.js";
 import { usePolling } from "../../hooks/use-polling.js";
 import { fetchApiServer } from "../../lib/api-server.js";
+import { ApiServerError } from "../../lib/errors.js";
 import {
   createChannel,
   deleteChannel,
@@ -265,9 +266,28 @@ const PLAYOUT_TOPICS = ["playout", "live"] as const;
 /** Channel tabs, queue, and content pool. */
 function PlayoutPageInner(): React.ReactElement {
   const { allChannels: initialAllChannels, playoutChannels, featuredLiveCreator } = Route.useLoaderData();
+  const streamingUnconfiguredRef = useRef(false);
+
+  const fetchStreamingStatusIfConfigured = async (): Promise<ChannelListResponse> => {
+    if (streamingUnconfiguredRef.current) {
+      throw new ApiServerError("SRS streaming is not configured", 503, "STREAMING_NOT_CONFIGURED");
+    }
+    try {
+      return await fetchStreamingStatus();
+    } catch (error) {
+      if (
+        error instanceof ApiServerError &&
+        error.statusCode === 503 &&
+        error.code === "STREAMING_NOT_CONFIGURED"
+      ) {
+        streamingUnconfiguredRef.current = true;
+      }
+      throw error;
+    }
+  };
 
   const { data: liveChannelList, refetch: refetchChannels } = usePolling<ChannelListResponse>(
-    fetchStreamingStatus,
+    fetchStreamingStatusIfConfigured,
     BROADCAST_STATUS_POLL_MS,
     {
       initial: { channels: initialAllChannels, defaultChannelId: null },

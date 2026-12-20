@@ -9,6 +9,7 @@ import {
 import { waitForHydration } from "./helpers/hydration.js";
 import { isMobile } from "./helpers/nav.js";
 import { trackPageHealth } from "./helpers/page-health.js";
+import { PLAYOUT_SPECS_SKIPPED } from "./helpers/playout-stack.js";
 import { acquireSharedStateLock } from "./helpers/shared-state-lock.js";
 import {
   resetAdminPlayoutPool,
@@ -174,6 +175,18 @@ test.describe("Admin playout surface", () => {
     await page.keyboard.press("Escape");
     await expect(listbox).toBeHidden();
 
-    health.assertClean();
+    // Without SRS (CI sets E2E_PLAYOUT=skip and leaves SRS_API_URL unset),
+    // /api/streaming/status intentionally answers 503 STREAMING_NOT_CONFIGURED while
+    // the route falls back to /api/playout/channels. Every other API error still fails.
+    health.assertClean(
+      PLAYOUT_SPECS_SKIPPED
+        ? {
+            allowApiFailure: (failure) =>
+              failure.status === 503 &&
+              failure.method === "GET" &&
+              failure.path === "/api/streaming/status",
+          }
+        : undefined,
+    );
   });
 });
