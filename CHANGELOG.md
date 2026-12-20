@@ -90,6 +90,11 @@ tracked as operator tasks in `.work/`, not here.
   creator's channel is streaming and a `"Press Kit"` link when their Press Kit is enabled;
   returning signed-in followers on `/join/:handle` see an already-following state with
   notification-preference and profile links.
+- Account display-name editing on `/settings` (read-only email plus display name persisted via
+  Better Auth `updateUser`), case-insensitive user search (`q` query parameter with escaped SQL
+  wildcards) on `GET /api/admin/users` and `/admin`, and `S/NC TV` fallback playout display plus
+  core fallback-channel deletion protection (`409 Conflict` in API and disabled delete control in
+  `/admin/playout`).
 
 ### Fixed
 
@@ -147,6 +152,26 @@ tracked as operator tasks in `.work/`, not here.
   annotation commas, stabilized 24/7 `/live` playback without reload flashes, surfaced honest
   3-state airing status (`live`, `scheduled`, `offline`), and hid the unused `Programming` tab
   from Creator Manage navigation.
+- Full-application QA sweep fixes across live, playout, creator console, calendar, and admin:
+  - Fixed playout Content Pool HTTP `500` on played rows (`last_played_at` raw-SQL timestamp
+    serialization), aligned `poolSize` counts with soft-delete and creator ownership filters, and
+    surfaced fetch error alerts in `EditorialSurface` / `PoolItemPicker`.
+  - Unknown `/content/*` URLs and invalid signed-in `/invite/:token` routes now return clean `404`
+    states instead of HTTP `500`, and unknown `/live?channel=` deep-links fall back cleanly to the
+    default channel with synchronized URL.
+  - Creator Manage fixes: Written Post draft creation no longer fails HTTP `400` without body text
+    (non-empty body is enforced on publish), renaming a draft replaces the URL slug so reloads stay
+    `200`, Creator Project detail routes resolve slugs cleanly, and non-stakeholder creator members
+    can complete creator project tasks without `403`.
+  - Responsive, accessibility, and polish fixes: mobile card layout for Creator Manage content list
+    and `/admin/creators`, mobile-first `/governance/calendar` layout + tap-to-view agenda + WCAG AA
+    active toggle hover contrast, `/live` desktop layout (collapsed unused chat rail, unclipped
+    footer, state-tracked `playerChrome` theater portal, `sr-only` `<h1>`, hidden Vidstack `LIVE`
+    badge during scheduled playout), creator streaming ellipsis/OAuth `503` alert/SSRF field errors,
+    `/admin/playout` 1-based queue indices + Escape/focus + `S/NC TV` Now Playing sync, hydration-safe
+    `/manage/join`, feature-flag-gated locked-content checkout CTA, Press Editor tab wrapping and
+    unpublished controls, single desktop sidebar `aria-current="page"`, `/forgot-password` UX, and
+    `/settings/notifications` `Off` pill contrast.
 - Soft-launch QA, accessibility, and security fixes: cleared all 24 critical/high dependency
   advisories (`bun audit --audit-level=high` exits 0), aligned logged-in `/join` and notify consent
   copy with `consent_text_version`, preserved SSR 403/404 status and RPC error serialization,
