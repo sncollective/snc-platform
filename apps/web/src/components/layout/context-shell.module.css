@@ -90,7 +90,7 @@
   flex-direction: row;
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
-  scroll-snap-type: x mandatory;
+  scroll-snap-type: x proximity;
   scrollbar-width: none;
   gap: var(--space-xs);
   padding: var(--space-xs) var(--space-layout-fluid);

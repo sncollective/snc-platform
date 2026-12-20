@@ -157,9 +157,37 @@ describe("ContextShell", () => {
         },
       );
       renderShell();
+      const sidebarAside = screen.getByRole("navigation", { name: "Test Section navigation" });
       const sidebarNav = getSidebarNav();
       const alphaLink = sidebarNav.querySelector("a[href='/test/alpha']");
       expect(alphaLink).toHaveAttribute("aria-current", "page");
+
+      // Only the single active nav link carries aria-current="page"
+      const activeLinks = sidebarAside.querySelectorAll("a[aria-current='page']");
+      expect(activeLinks).toHaveLength(1);
+      expect(activeLinks[0]).toBe(alphaLink);
+
+      // Ancestor back link and root Overview link opt into exact matching so TanStack Router
+      // never marks ancestor links with aria-current="page" on child routes.
+      const backLink = sidebarAside.querySelector("a[href='/']");
+      const overviewLink = sidebarNav.querySelector("a[href='/test']");
+      expect(backLink).toHaveAttribute("data-active-exact", "true");
+      expect(overviewLink).toHaveAttribute("data-active-exact", "true");
+      expect(alphaLink).not.toHaveAttribute("data-active-exact");
+    });
+
+    it("matches active item via alternateBasePaths (e.g. creator UUID alongside handle)", () => {
+      mockUseRouterState.mockImplementation(
+        (opts?: { select?: (s: unknown) => unknown }) => {
+          const state = { location: { pathname: "/alt/beta" } };
+          return opts?.select ? opts.select(state) : state;
+        },
+      );
+      renderShell({ ...THREE_ITEM_CONFIG, alternateBasePaths: ["/alt"] });
+      const sidebarNav = getSidebarNav();
+      const activeLinks = sidebarNav.querySelectorAll("a[aria-current='page']");
+      expect(activeLinks).toHaveLength(1);
+      expect(activeLinks[0]).toHaveAttribute("href", "/test/beta");
     });
 
     it("no sidebar item has aria-current on unmatched path", () => {
@@ -214,6 +242,40 @@ describe("ContextShell", () => {
       const chipBar = getChipBar();
       const activeChips = chipBar.querySelectorAll("a[aria-current]");
       expect(activeChips).toHaveLength(0);
+    });
+
+    it("scrolls the active chip into view inside an overflowing mobile chip bar", () => {
+      mockUseRouterState.mockImplementation(
+        (opts?: { select?: (s: unknown) => unknown }) => {
+          const state = { location: { pathname: "/test/beta" } };
+          return opts?.select ? opts.select(state) : state;
+        },
+      );
+      const { rerender } = renderShell();
+      const chipBar = getChipBar();
+      const betaChip = chipBar.querySelector("a[href='/test/beta']") as HTMLElement;
+      const scrollToSpy = vi.fn();
+
+      Object.defineProperty(chipBar, "clientWidth", { value: 390, configurable: true });
+      Object.defineProperty(chipBar, "scrollWidth", { value: 900, configurable: true });
+      Object.defineProperty(chipBar, "scrollTo", { value: scrollToSpy, configurable: true });
+      Object.defineProperty(betaChip, "offsetLeft", { value: 520, configurable: true });
+      Object.defineProperty(betaChip, "offsetWidth", { value: 100, configurable: true });
+
+      mockUseRouterState.mockImplementation(
+        (opts?: { select?: (s: unknown) => unknown }) => {
+          const state = { location: { pathname: "/test/beta/details" } };
+          return opts?.select ? opts.select(state) : state;
+        },
+      );
+      rerender(
+        <ContextShell config={THREE_ITEM_CONFIG}>
+          <div>content</div>
+        </ContextShell>,
+      );
+
+      // Expected centered scrollLeft: 520 - (390 - 100) / 2 = 375
+      expect(scrollToSpy).toHaveBeenCalledWith({ left: 375, behavior: "auto" });
     });
   });
 

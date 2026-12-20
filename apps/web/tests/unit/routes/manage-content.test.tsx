@@ -72,9 +72,10 @@ beforeEach(() => {
 // ── Tests ──
 
 describe("ManageContentPage", () => {
-  it("renders Content heading", () => {
+  it("renders Content heading as a single level-1 heading", () => {
     render(<ManageContentPage />);
-    expect(screen.getByRole("heading", { name: "Content" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1, name: "Content" })).toBeInTheDocument();
   });
 
   it("renders ContentManagementList instead of DraftContentList and MyContentList", () => {

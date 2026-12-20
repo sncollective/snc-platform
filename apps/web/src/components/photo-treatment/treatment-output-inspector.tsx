@@ -357,14 +357,14 @@ export function TreatmentOutputInspector({
                   Downloadable Vector SVGs
                 </h3>
                 <p className={styles.metaText}>
-                  Vector cutpaths are delivered strictly as attachment downloads for design and print tools and are never rendered inline.
+                  Vector cutpaths are provided as downloadable SVG files for design and print tools.
                 </p>
                 <ul className={styles.svgList}>
                   {svgDownloads.map(({ artifact, index }) => (
                     <li key={`${selectedJob.id}-svg-${index}`} className={styles.svgRow}>
                       <div>
                         <strong>{artifact.fileName}</strong>
-                        <span className={styles.svgBadge}>Attachment download (SVG)</span>
+                        <span className={styles.svgBadge}>Downloadable SVG</span>
                         <span className={styles.metaText}>{formatBytes(artifact.bytes)}</span>
                       </div>
                       <a

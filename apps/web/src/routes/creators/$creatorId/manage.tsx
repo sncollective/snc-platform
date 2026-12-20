@@ -114,6 +114,9 @@ function ManageLayout(): React.ReactElement {
   const config: ContextNavConfig = {
     label: creator.displayName,
     basePath,
+    ...(creator.handle && creator.handle !== creator.id
+      ? { alternateBasePaths: [`/creators/${creator.id}/manage`] }
+      : {}),
     backTo: `/creators/${creatorSlug}`,
     backLabel: "View public page",
     items: MANAGE_ITEMS,

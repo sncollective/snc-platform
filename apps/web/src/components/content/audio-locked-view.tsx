@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
+import { isFeatureEnabled } from "../../lib/config.js";
 import { ContentMeta } from "./content-meta.js";
 import { ContentFooter } from "./content-footer.js";
 
@@ -21,6 +22,7 @@ export interface AudioLockedViewProps {
 export function AudioLockedView({ item, plans }: AudioLockedViewProps): React.ReactElement {
   const [lockedImgBroken, setLockedImgBroken] = useState(false);
   const coverArtSrc = item.thumbnailUrl;
+  const subscriptionsEnabled = isFeatureEnabled("subscription");
 
   return (
     <>
@@ -43,7 +45,9 @@ export function AudioLockedView({ item, plans }: AudioLockedViewProps): React.Re
             creatorName={item.creatorName}
             publishedAt={item.publishedAt}
           />
-          <p className={styles.lockedText}>Subscribe to listen</p>
+          <p className={styles.lockedText}>
+            {subscriptionsEnabled ? "Subscribe to listen" : "Subscriber-only audio"}
+          </p>
         </div>
       </div>
       <ContentFooter

@@ -97,6 +97,10 @@ function ContentEditPage(): React.ReactElement {
         </div>
       </div>
 
+      <h1 className={styles.sectionTitle}>
+        {mgmt.editingItem.title.trim() || "Edit Content"}
+      </h1>
+
       {mgmt.error && (
         <div className={styles.editError} role="alert">
           {mgmt.error}

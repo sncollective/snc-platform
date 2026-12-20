@@ -7,8 +7,17 @@
   padding: var(--space-lg);
   background: var(--color-bg-elevated);
   border-left: 1px solid var(--color-border);
-  min-width: 280px;
-  max-width: 320px;
+  box-sizing: border-box;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .sidebar {
+    width: 300px;
+    min-width: 280px;
+    max-width: 320px;
+  }
 }
 
 /* ── Section ── */

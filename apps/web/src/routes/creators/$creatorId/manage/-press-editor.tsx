@@ -426,6 +426,7 @@ export function PressEditor({
   if (!content) return <p className={styles.loading} role="status">Loading press page editor…</p>;
 
   const routeSlug = creatorSlug ?? creatorId;
+  const isPublished = Boolean(content.enabled);
   const liveUrl = `/creators/${encodeURIComponent(routeSlug)}/press`;
   const photoStudioUrl = `/creators/${encodeURIComponent(routeSlug)}/manage/photos`;
 
@@ -480,9 +481,20 @@ export function PressEditor({
             Photo studio
           </a>
           <button type="button" className={styles.button} onClick={() => setPreviewOpen(true)}>Preview draft</button>
-          <a className={`${styles.button} ${styles.quietButton}`} href={liveUrl} target="_blank" rel="noreferrer">
-            View live <span aria-hidden="true">↗</span>
-          </a>
+          {isPublished ? (
+            <a className={`${styles.button} ${styles.quietButton}`} href={liveUrl} target="_blank" rel="noreferrer">
+              View live <span aria-hidden="true">↗</span>
+            </a>
+          ) : (
+            <button
+              type="button"
+              className={`${styles.button} ${styles.quietButton}`}
+              disabled
+              title="Publish your press page to view it live"
+            >
+              View live <span aria-hidden="true">↗</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -537,9 +549,11 @@ export function PressEditor({
               onKeyDown={(event) => onTabKeyDown(event, index)}
             >
               <span>{tab.label}</span>
-              <span className={`${styles.tabState} ${issueCount ? styles.issueState : dirty ? styles.dirtyState : ""}`}>
-                {issueCount ? `${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : dirty ? "Unsaved" : "Complete"}
-              </span>
+              {(issueCount > 0 || dirty) && (
+                <span className={`${styles.tabState} ${issueCount ? styles.issueState : styles.dirtyState}`}>
+                  {issueCount ? `${issueCount} ${issueCount === 1 ? "issue" : "issues"}` : "Unsaved"}
+                </span>
+              )}
             </button>
           );
         })}
@@ -593,8 +607,17 @@ export function PressEditor({
             {issues.length > 0 && <small id="press-publish-blocked">Resolve {issues.length} validation {issues.length === 1 ? "issue" : "issues"} to publish</small>}
             <div className={styles.visibilityAction}>
               <strong>Live visibility</strong>
-              <small>Unpublishing takes the press page and PDFs offline. Your saved draft remains here for republishing.</small>
-              <button type="button" className={`${styles.button} ${styles.dangerButton}`} disabled={isBusy} onClick={() => setPendingDestructiveAction({ kind: "unpublish" })}>
+              <small>
+                {isPublished
+                  ? "Unpublishing takes the press page and PDFs offline. Your saved draft remains here for republishing."
+                  : "This press page is not live yet. Publish your draft above to make the public page and PDFs available."}
+              </small>
+              <button
+                type="button"
+                className={`${styles.button} ${styles.dangerButton}`}
+                disabled={isBusy || !isPublished}
+                onClick={() => setPendingDestructiveAction({ kind: "unpublish" })}
+              >
                 Unpublish · take offline
               </button>
             </div>
@@ -631,7 +654,7 @@ export function PressEditor({
 
             <article className={styles.card} aria-labelledby="press-pdf-heading">
               <h3 id="press-pdf-heading">PDF previews</h3>
-              <p className={styles.cardIntro}>PDFs use the published version, the Records voice, and a fixed light-paper palette.</p>
+              <p className={styles.cardIntro}>PDFs use your published press content with a print-ready light-paper layout.</p>
               <div className={styles.pdfActions}>
                 <a className={styles.button} href={`/api/creators/${encodeURIComponent(creatorId)}/press/one-pager.pdf`} target="_blank" rel="noreferrer">Preview full press PDF</a>
                 <a className={styles.button} href={`/api/creators/${encodeURIComponent(creatorId)}/press/one-sheet.pdf`} target="_blank" rel="noreferrer">Preview one-sheet PDF</a>
@@ -640,7 +663,7 @@ export function PressEditor({
 
             <article className={`${styles.card} ${styles.brandCard}`} aria-labelledby="press-brand-heading">
               <h3 id="press-brand-heading">Creator brand color · site-wide profile setting</h3>
-              <div className={styles.brandWarning}><strong>This setting is not draft-isolated.</strong> Saving the draft updates the site-wide creator profile color immediately. Eligible federated creators automatically receive that color as non-text decoration in press PDFs.</div>
+              <div className={styles.brandWarning}><strong>Updates immediately on save.</strong> Unlike press page edits, saving applies your brand color across your creator profile right away and uses it as an accent on your press PDFs.</div>
               <div className={styles.swatches} aria-label="Accessible brand color presets">
                 {CREATOR_BRAND_COLORS.map((color) => (
                   <button
@@ -667,10 +690,10 @@ export function PressEditor({
                   }}
                 >×</button>
               </div>
-              <p className={styles.help}>Only curated presets are offered. Eligible federated creators use the exact color for PDF rules and bands; PDF text keeps the contrast-verified Records voice.</p>
+              <p className={styles.help}>Choose from curated high-contrast presets. Your selected color accents your public profile and press PDF dividers while keeping body text crisp and legible.</p>
               <div className={styles.brandSurfaces}>
                 <div className={styles.darkSurface}><strong>Creator-page link</strong><span style={{ backgroundColor: brandColor ?? "var(--color-accent)" }}>Listen to {creatorName} →</span><small>Dark surface preview</small></div>
-                <div className={styles.lightSurface}><strong>Fixed-paper PDF</strong><span><i style={{ backgroundColor: brandColor ?? "var(--color-accent)" }} aria-hidden="true" />{creatorName} · Press kit</span><small>Color decorates the rule; text keeps the Records ink.</small></div>
+                <div className={styles.lightSurface}><strong>Fixed-paper PDF</strong><span><i style={{ backgroundColor: brandColor ?? "var(--color-accent)" }} aria-hidden="true" />{creatorName} · Press kit</span><small>Your color accents the rule while body text stays high-contrast dark ink.</small></div>
               </div>
             </article>
           </div>
@@ -685,7 +708,7 @@ export function PressEditor({
               <AssetCard title="About photo" detail={content.aboutPhoto ? "4:5 · selected" : "No image selected"} empty={!content.aboutPhoto} onEdit={() => activateTab("about", true)} />
               <AssetCard title="Member photos" detail={`${memberPhotos} selected · ${Math.max(0, content.members.length - memberPhotos)} empty`} empty={memberPhotos === 0} onEdit={() => activateTab("members", true)} />
               <AssetCard title="Highlight cover art" detail={`${highlightCovers} selected · ${Math.max(0, content.highlights.length - highlightCovers)} empty`} empty={highlightCovers === 0} onEdit={() => activateTab("highlights", true)} />
-              <AssetCard title="Gallery" detail={content.gallery.length ? `${content.gallery.length} selected` : "No gallery delivery yet"} empty={content.gallery.length === 0} onEdit={() => activateTab("gallery", true)} />
+              <AssetCard title="Gallery" detail={content.gallery.length ? `${content.gallery.length} selected` : "No gallery photos yet"} empty={content.gallery.length === 0} onEdit={() => activateTab("gallery", true)} />
             </div>
           </section>
         </TabPanel>
@@ -799,7 +822,7 @@ export function PressEditor({
 
         <TabPanel id="gallery" activeTab={activeTab}>
           <PanelHeading title="Gallery" description="Press photos are edited here: library picker → fixed 4:3 crop → required alt text and optional credit." />
-          {content.gallery.length === 0 && <EmptyState title="No gallery delivery yet" copy="Animal Future photos have not been delivered. Every slot can remain empty until assets arrive." />}
+          {content.gallery.length === 0 && <EmptyState title="No gallery photos yet" copy="Add high-resolution press photos when they are ready. Every slot is optional." />}
           <div className={styles.galleryGrid}>
             {content.gallery.map((image, index) => (
               <div key={`${image.key}-${index}`} id={`press-gallery-${index}-image`} className={styles.imageField} data-slot="gallery">
@@ -935,7 +958,11 @@ export function PressEditor({
             </div>
             <div className={styles.previewActions}>
               <button type="button" className={styles.button} onClick={() => setPreviewOpen(false)}>Back to editor</button>
-              <a className={styles.button} href={liveUrl} target="_blank" rel="noreferrer">View live ↗</a>
+              {isPublished ? (
+                <a className={styles.button} href={liveUrl} target="_blank" rel="noreferrer">View live ↗</a>
+              ) : (
+                <button type="button" className={styles.button} disabled title="Publish your press page to view it live">View live ↗</button>
+              )}
             </div>
           </DialogContent>
         </DialogRoot>

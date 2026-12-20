@@ -167,7 +167,7 @@ export function SubjectPickerDialog({
         <DialogTitle>Adjust Cutout</DialogTitle>
         <DialogDescription>
           Detect and include subjects (people, instruments, pets), place include/exclude points, or download and re-upload{" "}
-          <code>active_mask.png</code>. Confirmed masks are reused across print mediums without re-running Stage 1.
+          <code>active_mask.png</code>. Confirmed masks are reused automatically across print mediums.
         </DialogDescription>
 
         {(errorMessage || localError) && (
@@ -330,7 +330,7 @@ export function SubjectPickerDialog({
             {effectiveFrame && (
               <p className={styles.frameMeta}>
                 Working frame: {effectiveFrame.width} × {effectiveFrame.height} px
-                {maskState?.workingFrame ? " (worker post-EXIF)" : " (estimated from browser image)"}
+                {maskState?.workingFrame ? "" : " (estimated)"}
               </p>
             )}
           </div>

@@ -415,7 +415,7 @@ export function TeamSection({
   if (isLoading) {
     return (
       <section className={styles.section}>
-        <h2 className={styles.heading}>Team</h2>
+        <h1 className={styles.heading}>Team</h1>
         <p>Loading team...</p>
       </section>
     );
@@ -423,7 +423,7 @@ export function TeamSection({
 
   return (
     <section className={styles.section}>
-      <h2 className={styles.heading}>Team</h2>
+      <h1 className={styles.heading}>Team</h1>
 
       {error && (
         <div className={errorStyles.error} role="alert">

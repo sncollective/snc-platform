@@ -129,10 +129,11 @@ beforeEach(() => {
 // ── Tests ──
 
 describe("ManageProjectsPage", () => {
-  it("renders the Projects heading", () => {
+  it("renders the Projects heading as a single level-1 heading", () => {
     render(<ManageProjectsPage />);
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(
-      screen.getByRole("heading", { name: "Projects" }),
+      screen.getByRole("heading", { level: 1, name: "Projects" }),
     ).toBeInTheDocument();
   });
 

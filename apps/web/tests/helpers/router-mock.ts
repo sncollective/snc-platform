@@ -32,6 +32,9 @@ interface LinkProps {
   to?: string;
   params?: Record<string, string> | null;
   search?: Record<string, string> | null;
+  activeOptions?: { readonly exact?: boolean; [key: string]: unknown };
+  activeProps?: unknown;
+  inactiveProps?: unknown;
   children?: ReactNode;
   className?: string;
   onClick?: MouseEventHandler;
@@ -43,6 +46,9 @@ export const StubLink = ({
   to,
   params,
   search,
+  activeOptions,
+  activeProps: _activeProps,
+  inactiveProps: _inactiveProps,
   children,
   className,
   onClick,
@@ -63,7 +69,18 @@ export const StubLink = ({
     }
     href = `${href}?${searchParams.toString()}`;
   }
-  return createElement("a", { href, className, onClick, role, ...rest }, children);
+  return createElement(
+    "a",
+    {
+      href,
+      className,
+      onClick,
+      role,
+      ...(activeOptions?.exact ? { "data-active-exact": "true" } : {}),
+      ...rest,
+    },
+    children,
+  );
 };
 
 // ── Factory options ──

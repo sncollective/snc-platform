@@ -3,17 +3,18 @@ import type { CreatorMemberRole, FeedItem, SubscriptionPlan } from "@snc/shared"
 
 import { fetchApiServer, fetchAuthStateServer } from "./api-server.js";
 import type { AuthState } from "./auth.js";
+import { isFeatureEnabled } from "./config.js";
 
 /** Check whether a content item's media is gated behind a subscription. */
 export function isContentLocked(item: FeedItem): boolean {
   return item.visibility === "subscribers" && item.mediaUrl === null && item.body === null;
 }
 
-/** Fetch subscription plans for locked content. Returns [] on failure. */
+/** Fetch subscription plans for locked content. Returns [] on failure or when subscriptions are disabled. */
 export async function fetchLockedContentPlans(
   item: FeedItem,
 ): Promise<readonly SubscriptionPlan[]> {
-  if (!isContentLocked(item)) return [];
+  if (!isContentLocked(item) || !isFeatureEnabled("subscription")) return [];
   try {
     const data: { plans: SubscriptionPlan[] } = await fetchApiServer({
       data: `/api/subscriptions/plans?creatorId=${encodeURIComponent(item.creatorId)}`,

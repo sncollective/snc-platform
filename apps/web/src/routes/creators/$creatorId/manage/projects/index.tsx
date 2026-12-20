@@ -33,7 +33,7 @@ function ManageProjectsPage(): React.ReactElement {
     <div className={styles.projectsManage}>
       <section className={sectionStyles.section}>
         <div className={styles.headerRow}>
-          <h2 className={sectionStyles.sectionHeading}>Projects</h2>
+          <h1 className={sectionStyles.sectionHeading}>Projects</h1>
           <button
             type="button"
             className={styles.newButton}

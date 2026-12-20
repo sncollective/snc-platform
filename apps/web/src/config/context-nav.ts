@@ -13,6 +13,8 @@ export interface ContextNavItem {
 export interface ContextNavConfig {
   readonly label: string;
   readonly basePath: string;
+  /** Optional alternate base paths (e.g. creator UUID alongside handle) for active-item matching. */
+  readonly alternateBasePaths?: readonly string[];
   readonly backTo: string;
   readonly backLabel: string;
   readonly items: readonly ContextNavItem[];

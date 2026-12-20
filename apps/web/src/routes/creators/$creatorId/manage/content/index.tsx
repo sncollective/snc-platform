@@ -66,7 +66,7 @@ function ManageContentPage(): React.ReactElement {
   return (
     <div className={styles.contentManage}>
       <div className={styles.header}>
-        <h2 className={styles.heading}>Content</h2>
+        <h1 className={styles.heading}>Content</h1>
         <MenuRoot>
           <MenuTrigger asChild>
             <button

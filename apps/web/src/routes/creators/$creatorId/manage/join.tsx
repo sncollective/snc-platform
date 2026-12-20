@@ -18,8 +18,11 @@ function ManageJoinPage(): React.ReactElement {
   // The public join URL uses the creator's handle when available, else the id.
   // We have creatorId from the route; the handle is fetched with the profile, but
   // the join route resolves either, so the id form is always valid.
+  // Keep SSR and initial client hydration identical (relative path) and resolve
+  // window.location.origin in an effect after mount to avoid hydration mismatches.
   const joinPath = `/join/${creatorId}`;
-  const joinUrl = typeof window !== "undefined" ? `${window.location.origin}${joinPath}` : joinPath;
+  const [origin, setOrigin] = useState("");
+  const joinUrl = origin ? `${origin}${joinPath}` : joinPath;
 
   const [qrSvg, setQrSvg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -28,12 +31,32 @@ function ManageJoinPage(): React.ReactElement {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  useEffect(() => {
+    const resolvedOrigin = window.location.origin;
+    if (resolvedOrigin && resolvedOrigin !== "null") {
+      setOrigin(resolvedOrigin);
+    }
+  }, []);
+
   // Render the QR as SVG (poster-legible, no canvas).
   useEffect(() => {
-    QRCode.toString(joinUrl, { type: "svg", margin: 1, width: 256 })
-      .then(setQrSvg)
-      .catch(() => setQrSvg(null));
-  }, [joinUrl]);
+    const resolvedOrigin =
+      typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
+        ? window.location.origin
+        : "";
+    const qrTarget = resolvedOrigin ? `${resolvedOrigin}${joinPath}` : joinPath;
+    let cancelled = false;
+    QRCode.toString(qrTarget, { type: "svg", margin: 1, width: 256 })
+      .then((svg) => {
+        if (!cancelled) setQrSvg(svg);
+      })
+      .catch(() => {
+        if (!cancelled) setQrSvg(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [joinPath]);
 
   // Load the config (defaults shown before first save).
   useEffect(() => {
@@ -59,7 +82,13 @@ function ManageJoinPage(): React.ReactElement {
   };
 
   const copyUrl = async (): Promise<void> => {
-    await navigator.clipboard.writeText(joinUrl);
+    const resolvedOrigin =
+      origin ||
+      (typeof window !== "undefined" && window.location.origin && window.location.origin !== "null"
+        ? window.location.origin
+        : "");
+    const targetUrl = resolvedOrigin ? `${resolvedOrigin}${joinPath}` : joinPath;
+    await navigator.clipboard.writeText(targetUrl);
     setCopied(true);
     setTimeout(() => setCopied(false), 1500);
   };

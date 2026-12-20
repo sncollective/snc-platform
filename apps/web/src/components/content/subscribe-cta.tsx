@@ -1,8 +1,10 @@
+import { useState } from "react";
 import type React from "react";
 import type { ContentType, SubscriptionPlan } from "@snc/shared";
 
 import { Link } from "@tanstack/react-router";
 
+import { isFeatureEnabled } from "../../lib/config.js";
 import { formatPrice, formatIntervalShort } from "../../lib/format.js";
 import { useCheckout } from "../../hooks/use-checkout.js";
 import { usePlatformAuth } from "../../hooks/use-platform-auth.js";
@@ -42,7 +44,21 @@ export function SubscribeCta({
   plans,
 }: SubscribeCtaProps): React.ReactElement {
   const { isAuthenticated } = usePlatformAuth();
-  const { checkoutLoading, handleCheckout } = useCheckout();
+  const [checkoutError, setCheckoutError] = useState("");
+  const { checkoutLoading, handleCheckout } = useCheckout({
+    onError: setCheckoutError,
+  });
+
+  if (!isFeatureEnabled("subscription")) {
+    return (
+      <div className={styles.container}>
+        <h2 className={styles.heading}>Subscriber-only content</h2>
+        <p className={styles.platformLink}>
+          Subscriptions are currently unavailable. Check back soon to unlock this content.
+        </p>
+      </div>
+    );
+  }
 
   const bestPlan = cheapestPlan(plans);
 
@@ -63,7 +79,10 @@ export function SubscribeCta({
             <button
               type="button"
               className={buttonStyles.primaryButton}
-              onClick={() => void handleCheckout(bestPlan.id)}
+              onClick={() => {
+                setCheckoutError("");
+                void handleCheckout(bestPlan.id);
+              }}
               disabled={checkoutLoading}
             >
               {checkoutLoading ? "Subscribing…" : "Subscribe"}
@@ -72,6 +91,12 @@ export function SubscribeCta({
             <Link to="/login" className={buttonStyles.primaryButtonLink}>
               Subscribe
             </Link>
+          )}
+
+          {checkoutError && (
+            <p className={styles.error} role="alert">
+              {checkoutError}
+            </p>
           )}
 
           <p className={styles.platformLink}>
