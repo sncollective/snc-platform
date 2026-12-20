@@ -2,8 +2,8 @@
 id: "498g0581-fix-live-desktop-layout-and-scheduled-live-badge-stream-key-escape-simulcast-copy-and-silent-oauth-ssrf-errors"
 title: "Fix /live desktop layout and scheduled LIVE badge, stream-key escape, simulcast copy, and silent OAuth/SSRF errors"
 created: "2026-12-20T03:39:31Z"
-updated: "2026-12-20T03:55:57Z"
-stage: "implementing"
+updated: "2026-12-20T05:35:10Z"
+stage: "done"
 tags: ["bug","review"]
 surfaces: ["api","ui"]
 release: "0.5.0"

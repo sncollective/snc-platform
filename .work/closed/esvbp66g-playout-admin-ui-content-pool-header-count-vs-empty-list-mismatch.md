@@ -2,9 +2,9 @@
 id: "esvbp66g-playout-admin-ui-content-pool-header-count-vs-empty-list-mismatch"
 title: "Playout admin UI — Content Pool header count vs empty list mismatch"
 created: "2026-12-01T01:08:02Z"
-updated: "2026-12-20T03:55:40Z"
+updated: "2026-12-20T05:35:06Z"
 workflow: "dev"
-stage: "implementing"
+stage: "done"
 domain: ["playout","streaming"]
 tags: ["bug","integration","review"]
 kind: "story"
