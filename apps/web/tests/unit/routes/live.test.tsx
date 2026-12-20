@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 import { extractRouteComponent } from "../../helpers/route-test-utils.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
@@ -50,9 +50,12 @@ vi.mock("../../../src/lib/fetch-utils.js", () => ({
 const {
   mockSetLiveMobileChatOpen,
   mockChatPortalRef,
+  mockPlayerChromeRef,
   mockPlayerState,
   mockPlay,
   mockClear,
+  mockSetChatCollapsed,
+  mockSetLiveBadgeHidden,
   mockPlayerActions,
 } = vi.hoisted(() => {
   const playerState = {
@@ -61,6 +64,7 @@ const {
     liveLayout: null,
     chatCollapsed: false,
     liveMobileChatOpen: false,
+    liveBadgeHidden: false,
   };
   const play = vi.fn((media: Record<string, unknown>) => {
     playerState.media = media;
@@ -68,19 +72,26 @@ const {
   const clear = vi.fn(() => {
     playerState.media = null;
   });
+  const setChatCollapsed = vi.fn();
+  const setLiveMobileChatOpen = vi.fn();
+  const setLiveBadgeHidden = vi.fn();
   return {
-    mockSetLiveMobileChatOpen: vi.fn(),
+    mockSetLiveMobileChatOpen: setLiveMobileChatOpen,
     mockChatPortalRef: { current: null as HTMLDivElement | null },
+    mockPlayerChromeRef: { current: null as HTMLDivElement | null },
     mockPlayerState: playerState,
     mockPlay: play,
     mockClear: clear,
+    mockSetChatCollapsed: setChatCollapsed,
+    mockSetLiveBadgeHidden: setLiveBadgeHidden,
     mockPlayerActions: {
       play,
       clear,
       setActiveDetail: vi.fn(),
       setLiveLayout: vi.fn(),
-      setChatCollapsed: vi.fn(),
-      setLiveMobileChatOpen: vi.fn(),
+      setChatCollapsed: setChatCollapsed,
+      setLiveMobileChatOpen: setLiveMobileChatOpen,
+      setLiveBadgeHidden: setLiveBadgeHidden,
     },
   };
 });
@@ -90,11 +101,9 @@ vi.mock("../../../src/contexts/global-player-context.js", () => ({
   useGlobalPlayer: () => ({
     state: mockPlayerState,
     presentation: "hidden",
-    actions: {
-      ...mockPlayerActions,
-      setLiveMobileChatOpen: mockSetLiveMobileChatOpen,
-    },
+    actions: mockPlayerActions,
     chatPortalRef: mockChatPortalRef,
+    playerChromeRef: mockPlayerChromeRef,
   }),
 }));
 
@@ -131,16 +140,24 @@ const LivePage = extractRouteComponent(() => import("../../../src/routes/live.js
 
 // ── Test Lifecycle ──
 
+/** The player's chrome layer, standing in for the one GlobalPlayer mounts when expanded. */
+let playerChrome: HTMLDivElement;
+
 beforeEach(() => {
   mockIsFeatureEnabled.mockReturnValue(true);
   mockUseSearch.mockReturnValue({});
   mockNavigate.mockReset();
   mockChatPortalRef.current = null;
+  playerChrome = document.createElement("div");
+  document.body.append(playerChrome);
+  mockPlayerChromeRef.current = playerChrome;
   mockPlayerState.media = null;
   mockApiGet.mockReset().mockResolvedValue({ channels: [], defaultChannelId: null });
   mockPlay.mockClear();
   mockClear.mockClear();
   mockSetLiveMobileChatOpen.mockClear();
+  mockSetChatCollapsed.mockReset();
+  mockSetLiveBadgeHidden.mockReset();
 });
 
 afterEach(() => {
@@ -148,6 +165,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  playerChrome.remove();
 });
 
 // ── Helpers ──
@@ -205,6 +223,8 @@ describe("LivePage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Nothing live right now" })).toBeInTheDocument();
     expect(screen.getByText(/No channels are streaming at the moment/)).toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).toBeNull();
+    // One h1 per page: the placeholder's own, with no second page heading beside it.
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
   it("renders calendar link in offline placeholder", () => {
@@ -748,6 +768,155 @@ describe("LivePage — MobileTabBar", () => {
     render(<LivePage />);
 
     expect(screen.queryByRole("tablist")).toBeNull();
+  });
+});
+
+// ── Desktop Layout Signal Tests ──
+// The root layout and the player read these signals; jsdom cannot lay the grid out, so
+// the contract is pinned as the calls the page makes for each airing state.
+
+describe("LivePage — desktop layout signals", () => {
+  it("names the page with an h1 that follows the selected channel", () => {
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+
+    render(<LivePage />);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Live — S/NC Radio");
+  });
+
+  it("names the page plainly while no channel is selected", () => {
+    mockUseLoaderData.mockReturnValue({ initial: null });
+
+    render(<LivePage />);
+
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Live$/);
+  });
+
+  it("collapses the chat rail during scheduled playout, which opens no chat", () => {
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+
+    render(<LivePage />);
+
+    expect(screen.getByRole("region", { name: "Scheduled chat" })).toBeInTheDocument();
+    expect(mockSetChatCollapsed).toHaveBeenLastCalledWith(true);
+  });
+
+  it("keeps the chat rail for a live creator, whatever the saved preference", () => {
+    localStorage.setItem("snc-live-layout", JSON.stringify({ chatCollapsed: true }));
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({ channels: [makeChannel(liveOverrides())] }),
+    });
+
+    try {
+      render(<LivePage />);
+      expect(mockSetChatCollapsed).toHaveBeenLastCalledWith(true);
+      fireEvent.click(screen.getByRole("button", { name: "Show chat" }));
+      expect(mockSetChatCollapsed).toHaveBeenLastCalledWith(false);
+    } finally {
+      localStorage.removeItem("snc-live-layout");
+    }
+  });
+
+  it("collapses the chat rail again when a creator stream returns to scheduled playout", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({ channels: [makeChannel(liveOverrides())] }),
+    });
+    mockApiGet.mockResolvedValue(makeChannelList());
+
+    render(<LivePage />);
+    expect(mockSetChatCollapsed).toHaveBeenLastCalledWith(false);
+
+    const source = FakeEventSource.instances.at(-1);
+    expect(source).toBeDefined();
+    act(() => source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" }));
+
+    await waitFor(() => expect(mockSetChatCollapsed).toHaveBeenLastCalledWith(true));
+  });
+
+  it("withdraws the player's LIVE badge during scheduled playout and restores it for a live creator", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+    mockApiGet.mockResolvedValue(makeChannelList({
+      channels: [makeChannel(liveOverrides())],
+    }));
+
+    render(<LivePage />);
+    expect(mockSetLiveBadgeHidden).toHaveBeenLastCalledWith(true);
+
+    const source = FakeEventSource.instances.at(-1);
+    expect(source).toBeDefined();
+    act(() => source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" }));
+
+    expect(await screen.findByText("LIVE")).toBeInTheDocument();
+    expect(mockSetLiveBadgeHidden).toHaveBeenLastCalledWith(false);
+  });
+
+  it("withdraws the LIVE badge while a stream that ended is held before the off-air slate", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({ channels: [makeChannel(liveOverrides())] }),
+    });
+    mockApiGet.mockResolvedValue(makeChannelList({
+      channels: [makeChannel({ ...liveOverrides(), liveState: "offline" })],
+    }));
+
+    render(<LivePage />);
+    expect(mockSetLiveBadgeHidden).toHaveBeenLastCalledWith(false);
+
+    const source = FakeEventSource.instances.at(-1);
+    expect(source).toBeDefined();
+    await act(async () => {
+      source!.emitEvent("channel.live-state-changed", { channelId: "channel-1" });
+      await Promise.resolve();
+    });
+
+    // The player is still held (no OFF AIR yet) and the badge is already gone.
+    expect(screen.queryByText("Off air.")).toBeNull();
+    expect(mockClear).not.toHaveBeenCalled();
+    expect(mockSetLiveBadgeHidden).toHaveBeenLastCalledWith(true);
+  });
+
+  it("renders the player controls inside the player's chrome layer, not in the route content", () => {
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+
+    render(<LivePage />);
+
+    const routeContent = screen.getByRole("region", { name: "Scheduled chat" }).parentElement!;
+    const theaterToggle = within(playerChrome).getByRole("button", { name: "Theater mode" });
+    expect(playerChrome).toContainElement(theaterToggle);
+    expect(routeContent).not.toContainElement(theaterToggle);
+    // No chat during scheduled playout, so no chat toggle either.
+    expect(within(playerChrome).queryByRole("button", { name: /chat/ })).toBeNull();
+  });
+
+  it("renders the chat toggle in the player's chrome layer for a live creator", () => {
+    mockUseLoaderData.mockReturnValue({
+      initial: makeChannelList({ channels: [makeChannel(liveOverrides())] }),
+    });
+
+    render(<LivePage />);
+
+    expect(within(playerChrome).getByRole("button", { name: "Hide chat" })).toBeInTheDocument();
+  });
+
+  it("renders the theater overlay over the video box, aligned with its chrome layer", () => {
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+
+    render(<LivePage />);
+    fireEvent.click(within(playerChrome).getByRole("button", { name: "Theater mode" }));
+
+    expect(within(playerChrome).getByRole("button", { name: "Theater mode" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(within(playerChrome).getByText("S/NC Radio")).toBeInTheDocument();
+    expect(within(playerChrome).getByText("42 viewers")).toBeInTheDocument();
   });
 });
 

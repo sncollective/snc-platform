@@ -42,6 +42,12 @@ export interface GlobalPlayerState {
   readonly chatCollapsed: boolean;
   /** Whether the mobile live layout shows the chat tab. Set by the live page. */
   readonly liveMobileChatOpen: boolean;
+  /**
+   * True while the live player must not present its stream as a live broadcast — scheduled
+   * playout, and the offline hold after a stream ends. Set by the live page; the player hides
+   * its LIVE badge while it is set.
+   */
+  readonly liveBadgeHidden: boolean;
 }
 
 export interface GlobalPlayerActions {
@@ -57,6 +63,8 @@ export interface GlobalPlayerActions {
   readonly setChatCollapsed: (collapsed: boolean) => void;
   /** Signal whether the mobile chat tab is open. Pass false on unmount. */
   readonly setLiveMobileChatOpen: (open: boolean) => void;
+  /** Signal whether the player should hide its LIVE badge. Pass false on unmount. */
+  readonly setLiveBadgeHidden: (hidden: boolean) => void;
 }
 
 export interface GlobalPlayerContextValue {
@@ -65,6 +73,12 @@ export interface GlobalPlayerContextValue {
   readonly actions: GlobalPlayerActions;
   /** Ref to the chat portal target element, set by root layout. Null when not mounted. */
   readonly chatPortalRef: React.RefObject<HTMLDivElement | null>;
+  /**
+   * Ref to the expanded player's chrome layer (a pointer-transparent overlay the size of the
+   * video box). The live page portals its player controls and theater overlay into it, so they
+   * track the video box wherever the layout places it. Null unless the player is expanded.
+   */
+  readonly playerChromeRef: React.RefObject<HTMLDivElement | null>;
 }
 
 // ── Constants ──
@@ -76,6 +90,7 @@ export const INITIAL_STATE: GlobalPlayerState = {
   liveLayout: null,
   chatCollapsed: false,
   liveMobileChatOpen: false,
+  liveBadgeHidden: false,
 };
 
 // ── Reducer ──
@@ -86,7 +101,8 @@ type GlobalPlayerAction =
   | { readonly type: "SET_ACTIVE_DETAIL"; readonly id: string | null }
   | { readonly type: "SET_LIVE_LAYOUT"; readonly layout: LiveLayout | null }
   | { readonly type: "SET_CHAT_COLLAPSED"; readonly collapsed: boolean }
-  | { readonly type: "SET_LIVE_MOBILE_CHAT"; readonly open: boolean };
+  | { readonly type: "SET_LIVE_MOBILE_CHAT"; readonly open: boolean }
+  | { readonly type: "SET_LIVE_BADGE_HIDDEN"; readonly hidden: boolean };
 
 /** Pure reducer for global player state. */
 export function globalPlayerReducer(
@@ -106,6 +122,8 @@ export function globalPlayerReducer(
       return { ...state, chatCollapsed: action.collapsed };
     case "SET_LIVE_MOBILE_CHAT":
       return { ...state, liveMobileChatOpen: action.open };
+    case "SET_LIVE_BADGE_HIDDEN":
+      return { ...state, liveBadgeHidden: action.hidden };
   }
 }
 
@@ -121,6 +139,7 @@ export function GlobalPlayerProvider({
 }: Readonly<{ children: ReactNode }>): React.ReactElement {
   const [state, dispatch] = useReducer(globalPlayerReducer, INITIAL_STATE);
   const chatPortalRef = useRef<HTMLDivElement | null>(null);
+  const playerChromeRef = useRef<HTMLDivElement | null>(null);
 
   const presentation = useMemo<PlayerPresentation>(() => {
     if (!state.media) return "hidden";
@@ -149,12 +168,15 @@ export function GlobalPlayerProvider({
       setLiveMobileChatOpen(open: boolean) {
         dispatch({ type: "SET_LIVE_MOBILE_CHAT", open });
       },
+      setLiveBadgeHidden(hidden: boolean) {
+        dispatch({ type: "SET_LIVE_BADGE_HIDDEN", hidden });
+      },
     }),
     [state.media?.id],
   );
 
   const value = useMemo<GlobalPlayerContextValue>(
-    () => ({ state, presentation, actions, chatPortalRef }),
+    () => ({ state, presentation, actions, chatPortalRef, playerChromeRef }),
     [state, presentation, actions],
   );
 

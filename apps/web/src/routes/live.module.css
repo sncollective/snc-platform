@@ -8,12 +8,14 @@
   gap: var(--space-md);
 }
 
-/* ── Theater Toggle (top-right of content area) ── */
+/* ── Player controls (portaled into the player's chrome layer) ──
+   Positions are relative to the video box: the chat toggle sits in its top-right corner and
+   the theater toggle beside it, at every layout — rail, theater, a height-capped player. */
 
 .theaterToggle {
-  position: fixed;
-  top: calc(var(--nav-height) + var(--space-sm));
-  right: calc(340px + var(--space-sm) + 32px + var(--space-sm));
+  position: absolute;
+  top: var(--space-sm);
+  right: calc(var(--space-sm) + 32px + var(--space-sm));
   width: 32px;
   height: 32px;
   display: none;
@@ -25,7 +27,6 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-base);
   cursor: pointer;
-  z-index: var(--z-raised);
 }
 
 .theaterToggle:hover {
@@ -34,24 +35,17 @@
 }
 
 .theaterToggleActive {
-  composes: theaterToggle;
   color: var(--color-text);
   background: var(--color-surface);
-  /* Nav is hidden in theater mode — anchor to viewport top. */
-  top: var(--space-sm);
 }
 
-.theaterToggleCollapsed {
-  right: calc(var(--space-sm) + 32px + var(--space-sm));
-}
-
-/* ── Theater Overlay (hover info bar) ── */
+/* ── Theater Overlay (hover info bar across the top of the video) ── */
 
 .theaterOverlay {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
-  right: 340px;
+  right: 0;
   padding: var(--space-sm) var(--space-md);
   background: linear-gradient(to bottom, var(--color-overlay-strong), transparent);
   display: flex;
@@ -60,7 +54,6 @@
   opacity: 0;
   transition: opacity 0.2s ease;
   pointer-events: none;
-  z-index: var(--z-raised);
 }
 
 .theaterOverlayVisible {
@@ -78,12 +71,12 @@
   color: var(--color-on-media-muted);
 }
 
-/* ── Chat Toggle Tab (unified collapse/expand button, top-right of player) ── */
+/* ── Chat Toggle Tab (unified collapse/expand button, top-right corner of the player) ── */
 
 .chatToggleTab {
-  position: fixed;
-  top: calc(var(--nav-height) + var(--space-sm));
-  right: calc(340px + var(--space-sm));
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
   width: 32px;
   height: 32px;
   display: none;
@@ -95,21 +88,11 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   cursor: pointer;
-  z-index: var(--z-raised);
 }
 
 .chatToggleTab:hover {
   color: var(--color-text);
   background: var(--color-surface);
-}
-
-.chatToggleCollapsed {
-  right: var(--space-sm);
-}
-
-.chatToggleTheater {
-  /* Nav is hidden in theater mode — anchor to viewport top. */
-  top: var(--space-sm);
 }
 
 /* ── Control visibility (fade shared across theater toggle + chat toggle tab) ── */

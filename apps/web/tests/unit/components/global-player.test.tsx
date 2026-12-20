@@ -36,14 +36,23 @@ vi.mock("@vidstack/react", () => ({
 
 vi.mock("@vidstack/react/player/layouts/default", () => ({
   DefaultAudioLayout: () => <div data-testid="audio-layout" />,
-  DefaultVideoLayout: () => <div data-testid="video-layout" />,
+  // Records which slots the player filled, so tests can read the layout configuration.
+  DefaultVideoLayout: ({ slots }: { slots?: Record<string, unknown> }) => (
+    <div
+      data-testid="video-layout"
+      data-slots={slots === undefined ? "" : Object.keys(slots).sort().join(",")}
+    />
+  ),
   defaultLayoutIcons: {},
 }));
 
 // ── Import after mocks ──
 
 import { GlobalPlayer } from "../../../src/components/media/global-player.js";
-import type { MediaMetadata } from "../../../src/contexts/global-player-context.js";
+import type {
+  GlobalPlayerState,
+  MediaMetadata,
+} from "../../../src/contexts/global-player-context.js";
 
 // ── Fixtures ──
 
@@ -86,11 +95,17 @@ function makeContext(
   media: MediaMetadata | null,
   presentation: "expanded" | "collapsed" | "hidden",
   shouldAutoPlay = false,
+  stateOverrides: Partial<GlobalPlayerState> = {},
 ) {
+  const playerChromeRef = { current: null as HTMLDivElement | null };
   return {
-    state: { media, activeDetailId: null, shouldAutoPlay },
-    presentation,
-    actions: { play: vi.fn(), clear: mockClear, setActiveDetail: vi.fn() },
+    ctx: {
+      state: { media, activeDetailId: null, shouldAutoPlay, ...stateOverrides },
+      presentation,
+      actions: { play: vi.fn(), clear: mockClear, setActiveDetail: vi.fn() },
+      playerChromeRef,
+    },
+    playerChromeRef,
   };
 }
 
@@ -110,13 +125,13 @@ describe("GlobalPlayer", () => {
   });
 
   it("renders nothing when no media", () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(null, "hidden"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(null, "hidden").ctx);
     const { container } = render(<GlobalPlayer />);
     expect(container.firstChild).toBeNull();
   });
 
   it("renders with expanded class when presentation is expanded", async () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded").ctx);
     const { container } = render(<GlobalPlayer />);
 
     // Dynamic import resolves asynchronously in the effect; player renders after modules load
@@ -128,7 +143,7 @@ describe("GlobalPlayer", () => {
   });
 
   it("renders with collapsedBar class for collapsed audio", () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed").ctx);
     const { container } = render(<GlobalPlayer />);
     const wrapper = container.firstChild as HTMLElement | null;
     if (wrapper) {
@@ -137,7 +152,7 @@ describe("GlobalPlayer", () => {
   });
 
   it("renders with collapsedOverlay for collapsed video", () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "collapsed"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "collapsed").ctx);
     const { container } = render(<GlobalPlayer />);
     const wrapper = container.firstChild as HTMLElement | null;
     if (wrapper) {
@@ -146,13 +161,13 @@ describe("GlobalPlayer", () => {
   });
 
   it("renders close button in collapsed mode", () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed").ctx);
     render(<GlobalPlayer />);
     expect(screen.getByRole("button", { name: "Close player" })).toBeTruthy();
   });
 
   it("calls clear when close button is clicked", () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed").ctx);
     render(<GlobalPlayer />);
     const closeBtn = screen.getByRole("button", { name: "Close player" });
     fireEvent.click(closeBtn);
@@ -160,7 +175,7 @@ describe("GlobalPlayer", () => {
   });
 
   it("does not render close button in expanded mode", () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
     expect(screen.queryByRole("button", { name: "Close player" })).toBeNull();
   });
@@ -168,7 +183,7 @@ describe("GlobalPlayer", () => {
   // ── Skeleton and error overlay tests ──
 
   it("shows skeleton on mount for live/video media (expanded)", async () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
 
     // Skeleton present on mount (status starts as "loading")
@@ -182,7 +197,7 @@ describe("GlobalPlayer", () => {
   });
 
   it("shows error overlay after onError fires; skeleton absent", async () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
 
     // Skeleton is initially visible
@@ -202,7 +217,7 @@ describe("GlobalPlayer", () => {
   });
 
   it("clicking Try again resets to loading state", async () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
 
     // Wait for media player to mount
@@ -221,7 +236,7 @@ describe("GlobalPlayer", () => {
   });
 
   it("audio media shows no skeleton and no error overlay", () => {
-    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "expanded"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
 
     // No skeleton
@@ -233,7 +248,7 @@ describe("GlobalPlayer", () => {
 
   it("does not run a competing offline poller while expanded", async () => {
     vi.useFakeTimers();
-    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
 
     await act(async () => {
@@ -250,7 +265,7 @@ describe("GlobalPlayer", () => {
       channels: [{ id: LIVE_MEDIA.id, liveState: "offline" }],
       defaultChannelId: LIVE_MEDIA.id,
     });
-    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed").ctx);
     render(<GlobalPlayer />);
 
     for (let miss = 0; miss < 2; miss++) {
@@ -267,9 +282,53 @@ describe("GlobalPlayer", () => {
     expect(mockClear).toHaveBeenCalledOnce();
   });
 
+  // ── Chrome layer: where the live page portals its controls ──
+
+  it("mounts the chrome layer only while expanded, and exposes it to the live page", () => {
+    const { ctx, playerChromeRef } = makeContext(LIVE_MEDIA, "expanded");
+    mockUseGlobalPlayer.mockReturnValue(ctx);
+    const { container, rerender } = render(<GlobalPlayer />);
+
+    // The ref is bound to a layer inside the player box, after Vidstack's own overlays.
+    const chrome = playerChromeRef.current;
+    expect(chrome).not.toBeNull();
+    expect(container.firstChild).toContainElement(chrome);
+    expect(container.querySelector("[data-presentation]")!.lastElementChild).toBe(chrome);
+
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed").ctx);
+    rerender(<GlobalPlayer />);
+    expect(container.querySelector(".chrome")).toBeNull();
+    expect(playerChromeRef.current).toBeNull();
+  });
+
+  // ── LIVE badge ──
+  // Scheduled playout is a live HLS stream (no timeline, live edge) but not a creator
+  // broadcast; the live page withdraws the red LIVE badge for it through `liveBadgeHidden`.
+
+  it("drops Vidstack's LIVE button for a live stream while the live badge is withdrawn", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded", false, { liveBadgeHidden: true }).ctx);
+    render(<GlobalPlayer />);
+
+    expect(await screen.findByTestId("video-layout")).toHaveAttribute("data-slots", "liveButton,timeSlider");
+  });
+
+  it("keeps Vidstack's LIVE button for a live broadcast", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+    render(<GlobalPlayer />);
+
+    expect(await screen.findByTestId("video-layout")).toHaveAttribute("data-slots", "timeSlider");
+  });
+
+  it("leaves the video layout unslotted for on-demand media", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded", false, { liveBadgeHidden: true }).ctx);
+    render(<GlobalPlayer />);
+
+    expect(await screen.findByTestId("video-layout")).toHaveAttribute("data-slots", "");
+  });
+
   it("resets collapsed offline misses when the channel returns on air", async () => {
     vi.useFakeTimers();
-    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed"));
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed").ctx);
     render(<GlobalPlayer />);
 
     for (const liveState of ["offline", "offline", "live-creator", "offline", "offline"]) {

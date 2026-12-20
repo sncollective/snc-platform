@@ -9,6 +9,8 @@ import type {
   UpdateSimulcastDestination,
 } from "@snc/shared";
 
+import { ApiServerError } from "../../../src/lib/errors.js";
+
 // ── Toast mock (hoisted so vi.mock factory can reference it) ──
 const { mockToasterSuccess } = vi.hoisted(() => ({
   mockToasterSuccess: vi.fn(),
@@ -182,6 +184,146 @@ describe("SimulcastDestinationManager – RTMP URL validation", () => {
     await waitFor(() => {
       expect(screen.getByText("My Twitch")).toBeInTheDocument();
     });
+  });
+});
+
+describe("SimulcastDestinationManager – address guard", () => {
+  // The API refuses a private, loopback or off-ingest-domain RTMP URL with a generic
+  // "Request validation failed". The form runs the same syntactic guard first, so the
+  // refusal names the field and the reason; the API still decides (it resolves the host).
+
+  async function openAddForm(platform = "custom") {
+    render(
+      <SimulcastDestinationManager
+        fetchDestinations={mockFetchDestinations}
+        createDestination={mockCreateDestination}
+        updateDestination={mockUpdateDestination}
+        deleteDestination={mockDeleteDestination}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Add Destination" })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add Destination" }));
+    fireEvent.change(screen.getByLabelText("Platform"), { target: { value: platform } });
+    fireEvent.change(screen.getByLabelText("Label"), { target: { value: "My Channel" } });
+    fireEvent.change(screen.getByLabelText("Stream Key"), { target: { value: "sk_valid" } });
+  }
+
+  it.each([
+    "rtmp://127.0.0.1/live/bad",
+    "rtmp://localhost/live/bad",
+    "rtmp://169.254.169.254/live/bad",
+    "rtmp://10.0.0.1:1935/live",
+  ])("refuses the private address %s at the RTMP URL field with its reason, without calling the API", async (rtmpUrl) => {
+    await openAddForm();
+    const rtmpInput = screen.getByLabelText("RTMP URL");
+    fireEvent.change(rtmpInput, { target: { value: rtmpUrl } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const error = screen.getByText("RTMP destination must use a public host and port 1935 or 443");
+    expect(rtmpInput).toHaveAccessibleDescription("RTMP destination must use a public host and port 1935 or 443");
+    expect(error).toBeInTheDocument();
+    expect(screen.queryByText("Request validation failed")).toBeNull();
+    expect(mockCreateDestination).not.toHaveBeenCalled();
+  });
+
+  it("refuses a built-in platform pointed off its ingest domain, naming the domain rule", async () => {
+    await openAddForm("twitch");
+    fireEvent.change(screen.getByLabelText("RTMP URL"), { target: { value: "rtmp://rtmp.example.com/live" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(
+      screen.getByText("Built-in simulcast platforms must use their approved RTMP ingest domain"),
+    ).toBeInTheDocument();
+    expect(mockCreateDestination).not.toHaveBeenCalled();
+  });
+
+  it("still states the scheme rule first for a non-RTMP URL", async () => {
+    await openAddForm();
+    fireEvent.change(screen.getByLabelText("RTMP URL"), { target: { value: "https://live.twitch.tv/app" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByText("Must be an rtmp:// or rtmps:// URL")).toBeInTheDocument();
+  });
+
+  it("submits a syntactically public URL and shows the server's refusal when the host resolves privately", async () => {
+    await openAddForm();
+    mockCreateDestination.mockRejectedValueOnce(
+      new ApiServerError("RTMP destination host must resolve to a public address", 400, "VALIDATION_ERROR"),
+    );
+    fireEvent.change(screen.getByLabelText("RTMP URL"), { target: { value: "rtmp://streams.internal.example/live" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "RTMP destination host must resolve to a public address",
+      );
+    });
+    expect(mockCreateDestination).toHaveBeenCalledWith(
+      expect.objectContaining({ rtmpUrl: "rtmp://streams.internal.example/live" }),
+    );
+  });
+});
+
+describe("SimulcastDestinationManager – timing note", () => {
+  const manager = (changesTakeEffect?: "next-stream" | "immediately") => (
+    <SimulcastDestinationManager
+      fetchDestinations={mockFetchDestinations}
+      createDestination={mockCreateDestination}
+      updateDestination={mockUpdateDestination}
+      deleteDestination={mockDeleteDestination}
+      {...(changesTakeEffect !== undefined ? { changesTakeEffect } : {})}
+    />
+  );
+
+  it("states the timing the page selects, and nothing when the page states it itself", async () => {
+    const { rerender } = render(manager("immediately"));
+    expect(await screen.findByText(/take effect immediately on the live stream/)).toBeInTheDocument();
+
+    rerender(manager("next-stream"));
+    expect(screen.getByText(/Changes apply the next time you start streaming/)).toBeInTheDocument();
+    expect(screen.queryByText(/take effect immediately/)).toBeNull();
+
+    rerender(manager());
+    expect(screen.queryByText(/Changes (apply|to active destinations)/)).toBeNull();
+  });
+});
+
+describe("SimulcastDestinationManager – listing", () => {
+  const FIXED_MASK = "\u2022".repeat(8);
+
+  it("shows the RTMP URL on the card alongside label, stream key and status", async () => {
+    mockFetchDestinations.mockResolvedValue({ destinations: [makeDest()] });
+    render(
+      <SimulcastDestinationManager
+        fetchDestinations={mockFetchDestinations}
+        createDestination={mockCreateDestination}
+        updateDestination={mockUpdateDestination}
+        deleteDestination={mockDeleteDestination}
+      />,
+    );
+
+    const cards = await screen.findByRole("list", { name: "Simulcast destinations" });
+    const card = within(cards).getByRole("listitem", { name: "My Twitch" });
+    expect(within(card).getByText("RTMP URL")).toBeInTheDocument();
+    expect(within(card).getByText("rtmp://live.twitch.tv/app")).toBeInTheDocument();
+    expect(within(card).getByText(`${FIXED_MASK}sk_abc`)).toBeInTheDocument();
+  });
+
+  it("renders its loading state with a real ellipsis", () => {
+    mockFetchDestinations.mockReturnValue(new Promise(() => {}));
+    render(
+      <SimulcastDestinationManager
+        fetchDestinations={mockFetchDestinations}
+        createDestination={mockCreateDestination}
+        updateDestination={mockUpdateDestination}
+        deleteDestination={mockDeleteDestination}
+      />,
+    );
+
+    expect(screen.getByText("Loading…")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("\\u2026");
   });
 });
 

@@ -88,6 +88,9 @@
   font-size: var(--font-size-base);
   color: var(--color-text);
   text-align: right;
+  /* Long unbroken values (an RTMP URL) wrap inside the field instead of widening the card. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cardActions {

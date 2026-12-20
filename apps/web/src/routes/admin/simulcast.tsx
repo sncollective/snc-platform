@@ -1,11 +1,17 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type React from "react";
 
+import type {
+  CreateSimulcastDestination,
+  SimulcastDestination,
+  UpdateSimulcastDestination,
+} from "@snc/shared";
+
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { SimulcastDestinationManager } from "../../components/simulcast/simulcast-destination-manager.js";
 import { apiGet, apiMutate } from "../../lib/fetch-utils.js";
-import listingStyles from "../../styles/listing-page.module.css";
 import pageHeadingStyles from "../../styles/page-heading.module.css";
+import styles from "./simulcast.module.css";
 
 // ── Route ──
 
@@ -18,12 +24,12 @@ export const Route = createFileRoute("/admin/simulcast")({
 // ── API Callbacks ──
 
 const fetchDestinations = async () =>
-  apiGet<{ destinations: import("@snc/shared").SimulcastDestination[] }>("/api/simulcast");
+  apiGet<{ destinations: SimulcastDestination[] }>("/api/simulcast");
 
-const createDestination = async (input: import("@snc/shared").CreateSimulcastDestination) =>
+const createDestination = async (input: CreateSimulcastDestination) =>
   apiMutate("/api/simulcast", { method: "POST", body: input });
 
-const updateDestination = async (id: string, input: import("@snc/shared").UpdateSimulcastDestination) =>
+const updateDestination = async (id: string, input: UpdateSimulcastDestination) =>
   apiMutate(`/api/simulcast/${id}`, { method: "PATCH", body: input });
 
 const deleteDestination = async (id: string) =>
@@ -33,23 +39,23 @@ const deleteDestination = async (id: string) =>
 
 function SimulcastPage(): React.ReactElement {
   return (
-    <div>
-      <div className={pageHeadingStyles.heading}>
-        <h1 className={pageHeadingStyles.title}>Simulcast</h1>
-        <p className={pageHeadingStyles.subtitle}>
+    <div className={styles.page}>
+      <div className={styles.pageHeader}>
+        <h1 className={pageHeadingStyles.heading}>Simulcast</h1>
+        <p className={styles.subtitle}>
           Manage external RTMP destinations for S/NC TV simulcasting.
         </p>
       </div>
 
-      <div className={listingStyles.heading}>
-        <SimulcastDestinationManager
-          fetchDestinations={fetchDestinations}
-          createDestination={createDestination}
-          updateDestination={updateDestination}
-          deleteDestination={deleteDestination}
-          variant="table"
-        />
-      </div>
+      <SimulcastDestinationManager
+        fetchDestinations={fetchDestinations}
+        createDestination={createDestination}
+        updateDestination={updateDestination}
+        deleteDestination={deleteDestination}
+        variant="table"
+        // Platform destinations forward the broadcast: every change restarts its forward.
+        changesTakeEffect="immediately"
+      />
     </div>
   );
 }

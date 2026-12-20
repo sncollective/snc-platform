@@ -8,7 +8,13 @@ import type {
   CreateSimulcastDestination,
   UpdateSimulcastDestination,
 } from "@snc/shared";
-import { SIMULCAST_PLATFORMS, SIMULCAST_PLATFORM_KEYS, RTMP_URL_REGEX } from "@snc/shared";
+import {
+  SIMULCAST_PLATFORMS,
+  SIMULCAST_PLATFORM_KEYS,
+  SIMULCAST_URL_MESSAGES,
+  RTMP_URL_REGEX,
+  isAllowedSimulcastRtmpUrl,
+} from "@snc/shared";
 
 import { ConfirmDialog } from "../ui/confirm-dialog.js";
 import { ResponsiveTable } from "../ui/responsive-table.js";
@@ -17,6 +23,9 @@ import errorStyles from "../../styles/error-alert.module.css";
 import styles from "./simulcast-destination-manager.module.css";
 
 // ── Types ──
+
+/** When a change to the destinations reaches the stream. */
+export type ChangesTakeEffect = "next-stream" | "immediately";
 
 interface SimulcastDestinationManagerProps {
   /** Fetch the current list of destinations. */
@@ -31,6 +40,34 @@ interface SimulcastDestinationManagerProps {
   readonly maxDestinations?: number;
   /** Render style: "table" shows a full table (admin), "list" shows a card list (creator). */
   readonly variant?: "table" | "list";
+  /**
+   * When a change reaches the stream, stated under the header. Platform destinations restart
+   * the broadcast forward at once; a creator's apply the next time they go live. Omit when the
+   * page states the timing itself.
+   */
+  readonly changesTakeEffect?: ChangesTakeEffect;
+}
+
+// ── Constants ──
+
+const CHANGES_TAKE_EFFECT_COPY: Record<ChangesTakeEffect, string> = {
+  "next-stream": "Changes apply the next time you start streaming.",
+  immediately: "Changes to active destinations take effect immediately on the live stream.",
+};
+
+// ── Private Helpers ──
+
+/**
+ * The address guard the API applies to a destination's RTMP URL, in the API's order, so a
+ * refused URL is named with its reason at the field instead of coming back from the server as
+ * a generic "Request validation failed". `null` when the URL passes; the API still decides —
+ * it also resolves the host, which this syntactic check cannot.
+ */
+function rtmpUrlRefusal(rtmpUrl: string, platform: SimulcastPlatform): string | null {
+  if (!RTMP_URL_REGEX.test(rtmpUrl)) return "Must be an rtmp:// or rtmps:// URL";
+  if (!isAllowedSimulcastRtmpUrl(rtmpUrl)) return SIMULCAST_URL_MESSAGES.publicHost;
+  if (!isAllowedSimulcastRtmpUrl(rtmpUrl, platform)) return SIMULCAST_URL_MESSAGES.ingestDomain;
+  return null;
 }
 
 // ── Component ──
@@ -43,6 +80,7 @@ export function SimulcastDestinationManager({
   deleteDestination,
   maxDestinations,
   variant = "table",
+  changesTakeEffect,
 }: SimulcastDestinationManagerProps): React.ReactElement {
   // List state
   const [destinations, setDestinations] = useState<SimulcastDestination[]>([]);
@@ -122,9 +160,11 @@ export function SimulcastDestinationManager({
     setFormError(null);
     setRtmpUrlError(null);
 
-    // Validate RTMP scheme before calling the API — browser type="url" accepts any scheme.
-    if (!RTMP_URL_REGEX.test(rtmpUrl)) {
-      setRtmpUrlError("Must be an rtmp:// or rtmps:// URL");
+    // Run the API's address guard before calling it: browser type="url" accepts any scheme,
+    // and a private or off-domain URL would otherwise come back as an unactionable 400.
+    const refusal = rtmpUrlRefusal(rtmpUrl, platform);
+    if (refusal !== null) {
+      setRtmpUrlError(refusal);
       return;
     }
 
@@ -201,7 +241,9 @@ export function SimulcastDestinationManager({
           Add Destination
         </button>
       </div>
-      <p className={styles.semanticsNote}>Changes to active destinations take effect immediately on the live stream.</p>
+      {changesTakeEffect !== undefined && (
+        <p className={styles.semanticsNote}>{CHANGES_TAKE_EFFECT_COPY[changesTakeEffect]}</p>
+      )}
 
       {showForm && (
         <form
@@ -296,7 +338,7 @@ export function SimulcastDestinationManager({
       )}
 
       {isLoading ? (
-        <p className={styles.emptyState}>Loading\u2026</p>
+        <p className={styles.emptyState}>Loading…</p>
       ) : destinations.length === 0 ? (
         <p className={styles.emptyState}>No simulcast destinations configured.</p>
       ) : (
@@ -304,7 +346,7 @@ export function SimulcastDestinationManager({
           columns={[
             { key: "platform", header: "Platform", cardRole: "title", cell: (d) => SIMULCAST_PLATFORMS[d.platform].label },
             { key: "label", header: "Label", cell: (d) => d.label },
-            { key: "rtmpUrl", header: "RTMP URL", cardRole: "hidden", cell: (d) => d.rtmpUrl },
+            { key: "rtmpUrl", header: "RTMP URL", cell: (d) => d.rtmpUrl },
             { key: "streamKey", header: "Stream Key", cell: (d) => <span className={styles.masked}>{"\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022"}{d.streamKeyPrefix}</span> },
             { key: "status", header: "Status", cell: (d) => <span className={d.isActive ? styles.active : styles.inactive}>{d.isActive ? "Active" : "Inactive"}</span> },
           ]}
