@@ -13,5 +13,6 @@ Surfaced during the 2026-12-20 operator copy pass on `/` and `/join/:handle`.
   - Notification cadence/volume preference (what frequency of updates the subscriber wants).
   - Contact channel preference (email vs SMS).
   - Social-follow links as an alternative for visitors who do not want another platform account.
+- Route the Studio inquiry "I would like to receive updates" opt-in flow into follower-account creation with the visitor's email pre-filled so they can choose their notification preferences directly.
 
-Pointers: `apps/web/src/components/landing/hero-section.tsx`, `apps/web/src/routes/join/$handle.tsx`, `packages/shared/src/consent.ts`.
+Pointers: `apps/web/src/components/landing/hero-section.tsx`, `apps/web/src/routes/join/$handle.tsx`, `apps/web/src/components/studio/studio-inquiry-form.tsx`, `packages/shared/src/consent.ts`.

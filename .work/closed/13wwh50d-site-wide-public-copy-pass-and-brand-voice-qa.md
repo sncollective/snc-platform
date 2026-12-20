@@ -2,9 +2,9 @@
 id: "13wwh50d-site-wide-public-copy-pass-and-brand-voice-qa"
 title: "Site-wide public copy pass and brand-voice QA"
 created: "2026-12-17T17:21:25Z"
-updated: "2026-12-20T19:12:00Z"
+updated: "2026-12-20T21:38:23Z"
 workflow: "operator"
-stage: "waiting"
+stage: "done"
 kind: "task"
 ---
 ## What
@@ -60,6 +60,16 @@ Walk through all public-facing surfaces, standing copy, fan-capture flows, and o
   - Landing hero (`apps/web/src/components/landing/hero-section.tsx`): *"A cooperatively-owned media organization."*
   - Global footer (`apps/web/src/components/layout/footer.tsx`): *"S/NC — A worker-cooperative platform"* (also currently has no `/privacy` link).
 - **Canonical domain consistency:** `apps/web/src/routes/__root.tsx` defaults to `https://s-nc.org`, whereas `index`, `live`, `pricing`, `emissions`, `studio`, `studio_.inquire`, `creators`, and `merch` hardcode `https://snc.coop/...`. Confirm canonical public domain during QA.
+
+## Resolution
+
+Completed 2026-12-20 across Rounds 1–3 and Kevin Cook's unified markup sheet (`snc-copy-pass-markup.md`):
+
+- **Brand, footer, SEO & canonicals:** Aligned canonical domain to `https://s-nc.org` across all public routes, added `/privacy` to the global footer with tagline `"S/NC - Signal to Noise Collective"`, updated landing SEO meta, and removed *"We boost the signal — and cut through the noise."* + em dashes.
+- **Emissions (`/emissions`):** Replaced draft copy and removed the draft notice with Kevin Cook's signed statement (cutting the retracted-ledger paragraph, linking to `https://www.audiodromevinyl.com/our-philosophy`, and updating `FEATURE_LABELS.emissions` to `"Our carbon footprint commitments and ledger."`).
+- **Privacy Policy (`/privacy`):** Replaced placeholder copy with Kevin Cook's signed policy naming `admin@s-nc.org`, documenting strictly-necessary session cookies and stored surfaces (accounts, follows, studio inquiries, Stripe/Shopify, logs), and bumped `PRIVACY_POLICY_VERSION` to `2026-12-20`.
+- **Fan capture (`/join/$handle`), Subscriptions & Empty States:** Dropped `🎉`, replaced `"the band"` with `"this creator"`, replaced `"What is S/NC?"` with Kevin's approved copy, reframed `"Get Access to Everything"` → `"Support the Collective"` with honest startup-phase patronage copy, removed all practice-space/venue references, updated Federation to `"on the Fediverse via ActivityPub"`, and applied calm empty states across landing and discovery listings.
+- **Follow-ups parked in backlog:** `dh01frcm` (platform-updates zine signup, `/join` cadence/SMS/social-follow expansion, and Studio inquiry updates → follower account creation), `jhxdg2ap` (Studio inquiry CC/multi-recipient support), and a new privacy data-request form & retention policy spark.
 
 ## Done when
 
