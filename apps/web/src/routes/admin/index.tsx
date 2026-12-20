@@ -112,6 +112,7 @@ function AdminPage(): React.ReactElement {
           <input
             id="admin-user-search"
             type="search"
+            maxLength={254}
             className={clsx(formStyles.input, styles.searchInput)}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}

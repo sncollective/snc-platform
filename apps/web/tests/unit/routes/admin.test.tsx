@@ -5,7 +5,7 @@ import {
   vi,
   beforeEach,
 } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { makeMockAdminUser } from "../../helpers/admin-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
@@ -375,6 +375,105 @@ describe("AdminPage", () => {
       expect(searchInput).toHaveValue("");
       expect(screen.getByText("Alice Admin")).toBeInTheDocument();
     });
+  });
+
+  it("caps the search input at 254 characters to match the API query bound", async () => {
+    render(<AdminPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search users" });
+    expect(searchInput).toHaveAttribute("maxLength", "254");
+  });
+
+  it("keeps loading state and never flashes 'No users matching' while a newer search is pending after aborting an earlier one", async () => {
+    const userSetup = userEvent.setup();
+    const alice = makeMockAdminUser({
+      id: "user_001",
+      name: "Alice Admin",
+      email: "alice@example.com",
+    });
+    const bob = makeMockAdminUser({
+      id: "user_002",
+      name: "Bob Member",
+      email: "bob@example.com",
+    });
+
+    let firstSearchAborted = false;
+    const secondSearch: { resolve: ((res: Response) => void) | null } = {
+      resolve: null,
+    };
+
+    const fetchMock = vi.fn().mockImplementation((url: string, opts?: RequestInit) => {
+      const parsed = new URL(url, "http://localhost");
+      const q = parsed.searchParams.get("q");
+
+      if (q === "al") {
+        return new Promise<Response>((_resolve, reject) => {
+          opts?.signal?.addEventListener("abort", () => {
+            firstSearchAborted = true;
+            reject(new DOMException("The operation was aborted.", "AbortError"));
+          });
+        });
+      }
+
+      if (q === "bob") {
+        return new Promise<Response>((resolve) => {
+          secondSearch.resolve = resolve;
+        });
+      }
+
+      return Promise.resolve(makeAdminUsersResponse([alice]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<AdminPage />);
+    await waitFor(() => {
+      expect(screen.getByText("Alice Admin")).toBeInTheDocument();
+    });
+
+    const searchInput = screen.getByRole("searchbox", { name: "Search users" });
+
+    // Submit first search so its request is in flight
+    await userSetup.type(searchInput, "al{Enter}");
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/users?limit=20&q=al",
+        expect.objectContaining({ credentials: "include" }),
+      );
+    });
+
+    // Replace with second search before the first resolves; first aborts while second stays pending
+    await userSetup.clear(searchInput);
+    await userSetup.type(searchInput, "bob{Enter}");
+
+    await waitFor(() => {
+      expect(firstSearchAborted).toBe(true);
+      expect(fetchMock).toHaveBeenCalledWith(
+        "/api/admin/users?limit=20&q=bob",
+        expect.objectContaining({ credentials: "include" }),
+      );
+    });
+
+    // Flush microtasks so the aborted first request's rejection & finally settle
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText("Loading users...")).toBeInTheDocument();
+    expect(screen.queryByText(/No users matching/)).not.toBeInTheDocument();
+
+    // Now resolve the second search and verify the matching user renders
+    await act(async () => {
+      secondSearch.resolve?.(makeAdminUsersResponse([bob]));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Bob Member")).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/No users matching/)).not.toBeInTheDocument();
   });
 });
 
