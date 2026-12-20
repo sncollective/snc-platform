@@ -2,10 +2,10 @@
 id: "hrzcd1tf-creator-content-management-list-is-not-responsive-at-mobile-title-link-collapses-to-width-0"
 title: "Creator content-management list is not responsive at mobile — title link collapses to width:0"
 created: "2026-12-01T01:07:27Z"
-updated: "2026-12-20T03:55:50Z"
+updated: "2026-12-20T04:40:12Z"
 workflow: "dev"
 tags: ["bug","review"]
-stage: "implementing"
+stage: "done"
 domain: ["content","design-system"]
 kind: "story"
 surfaces: ["ui","e2e"]

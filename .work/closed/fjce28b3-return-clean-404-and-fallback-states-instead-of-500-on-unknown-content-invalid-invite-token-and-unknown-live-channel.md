@@ -2,8 +2,8 @@
 id: "fjce28b3-return-clean-404-and-fallback-states-instead-of-500-on-unknown-content-invalid-invite-token-and-unknown-live-channel"
 title: "Return clean 404 and fallback states instead of 500 on unknown /content/*, invalid /invite/:token, and unknown /live?channel="
 created: "2026-12-20T03:39:24Z"
-updated: "2026-12-20T03:55:43Z"
-stage: "implementing"
+updated: "2026-12-20T04:38:20Z"
+stage: "done"
 tags: ["bug","review"]
 surfaces: ["ui","e2e"]
 release: "0.5.0"
