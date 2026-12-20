@@ -1,11 +1,12 @@
 import type React from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, notFound, redirect } from "@tanstack/react-router";
 import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { ContentDetail } from "../../components/content/content-detail.js";
 import { fetchApiServer, fetchAuthStateServer } from "../../lib/api-server.js";
 import { fetchLockedContentPlans, resolveCanManage } from "../../lib/content-loader.js";
+import { isApiServerError } from "../../lib/errors.js";
 import { buildContentJsonLd } from "../../lib/json-ld.js";
 
 // ── Route Types ──
@@ -21,13 +22,26 @@ export interface ContentDetailLoaderData {
 export const Route = createFileRoute("/content/$contentId")({
   errorComponent: RouteErrorBoundary,
   loader: async ({ params }): Promise<ContentDetailLoaderData> => {
-    const item = (await fetchApiServer({
-      data: `/api/content/${encodeURIComponent(params.contentId)}`,
-    })) as FeedItem;
+    let item: FeedItem;
+    try {
+      item = (await fetchApiServer({
+        data: `/api/content/${encodeURIComponent(params.contentId)}`,
+      })) as FeedItem;
+    } catch (error) {
+      // The API answers 404 for an unknown id and 400 for a non-UUID id. Neither can be
+      // public content, so both render the not-found page rather than a 500.
+      if (
+        isApiServerError(error) &&
+        (error.statusCode === 404 || error.statusCode === 400)
+      ) {
+        throw notFound();
+      }
+      throw error;
+    }
 
     // Block drafts from public access
     if (!item.publishedAt) {
-      throw new Error("Not found");
+      throw notFound();
     }
 
     if (item.creatorHandle && item.slug) {

@@ -9,10 +9,11 @@ import { RouteVoiceScope } from "../../../src/lib/route-voice/route-voice.js";
 
 // ── Hoisted Mocks ──
 
-const { mockIsFeatureEnabled, mockUseLoaderData, mockUseSearch, mockApiGet } = vi.hoisted(() => ({
+const { mockIsFeatureEnabled, mockUseLoaderData, mockUseSearch, mockNavigate, mockApiGet } = vi.hoisted(() => ({
   mockIsFeatureEnabled: vi.fn(),
   mockUseLoaderData: vi.fn(),
   mockUseSearch: vi.fn(),
+  mockNavigate: vi.fn(),
   mockApiGet: vi.fn<() => Promise<unknown>>().mockResolvedValue({ channels: [], defaultChannelId: null }),
 }));
 
@@ -23,7 +24,11 @@ vi.mock("../../../src/lib/config.js", () => ({
 }));
 
 vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ useLoaderData: mockUseLoaderData, useSearch: mockUseSearch }),
+  createRouterMock({
+    useLoaderData: mockUseLoaderData,
+    useSearch: mockUseSearch,
+    useNavigate: () => mockNavigate,
+  }),
 );
 
 vi.mock("@vidstack/react", () => ({
@@ -129,6 +134,7 @@ const LivePage = extractRouteComponent(() => import("../../../src/routes/live.js
 beforeEach(() => {
   mockIsFeatureEnabled.mockReturnValue(true);
   mockUseSearch.mockReturnValue({});
+  mockNavigate.mockReset();
   mockChatPortalRef.current = null;
   mockPlayerState.media = null;
   mockApiGet.mockReset().mockResolvedValue({ channels: [], defaultChannelId: null });
@@ -265,6 +271,73 @@ describe("LivePage", () => {
     expect(screen.getAllByText(/99 viewers/).length).toBeGreaterThan(
       screen.queryAllByText(/42 viewers/).length,
     );
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the default channel when the ?channel= id is unknown, and drops the stale param", async () => {
+    mockUseSearch.mockReturnValue({ channel: "no-such-channel" });
+    mockUseLoaderData.mockReturnValue({ initial: makeChannelList() });
+
+    render(<LivePage />);
+
+    // The dropdown and the page agree on the default channel instead of a blank void.
+    const selector = screen.getByRole("combobox", { name: "Select channel" });
+    await waitFor(() => expect(selector).toHaveValue("channel-1"));
+    expect(screen.getAllByText(/42 viewers/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("region", { name: "Scheduled chat" })).toBeInTheDocument();
+    expect(mockNavigate).toHaveBeenCalledWith({ search: {}, replace: true });
+  });
+
+  it("resolves an unknown ?channel= id only once the channel list has loaded", async () => {
+    mockUseSearch.mockReturnValue({ channel: "no-such-channel" });
+    mockUseLoaderData.mockReturnValue({ initial: null });
+    let resolveList: (value: unknown) => void = () => {};
+    mockApiGet.mockReturnValue(new Promise((resolve) => { resolveList = resolve; }));
+
+    render(<LivePage />);
+
+    // Nothing is known yet: the skeleton stays and the URL is left alone.
+    expect(screen.getByRole("status", { name: "Loading channels" })).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+
+    await act(async () => { resolveList(makeChannelList()); });
+
+    expect(screen.getByRole("combobox", { name: "Select channel" })).toHaveValue("channel-1");
+    expect(mockNavigate).toHaveBeenCalledWith({ search: {}, replace: true });
+  });
+
+  it("re-selects the default channel when the deep-linked channel leaves the list", async () => {
+    vi.stubGlobal("EventSource", FakeEventSource);
+    FakeEventSource.reset();
+    mockUseSearch.mockReturnValue({ channel: "classics" });
+    mockUseLoaderData.mockReturnValue({
+      initial: {
+        channels: [
+          makeChannel({ id: "tv", name: "S/NC TV", viewerCount: 10 }),
+          makeChannel({ id: "classics", name: "S/NC Classics", viewerCount: 20 }),
+        ],
+        defaultChannelId: "tv",
+      },
+    });
+    // After the live-state event the list no longer carries the deep-linked channel.
+    mockApiGet.mockResolvedValueOnce({
+      channels: [makeChannel({ id: "tv", name: "S/NC TV", viewerCount: 10 })],
+      defaultChannelId: "tv",
+    });
+
+    render(<LivePage />);
+    expect(screen.getByRole("combobox", { name: "Select channel" })).toHaveValue("classics");
+
+    const source = FakeEventSource.instances.at(-1);
+    expect(source).toBeDefined();
+    act(() => source!.emitEvent("channel.live-state-changed", { channelId: "classics" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Select channel" })).toHaveValue("tv"),
+    );
+    expect(screen.queryByRole("option", { name: /S\/NC Classics/ })).toBeNull();
+    expect(screen.getAllByText(/10 viewers/).length).toBeGreaterThan(0);
+    expect(mockNavigate).toHaveBeenCalledWith({ search: {}, replace: true });
   });
 
   it("shows viewer count for selected channel", () => {
