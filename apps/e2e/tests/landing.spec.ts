@@ -28,6 +28,22 @@ test.describe("Landing page", () => {
     });
     await expect(creatorsRegion).toBeVisible();
 
+    // Every creator card in the horizontal row should share uniform width and height
+    // regardless of whether a creator has a bio or not.
+    const cardLinks = creatorsRegion.getByRole("link");
+    const cardCount = await cardLinks.count();
+    expect(cardCount).toBeGreaterThanOrEqual(2);
+    const boxes = await Promise.all(
+      Array.from({ length: cardCount }, (_, i) => cardLinks.nth(i).boundingBox()),
+    );
+    const firstBox = boxes[0];
+    expect(firstBox).not.toBeNull();
+    for (const box of boxes) {
+      expect(box).not.toBeNull();
+      expect(Math.abs(box!.width - firstBox!.width)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box!.height - firstBox!.height)).toBeLessThanOrEqual(1);
+    }
+
     // Navigation present with Creators and Live links (viewport-aware surface)
     const nav = mainNav(page, testInfo);
     await expect(nav).toBeVisible();

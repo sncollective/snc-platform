@@ -26,8 +26,8 @@
 /* ── Scroll Item ── */
 
 .scrollItem {
-  flex: 0 0 auto;
+  flex: 0 0 232px;
+  width: 232px;
+  display: flex;
   scroll-snap-align: start;
-  min-width: 200px;
-  max-width: 240px;
 }
