@@ -74,6 +74,8 @@ jobs:
         run: node scripts/dev/check-undici-alignment.mjs
 
       - name: Test @snc/api
+        env:
+          VITEST_MAX_WORKERS: 2
         run: bun run --filter @snc/api test:unit
 
   test-web:
@@ -100,6 +102,8 @@ jobs:
         run: node scripts/dev/check-undici-alignment.mjs
 
       - name: Test @snc/web
+        env:
+          VITEST_MAX_WORKERS: 2
         run: bun run --filter @snc/web test
 
   # ── Typecheck ──
