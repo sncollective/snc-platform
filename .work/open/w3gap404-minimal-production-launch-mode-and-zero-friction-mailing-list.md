@@ -2,7 +2,7 @@
 id: "w3gap404-minimal-production-launch-mode-and-zero-friction-mailing-list"
 title: "Minimal production launch mode and zero-friction mailing list"
 created: "2026-12-21T12:00:25Z"
-updated: "2026-12-21T12:15:00Z"
+updated: "2026-12-21T15:27:26Z"
 tags: ["design-review","security"]
 surfaces: ["code","schema","api","ui","e2e","docs"]
 stage: "designing"
@@ -18,25 +18,27 @@ Pare down the Production (`s-nc.org`) public surface to a small, honest launch f
 
 ## Acceptance
 
-- **A1 — Launch-mode configuration (`minimal` vs `full`):** A single build/runtime mode switch (`VITE_LAUNCH_MODE`, defaulting to `full` when unset so local dev and Demo remain the full platform; set to `minimal` in `.forgejo/workflows/deploy-prod.yml`) controls the pared-down public surface. No full-platform routes, APIs, or components are removed.
-- **A2 — Minimal-mode routing and navigation chrome:** When `VITE_LAUNCH_MODE=minimal`:
+- **A1 — Launch-mode configuration (`minimal` vs `full`, fail-closed):** A single build/runtime mode switch (`VITE_LAUNCH_MODE`, defaulting to `full` only when unset or empty, accepting `"full"` or `"minimal"`, and failing fast on any unrecognized value) controls the pared-down public surface. `.forgejo/workflows/deploy-prod.yml` validates and writes `VITE_LAUNCH_MODE` (`vars.PROD_LAUNCH_MODE || 'minimal'`), sources `.env` explicitly before `bun run build`, and verifies the deployed `/about` redirect in minimal mode; `.forgejo/workflows/deploy-demo.yml` sets `VITE_LAUNCH_MODE='full'`. No full-platform routes, APIs, or components are removed.
+- **A2 — Minimal-mode routing, metadata, and navigation chrome:** When `VITE_LAUNCH_MODE=minimal`:
   - `/feed`, `/creators` (index listing), `/live`, `/about`, `/merch`, and `/pricing` redirect cleanly to `/`.
   - `/studio` redirects cleanly to `/studio/inquire`.
-  - Direct links remain active: `/` (launch landing page), `/studio/inquire`, `/emissions`, `/privacy`, `/unsubscribe`, `/creators/$handle/press`, and `/join/$handle`, along with internal/authenticated surfaces (`/login`, `/register`, `/forgot-password`, `/studio/inquiries`, `/admin/*`, `/manage/*`, `/settings/*`, and Seafile OIDC).
-  - Desktop top navigation shows only minimal public links (`Studio Inquiry` → `/studio/inquire`, `Emissions` → `/emissions`, plus auth/account controls); the mobile bottom tab bar is hidden so dead tabs are not exposed; the footer shows `Emissions · Privacy` (omitting `About`) alongside copyright and license links.
+  - Direct links remain active: `/` (launch landing page), `/studio/inquire`, `/mailing-list/confirm`, `/emissions`, `/privacy`, `/unsubscribe`, `/creators/$handle/press`, and `/join/$handle`, along with internal/authenticated surfaces (`/login`, `/register`, `/forgot-password`, `/studio/inquiries`, `/admin/*`, `/manage/*`, `/settings/*`, and Seafile OIDC).
+  - Minimal `/` `head()` description and share image (`/og/launch.png`) carry no premature `"platform cooperative"` claim.
+  - Desktop top navigation shows only minimal public links (`Studio Inquiry` → `/studio/inquire`, `Emissions` → `/emissions`, plus `Log in` / user menu without `Sign up`); the mobile bottom tab bar is hidden while keeping minimal links reachable in the header; the footer shows `Emissions · Privacy` (omitting `About`) alongside copyright and license links.
 - **A3 — Shared "What we offer" section and temporary launch landing page:**
   - A shared `"What we offer"` component organized into three operator-authored subsections — **For fans**, **For creators**, and **For industry professionals** — renders on both the `minimal`-mode landing page (`/`) and the `full`-mode `/about` page (preserving Demo's current `/about` incorporation copy).
-  - In `minimal` mode, `/` renders the operator-authored pre-incorporation About summary, the `"What we offer"` section, a direct CTA to `/studio/inquire`, and the mailing-list signup form, skipping unnecessary full-platform loader fetches (`creators`, `content`, `plans`, `streaming`, `events`).
-- **A4 — Zero-friction mailing-list schema and public API:**
-  - New `mailing_list_subscribers` table in Drizzle schema with a `drizzle-kit`-generated migration storing normalized email, name, versioned consent metadata (`PRIVACY_POLICY_VERSION` and a new `CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION` in `@snc/shared`), subscription status, and timestamps.
-  - Public `POST /api/mailing-list/subscribe` endpoint (rate-limited, strict Zod input validation, explicit literal `consent: true` required, idempotent/re-subscribable without leaking whether an email was previously registered).
-  - Authenticated/signed one-click unsubscribe path (RFC 8058 + `/unsubscribe` web confirmation) so subscribers can opt out cleanly without signing in and without unauthenticated email-guessing deletion.
-- **A5 — Admin mailing-list view and CSV export:**
-  - Admin-only API endpoint(s) and `/admin` UI view listing subscriber counts/entries and providing a CSV export (RFC 4180 compliant and CSV-formula-injection safe).
-- **A6 — Launch landing mailing-list signup UI:**
-  - Accessible form on the `minimal`-mode landing page capturing name, email, and required consent checkbox (linking to `/privacy` and using the shared consent text constant), with validation, pending state, clear confirmation state, and error handling.
+  - In `minimal` mode, `/` renders the operator-authored pre-incorporation About summary, the `"What we offer"` section, a `"Work with S/NC"` CTA to `/studio/inquire`, and the mailing-list signup form, skipping full-platform loader fetches (`creators`, `content`, `plans`, `streaming`, `events`).
+- **A4 — Double-opt-in mailing-list schema, consent history, and public API:**
+  - New `mailing_list_subscribers` table and append-only `mailing_list_consent_events` table in Drizzle schema with a `drizzle-kit`-generated migration (`pending` → `active` → `unsubscribed` state invariants enforced by DB constraints, normalized unique `lower(email)` index, and versioned consent events referencing `PRIVACY_POLICY_VERSION` bumped to `2026-12-21` and `CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION` in `@snc/shared`).
+  - Public `POST /api/mailing-list/subscribe` (rate-limited, strict Zod validation, explicit literal `consent: true`, concurrency-safe, uniform `201 { submitted: true }` with zero enumeration and zero mutation of already-active rows, sending a signed 48-hour double-opt-in confirmation email with resend cooldown and without echoing anonymous `name`) and `POST /api/mailing-list/confirm` (`Cache-Control: no-store`, explicit confirmation via `/mailing-list/confirm`, never mutating on `GET`).
+  - Signed one-click unsubscribe (`v: 2` domain-separated token in `unsubscribe-token.ts`) handled by `/api/email/unsubscribe` (RFC 8058 + JSON) and `/unsubscribe` (including `admin@s-nc.org` recovery on expired links), opting out **both** account notification emails and the mailing list matched by normalized email in one transaction so "Unsubscribe from all emails" is true across both stores.
+- **A5 — Admin mailing-list management and CSV export:**
+  - Admin-only API endpoints (`GET /api/admin/mailing-list`, `GET /api/admin/mailing-list/export`, `POST /api/admin/mailing-list/:id/unsubscribe`, `DELETE /api/admin/mailing-list/:id`) and `/admin/mailing-list` UI view showing status counts (`active`, `pending`, `unsubscribed`), paginated subscribers, admin unsubscribe/erasure actions, and an active-only CSV export (`Cache-Control: no-store`, RFC 4180 + formula-injection safe, including a freshly signed per-row `unsubscribeUrl` for campaign sends).
+- **A6 — Launch landing mailing-list UI and Privacy Policy update:**
+  - Accessible form on the `minimal`-mode landing page capturing name, email, and required consent checkbox (linking to `/privacy` and using the shared consent text constant), guiding subscribers to check their email to confirm, plus `/mailing-list/confirm` confirmation route.
+  - Updated `/privacy` policy copy (operator-approved) covering mailing-list collection, retention, and opt-out/deletion, aligned with bumped `PRIVACY_POLICY_VERSION = "2026-12-21"`.
 - **A7 — Verification and documentation:**
-  - Passing `@snc/shared`, `@snc/api` (unit + live PostgreSQL integration), `@snc/web` (including `color-leaks`), migration validation, Playwright E2E checks covering minimal-mode redirects + mailing-list signup, and updated `docs/feature-flags.md` documenting `VITE_LAUNCH_MODE`.
+  - Passing `@snc/shared`, `@snc/api` (unit + live PostgreSQL integration), `@snc/web` (including `color-leaks`), migration validation, Playwright E2E checks covering double-opt-in subscribe → confirm → admin list/CSV/unsubscribe/delete → unified email unsubscribe and minimal-mode routing/metadata/chrome, plus updated `docs/feature-flags.md` documenting `VITE_LAUNCH_MODE`.
 
 ## Boundaries
 
@@ -54,13 +56,14 @@ Pare down the Production (`s-nc.org`) public surface to a small, honest launch f
 
 ### Outcome and constraints
 
-Ship a pared-down Production launch surface (`s-nc.org`) while keeping Demo (`demo.s-nc.org`) and local development as the full platform. No existing full-platform route, API, or component is deleted; switching Production to the full site later requires only setting a repository variable. All copy authored by the operator (2026-12-21) is fixed verbatim below and uses no em dashes.
+Ship a pared-down Production launch surface (`s-nc.org`) while keeping Demo (`demo.s-nc.org`) and local development as the full platform. No existing full-platform route, API, or component is deleted; opening the full site on Production later requires only changing `PROD_LAUNCH_MODE` to `full`. All operator-authored copy (2026-12-21) is fixed verbatim below and uses no em dashes.
 
 #### Approved operator copy
 
 - **Temp Prod landing (`/` in `minimal` mode):**
   - Heading (`<h1>`): `Signal to Noise Collective`
   - About summary: `Signal to Noise Collective is a cooperatively-run community of workers, artists, and supporters striving to define a more virtuous industry for creative arts. We offer recording, production, and artist support services while we build out an independent, ad-free platform to connect creators directly with fans.`
+  - Minimal SEO / OG description (no premature cooperative-entity claim): `A cooperatively-run community of workers, artists, and supporters offering recording, production, and artist support services.`
   - Studio CTA heading: `Work with S/NC` · button: `Start a Studio Inquiry` → `/studio/inquire`
   - Mailing-list heading: `Stay in the loop` · subtext: `Get occasional updates on S/NC releases, studio news, and our platform launch.`
   - Consent text (`mailing-list-v1` in `@snc/shared`): `I agree to receive occasional email updates from Signal to Noise Collective. See our ` + link(`privacy policy` → `/privacy`) + `.`
@@ -69,27 +72,34 @@ Ship a pared-down Production launch surface (`s-nc.org`) while keeping Demo (`de
   - `For fans`: `An open and honest platform for following artists, a transparent way to support the creative work that S/NC is involved in, events, and content.`
   - `For creators`: `Studio and artist services including recording, mixing, and mastering, physical release support, independent publishing, and video and audio production.`
   - `For industry professionals`: `Freelance work with a pathway to cooperative membership, collaborators, merch, and events.`
+- **Privacy Policy additions (`/privacy`, operator-accepted 2026-12-21, bumps `PRIVACY_POLICY_VERSION` to `"2026-12-21"`):**
+  - Under **What we collect**: `Mailing list: Your name, email address, and a timestamped record of your consent and unsubscribe history when you sign up for S/NC updates.`
+  - Under **Retention, choices, and deletion**: include `mailing list` alongside `account, follow, and studio inquiry records`.
 
 ---
 
 ### Architectural alternatives and chosen mechanisms
 
-1. **Launch-mode switch: single `VITE_LAUNCH_MODE` vs. new per-domain `FEATURE_*` flags**
-   - *Rejected:* Adding five new `FEATURE_*` flags (`feed`, `creators`, `live`, `about`, `studio_marketing`) would violate `docs/feature-flags.md`'s rule that shipped domains carry no flags, pollute API config and every test fixture, and risk breaking direct-link `/creators/$creatorId/press` and `/join/$handle` routes.
-   - *Chosen:* A single web-only `LaunchMode = "full" | "minimal"` parsed from `import.meta.env.VITE_LAUNCH_MODE` (absent/empty/unrecognized → `"full"`). Local dev and Demo stay `"full"`; `.forgejo/workflows/deploy-prod.yml` writes `VITE_LAUNCH_MODE` from `${{ vars.PROD_LAUNCH_MODE || 'minimal' }}` and `.forgejo/workflows/deploy-demo.yml` writes `VITE_LAUNCH_MODE='full'`. API routes remain mounted as configured by existing `FEATURE_*` flags so direct-link `/creators/$creatorId/press`, `/join/$handle`, `/studio/inquire`, `/studio/inquiries`, `/admin/*`, and Seafile OIDC keep working unchanged.
+1. **Launch-mode switch: fail-closed `VITE_LAUNCH_MODE` vs. new per-domain `FEATURE_*` flags**
+   - *Rejected:* Adding per-domain `FEATURE_*` flags for shipped domains (`feed`, `creators`, `live`, `about`, `studio`) violates `docs/feature-flags.md`, ripples across API config/fixtures, and risks gating direct-link `/creators/$creatorId/press` and `/join/$handle`.
+   - *Chosen:* A single web-only `LaunchMode = "full" | "minimal"` parsed by `parseLaunchMode(raw)` in `@snc/shared`. Absent or empty string defaults to `"full"` (local dev ergonomics); `"full"` and `"minimal"` are accepted; **any other value throws immediately** so a typo such as `Minimal` can never fail open and publish `/about` on Production. `.forgejo/workflows/deploy-prod.yml` validates `LAUNCH_MODE` (`minimal` or `full`) before patching `.env`, explicitly runs `set -a; source .env; set +a` before `bun run build` (matching `deploy-demo.yml`), and runs a post-deploy check verifying `/about` redirects and `/` renders `"Work with S/NC"` without `"Limited Cooperative Association"` when `LAUNCH_MODE=minimal`. `.forgejo/workflows/deploy-demo.yml` writes `VITE_LAUNCH_MODE='full'`.
 
-2. **Mailing-list unsubscribe: extending `unsubscribe-token.ts` (`v: 2`) vs. raw DB token + separate route**
-   - *Rejected:* Storing a raw random unsubscribe token in `mailing_list_subscribers` and adding `/api/mailing-list/unsubscribe` would duplicate RFC 8058 form parsing, `Cache-Control: no-store`, rate limiting, and frontend confirmation state.
-   - *Chosen:* Extend `apps/api/src/lib/unsubscribe-token.ts` with a versioned, domain-separated `v: 2` claim shape (`{ v: 2, kind: "mailing_list", sid: string, iat: number, exp: number }`, derived from the same HKDF key source, carrying only the opaque subscriber UUID and never an email address). Existing `v: 1` user tokens continue verifying identically. `verifyUnsubscribeToken` returns a discriminated union (`{ kind: "user", userId, expiresAt } | { kind: "mailing_list", subscriberId, expiresAt }`), and `apps/api/src/services/email-unsubscribe.ts` dispatches exhaustively via `switch` on `kind` to either the existing user-preference transaction or `unsubscribeMailingListSubscriber(subscriberId, source)`. Both RFC 8058 one-click `POST /api/email/unsubscribe` and the `/unsubscribe` confirmation page work for account emails and mailing-list subscribers with zero duplicated security surface.
+2. **Double opt-in (operator-selected Option A) vs. single opt-in**
+   - *Rejected:* Single opt-in allows third parties or typos to add or reactivate addresses without mailbox ownership.
+   - *Chosen:* Double opt-in (`pending` → `active` → `unsubscribed`). Submitting the form creates/reuses a `pending` row (or leaves an `unsubscribed` row `unsubscribed` until confirmed), records an append-only `'requested'` consent event, and sends a signed 48-hour confirmation email (throttled by a 5-minute resend cooldown and omitting the anonymous `name` from the email body/subject so S/NC mail cannot be abused as a phishing relay). Clicking the link opens `/mailing-list/confirm?token=...` (GET never mutates, defeating mail-scanner auto-clicks), where clicking `"Confirm subscription"` calls `POST /api/mailing-list/confirm` to flip the subscriber to `active` and append a `'confirmed'` consent event. Submitting an already-`active` email is a strict no-op (no field overwrite, no email sent, same `201 { submitted: true }` response — zero enumeration).
 
-3. **Duplicate subscribe & enumeration protection**
-   - `POST /api/mailing-list/subscribe` normalizes email (`trim().toLowerCase()`) and upserts against the unique `lower(email)` index inside a transaction:
-     - New address → insert `status = 'active'`, return `201 { subscribed: true }`, fire-and-forget best-effort confirmation email (with RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post` headers and `/unsubscribe?token=...` link).
-     - Previously `unsubscribed` address → update `status = 'active'`, refresh `name`, `consentTextVersion`, `policyVersion`, `subscribedAt = now()`, clear `unsubscribedAt` and `unsubscribeSource`, increment `resubscribedAt`/`updatedAt`, return `201 { subscribed: true }`, send confirmation email.
-     - Already `active` address → update `name` / consent versions if changed, keep `status = 'active'`, return `201 { subscribed: true }` **without** re-sending the welcome email (prevents email-bombing an already-subscribed address while never revealing to callers whether the email already existed).
+3. **Unified "Unsubscribe from all emails" (`v: 1` + `v: 2`) and campaign opt-out lifecycle**
+   - *Rejected:* Siloed opt-out where `v: 1` only stops account notifications and `v: 2` only stops mailing-list emails would make the existing "Unsubscribe from all emails" promise false for users present in both tables. Also, omitting an opt-out URL from the CSV export leaves external campaign sends without a per-recipient unsubscribe link.
+   - *Chosen:* Extend `apps/api/src/lib/unsubscribe-token.ts` with a domain-separated `v: 2` mailing-list token (`{ v: 2, kind: "mailing_list", sid: subscriberId, iat, exp }`, 90-day TTL, opaque UUID only — never email) alongside existing `v: 1` user tokens (`{ kind: "user", userId, expiresAt }`). `POST /api/email/unsubscribe` (RFC 8058 one-click + JSON from `/unsubscribe`) executes a single transaction that opts out **both** stores matched by normalized email (`lower(email)`): disabling `notification_preferences` + appending `consent_log` if a `users` row matches, AND setting `status = 'unsubscribed'` + appending `mailing_list_consent_events` if a `mailing_list_subscribers` row matches.
+   - The admin CSV export (`GET /api/admin/mailing-list/export`, `Cache-Control: no-store`, `active` subscribers only) includes a freshly signed `unsubscribeUrl` column per row (`buildUnsubscribePageUrl(signMailingListUnsubscribeToken(row.id, config))`) so campaigns sent from the export carry a working 90-day opt-out link; the admin UI labels the export as sensitive. Admin routes also provide `POST /api/admin/mailing-list/:id/unsubscribe` and `DELETE /api/admin/mailing-list/:id` for manual opt-out/erasure requests, and `/unsubscribe`'s invalid/expired message directs account-less subscribers to `admin@s-nc.org`.
 
-4. **Direct-link preservation on `/creators/*`**
-   - `/creators/$creatorId.tsx` is the layout parent for `/creators/$creatorId/press` and `/creators/$creatorId/manage`. Putting the minimal-mode `beforeLoad` redirect strictly on `apps/web/src/routes/creators/index.tsx` (`/creators`) redirects the directory listing to `/` while preserving direct links to `/creators/$creatorId/press`, `/creators/$creatorId/manage`, and `/join/$handle`.
+4. **Append-only consent history & concurrency safety**
+   - Keep `mailing_list_subscribers` as the current-state projection and record every state transition (`requested`, `confirmed`, `unsubscribed`, `admin_unsubscribed`) in an append-only `mailing_list_consent_events` table. Never overwrite prior consent/withdrawal evidence.
+   - Concurrency-safe subscribe invariant (no 500 on simultaneous first-time submits, at most one confirmation email per cooldown window): inside a transaction, execute `INSERT INTO mailing_list_subscribers (...) ON CONFLICT (lower(email)) DO NOTHING RETURNING id`. If a row is returned, this request won first-insert (`shouldSendConfirm = true`, append `'requested'`). If nothing is returned, `SELECT ... FOR UPDATE` on `lower(email)`: if `status === 'active'`, no-op (`shouldSendConfirm = false`); if `status` is `'pending'` or `'unsubscribed'` and cooldown elapsed (`lastConfirmationSentAt` null or older than 5 min), update `lastConfirmationSentAt = now()`, append `'requested'`, set `shouldSendConfirm = true` (never mutating `name` or `status` until confirmation).
+
+5. **Direct-link preservation on `/creators/*` & claim-free minimal share image**
+   - Place the minimal-mode `beforeLoad` redirect strictly on `apps/web/src/routes/creators/index.tsx` (not parent `/creators/$creatorId.tsx`), keeping `/creators/$creatorId/press` and `/creators/$creatorId/manage` reachable by direct link.
+   - Add a claim-free `launch` card to `scripts/generate-og.mjs` emitting `apps/web/public/og/launch.png` (`S/NC` · `"Signal to Noise Collective"` · `"Recording, production, and artist support services"`, no `"platform cooperative"` text) and serve it as the default OG/Twitter card in `__root.tsx` and `index.tsx` when `isMinimalLaunchMode()`.
 
 ---
 
@@ -98,114 +108,115 @@ Ship a pared-down Production launch surface (`s-nc.org`) while keeping Demo (`de
 #### 1. Shared package (`@snc/shared`)
 
 - `packages/shared/src/features.ts`:
-  - Export `LAUNCH_MODES = ["full", "minimal"] as const`, `type LaunchMode = (typeof LAUNCH_MODES)[number]`, and `parseLaunchMode(raw: string | undefined): LaunchMode` (`raw === "minimal" ? "minimal" : "full"`).
+  - Export `LAUNCH_MODES = ["full", "minimal"] as const`, `type LaunchMode = (typeof LAUNCH_MODES)[number]`, and fail-closed `parseLaunchMode(raw: string | undefined): LaunchMode` (`undefined | ""` → `"full"`, `"full"` → `"full"`, `"minimal"` → `"minimal"`, anything else throws `Error`).
 - `packages/shared/src/consent.ts`:
-  - Export `CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION = "mailing-list-v1"` and add its segmented entry to `CONSENT_TEXT_REGISTRY` (`beforePrivacyPolicyLink: "I agree to receive occasional email updates from Signal to Noise Collective. See our "`, `privacyPolicyLinkText: "privacy policy"`, `afterPrivacyPolicyLink: "."`).
+  - Bump `PRIVACY_POLICY_VERSION = "2026-12-21"`.
+  - Export `CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION = "mailing-list-v1"` and add its segmented entry to `CONSENT_TEXT_REGISTRY`.
 - `packages/shared/src/mailing-list.ts` (re-exported from `packages/shared/src/index.ts`):
-  - `MAILING_LIST_STATUSES = ["active", "unsubscribed"] as const`, `type MailingListStatus`.
-  - `MAILING_LIST_UNSUBSCRIBE_SOURCES = ["one_click_unsubscribe", "web_unsubscribe"] as const`, `type MailingListUnsubscribeSource`.
+  - `MAILING_LIST_STATUSES = ["pending", "active", "unsubscribed"] as const`, `type MailingListStatus`.
+  - `MAILING_LIST_CONSENT_EVENT_TYPES = ["requested", "confirmed", "unsubscribed", "admin_unsubscribed"] as const`.
+  - `MAILING_LIST_CONSENT_SOURCES = ["web_subscribe", "email_confirm", "one_click_unsubscribe", "web_unsubscribe", "admin"] as const`.
+  - `MAILING_LIST_CONFIRM_TOKEN_TTL_HOURS = 48`.
   - `SubscribeMailingListSchema`: `{ name: z.string().trim().min(1).max(200), email: z.string().trim().email().max(254), consent: z.literal(true), policyVersion: z.literal(PRIVACY_POLICY_VERSION), consentTextVersion: z.literal(CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION) }`.
-  - `SubscribeMailingListResponseSchema`: `{ subscribed: z.literal(true) }`.
-  - `ListMailingListQuerySchema`: `{ status: z.enum(["active", "unsubscribed", "all"]).default("active"), limit: z.coerce.number().int().min(1).max(100).default(50), cursor: z.string().optional() }`.
-  - `MailingListSubscriberItemSchema` & `ListMailingListResponseSchema`: `{ items: MailingListSubscriberItem[], nextCursor: string | null, counts: { active: number, unsubscribed: number, total: number } }`.
+  - `SubscribeMailingListResponseSchema`: `{ submitted: z.literal(true) }`.
+  - `ConfirmMailingListSchema`: `{ token: z.string().min(1).max(2048) }`, `ConfirmMailingListResponseSchema`: `{ confirmed: z.literal(true) }`.
+  - `ListMailingListQuerySchema`: `{ status: z.enum(["active", "pending", "unsubscribed", "all"]).default("active"), limit: z.coerce.number().int().min(1).max(100).default(50), cursor: z.string().optional() }`.
+  - `MailingListSubscriberItemSchema`, `ListMailingListResponseSchema`: `{ items, nextCursor, counts: { active, pending, unsubscribed, total } }`.
 
 #### 2. Database schema & migration (`apps/api/src/db/schema/mailing-list.schema.ts`)
 
 Generated strictly via `bun run --filter @snc/api db:generate` (never hand-written SQL):
 
 - Table `mailing_list_subscribers`:
-  - `id`: `text("id").primaryKey()` (UUID via `randomUUID()`)
-  - `email`: `text("email").notNull()` (stored trimmed + lowercased)
-  - `name`: `text("name").notNull()`
-  - `status`: `text("status").$type<MailingListStatus>().notNull().default("active")`
-  - `consentTextVersion`: `text("consent_text_version").notNull()`
-  - `policyVersion`: `text("policy_version").notNull()`
-  - `subscribedAt`: `timestamp("subscribed_at", { withTimezone: true }).notNull().defaultNow()`
-  - `unsubscribedAt`: `timestamp("unsubscribed_at", { withTimezone: true })`
-  - `unsubscribeSource`: `text("unsubscribe_source").$type<MailingListUnsubscribeSource>()`
-  - `createdAt`: `timestamp("created_at", { withTimezone: true }).notNull().defaultNow()`
-  - `updatedAt`: `timestamp("updated_at", { withTimezone: true }).notNull().defaultNow()`
-- Indexes & constraints:
+  - `id` (`text` PK), `email` (`text` notNull), `name` (`text` notNull), `status` (`text` notNull default `'pending'`), `confirmedAt` (`timestamp` tz), `unsubscribedAt` (`timestamp` tz), `lastConfirmationSentAt` (`timestamp` tz), `createdAt` (`timestamp` tz notNull defaultNow), `updatedAt` (`timestamp` tz notNull defaultNow).
   - `uniqueIndex("mailing_list_subscribers_lower_email_uidx").on(sql`lower(${table.email})`)`
   - `index("mailing_list_subscribers_status_created_idx").on(table.status, table.createdAt, table.id)`
-  - `check("mailing_list_subscribers_status_check", sql`status IN ('active', 'unsubscribed')`)`
-  - `check("mailing_list_subscribers_unsubscribed_state_check", sql`(status = 'active' AND unsubscribed_at IS NULL AND unsubscribe_source IS NULL) OR (status = 'unsubscribed' AND unsubscribed_at IS NOT NULL)`)`
-  - `check("mailing_list_subscribers_unsubscribe_source_check", sql`unsubscribe_source IS NULL OR unsubscribe_source IN ('one_click_unsubscribe', 'web_unsubscribe')`)`
+  - `check("mailing_list_subscribers_status_check", sql`status IN ('pending', 'active', 'unsubscribed')`)`
+  - `check("mailing_list_subscribers_state_timestamps_check", sql`(status = 'pending' AND confirmed_at IS NULL AND unsubscribed_at IS NULL) OR (status = 'active' AND confirmed_at IS NOT NULL AND unsubscribed_at IS NULL) OR (status = 'unsubscribed' AND unsubscribed_at IS NOT NULL)`)`
+- Table `mailing_list_consent_events`:
+  - `id` (`text` PK), `subscriberId` (`text` notNull references `mailing_list_subscribers.id` `onDelete: "cascade"`), `eventType` (`text` notNull), `policyVersion` (`text` notNull), `consentTextVersion` (`text`), `source` (`text` notNull), `createdAt` (`timestamp` tz notNull defaultNow).
+  - `index("mailing_list_consent_events_sub_created_idx").on(table.subscriberId, table.createdAt, table.id)`
+  - `check` constraints on `event_type` and `source`.
 
-#### 3. API services, routes, email, and security (`apps/api/`)
+#### 3. API tokens, services, routes, email, and security (`apps/api/`)
 
 - `apps/api/src/lib/unsubscribe-token.ts`:
-  - Keep `signUnsubscribeToken(userId, source, nowMs?)` unchanged (`v: 1`).
-  - Add `signMailingListUnsubscribeToken(subscriberId, source, nowMs?)` emitting `{ v: 2, kind: "mailing_list", sid: subscriberId, iat, exp }`.
-  - Update `verifyUnsubscribeToken` to validate `v: 1` (`{ kind: "user", userId, expiresAt }`) and `v: 2` (`{ kind: "mailing_list", subscriberId, expiresAt }`). Reject unknown versions or mismatched shapes with `InvalidUnsubscribeTokenError("unsupported_version" | "malformed")`.
-- `apps/api/src/services/mailing-list.ts` (imports nothing from Hono, full JSDoc contracts, returns `Result<T, AppError>`):
-  - `subscribeToMailingList(input, logger)`: transactional upsert on `lower(email)` using `onConflictDoUpdate` (or `SELECT ... FOR UPDATE` inside transaction so concurrent identical submits never race a unique violation). Returns `{ subscriberId, sendWelcome }`. When `sendWelcome` is true, triggers best-effort confirmation email via `apps/api/src/email/send.ts` with RFC 8058 `List-Unsubscribe` + `List-Unsubscribe-Post` headers; email failure logs a warning with `subscriberId` only (never raw email/name) and never fails the HTTP 201.
-  - `unsubscribeMailingListSubscriber(subscriberId, source)`: idempotent update setting `status = 'unsubscribed'`, `unsubscribedAt = now()`, `unsubscribeSource = source`, `updatedAt = now()` where `id = subscriberId AND status = 'active'`. Returns `{ subscriberId, applied: boolean }`.
-  - `listMailingListSubscribers(query)`: bounded columns, keyset pagination `(createdAt DESC, id DESC)`, plus aggregated status counts via one grouped query (`Promise.all` with the page query).
-  - `exportActiveMailingListCsv()`: selects active subscribers ordered by `subscribedAt DESC, id DESC` (explicit bounded columns `name, email, subscribedAt, policyVersion, consentTextVersion`), formats RFC 4180 CSV with formula-injection neutralization (prefix values matching `/^[\s]*[=+\-@\t\r]/` with `'`, then quote fields containing `"`, `,`, `\n`, `\r`).
-- `apps/api/src/routes/mailing-list.routes.ts` (mounted at `/api/mailing-list` and `/api/admin/mailing-list` in `apps/api/src/app.ts` unconditionally — available in both `full` and `minimal` modes):
-  - `POST /api/mailing-list/subscribe`: rate-limited (`windowMs: 60_000`, `max: getScopedRateLimitMax(config, 5)` so e2e profile works deterministically while prod stays strict), `validator("json", SubscribeMailingListSchema)`, `describeRoute`, returns `201 { subscribed: true }`.
-  - `GET /api/admin/mailing-list`: `requireAuth`, `requireRole("admin")`, `validator("query", ListMailingListQuerySchema)`, returns `200 ListMailingListResponseSchema`.
-  - `GET /api/admin/mailing-list/export`: `requireAuth`, `requireRole("admin")`, sets `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="snc-mailing-list.csv"`, `Cache-Control: no-store`.
+  - Keep `v: 1` user token signing (`signUnsubscribeToken`) unchanged; add `signMailingListUnsubscribeToken(subscriberId, source, nowMs?)` (`v: 2`, `{ v: 2, kind: "mailing_list", sid, iat, exp }`).
+  - `verifyUnsubscribeToken` returns `Result<VerifiedUnsubscribeToken, InvalidUnsubscribeTokenError>` where `VerifiedUnsubscribeToken` is `{ kind: "user", userId, expiresAt } | { kind: "mailing_list", subscriberId, expiresAt }`.
+- `apps/api/src/lib/mailing-list-confirm-token.ts`:
+  - Domain-separated HKDF (`snc:mailing-list-confirm:salt:v1` / `snc:mailing-list-confirm:v1`), 48-hour TTL, payload `{ v: 1, sid, pv, cv, iat, exp }`, constant-time `timingSafeEqual` verification, uniform `InvalidMailingListConfirmTokenError` (400) with log-only `reason`.
+- `apps/api/src/services/mailing-list.ts` (Hono-free, full JSDoc contracts, returns `Result<T, AppError>`):
+  - `subscribeToMailingList(input, logger)`: concurrency-safe insert-or-do-nothing + locked read; 5-minute confirmation resend cooldown; best-effort confirmation email outside transaction omitting anonymous `name` (never fails HTTP 201 on SMTP outage; logs `subscriberId` only).
+  - `confirmMailingListSubscription(token)`: verifies confirm token, locks subscriber row (`FOR UPDATE`), transitions `pending`/`unsubscribed` → `active` (idempotent if already `active`; 400 if row deleted), appends `'confirmed'` event carrying the token's `pv` and `cv`.
+  - `listMailingListSubscribers(query)`: bounded columns, keyset pagination `(createdAt DESC, id DESC)`, concurrent grouped counts query via `Promise.all`.
+  - `exportActiveMailingListCsv()`: bounded select of `status = 'active'` rows ordered by `confirmedAt DESC, id DESC`; generates freshly signed `unsubscribeUrl` per row (`buildUnsubscribePageUrl(signMailingListUnsubscribeToken(row.id, config))`); RFC 4180 CSV with formula-injection neutralization (`/^[\s]*[=+\-@\t\r]/` prefixed with `'`) for `name`, `email`, `confirmedAt`, `unsubscribeUrl`.
+  - `adminUnsubscribeMailingListSubscriber(id)` and `adminDeleteMailingListSubscriber(id)`: 404 `NotFoundError` when missing; unsubscribe transitions to `unsubscribed` + appends `admin_unsubscribed` event; delete removes subscriber + cascades consent events.
+- `apps/api/src/services/email-unsubscribe.ts`:
+  - Unified transactional opt-out across both `users`/`notification_preferences`/`consent_log` and `mailing_list_subscribers`/`mailing_list_consent_events` matched by normalized email for both `v: 1` and `v: 2` tokens.
+- Separate route modules mounted in `apps/api/src/app.ts` unconditionally:
+  - `mailingListPublicRoutes` mounted at `/api/mailing-list` (`apps/api/src/routes/mailing-list.routes.ts`):
+    - `POST /subscribe`: `rateLimiter({ windowMs: 60_000, max: getScopedRateLimitMax(config, 5) })`, `validator("json", SubscribeMailingListSchema)`, `201 { submitted: true }`.
+    - `POST /confirm`: `noStore`, rate-limited (`getScopedRateLimitMax(config, 20)`), `validator("json", ConfirmMailingListSchema)`, `200 { confirmed: true }`.
+  - `mailingListAdminRoutes` mounted at `/api/admin/mailing-list` (`apps/api/src/routes/admin-mailing-list.routes.ts`):
+    - Every route chains `requireAuth`, `requireRole("admin")`.
+    - `GET /` (paginated list + counts), `GET /export` (`text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="snc-mailing-list.csv"`, `Cache-Control: no-store`), `POST /:id/unsubscribe` (`200 { unsubscribed: true }`), `DELETE /:id` (`200 { deleted: true }`).
+- `apps/api/src/routes/test-control.routes.ts` (e2e-only, already gated by `TEST_CONTROL_PROFILE=e2e` + `x-test-control-secret`):
+  - Add `POST /mailing-list-tokens` taking `{ email }` and returning `{ subscriberId, confirmToken, unsubscribeToken }` so CI E2E (without SMTP/Mailpit) exercises real signed confirm + `/unsubscribe` + RFC 8058 endpoints end-to-end.
 - `apps/api/src/email/templates.ts`:
-  - Add `buildMailingListWelcomeEmail({ name, unsubscribePageUrl, oneClickUnsubscribeUrl })` with plain-text + HTML body and RFC 8058 headers.
-- **PII & logging invariants:**
-  - Never log subscriber email, name, or signed unsubscribe token at `info` or `warn`; structured logs carry only `subscriberId`, `event`, `source`, `applied`, and `ip` where needed.
-  - Unsubscribe endpoint keeps `Cache-Control: no-store` and uniform 400 error message on invalid/expired tokens.
+  - Add `buildMailingListConfirmEmail({ confirmUrl })`: plain text + HTML, NO user-supplied name, clear instruction to confirm or ignore if unintended.
+- **PII & logging invariants:** Never log raw email, name, confirm token, or unsubscribe token at `info`/`warn`; log only `subscriberId`, `event`, `source`, `applied`, and `ip`.
 
-#### 4. Web launch mode, landing page, shared "What we offer", chrome, and admin UI (`apps/web/`)
+#### 4. Web launch mode, landing page, shared "What we offer", chrome, privacy, and admin UI (`apps/web/`)
 
-- **Config:**
+- **Config & OG card:**
   - `apps/web/src/vite-env.d.ts`: add `readonly VITE_LAUNCH_MODE?: string;`.
-  - `apps/web/src/lib/config.ts`: export `LAUNCH_MODE: LaunchMode = parseLaunchMode(import.meta.env.VITE_LAUNCH_MODE)` and `isMinimalLaunchMode = (): boolean => LAUNCH_MODE === "minimal"`.
+  - `apps/web/src/lib/config.ts`: `export const LAUNCH_MODE: LaunchMode = parseLaunchMode(import.meta.env.VITE_LAUNCH_MODE);` and `export const isMinimalLaunchMode = (): boolean => LAUNCH_MODE === "minimal";`.
+  - `scripts/generate-og.mjs`: add `launch` card generating `apps/web/public/og/launch.png`.
+  - `apps/web/src/routes/__root.tsx`: select `/og/launch.png` as default `og:image`/`twitter:image` in `minimal` mode, hide `<BottomTabBar />` in `minimal` mode.
 - **Minimal-mode redirects (`beforeLoad`, SSR + client):**
-  - `apps/web/src/routes/feed.tsx`, `apps/web/src/routes/creators/index.tsx`, `apps/web/src/routes/live.tsx`, `apps/web/src/routes/about.tsx`, `apps/web/src/routes/merch/index.tsx`, `apps/web/src/routes/merch/$handle.tsx`, `apps/web/src/routes/pricing.tsx` → `if (isMinimalLaunchMode()) throw redirect({ to: "/" });`.
-  - `apps/web/src/routes/studio.tsx` → `if (isMinimalLaunchMode()) throw redirect({ to: "/studio/inquire" });`.
-  - Direct routes left untouched: `/studio/inquire`, `/emissions`, `/privacy`, `/unsubscribe`, `/creators/$creatorId/press`, `/join/$handle`, `/login`, `/register`, `/forgot-password`, `/studio/inquiries`, `/admin/*`, `/manage/*`, `/settings/*`.
-- **Shared `"What we offer"` component (`apps/web/src/components/about/what-we-offer.tsx` + `.module.css`):**
-  - Renders `<section>` with `<h2>What we offer</h2>` and a responsive 3-card/stack layout (`<h3>For fans</h3>`, `<h3>For creators</h3>`, `<h3>For industry professionals</h3>`) using semantic tokens only (`--color-bg-elevated`, `--color-border`, `--color-text`, `--color-text-muted`, `--font-display-showcase`).
-  - Rendered on `apps/web/src/components/landing/launch-landing.tsx` (`minimal` `/`) and `apps/web/src/routes/about.tsx` (`full` `/about`, positioned between Philosophy and Cooperative Structure or right after Philosophy).
-- **Temp launch landing page & mailing-list form:**
-  - `apps/web/src/routes/index.tsx`: when `isMinimalLaunchMode()`, `loader` returns empty `LandingData` (zero API fetches) and component renders `<LaunchLanding />`.
-  - `apps/web/src/components/landing/launch-landing.tsx` + `.module.css`: editorial single-column layout (`max-width: 720px`, matching `/about`, `/emissions`, `/privacy`) with `<header>` (`<h1>Signal to Noise Collective</h1>` + approved About summary), `<WhatWeOffer />`, `"Work with S/NC"` CTA card linking to `/studio/inquire`, and `<MailingListSignupForm />`.
-  - `apps/web/src/components/landing/mailing-list-signup-form.tsx` + `.module.css`: `zod/mini` client validation, explicit `<label htmlFor>` on Name/Email/Consent, consent checkbox built from `CONSENT_TEXT_REGISTRY[CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION]` with `<Link to="/privacy">`, `POST /api/mailing-list/subscribe` via `apiMutate`, accessible `role="status"` confirmation + `role="alert"` error feedback.
-- **Navigation chrome & footer in `minimal` mode:**
-  - `apps/web/src/config/navigation.ts`: export `MINIMAL_NAV_LINKS` (`Studio Inquiry` → `/studio/inquire`, `Emissions` → `/emissions`) and select minimal vs. full in `NAV_LINKS` / `getNavLinks()`.
-  - `apps/web/src/components/layout/nav-bar.tsx` + `.module.css`: in `minimal` mode, keep the two short nav links visible at mobile widths (since `BottomTabBar` is hidden).
-  - `apps/web/src/components/layout/user-menu.tsx`: when logged out in `minimal` mode, show `Log in` only (hide `Sign up` so the mailing-list form stays the clear visitor CTA while `/register` remains directly reachable).
-  - `apps/web/src/routes/__root.tsx`: render `<BottomTabBar />` only when `!isMinimalLaunchMode()`.
-  - `apps/web/src/components/layout/footer.tsx` + `.module.css`: in `minimal` mode, render `Emissions · Privacy` (omit `About`) and drop the mobile bottom-tab-bar clearance padding.
-- **Unsubscribe page copy (`apps/web/src/routes/unsubscribe.tsx`):**
-  - Generalize confirmation copy from "go-live and new-content notification emails" to "notification and mailing-list emails from S/NC" so both account notification opt-outs and mailing-list opt-outs read accurately.
-- **Admin Mailing List UI:**
-  - Add `{ to: "/mailing-list", label: "Mailing List" }` to `ADMIN_NAV` in `apps/web/src/config/context-nav.ts`.
-  - Create `apps/web/src/routes/admin/mailing-list.tsx` + `mailing-list.module.css`: displays active/unsubscribed/total counts, status filter (`active` / `unsubscribed` / `all`), cursor-paginated subscriber table (Name, Email, Status, Subscribed date, Policy version), and `"Export active CSV"` anchor/download button hitting `/api/admin/mailing-list/export`.
+  - `feed.tsx`, `creators/index.tsx`, `live.tsx`, `about.tsx`, `merch/index.tsx`, `merch/$handle.tsx`, `pricing.tsx` → `if (isMinimalLaunchMode()) throw redirect({ to: "/" });`.
+  - `studio.tsx` → `if (isMinimalLaunchMode()) throw redirect({ to: "/studio/inquire" });`.
+  - Active direct routes untouched: `/`, `/studio/inquire`, `/mailing-list/confirm`, `/emissions`, `/privacy`, `/unsubscribe`, `/creators/$creatorId/press`, `/join/$handle`, `/login`, `/register`, `/forgot-password`, `/studio/inquiries`, `/admin/*`, `/manage/*`, `/settings/*`.
+- **Shared `"What we offer"` (`apps/web/src/components/about/what-we-offer.tsx` + `.module.css`):**
+  - Semantic tokens only; `<h2>What we offer</h2>` + three `<h3>` cards (`For fans`, `For creators`, `For industry professionals`). Rendered on `LaunchLanding` (`minimal` `/`) and `apps/web/src/routes/about.tsx` (`full` `/about`).
+- **Temp launch landing & double-opt-in forms:**
+  - `apps/web/src/routes/index.tsx`: in `minimal` mode, `loader` returns empty `LandingData`, `head()` emits minimal pre-incorporation description + `/og/launch.png`, component renders `<LaunchLanding />`.
+  - `apps/web/src/components/landing/launch-landing.tsx` + `.module.css`: editorial layout (`max-width: 720px`) with `<h1>Signal to Noise Collective</h1>`, approved About summary, `<WhatWeOffer />`, `"Work with S/NC"` CTA → `/studio/inquire`, and `<MailingListSignupForm />`.
+  - `apps/web/src/components/landing/mailing-list-signup-form.tsx` + `.module.css`: `zod/mini` validation, Name + Email + required Consent checkbox (`CONSENT_TEXT_REGISTRY[CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION]` linking to `/privacy`), posts to `/api/mailing-list/subscribe`, confirms with `"Check your email to confirm your subscription."` (`role="status"`).
+  - `apps/web/src/routes/mailing-list/confirm.tsx` + `confirm.module.css`: reads `?token=...`, shows explicit `"Confirm subscription"` button calling `POST /api/mailing-list/confirm`, handles confirmed / invalid-or-expired / network-failure states cleanly (`robots: noindex`).
+- **Chrome, Privacy Policy, Unsubscribe, Admin UI:**
+  - `apps/web/src/config/navigation.ts` + `nav-bar.tsx` + `nav-bar.module.css`: in `minimal` mode, render `Studio Inquiry` (`/studio/inquire`) and `Emissions` (`/emissions`) and keep them visible on mobile widths since `BottomTabBar` is hidden.
+  - `apps/web/src/components/layout/user-menu.tsx`: hide `Sign up` when logged out in `minimal` mode (keep `Log in`).
+  - `apps/web/src/components/layout/footer.tsx` + `.module.css`: in `minimal` mode, show `Emissions · Privacy` (omit `About`) and drop mobile bottom-tab-bar padding.
+  - `apps/web/src/routes/privacy.tsx`: add operator-approved Mailing list collection bullet + retention mention (displays bumped `PRIVACY_POLICY_VERSION = "2026-12-21"`).
+  - `apps/web/src/routes/unsubscribe.tsx`: broaden copy to `"notification and mailing-list emails from S/NC"`, and add `mailto:admin@s-nc.org` recovery instructions on invalid/expired/missing-token states for account-less subscribers.
+  - `apps/web/src/config/context-nav.ts` + `apps/web/src/routes/admin/mailing-list.tsx` + `.module.css`: add `"Mailing List"` tab to `ADMIN_NAV`, show status counts (`active`, `pending`, `unsubscribed`), status filter, paginated table, per-row `Unsubscribe` & `Delete` actions with confirmation, and `"Export active CSV"` button (labeled with sensitive-URL notice).
 - **Deploy workflows & docs:**
-  - `.forgejo/workflows/deploy-prod.yml`: add `LAUNCH_MODE: ${{ vars.PROD_LAUNCH_MODE || 'minimal' }}` and `set_env_line VITE_LAUNCH_MODE "$LAUNCH_MODE"`.
-  - `.forgejo/workflows/deploy-demo.yml`: add `set_env_line VITE_LAUNCH_MODE "full"`.
-  - `docs/feature-flags.md`: document `VITE_LAUNCH_MODE` (`full` vs `minimal`) alongside the feature flag registry.
+  - `.forgejo/workflows/deploy-prod.yml`: validate `LAUNCH_MODE` (`minimal` or `full`, default `minimal`), write `VITE_LAUNCH_MODE`, explicitly `set -a; source .env; set +a` before `bun run build`, and add post-deploy check asserting `/about` redirects and `/` renders minimal copy when `LAUNCH_MODE=minimal`.
+  - `.forgejo/workflows/deploy-demo.yml`: write `VITE_LAUNCH_MODE='full'`.
+  - `docs/feature-flags.md`: document `VITE_LAUNCH_MODE` and fail-closed validation.
 
 ---
 
 ### Decomposition (child stories to carve after `design` review settles)
 
-1. **Child Story 1 — Mailing-list schema, shared contracts, subscribe/unsubscribe API, and admin export** (`kind = story`, `surfaces = [code, schema, api]`, `tags = [security]`)
-   - Delivers **A1 (shared `LaunchMode`)**, **A4**, **A5 (API)**, and shared/API unit + live PostgreSQL integration + migration tests.
-   - Owns: `packages/shared/src/{features,consent,mailing-list,index}.ts`, `apps/api/src/db/schema/mailing-list.schema.ts` + generated migration, `apps/api/src/lib/unsubscribe-token.ts`, `apps/api/src/email/templates.ts`, `apps/api/src/services/{email-unsubscribe,mailing-list}.ts`, `apps/api/src/routes/{email-unsubscribe,mailing-list}.routes.ts`, `apps/api/src/app.ts`, and their unit/integration tests.
-2. **Child Story 2 — Minimal launch mode routing/chrome, shared What We Offer, launch landing + signup form, admin UI, deploy workflows, and docs** (`kind = story`, `surfaces = [code, ui, docs]`, `depends_on = Child 1`)
+1. **Child Story 1 — Mailing-list schema, double-opt-in & unified-unsubscribe API, admin export, and test-control helper** (`kind = story`, `surfaces = [code, schema, api]`, `tags = [security]`)
+   - Delivers **A1 (shared fail-closed `parseLaunchMode`)**, **A4**, **A5 (API)**, and shared/API unit + live PostgreSQL integration + migration tests.
+   - Owns: `packages/shared/src/{features,consent,mailing-list,index}.ts`, `apps/api/src/db/schema/mailing-list.schema.ts` + generated migration, `apps/api/src/lib/{unsubscribe-token,mailing-list-confirm-token}.ts`, `apps/api/src/email/templates.ts`, `apps/api/src/services/{email-unsubscribe,mailing-list}.ts`, `apps/api/src/routes/{email-unsubscribe,mailing-list,admin-mailing-list,test-control}.routes.ts`, `apps/api/src/app.ts`, and their unit + live PostgreSQL integration tests.
+2. **Child Story 2 — Minimal launch mode routing/chrome, claim-free OG card, shared What We Offer, launch landing + double-opt-in UI, privacy update, admin UI, deploy workflows, and docs** (`kind = story`, `surfaces = [code, ui, docs]`, `depends_on = Child 1`)
    - Delivers **A1 (web + deploy workflows)**, **A2**, **A3**, **A5 (admin UI)**, **A6**, and **A7 (web unit tests + `color-leaks` + docs)**.
-   - Owns: `apps/web/src/{vite-env.d.ts,lib/config.ts,config/navigation.ts,config/context-nav.ts}`, route `beforeLoad` guards (`feed`, `creators/index`, `live`, `about`, `studio`, `merch/index`, `merch/$handle`, `pricing`), `apps/web/src/components/about/what-we-offer.*`, `apps/web/src/components/landing/{launch-landing,mailing-list-signup-form}.*`, `apps/web/src/routes/{index,about,unsubscribe,__root,admin/mailing-list}.*`, `apps/web/src/components/layout/{nav-bar,user-menu,footer}.*`, `.forgejo/workflows/{deploy-prod,deploy-demo}.yml`, `docs/feature-flags.md`, and web unit tests.
-3. **Child Story 3 — Playwright E2E coverage for mailing list and minimal launch mode** (`kind = story`, `surfaces = [e2e]`, `depends_on = Child 2`)
+   - Owns: `scripts/generate-og.mjs`, `apps/web/public/og/launch.png`, `apps/web/src/{vite-env.d.ts,lib/config.ts,config/navigation.ts,config/context-nav.ts}`, route `beforeLoad` guards (`feed`, `creators/index`, `live`, `about`, `studio`, `merch/index`, `merch/$handle`, `pricing`), `apps/web/src/components/about/what-we-offer.*`, `apps/web/src/components/landing/{launch-landing,mailing-list-signup-form}.*`, `apps/web/src/routes/{index,about,privacy,unsubscribe,__root,mailing-list/confirm,admin/mailing-list}.*`, `apps/web/src/components/layout/{nav-bar,user-menu,footer}.*`, `.forgejo/workflows/{deploy-prod,deploy-demo}.yml`, `docs/feature-flags.md`, and web unit tests.
+3. **Child Story 3 — Playwright E2E coverage for double-opt-in mailing list and minimal launch mode** (`kind = story`, `surfaces = [e2e]`, `depends_on = Child 2`)
    - Delivers **A7 (E2E)**.
-   - Owns: `apps/e2e/tests/mailing-list.spec.ts` (live API subscribe, `/admin/mailing-list` table + CSV export, signed `/unsubscribe` round-trip, `/about` "What we offer" on full staging) and `apps/e2e/tests/minimal-launch-mode.spec.ts` (spawns an isolated `VITE_LAUNCH_MODE=minimal` Vite dev server wired via `VITE_API_URL` + `API_INTERNAL_URL` to the running API on an unused port in `beforeAll`/`afterAll` to verify Chromium SSR + redirects, direct links, minimal nav/footer/no-bottom-tab-bar, and live landing-page mailing-list signup without perturbing full-mode staging on `:3082`).
+   - Owns: `apps/e2e/tests/mailing-list.spec.ts` (runs on full staging: subscribe → confirm via `/mailing-list/confirm` using `test-control` token → `/admin/mailing-list` list, CSV export with signed `unsubscribeUrl`, admin unsubscribe/delete → unified `/unsubscribe` & RFC 8058 round-trip, plus `/about` "What we offer") and `apps/e2e/tests/minimal-launch-mode.spec.ts` wired into its own single-worker Playwright project (`chromium-minimal`, `workers: 1`) in `apps/e2e/playwright.config.ts` spawning one dedicated `VITE_LAUNCH_MODE=minimal` Vite dev server (pointed at the running API via `VITE_API_URL` + `API_INTERNAL_URL`, excluded from `chromium` and `mobile` projects so only one server runs), asserting all redirects (`/feed`, `/creators`, `/live`, `/about`, `/merch`, `/pricing` → `/`; `/studio` → `/studio/inquire`), direct links (`/creators/$handle/press`, `/join/$handle`, `/studio/inquire`, `/mailing-list/confirm`, `/emissions`, `/privacy`, `/unsubscribe`), minimal `head()` description + `/og/launch.png` (no `"platform cooperative"`), minimal nav/footer/hidden bottom tab bar, and live landing-page mailing-list submission.
 
 ---
 
 ### Verification strategy
 
-- **A1:** Unit tests for `parseLaunchMode` (`undefined`, `""`, `"full"`, `"minimal"`, unknown string) and `apps/web/src/lib/config.ts`; workflow YAML inspection on `deploy-prod.yml` and `deploy-demo.yml`.
-- **A2:** Route unit tests verifying `beforeLoad` redirects in `minimal` mode (and pass-through in `full` mode), `NavBar`/`UserMenu`/`Footer`/`BottomTabBar` unit tests in both modes, plus real Chromium redirect & direct-link checks in `minimal-launch-mode.spec.ts` (confirming `/creators/$handle/press`, `/join/$handle`, `/studio/inquire`, `/emissions`, `/privacy` stay 200 while `/feed`, `/creators`, `/live`, `/about` → `/` and `/studio` → `/studio/inquire`).
-- **A3 & A6:** Unit tests for `<WhatWeOffer />`, `<LaunchLanding />`, `<MailingListSignupForm />` (including refusal when consent is unchecked, invalid email, API error state, and success confirmation) + `color-leaks.test.ts` + desktop/mobile visual screenshot inspection of minimal `/` and full `/about`.
-- **A4:** Unit tests for `v: 1` + `v: 2` unsubscribe tokens (valid, tampered, expired, unsupported version, cross-version isolation); live PostgreSQL integration tests for `POST /api/mailing-list/subscribe` (new insert, idempotent duplicate without re-email, re-subscribe after unsubscribe, concurrent duplicate submit, refusal on `consent: false` / wrong version / invalid email, rate-limit refusal), `POST /api/email/unsubscribe` (RFC 8058 form + JSON body for `v: 2`, idempotent repeat, tampered/expired 400), and `bash apps/api/scripts/validate-migrations.sh`.
-- **A5:** Live PostgreSQL integration tests for `GET /api/admin/mailing-list` and `GET /api/admin/mailing-list/export` asserting role-refusal matrix (unauthenticated `401`, regular user `403`, non-admin stakeholder `403`, admin `200`), pagination + counts accuracy, RFC 4180 CSV escaping, and CSV formula-injection neutralization (`=cmd`, `+1`, `-1`, `@SUM`); unit tests for `/admin/mailing-list` UI.
+- **A1:** Unit tests for `parseLaunchMode` (`undefined`, `""`, `"full"`, `"minimal"`, throwing on `"Minimal"` / `"staging"` / `"true"`) and `apps/web/src/lib/config.ts`; explicit build/deploy validation in `deploy-prod.yml`.
+- **A2:** Route unit tests verifying `beforeLoad` redirects in `minimal` mode and pass-through in `full` mode; `NavBar`/`UserMenu`/`Footer`/`BottomTabBar` unit tests in both modes; `chromium-minimal` Playwright spec proving real Chromium SSR + client redirects (including `/merch` and `/pricing`), active direct links, minimal metadata + `/og/launch.png`, and mobile chrome.
+- **A3 & A6:** Unit tests for `<WhatWeOffer />`, `<LaunchLanding />`, `<MailingListSignupForm />` (refusal on unchecked consent, invalid email, API error, success confirmation), `/mailing-list/confirm` (confirm click, invalid/expired token, missing token), `/privacy` (version `2026-12-21` + mailing-list disclosure), `/unsubscribe` (broadened copy + `admin@s-nc.org` recovery), `color-leaks.test.ts`, plus desktop/mobile screenshot verification of minimal `/` and full `/about`.
+- **A4:** Unit tests for `v: 1`/`v: 2` unsubscribe tokens and 48h confirm tokens (valid, tampered, expired, unsupported version, cross-domain rejection — confirm token rejected by unsubscribe verifier and vice versa); live PostgreSQL integration tests for `POST /api/mailing-list/subscribe` (new `pending`, concurrent duplicate first-time submit yielding zero 500 and at most one confirmation email, resend cooldown enforcement, active-row no-op without mutating `name` or re-sending email, refusal on `consent: false` / stale policyVersion / invalid email, rate limit), `POST /api/mailing-list/confirm` (`pending` → `active` + `'confirmed'` event, idempotent repeat, `unsubscribed` → re-confirmed `'active'`, deleted/invalid/expired 400), unified `POST /api/email/unsubscribe` (RFC 8058 + JSON for both `v: 1` and `v: 2` opting out both account preferences and mailing list in one transaction, append-only consent history preserved), and `bash apps/api/scripts/validate-migrations.sh`.
+- **A5:** Live PostgreSQL integration tests for `GET /api/admin/mailing-list`, `GET /api/admin/mailing-list/export`, `POST /api/admin/mailing-list/:id/unsubscribe`, and `DELETE /api/admin/mailing-list/:id` asserting role-refusal matrix (unauthenticated `401`, regular user `403`, non-admin stakeholder `403`, admin `200`), accurate counts (`active`, `pending`, `unsubscribed`), active-only CSV export with working signed `unsubscribeUrl`, `Cache-Control: no-store`, RFC 4180 quoting, and formula-injection neutralization (`=cmd`, `+1`, `-1`, `@SUM`); unit tests for `/admin/mailing-list` UI.
 - **A7:** Full NextUp checks (`tests`, `platform-lint`, `migrations`, `doc-links`, `integration`, `e2e`, `stage-isolation`) plus cross-family `design` and `closing` reviews.
