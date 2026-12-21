@@ -105,6 +105,51 @@
   line-height: 1.5;
 }
 
+.bioTrigger {
+  margin-top: var(--space-xs);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-2xs) 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  color: var(--color-accent);
+  cursor: pointer;
+  width: fit-content;
+}
+
+.bioTrigger:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}
+
+.bioTrigger:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.personBio {
+  margin-top: var(--space-md);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.personBio p {
+  font-size: var(--font-size-sm);
+  line-height: 1.65;
+}
+
+.personContact {
+  color: var(--color-text-muted);
+}
+
 /* ── Further Reading ── */
 
 .readingList {

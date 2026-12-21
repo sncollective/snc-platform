@@ -1,0 +1,86 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+import { createRouterMock } from "../../helpers/router-mock.js";
+import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+
+vi.mock("@tanstack/react-router", () => createRouterMock());
+
+const AboutPage = extractRouteComponent(() => import("../../../src/routes/about.js"));
+
+describe("AboutPage Personnel section", () => {
+  it("renders all three board members with Madeline's updated Studio Manager role", () => {
+    render(<AboutPage />);
+
+    expect(screen.getByText("Kevin Cook")).toBeInTheDocument();
+    expect(screen.getByText("Doug Wooldridge")).toBeInTheDocument();
+    expect(screen.getByText("Madeline Cook")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Manager (Studio, Business, Press, and Booking), Artists and Repertoire",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("renders no bio toggles for members without a bio", () => {
+    render(<AboutPage />);
+
+    expect(screen.queryByRole("button", { name: /Kevin Cook/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Doug Wooldridge/i })).toBeNull();
+    expect(screen.getAllByRole("button", { name: /bio/i })).toHaveLength(1);
+  });
+
+  it("keeps Madeline's bio collapsed by default and toggles open and closed with verbatim copy", async () => {
+    const user = userEvent.setup();
+    render(<AboutPage />);
+
+    const trigger = screen.getByRole("button", {
+      name: "Read bio for Madeline Cook",
+    });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    const bioText = screen.getByText(/spent over a decade embracing the local music scene/);
+    expect(bioText).not.toBeVisible();
+
+    await user.click(trigger);
+
+    await waitFor(() => {
+      expect(trigger).toHaveAttribute("aria-expanded", "true");
+    });
+    expect(trigger).toHaveAccessibleName("Hide bio for Madeline Cook");
+    expect(bioText).toBeVisible();
+    expect(
+      screen.getByText(/Before joining S\/NC, Madeline built a career in education\./),
+    ).toBeVisible();
+    expect(
+      screen.getByText(/help musicians rise above the noise\./),
+    ).toBeVisible();
+
+    const bookingLink = screen.getByRole("link", { name: "booking@s-nc.org" });
+    expect(bookingLink).toBeVisible();
+    expect(bookingLink).toHaveAttribute("href", "mailto:booking@s-nc.org");
+    expect(bookingLink.parentElement).toHaveTextContent(
+      "Contact Madeline at booking@s-nc.org.",
+    );
+
+    await user.click(trigger);
+
+    await waitFor(() => {
+      expect(trigger).toHaveAttribute("aria-expanded", "false");
+    });
+    expect(trigger).toHaveAccessibleName("Read bio for Madeline Cook");
+    expect(bioText).not.toBeVisible();
+  });
+
+  it("does not render a nested <main> landmark inside the route component", () => {
+    const { container } = render(<AboutPage />);
+
+    expect(container.querySelector("main")).toBeNull();
+    const personnelSection = screen
+      .getByRole("heading", { level: 2, name: "Personnel" })
+      .closest("section");
+    expect(personnelSection).not.toBeNull();
+    expect(within(personnelSection!).getAllByRole("listitem")).toHaveLength(3);
+  });
+});

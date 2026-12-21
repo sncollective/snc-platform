@@ -1,23 +1,39 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { ChevronRight } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 
-import { isMinimalLaunchMode } from "../lib/config.js";
 import { WhatWeOffer } from "../components/about/what-we-offer.js";
+import {
+  CollapsibleContent,
+  CollapsibleIndicator,
+  CollapsibleRoot,
+  CollapsibleTrigger,
+} from "../components/ui/collapsible.js";
+import { isMinimalLaunchMode } from "../lib/config.js";
 
 import styles from "./about.module.css";
 
 // ── Standing copy page ────────────────────────────────────────────────────────
 // Full-platform prose page covering S/NC's philosophy, cooperative structure,
 // personnel, and links to deeper policies. Copy authored by Kevin Cook
-// (2026-12-21). The minimal launch surface sends this route home: the
-// incorporation copy below is not yet filed, so it must not publish there.
+// (2026-12-21); Madeline Cook bio added 2026-12-21. The minimal launch surface
+// sends this route home: the incorporation copy below is not yet filed, so it
+// must not publish there.
 
 const DESCRIPTION =
   "Philosophy, cooperative structure, and the people behind Signal to Noise Collective.";
 
+interface BoardMemberContact {
+  readonly prefix: string;
+  readonly email: string;
+}
+
 interface BoardMember {
   readonly name: string;
   readonly role: string;
+  readonly bio?: readonly string[];
+  readonly contact?: BoardMemberContact;
 }
 
 const BOARD_MEMBERS: readonly BoardMember[] = [
@@ -31,9 +47,64 @@ const BOARD_MEMBERS: readonly BoardMember[] = [
   },
   {
     name: "Madeline Cook",
-    role: "Manager (Business, Press, and Booking), Artists and Repertoire",
+    role: "Manager (Studio, Business, Press, and Booking), Artists and Repertoire",
+    bio: [
+      "Madeline Cook has spent over a decade embracing the local music scene, going to shows, supporting independent artists, and being endlessly amazed by the talent in this community. She is now bringing that passion to Signal to Noise Collective as Studio Manager.",
+      "Before joining S/NC, Madeline built a career in education. Those years built strong skills in communication, collaboration, organization, and managing logistics. Madeline coordinates recording sessions from the first inquiry to the final take. That means helping artists find the right time and making sure everything is ready when they arrive. New artists get a warm welcome and a walkthrough of the space, so they feel at ease and ready to create. Madeline is there to help keep things organized and on schedule, so artists can stay focused on their work. Her genuine enthusiasm and easygoing style help artists relax, connect, and create freely.",
+      "Whether booking sessions, connecting artists with opportunities, or cheering from the front row, Madeline is here to help musicians rise above the noise.",
+    ],
+    contact: {
+      prefix: "Contact Madeline at ",
+      email: "booking@s-nc.org",
+    },
   },
 ];
+
+function PersonCard({ member }: { readonly member: BoardMember }): React.ReactElement {
+  const [open, setOpen] = useState(false);
+  const hasBio = Boolean(member.bio && member.bio.length > 0);
+
+  return (
+    <li className={styles.personCard}>
+      <span className={styles.personName}>{member.name}</span>
+      <span className={styles.personRole}>{member.role}</span>
+      {hasBio && member.bio && (
+        <CollapsibleRoot
+          open={open}
+          onOpenChange={(details) => setOpen(details.open)}
+        >
+          <CollapsibleTrigger
+            className={styles.bioTrigger}
+            aria-label={
+              open ? `Hide bio for ${member.name}` : `Read bio for ${member.name}`
+            }
+          >
+            <CollapsibleIndicator>
+              <ChevronRight size={16} aria-hidden="true" />
+            </CollapsibleIndicator>
+            <span>{open ? "Hide bio" : "Read bio"}</span>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className={styles.personBio}>
+              {member.bio.map((paragraph, index) => (
+                <p key={index}>{paragraph}</p>
+              ))}
+              {member.contact && (
+                <p className={styles.personContact}>
+                  {member.contact.prefix}
+                  <a href={`mailto:${member.contact.email}`}>
+                    {member.contact.email}
+                  </a>
+                  .
+                </p>
+              )}
+            </div>
+          </CollapsibleContent>
+        </CollapsibleRoot>
+      )}
+    </li>
+  );
+}
 
 export const Route = createFileRoute("/about")({
   beforeLoad: () => {
@@ -54,7 +125,7 @@ export const Route = createFileRoute("/about")({
 
 function AboutPage(): React.ReactElement {
   return (
-    <main className={styles.page}>
+    <article className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.heading}>What is S/NC?</h1>
         <p className={styles.lede}>
@@ -143,10 +214,7 @@ function AboutPage(): React.ReactElement {
           </p>
           <ul className={styles.peopleList}>
             {BOARD_MEMBERS.map((member) => (
-              <li key={member.name} className={styles.personCard}>
-                <span className={styles.personName}>{member.name}</span>
-                <span className={styles.personRole}>{member.role}</span>
-              </li>
+              <PersonCard key={member.name} member={member} />
             ))}
           </ul>
         </section>
@@ -187,6 +255,6 @@ function AboutPage(): React.ReactElement {
           </p>
         </section>
       </div>
-    </main>
+    </article>
   );
 }
