@@ -40,12 +40,13 @@ function EmissionsStancePage(): React.ReactElement {
       <header className={styles.stanceHeader}>
         <h1 className={styles.stanceHeading}>Emissions</h1>
         <p className={styles.stanceLede}>
-          At S/NC we believe in sustainable practices, so we&apos;re committed to
-          environmental stewardship, human dignity, and working with goods, services,
-          and artists who believe in the same. As part of that commitment, S/NC will
-          be transparently disclosing our efforts to stay true to these causes so our
-          community is fully informed on the provenance and impact of everything you
-          find on this platform. Please help keep us honest so we can grow together.
+          At S/NC we believe in environmental stewardship as part of our
+          commitment to sustainable business practices, and working with goods,
+          services, and artists who hold similar values. To that end, S/NC will
+          be transparently disclosing our efforts to stay true to these causes
+          so our community is fully informed on the provenance and impact of
+          everything you find on this platform. Please help keep us honest so we
+          can grow together.
         </p>
       </header>
 
@@ -82,10 +83,11 @@ function EmissionsStancePage(): React.ReactElement {
               Audiodrome Vinyl
             </a>
             , who is currently in the process of sourcing Evo Vinyl (a bio-PVC
-            alternative) and uses recycled water, solar energy, reusable gloves, and
-            is similarly committed to worker dignity. Any merch that we offer will be
-            with partners who offer ethically sourced and environmentally friendly
-            materials. I look forward to offering more details in the future.
+            alternative) and uses recycled water, solar energy, and reusable
+            gloves, among other sustainable practices. Any merch that we offer
+            will be with partners who offer ethically sourced and
+            environmentally friendly materials. I look forward to providing more
+            details in the future.
           </p>
           <p>
             <strong>Kevin Cook</strong>, Executive Producer
