@@ -92,8 +92,8 @@ export function HeroSection({ plans }: HeroSectionProps): React.ReactElement {
         ) : (
           <>
             <p className={styles.subheading}>
-              A platform cooperative offering media services to connect content
-              creators with fans.
+              A platform cooperative offering media services to creators and
+              connecting artists to fans.
             </p>
             <div className={styles.actions}>
               {primaryAction}

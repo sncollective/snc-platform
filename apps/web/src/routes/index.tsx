@@ -40,7 +40,7 @@ const TITLE = "S/NC - Signal to Noise Collective";
 
 /** The full platform's search and share description. */
 const FULL_DESCRIPTION =
-  "A platform cooperative offering media services to connect content creators with fans.";
+  "A platform cooperative offering media services to creators and connecting artists to fans.";
 
 const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/$/, "");
 const launchOgImageUrl = `${siteUrl}/og/launch.png`;
