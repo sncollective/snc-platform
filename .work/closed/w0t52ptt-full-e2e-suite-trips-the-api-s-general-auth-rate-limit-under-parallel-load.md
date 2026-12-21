@@ -2,11 +2,11 @@
 id: "w0t52ptt-full-e2e-suite-trips-the-api-s-general-auth-rate-limit-under-parallel-load"
 title: "Full e2e suite trips the API's general auth rate limit under parallel load"
 created: "2026-12-21T18:39:42Z"
-updated: "2026-12-21T18:39:42Z"
+updated: "2026-12-21T19:11:36Z"
 workflow: "dev"
 tags: ["bug"]
 surfaces: ["e2e","api"]
-stage: "backlog"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 ---
@@ -45,3 +45,9 @@ A full local run of `bash scripts/check-e2e.sh` passes three consecutive times w
 them decided here: relax the general auth bucket under `AUTH_RATE_LIMIT_PROFILE=e2e` the way the
 strict auth paths already are (API change; production unaffected); stop the client re-fetching the
 session on every page load when SSR already resolved it; or lower the local worker count.
+
+## Acceptance
+
+- **A1:** `apps/api/src/middleware/rate-limit.ts` exports `GENERAL_AUTH_RATE_LIMIT_MAX = 60` and `apps/api/src/app.ts` wires `authGeneralLimiter` through `getScopedRateLimitMax(config, GENERAL_AUTH_RATE_LIMIT_MAX)` so production/strict stays at 60 requests/minute while `AUTH_RATE_LIMIT_PROFILE=e2e` relaxes to `E2E_AUTH_RATE_LIMIT_MAX` (`1_000`).
+- **A2:** `apps/api/tests/middleware/rate-limit.test.ts` covers `GENERAL_AUTH_RATE_LIMIT_MAX` in both `strict` and `e2e` profiles, and `docs/auth.md` is updated in place to document the profile-aware general auth bucket.
+- **A3:** Full Playwright suite (`bash scripts/check-e2e.sh`) passes cleanly against the restarted dev API without `GET /api/auth/get-session` 429s.

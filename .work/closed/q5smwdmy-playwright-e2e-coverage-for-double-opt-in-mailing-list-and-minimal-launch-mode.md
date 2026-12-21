@@ -2,9 +2,9 @@
 id: "q5smwdmy-playwright-e2e-coverage-for-double-opt-in-mailing-list-and-minimal-launch-mode"
 title: "Playwright E2E coverage for double-opt-in mailing list and minimal launch mode"
 created: "2026-12-21T15:33:43Z"
-updated: "2026-12-21T18:47:06Z"
+updated: "2026-12-21T19:11:45Z"
 surfaces: ["e2e"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "w3gap404-minimal-production-launch-mode-and-zero-friction-mailing-list"
 kind: "story"
