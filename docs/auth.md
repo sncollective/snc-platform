@@ -71,7 +71,7 @@ Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message
 | Surface | Limit (per minute) | Scope |
 |---------|--------------------|-------|
 | Better Auth strict paths under `/api/auth/`: `sign-in/*`, `sign-up/*`, `email-otp/*`, `forget-password`, `reset-password`, `request-password-reset`, `send-verification-email`, `verify-email`, `change-password`, `change-email`, `delete-user`, `two-factor/*` | 10 | One shared bucket per client IP. The password-reset request and the verification-resend path are strict because both are active in Better Auth 1.6.23 and can trigger outbound email. |
-| Every other `/api/auth/*` path (session lookup, sign-out, social callback, OIDC authorize/token/JWKS, Mastodon callback) | 60 | General auth bucket; not relaxed by any profile. |
+| Every other `/api/auth/*` path (session lookup, sign-out, social callback, OIDC authorize/token/JWKS, Mastodon callback) | 60 | General auth bucket; relaxed to `1_000` only under `AUTH_RATE_LIMIT_PROFILE=e2e`. |
 | `POST /api/auth/mastodon/start` | 10 | Own start bucket **in addition to** the general auth bucket; applied before hostname validation, app lookup or registration, and state allocation. |
 | `POST /api/streaming/connect/twitch/start` and `/youtube/start` | 10 | One bucket shared by both platforms, ahead of `requireAuth`, validation, permission queries, and state allocation. |
 | `GET /api/streaming/connect/twitch/callback` and `/youtube/callback` | 60 | One bucket shared by both platforms, ahead of query validation, so invalid-state callbacks cannot force unlimited work. |
@@ -90,8 +90,8 @@ Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message
 The profile-aware caps resolve through `getAuthStrictRateLimitMax()` and `getScopedRateLimitMax()` in `apps/api/src/middleware/rate-limit.ts`:
 
 - `AUTH_RATE_LIMIT_PROFILE=strict` (default) applies the limits in the table.
-- `AUTH_RATE_LIMIT_PROFILE=e2e` raises the strict auth bucket and the OAuth start/callback, upload, chat, invite-mutation and mailing-list caps to `1_000` per minute. It is set only for the PM2 development API (`ecosystem.config.cjs`) and the CI Playwright web server so browser/setup traffic is never throttled.
-- `NODE_ENV=production` together with `AUTH_RATE_LIMIT_PROFILE=e2e` is a startup configuration error: `apps/api/src/config.ts` refuses to load, so "production stays strict" is enforced rather than merely a deployment convention. The general auth and join-page limits are fixed values and are not relaxed by any profile.
+- `AUTH_RATE_LIMIT_PROFILE=e2e` raises the strict and general auth buckets and the OAuth start/callback, upload, chat, invite-mutation and mailing-list caps to `1_000` per minute. It is set only for the PM2 development API (`ecosystem.config.cjs`) and the CI Playwright web server so browser/setup traffic is never throttled.
+- `NODE_ENV=production` together with `AUTH_RATE_LIMIT_PROFILE=e2e` is a startup configuration error: `apps/api/src/config.ts` refuses to load, so "production stays strict" is enforced rather than merely a deployment convention. The join-page limit is a fixed value and is not relaxed by any profile.
 
 Two scoping decisions are deliberate:
 

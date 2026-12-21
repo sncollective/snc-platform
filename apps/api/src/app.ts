@@ -9,7 +9,9 @@ import { rootLogger } from "./logging/logger.js";
 import { corsMiddleware } from "./middleware/cors.js";
 import { errorHandler } from "./middleware/error-handler.js";
 import {
+  GENERAL_AUTH_RATE_LIMIT_MAX,
   getAuthStrictRateLimitMax,
+  getScopedRateLimitMax,
   rateLimiter,
 } from "./middleware/rate-limit.js";
 import { requestIdMiddleware, requestLogger } from "./middleware/request-logger.js";
@@ -104,7 +106,10 @@ const authStrictLimiter = rateLimiter({
   windowMs: 60_000,
   max: getAuthStrictRateLimitMax(config),
 });
-const authGeneralLimiter = rateLimiter({ windowMs: 60_000, max: 60 });
+const authGeneralLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, GENERAL_AUTH_RATE_LIMIT_MAX),
+});
 app.use("/api/auth/*", (c, next) => {
   const path = c.req.path;
   if (

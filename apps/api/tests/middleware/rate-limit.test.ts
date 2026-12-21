@@ -6,6 +6,7 @@ import {
   E2E_AUTH_RATE_LIMIT_MAX,
   E2E_SRS_CALLBACK_RATE_LIMIT_MAX,
   EMAIL_UNSUBSCRIBE_RATE_LIMIT_MAX,
+  GENERAL_AUTH_RATE_LIMIT_MAX,
   getAuthStrictRateLimitMax,
   getScopedRateLimitMax,
   getSrsCallbackRateLimitMax,
@@ -63,6 +64,7 @@ describe("getSrsCallbackRateLimitMax", () => {
 
 describe("getScopedRateLimitMax", () => {
   const scopedCaps = [
+    ["general auth", GENERAL_AUTH_RATE_LIMIT_MAX, 60],
     ["OAuth start", OAUTH_START_RATE_LIMIT_MAX, 10],
     ["OAuth callback", OAUTH_CALLBACK_RATE_LIMIT_MAX, 60],
     ["upload", UPLOAD_RATE_LIMIT_MAX, 300],

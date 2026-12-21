@@ -15,6 +15,7 @@ export type RateLimitOptions = {
 // ── Public Constants ──
 
 export const STRICT_AUTH_RATE_LIMIT_MAX = 10;
+export const GENERAL_AUTH_RATE_LIMIT_MAX = 60;
 export const E2E_AUTH_RATE_LIMIT_MAX = 1_000;
 export const SRS_CALLBACK_RATE_LIMIT_MAX = 30;
 export const E2E_SRS_CALLBACK_RATE_LIMIT_MAX = 1_000;
