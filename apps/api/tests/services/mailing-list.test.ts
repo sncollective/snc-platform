@@ -495,13 +495,11 @@ describe("confirmMailingListSubscription", () => {
 
     const result = await ctx.confirmMailingListSubscription(confirmTokenIssuedAt(issuedAt(unsubscribedAt)), logger, NOW);
 
-    expect(result).toMatchObject({ ok: false, error: { reason: "superseded", statusCode: 400 } });
+    expect(result).toMatchObject({ ok: false, error: { reason: "superseded", statusCode: 400, subscriberId: SUBSCRIBER_ID } });
     expect(ctx.updates).toEqual([]);
     expect(ctx.inserted).toEqual([]);
-    expect(logger.info).toHaveBeenCalledWith(
-      { event: "mailing_list_confirm_rejected", subscriberId: SUBSCRIBER_ID, reason: "superseded" },
-      expect.any(String),
-    );
+    // The refusal is the caller's to log, once; the error carries the id for it.
+    expect(logger.info).not.toHaveBeenCalled();
   });
 
   it("is idempotent for an already-active subscriber: nothing written, no event", async () => {
@@ -519,7 +517,7 @@ describe("confirmMailingListSubscription", () => {
 
     const result = await ctx.confirmMailingListSubscription(confirmTokenIssuedAt(NOW), recordingLogger(), NOW);
 
-    expect(result).toMatchObject({ ok: false, error: { reason: "not_found" } });
+    expect(result).toMatchObject({ ok: false, error: { reason: "not_found", subscriberId: SUBSCRIBER_ID } });
     expect(ctx.inserted).toEqual([]);
   });
 

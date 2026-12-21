@@ -303,8 +303,9 @@ The unsubscribe routes log two audit events, by id only: `email_unsubscribe` (`u
 `subscriberId`, whichever the token named and `null` for the other, `source`, `applied`, `ip`) and
 `email_unsubscribe_rejected` (`reason`, `source`, `ip`). The mailing-list routes log
 `mailing_list_subscribe` (`subscriberId`, `confirmationSent`, `ip`),
-`mailing_list_confirm_rejected` (`reason`, `ip`) and `mailing_list_confirmed` (`subscriberId`,
-`transition`); the admin routes log `mailing_list_exported` (`actorId`, `rowCount`, `ip`),
-`mailing_list_admin_unsubscribed` and `mailing_list_admin_deleted` (`actorId`, `subscriberId`,
-`ip`). No token, email address, name or query string is ever logged; see
-[logging.md](logging.md) for the redaction paths that cover a token logged by accident.
+`mailing_list_confirm_rejected` (`reason`, the `subscriberId` a verified link named, `ip`) and
+`mailing_list_confirmed` (`subscriberId`, `transition`); the admin routes log
+`mailing_list_exported` (`actorId`, `rowCount`, `ip`), `mailing_list_admin_unsubscribed` and
+`mailing_list_admin_deleted` (`actorId`, `subscriberId`, `ip`). No token, email address, name or
+query string is ever logged; see [logging.md](logging.md) for the redaction paths that cover a
+token logged by accident.

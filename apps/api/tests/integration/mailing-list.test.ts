@@ -61,15 +61,9 @@ const { verifyUnsubscribeToken } = await import("../../src/lib/unsubscribe-token
 
 const RUN = randomUUID();
 const PREFIX = `ml-it-${RUN.slice(0, 8)}`;
-const emailOf = (local: string): string => `${PREFIX}-${local}@example.test`;
 
-/** Every address a test in this file can create, so cleanup cannot miss one. */
-const createdEmails = new Set<string>();
-const address = (local: string): string => {
-  const email = emailOf(local);
-  createdEmails.add(email);
-  return email;
-};
+/** Every address a test in this file creates, in the `PREFIX` namespace `cleanup` deletes. */
+const address = (local: string): string => `${PREFIX}-${local}@example.test`;
 
 const body = (email: string, name = "Jane Listener") => ({
   name,
@@ -582,11 +576,7 @@ describe("POST /api/mailing-list/confirm (real DB)", () => {
 });
 
 describe("POST /api/test-control/mailing-list-tokens (real DB)", () => {
-  const reserved = (): string => {
-    const email = `e2e-mailing-list-${RUN.slice(0, 8)}-${randomUUID().slice(0, 8)}@example.com`;
-    createdEmails.add(email);
-    return email;
-  };
+  const reserved = (): string => `e2e-mailing-list-${RUN.slice(0, 8)}-${randomUUID().slice(0, 8)}@example.com`;
 
   it("mints a confirmation link and an unsubscribe link that both work end to end for a reserved address", async () => {
     const email = reserved();

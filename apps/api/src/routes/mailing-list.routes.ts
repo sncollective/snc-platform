@@ -139,11 +139,13 @@ mailingListRoutes.post(
     const logger = c.var?.logger ?? rootLogger;
     const result = await confirmMailingListSubscription(c.req.valid("json").token, logger);
     if (!result.ok) {
-      // The reason is a fixed word; the token itself is never logged.
+      // The reason is a fixed word and the subscriber id is an id; the token itself is never
+      // logged. This is the one refusal log: the service raises the error without logging it.
       logger.info(
         {
           event: "mailing_list_confirm_rejected",
           reason: result.error.reason,
+          subscriberId: result.error.subscriberId,
           ip: getClientIp(c),
         },
         "Mailing-list confirmation token refused",

@@ -416,7 +416,9 @@ describe("unified unsubscribe across both stores (real DB)", () => {
 
   it("a v: 2 mailing-list token also opts out the account that shares the address, whatever the casing", async () => {
     const email = emailOf(MATCHED_CASE_USER_ID);
-    await seedActiveSubscriber(ML_CASE_ID, email, now);
+    // The subscriber row is stored in upper case and the account in lower, so only a
+    // case-insensitive match on the address reaches the account.
+    await seedActiveSubscriber(ML_CASE_ID, email.toUpperCase(), now);
     await db.insert(notificationPreferences).values({ userId: MATCHED_CASE_USER_ID, eventType: "go_live", channel: "email", enabled: true });
     const token = signMailingListUnsubscribeToken(ML_CASE_ID, config);
 

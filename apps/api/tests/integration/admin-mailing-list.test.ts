@@ -106,8 +106,15 @@ const eventsOf = async (subscriberId: string) =>
     .from(mailingListConsentEvents)
     .where(eq(mailingListConsentEvents.subscriberId, subscriberId));
 
+/**
+ * Every subscriber this file creates. The run prefix is unique, and is matched wherever it
+ * sits in the address: the CSV fixture leads its address with `+`, which an anchored pattern
+ * leaves behind as an `active` row on every run.
+ */
+const OUR_SUBSCRIBERS = sql`email LIKE ${`%${PREFIX}-%`}`;
+
 const cleanup = async (): Promise<void> => {
-  await db.delete(mailingListSubscribers).where(sql`email LIKE ${`${PREFIX}-%`}`);
+  await db.delete(mailingListSubscribers).where(OUR_SUBSCRIBERS);
   await db.delete(users).where(inArray(users.id, USER_IDS));
 };
 
@@ -128,11 +135,14 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.delete(mailingListSubscribers).where(sql`email LIKE ${`${PREFIX}-%`}`);
+  await db.delete(mailingListSubscribers).where(OUR_SUBSCRIBERS);
   signInAs(null);
 });
 
-afterAll(cleanup);
+afterAll(async () => {
+  await cleanup();
+  vi.restoreAllMocks();
+});
 
 // ── Request helpers ──
 

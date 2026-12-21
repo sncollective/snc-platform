@@ -49,6 +49,8 @@ const BODY = {
   policyVersion: PRIVACY_POLICY_VERSION,
   consentTextVersion: "mailing-list-v1",
 };
+/** `sid` of the signed payload in `TOKEN`: the subscriber a verified link names. */
+const SUBSCRIBER_ID = "sub-1";
 const TOKEN = `eyJ2IjoxLCJzaWQiOiJzdWItMSJ9.${`sig-nature_${"x".repeat(32)}`}`;
 
 // One client address per request by default, so no case spends another's rate-limit budget.
@@ -196,7 +198,7 @@ describe("POST /api/mailing-list/confirm", () => {
     // Imported inside the test so the class shares the app's module registry: errorHandler
     // maps an AppError by `instanceof`.
     const { InvalidMailingListConfirmTokenError } = await import("../../src/lib/mailing-list-confirm-token.js");
-    mockConfirm.mockResolvedValueOnce({ ok: false, error: new InvalidMailingListConfirmTokenError("superseded") });
+    mockConfirm.mockResolvedValueOnce({ ok: false, error: new InvalidMailingListConfirmTokenError("superseded", SUBSCRIBER_ID) });
 
     const res = await post("/confirm", { token: TOKEN });
 
@@ -205,9 +207,11 @@ describe("POST /api/mailing-list/confirm", () => {
     expect(await res.json()).toStrictEqual({
       error: { code: "VALIDATION_ERROR", message: "Invalid or expired confirmation link" },
     });
-    // The reason is a fixed word for the log; the token itself is never logged.
+    // One refusal log per request, here: the reason is a fixed word, the subscriber id is an
+    // id the error carries, and the token itself is never logged.
+    expect(mockLogger.info).toHaveBeenCalledTimes(1);
     expect(mockLogger.info).toHaveBeenCalledWith(
-      { event: "mailing_list_confirm_rejected", reason: "superseded", ip: expect.any(String) },
+      { event: "mailing_list_confirm_rejected", reason: "superseded", subscriberId: SUBSCRIBER_ID, ip: expect.any(String) },
       "Mailing-list confirmation token refused",
     );
     expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain(TOKEN);

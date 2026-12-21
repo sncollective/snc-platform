@@ -381,7 +381,9 @@ export const subscribeToMailingList = async (
  * row's `unsubscribedAt` is refused: it predates the opt-out, and only a link from a signup
  * made after it may reactivate the address.
  *
- * @param logger - Receives the ids-only audit rows.
+ * @param logger - Receives the ids-only confirmation row. A refusal is not logged here: the
+ *   caller logs each refused request once, from the reason and the subscriber id (when the link
+ *   verified) that the error carries.
  * @param nowMs - Injected clock, checked against the token's expiry.
  * @returns `{ confirmed: true }`, or `InvalidMailingListConfirmTokenError` (400) for a
  *   malformed, tampered, wrong-version or expired link, for a link that predates an
@@ -414,13 +416,13 @@ export const confirmMailingListSubscription = async (
       .for("update");
 
     if (!subscriber) {
-      return { ok: false, refusal: new InvalidMailingListConfirmTokenError("not_found") };
+      return { ok: false, refusal: new InvalidMailingListConfirmTokenError("not_found", claims.subscriberId) };
     }
     if (subscriber.status === "active") {
       return { ok: true, outcome: { confirmed: true as const, transition: "already_active" } };
     }
     if (subscriber.unsubscribedAt !== null && claims.issuedAt <= subscriber.unsubscribedAt.getTime()) {
-      return { ok: false, refusal: new InvalidMailingListConfirmTokenError("superseded") };
+      return { ok: false, refusal: new InvalidMailingListConfirmTokenError("superseded", claims.subscriberId) };
     }
 
     await tx
@@ -444,13 +446,7 @@ export const confirmMailingListSubscription = async (
     };
   });
 
-  if (!settled.ok) {
-    logger.info(
-      { event: "mailing_list_confirm_rejected", subscriberId: claims.subscriberId, reason: settled.refusal.reason },
-      "Mailing-list confirmation refused",
-    );
-    return err(settled.refusal);
-  }
+  if (!settled.ok) return err(settled.refusal);
 
   logger.info(
     { event: "mailing_list_confirmed", subscriberId: claims.subscriberId, transition: settled.outcome.transition },

@@ -52,11 +52,18 @@ export type MailingListConfirmTokenRejectionReason =
 /**
  * A confirmation link that cannot be honored. `reason` is for logs only: the message is the
  * same for every reason, so the response does not tell a caller which check failed, or whether
- * the subscriber exists.
+ * the subscriber exists. `subscriberId` names the subscriber a link that verified pointed at, so
+ * the caller's one refusal log can carry it; it is undefined when the link itself was refused.
  */
 export class InvalidMailingListConfirmTokenError extends ValidationError {
-  constructor(readonly reason: MailingListConfirmTokenRejectionReason) {
+  readonly subscriberId: string | undefined;
+
+  constructor(
+    readonly reason: MailingListConfirmTokenRejectionReason,
+    subscriberId?: string,
+  ) {
     super("Invalid or expired confirmation link");
+    this.subscriberId = subscriberId;
   }
 }
 
