@@ -115,6 +115,26 @@ describe("MailingListSignupForm", () => {
     expect(emailInput()).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("describes a field by its error only while one is shown", async () => {
+    const user = userEvent.setup();
+    render(<MailingListSignupForm />);
+
+    // Clean fields carry no aria-describedby at all: an empty one announces nothing useful.
+    expect(nameInput()).not.toHaveAttribute("aria-describedby");
+    expect(emailInput()).not.toHaveAttribute("aria-describedby");
+    expect(consentBox()).not.toHaveAttribute("aria-describedby");
+
+    await user.type(nameInput(), NAME);
+    await user.type(emailInput(), "not-an-email");
+    await user.click(consentBox());
+    await user.click(submitButton());
+
+    const error = screen.getByText("Enter a valid email address.");
+    expect(emailInput()).toHaveAttribute("aria-describedby", error.id);
+    expect(nameInput()).not.toHaveAttribute("aria-describedby");
+    expect(consentBox()).not.toHaveAttribute("aria-describedby");
+  });
+
   it("posts the signup with both copy versions the consent was shown under", async () => {
     const user = userEvent.setup();
     render(<MailingListSignupForm />);

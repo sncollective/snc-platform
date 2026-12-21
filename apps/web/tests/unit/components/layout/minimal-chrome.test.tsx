@@ -83,20 +83,20 @@ beforeEach(() => {
 
 describe("minimal launch surface chrome", () => {
   describe("NavBar", () => {
-    it("links the Studio inquiry form and the Emissions page", () => {
+    it("links only the Studio inquiry form", () => {
       render(<NavBar />);
 
       expect(screen.getByRole("link", { name: "Studio Inquiry" })).toHaveAttribute(
         "href",
         "/studio/inquire",
       );
-      expect(screen.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
+      expect(screen.queryByRole("link", { name: "Emissions" })).toBeNull();
     });
 
     it("drops every link whose route the minimal surface redirects home", () => {
       render(<NavBar />);
 
-      for (const label of ["Feed", "Creators", "Live", "Studio", "Merch", "About"]) {
+      for (const label of ["Feed", "Creators", "Live", "Studio", "Merch", "About", "Emissions"]) {
         expect(screen.queryByRole("link", { name: label })).toBeNull();
       }
     });
@@ -109,13 +109,17 @@ describe("minimal launch surface chrome", () => {
       expect(list).toContainElement(screen.getByRole("link", { name: "Studio Inquiry" }));
     });
 
-    it("marks the Studio inquiry link active on the inquiry form", () => {
+    it("marks the Studio inquiry link active on the inquiry form and inactive elsewhere", () => {
       mockUseRouterState.mockReturnValue({ location: { pathname: "/studio/inquire" } });
-
-      render(<NavBar />);
+      const { unmount } = render(<NavBar />);
 
       expect(screen.getByRole("link", { name: "Studio Inquiry" })).toHaveClass("nav-link-active");
-      expect(screen.getByRole("link", { name: "Emissions" })).not.toHaveClass("nav-link-active");
+
+      unmount();
+      mockUseRouterState.mockReturnValue({ location: { pathname: "/" } });
+      render(<NavBar />);
+
+      expect(screen.getByRole("link", { name: "Studio Inquiry" })).not.toHaveClass("nav-link-active");
     });
   });
 
@@ -139,19 +143,19 @@ describe("minimal launch surface chrome", () => {
   });
 
   describe("Footer", () => {
-    it("links Emissions and Privacy, and has no About page to link", () => {
+    it("links Privacy alone: the minimal surface has no About or Emissions page", () => {
       render(<Footer />);
 
-      expect(screen.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
       expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
       expect(screen.queryByRole("link", { name: "About" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Emissions" })).toBeNull();
     });
 
-    it("reads as a single Emissions · Privacy line", () => {
+    it("reads as a single Privacy line, with no separator left behind", () => {
       const { container } = render(<Footer />);
 
       const links = container.querySelector("div.links");
-      expect(links).toHaveTextContent("Emissions · Privacy");
+      expect(links).toHaveTextContent(/^Privacy$/);
     });
 
     it("keeps no clearance for the bottom tab bar it does not render under", () => {

@@ -1,14 +1,20 @@
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import type React from "react";
-import { createFileRoute } from "@tanstack/react-router";
+
+import { isMinimalLaunchMode } from "../lib/config.js";
 
 import styles from "./emissions.module.css";
 
 // ── Standing copy page ────────────────────────────────────────────────────────
-// Always-on prose page stating S/NC's environmental commitments and ledger
-// status — no feature flag, no API dependency. Copy authored by Kevin Cook
-// (2026-12-20).
+// Prose page stating S/NC's environmental commitments and ledger status — no
+// feature flag, no API dependency. Copy authored by Kevin Cook (2026-12-20).
+// The minimal launch surface sends this route home: the page is not part of
+// the launch footprint.
 
 export const Route = createFileRoute("/emissions")({
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   head: () => ({
     meta: [
       { title: "Emissions - S/NC" },

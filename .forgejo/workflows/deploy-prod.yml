@@ -486,8 +486,9 @@ jobs:
             exit 1
           fi
 
-          # The minimal launch surface must not publish the About page's incorporation copy or the
-          # full platform's cooperative claim. A deploy that does is rolled back, not left up.
+          # The minimal launch surface sends the About and Emissions pages home and must not
+          # publish the About page's incorporation copy or the full platform's cooperative claim.
+          # A deploy that does is rolled back, not left up.
           if [ "$LAUNCH_MODE" = "minimal" ]; then
             echo "==> Verifying the minimal launch surface..."
             fail_launch_check() {
@@ -495,11 +496,13 @@ jobs:
               rollback
               exit 1
             }
-            about_status=$(curl -s -o /dev/null -w '%{http_code}' "$WEB_URL/about" || true)
-            case "$about_status" in
-              301|302|303|307|308) ;;
-              *) fail_launch_check "/about answered '$about_status' instead of redirecting" ;;
-            esac
+            for gated_path in /about /emissions; do
+              gated_status=$(curl -s -o /dev/null -w '%{http_code}' "$WEB_URL$gated_path" || true)
+              case "$gated_status" in
+                301|302|303|307|308) ;;
+                *) fail_launch_check "$gated_path answered '$gated_status' instead of redirecting" ;;
+              esac
+            done
             home_html=$(curl -sf "$WEB_URL/")
             printf '%s' "$home_html" | grep -q "Work with S/NC" \
               || fail_launch_check "/ does not render the launch landing"

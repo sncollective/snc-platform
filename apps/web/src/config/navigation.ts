@@ -1,6 +1,6 @@
 import type { FeatureFlag, Role } from "@snc/shared";
 
-import { Rss, Users, Radio, Mic, Leaf, ShoppingBag, Info } from "lucide-react";
+import { Rss, Users, Radio, Mic, ShoppingBag, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
@@ -34,7 +34,6 @@ const ALL_NAV_LINKS: readonly Omit<NavLink, "disabled">[] = [
  */
 const MINIMAL_NAV_LINKS: readonly NavLink[] = [
   { to: "/studio/inquire", label: "Studio Inquiry", icon: Mic, disabled: false },
-  { to: "/emissions", label: "Emissions", icon: Leaf, disabled: false },
 ];
 
 // ── Public API ──

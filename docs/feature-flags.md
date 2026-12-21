@@ -30,7 +30,7 @@ When a flag is OFF, its API routes are never registered — requests return 404.
 | `subscription` | Subscriptions | Platform and creator subscription plans. | ON | `/api/subscriptions/*` and `/api/webhooks/stripe`; on the web `/pricing`, `/checkout/*`, `/settings/subscriptions` and the landing-page pricing section |
 | `merch` | Merch | Merchandise from our creators and the collective. | ON | `/api/merch/*`; on the web `/merch` and `/merch/$handle` |
 | `booking` | Studio | Recording studio, podcast production, practice space, and venue hire. | ON | `/api/services/*` and `/api/bookings/*`; on the web the `/studio` marketing placeholder and `/settings/bookings` |
-| `emissions` | Emissions | Our carbon footprint — tracked, reduced, and offset. | ON | `/api/emissions/*` only; the web `/emissions` page is standing copy and is always on |
+| `emissions` | Emissions | Our carbon footprint — tracked, reduced, and offset. | ON | `/api/emissions/*` only; the web `/emissions` page is standing copy with no flag of its own (the minimal launch surface redirects it home) |
 | `federation` | Federation | ActivityPub federation — discover S/NC creators from the Fediverse. | OFF | Federation routes mounted at `/` (`/ap/*`, `/.well-known/*`); on the web, the Fediverse follow UI on creator pages |
 
 "API default" is the value `ENV_SCHEMA` applies when the variable is unset. `ALL_FEATURES_ON` is the only preset in code — there is no production preset; each environment sets its own values:
@@ -76,7 +76,7 @@ Absent or empty means ON, so a web build that sets no flag variables enables all
 | Value | Surface |
 |-------|---------|
 | `full` | The whole platform. The default when the variable is unset or empty, so local development and Demo need no setting. |
-| `minimal` | The launch footprint: `/`, `/studio/inquire`, the mailing-list signup and `/mailing-list/confirm`, `/emissions`, `/privacy`, `/unsubscribe`, press-kit and join links opened by direct address, and every internal or authenticated surface. |
+| `minimal` | The launch footprint: `/`, `/studio/inquire`, the mailing-list signup and `/mailing-list/confirm`, `/privacy`, `/unsubscribe`, press-kit and join links opened by direct address, and every internal or authenticated surface. |
 
 Any other value throws when `apps/web/src/lib/config.ts` loads, so the build fails rather than serving a fallback. A typo such as `Minimal` can never quietly publish the full platform from a host that was meant to serve the minimal one.
 
@@ -84,12 +84,12 @@ Any other value throws when `apps/web/src/lib/config.ts` loads, so the build fai
 
 **What `minimal` changes.**
 
-- **Redirects.** `/feed`, `/creators` (the listing alone), `/live`, `/about`, `/merch`, `/merch/$handle` and `/pricing` redirect to `/`, and `/studio` redirects to `/studio/inquire`. Each guard is a `beforeLoad` that runs before the route's loader, so a redirected visit fetches nothing. The parent `/creators/$creatorId` route carries no guard, which keeps `/creators/$creatorId/press` and `/creators/$creatorId/manage` reachable by direct link.
+- **Redirects.** `/feed`, `/creators` (the listing alone), `/live`, `/about`, `/emissions`, `/merch`, `/merch/$handle` and `/pricing` redirect to `/`, and `/studio` redirects to `/studio/inquire`. Each guard is a `beforeLoad` that runs before the route's loader, so a redirected visit fetches nothing. The parent `/creators/$creatorId` route carries no guard, which keeps `/creators/$creatorId/press` and `/creators/$creatorId/manage` reachable by direct link.
 - **Landing page.** `/` renders the launch landing instead of the full platform's sections, and its loader fetches none of their data.
 - **Share card and description.** The default Open Graph image is `/og/launch.png` (one of the cards `scripts/generate-og.mjs` generates), and the page description makes no claim about a cooperative legal entity.
-- **Chrome.** The top navigation shows `Studio Inquiry` and `Emissions` at every width, the bottom tab bar is not rendered, the logged-out menu offers `Log in` without `Sign up`, and the footer links `Emissions · Privacy`.
+- **Chrome.** The top navigation shows only `Studio Inquiry` at every width, the bottom tab bar is not rendered, the logged-out menu offers `Log in` without `Sign up`, and the footer links `Privacy` alone.
 
-**Where it is set.** `.forgejo/workflows/deploy-prod.yml` reads `vars.PROD_LAUNCH_MODE`, defaults to `minimal` when it is unset, refuses any value other than `minimal` or `full` before anything is built, and writes `VITE_LAUNCH_MODE` into the host's `.env`. Vite reads `VITE_*` variables from the build process's environment, not from `.env`, so the workflow loads `.env` before `bun run build`, for a rollback's rebuild as well. After the services restart it waits for the web service and, in `minimal` mode, verifies the deployed surface: `/about` must redirect, and `/` must render the launch landing without the incorporation copy or the cooperative claim. `.forgejo/workflows/deploy-demo.yml` writes `VITE_LAUNCH_MODE='full'`. `ecosystem.config.cjs` sets no value, so the PM2 dev servers run `full`. The Playwright suite (`apps/e2e/playwright.config.ts`) starts its main web server with no value and one dedicated server with `VITE_LAUNCH_MODE=minimal` for its `chromium-minimal` project, so both surfaces are exercised in one run; see [apps/e2e/README.md](../apps/e2e/README.md).
+**Where it is set.** `.forgejo/workflows/deploy-prod.yml` reads `vars.PROD_LAUNCH_MODE`, defaults to `minimal` when it is unset, refuses any value other than `minimal` or `full` before anything is built, and writes `VITE_LAUNCH_MODE` into the host's `.env`. Vite reads `VITE_*` variables from the build process's environment, not from `.env`, so the workflow loads `.env` before `bun run build`, for a rollback's rebuild as well. After the services restart it waits for the web service and, in `minimal` mode, verifies the deployed surface: `/about` and `/emissions` must redirect, and `/` must render the launch landing without the incorporation copy or the cooperative claim. `.forgejo/workflows/deploy-demo.yml` writes `VITE_LAUNCH_MODE='full'`. `ecosystem.config.cjs` sets no value, so the PM2 dev servers run `full`. The Playwright suite (`apps/e2e/playwright.config.ts`) starts its main web server with no value and one dedicated server with `VITE_LAUNCH_MODE=minimal` for its `chromium-minimal` project, so both surfaces are exercised in one run; see [apps/e2e/README.md](../apps/e2e/README.md).
 
 ## Adding a New Flag
 

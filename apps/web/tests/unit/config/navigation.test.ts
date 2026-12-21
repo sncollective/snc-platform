@@ -258,19 +258,18 @@ describe("NAV_LINKS on the minimal launch surface", () => {
     return import("../../../src/config/navigation.js");
   };
 
-  it("offers only the Studio inquiry and Emissions, both enabled", async () => {
+  it("offers only the Studio inquiry, enabled", async () => {
     const { NAV_LINKS } = await importMinimal();
 
     expect(NAV_LINKS).toEqual([
       expect.objectContaining({ to: "/studio/inquire", label: "Studio Inquiry", disabled: false }),
-      expect.objectContaining({ to: "/emissions", label: "Emissions", disabled: false }),
     ]);
   });
 
   it("drops every link whose route the minimal surface redirects home", async () => {
     const { NAV_LINKS } = await importMinimal();
 
-    for (const label of ["Feed", "Creators", "Live", "Studio", "Merch", "About"]) {
+    for (const label of ["Feed", "Creators", "Live", "Studio", "Merch", "About", "Emissions"]) {
       expect(NAV_LINKS.map((l) => l.label)).not.toContain(label);
     }
   });
@@ -281,15 +280,13 @@ describe("NAV_LINKS on the minimal launch surface", () => {
     expect(NAV_LINKS.every((l) => l.feature === undefined)).toBe(true);
   });
 
-  it("marks Studio Inquiry active on the inquiry form and on the Emissions page", async () => {
+  it("marks Studio Inquiry active on the inquiry form and on no other route", async () => {
     const { NAV_LINKS, isNavLinkActive } = await importMinimal();
     const inquiry = NAV_LINKS.find((l) => l.label === "Studio Inquiry");
-    const emissions = NAV_LINKS.find((l) => l.label === "Emissions");
 
     expect(inquiry).toBeDefined();
-    expect(emissions).toBeDefined();
     expect(isNavLinkActive(inquiry!, "/studio/inquire", NAV_LINKS)).toBe(true);
-    expect(isNavLinkActive(emissions!, "/emissions", NAV_LINKS)).toBe(true);
+    expect(isNavLinkActive(inquiry!, "/emissions", NAV_LINKS)).toBe(false);
     expect(isNavLinkActive(inquiry!, "/", NAV_LINKS)).toBe(false);
   });
 

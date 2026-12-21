@@ -17,7 +17,8 @@ const LANDING_DESCRIPTION =
 /** Incorporation copy the launch surface must not publish before it is filed. */
 const PREMATURE_CLAIMS = ["platform cooperative", "Limited Cooperative Association"] as const;
 
-const HOME_REDIRECTS = ["/feed", "/creators", "/live", "/about", "/merch", "/pricing"] as const;
+/** Addresses the launch surface sends home: every one of them answers with a redirect of its own. */
+const HOME_REDIRECTS = ["/feed", "/creators", "/live", "/about", "/emissions", "/merch", "/pricing"] as const;
 
 /** A seeded creator the direct-link routes resolve for. */
 const CREATOR_HANDLE = "sam-okafor";
@@ -28,7 +29,6 @@ const ACTIVE_LINKS = [
   { path: "/", heading: LANDING_HEADING },
   { path: "/studio/inquire", heading: "S/NC Studio Client Interest Form" },
   { path: "/mailing-list/confirm", heading: "Confirm your subscription" },
-  { path: "/emissions", heading: "Emissions" },
   { path: "/privacy", heading: "Privacy Policy" },
   { path: "/unsubscribe", heading: "Unsubscribe from all emails" },
   { path: `/join/${CREATOR_HANDLE}`, heading: `Join ${CREATOR_NAME}` },
@@ -115,17 +115,14 @@ test.describe("Launch-mode redirects", () => {
     ).toBeVisible();
   });
 
-  test("a history entry for a gated page lands on the launch landing", async ({ page }, testInfo) => {
+  test("a history entry for a gated page lands on the launch landing", async ({ page }) => {
     // The minimal chrome links to none of the gated pages, so the one way a browser reaches
     // such an address without a fresh request is a history entry from before the launch
     // mode. The router then has to enforce the redirect on its own, from the client bundle.
-    await page.goto("/", { waitUntil: "networkidle" });
-    await mainNav(page, testInfo).getByRole("link", { name: "Emissions" }).click();
-    await expect(page).toHaveURL(isPath("/emissions"));
-
-    await page.evaluate(() => { history.pushState(null, "", "/about"); });
+    await page.goto("/privacy", { waitUntil: "networkidle" });
+    await page.evaluate(() => { history.pushState(null, "", "/emissions"); });
     await page.goBack();
-    await expect(page).toHaveURL(isPath("/emissions"));
+    await expect(page).toHaveURL(isPath("/privacy"));
     await page.goForward();
     await expect(page).toHaveURL(isPath("/"));
     await expectLanding(page);
@@ -193,22 +190,25 @@ test.describe("Launch landing", () => {
     expect(card.headers()["content-type"]).toContain("image/png");
   });
 
-  test("shows only the launch links in its header and footer, with no bottom tab bar", async ({
+  test("links only Studio Inquiry in its header and only Privacy in its footer, with no bottom tab bar", async ({
     page,
   }, testInfo) => {
     const health = trackPageHealth(page);
     await page.goto("/", { waitUntil: "networkidle" });
 
+    // The header links Studio Inquiry alone and the footer Privacy alone. Every other
+    // standing page is either a gated address or not part of this surface's chrome, so none
+    // of them may be linked, not even to redirect.
     const nav = mainNav(page, testInfo);
     await expect(nav.getByRole("link", { name: "Studio Inquiry" })).toHaveAttribute("href", "/studio/inquire");
-    await expect(nav.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
     await expect(nav.getByRole("link", { name: "Log in" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: /^(About|Feed|Creators|Live|Merch|Sign up)$/ })).toHaveCount(0);
+    await expect(
+      nav.getByRole("link", { name: /^(About|Emissions|Privacy|Feed|Creators|Live|Merch|Sign up)$/ }),
+    ).toHaveCount(0);
 
     const footer = page.getByRole("contentinfo");
-    await expect(footer.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
     await expect(footer.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
-    await expect(footer.getByRole("link", { name: "About" })).toHaveCount(0);
+    await expect(footer.getByRole("link", { name: /^(About|Emissions)$/ })).toHaveCount(0);
 
     // The bottom tab bar is the phone's navigation on the full platform; here it is not rendered.
     await expect(page.getByRole("navigation", { name: "Primary navigation" })).toHaveCount(0);
@@ -225,7 +225,7 @@ test.describe("Launch landing at a phone viewport", () => {
 
     await expect(page.getByRole("navigation", { name: "Primary navigation" })).toHaveCount(0);
     const nav = mainNav(page, testInfo);
-    for (const name of ["Studio Inquiry", "Emissions", "Log in"]) {
+    for (const name of ["Studio Inquiry", "Log in"]) {
       await expect(nav.getByRole("link", { name })).toBeVisible();
     }
     await expect(nav.getByRole("link", { name: "Sign up" })).toHaveCount(0);

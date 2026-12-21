@@ -135,9 +135,10 @@ export default defineConfig({
       // One browser at a time against the one minimal-mode server.
       workers: 1,
       // Its pages reach the same API as every other project's, from the same client address,
-      // and share the API's per-client auth bucket (a fixed 60 session lookups a minute that no
-      // profile relaxes). Running after the desktop and mobile suites keeps the suite's page
-      // loads within it instead of stacking a fifth browser onto their peak.
+      // and share the API's per-client general auth bucket (60 session lookups a minute under
+      // the strict profile, 1,000 under the e2e profile this suite runs with). Running after
+      // the desktop and mobile suites keeps the suite's page loads within it instead of
+      // stacking a fifth browser onto their peak.
       dependencies: ["setup", "chromium", "mobile"],
     },
   ],

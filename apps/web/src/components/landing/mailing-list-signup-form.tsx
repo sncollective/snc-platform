@@ -163,7 +163,7 @@ export function MailingListSignupForm(): React.ReactElement {
               required
               maxLength={200}
               aria-invalid={fieldErrors.name ? true : undefined}
-              aria-describedby={clsx(fieldErrors.name && "mailing-list-name-error")}
+              aria-describedby={fieldErrors.name ? "mailing-list-name-error" : undefined}
               className={clsx(formStyles.input, fieldErrors.name && formStyles.inputError)}
             />
             {fieldErrors.name && (
@@ -185,7 +185,7 @@ export function MailingListSignupForm(): React.ReactElement {
               required
               maxLength={254}
               aria-invalid={fieldErrors.email ? true : undefined}
-              aria-describedby={clsx(fieldErrors.email && "mailing-list-email-error")}
+              aria-describedby={fieldErrors.email ? "mailing-list-email-error" : undefined}
               className={clsx(formStyles.input, fieldErrors.email && formStyles.inputError)}
             />
             {fieldErrors.email && (
@@ -202,7 +202,7 @@ export function MailingListSignupForm(): React.ReactElement {
                 name="consent"
                 required
                 aria-invalid={consentError ? true : undefined}
-                aria-describedby={clsx(consentError && "mailing-list-consent-error")}
+                aria-describedby={consentError ? "mailing-list-consent-error" : undefined}
               />
               <span>
                 {CONSENT_TEXT.beforePrivacyPolicyLink}

@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-// Standing-copy contract (operator 2026-08-15): /emissions is an always-on prose page —
-// no feature-flag gate, no API/loader dependency, draft copy visibly marked pending the
-// human writing pass.
+// Standing-copy contract (operator 2026-08-15): /emissions is a prose page with no
+// feature-flag gate and no API/loader dependency. The minimal launch surface sends it home
+// like every other page outside the launch footprint; that guard is covered with the other
+// launch-mode route guards in minimal-launch-mode.test.tsx.
 describe("emissions standing-copy page", () => {
   const source = readFileSync(
     resolve(import.meta.dirname, "../../../src/routes/emissions.tsx"),

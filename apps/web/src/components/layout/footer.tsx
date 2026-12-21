@@ -8,7 +8,7 @@ import styles from "./footer.module.css";
 
 /**
  * Site footer: tagline, standing-page links and the license lines. The minimal launch surface
- * links Emissions and Privacy only (it has no About page) and keeps no clearance for the
+ * links Privacy only (it has no About or Emissions page) and keeps no clearance for the
  * bottom tab bar, because that bar is not rendered there.
  */
 export function Footer() {
@@ -22,11 +22,7 @@ export function Footer() {
       </div>
       <div className={styles.links}>
         {isMinimal ? (
-          <>
-            <a href="/emissions">Emissions</a>
-            {" · "}
-            <a href="/privacy">Privacy</a>
-          </>
+          <a href="/privacy">Privacy</a>
         ) : (
           <>
             <a href="/about">About</a>

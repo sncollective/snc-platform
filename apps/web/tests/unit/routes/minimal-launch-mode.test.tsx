@@ -91,6 +91,7 @@ const HOME_REDIRECT_ROUTES = [
   "merchIndex",
   "merchHandle",
   "pricing",
+  "emissions",
 ] as const;
 
 /** Routes that stay reachable by direct link on the minimal launch surface. */
@@ -98,7 +99,6 @@ const DIRECT_LINK_ROUTES = [
   "creatorDetail",
   "press",
   "join",
-  "emissions",
   "privacy",
   "unsubscribe",
   "studioInquire",
