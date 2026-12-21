@@ -2,10 +2,10 @@
 id: "w3gap404-minimal-production-launch-mode-and-zero-friction-mailing-list"
 title: "Minimal production launch mode and zero-friction mailing list"
 created: "2026-12-21T12:00:25Z"
-updated: "2026-12-21T15:27:26Z"
+updated: "2026-12-21T15:32:19Z"
 tags: ["design-review","security"]
 surfaces: ["code","schema","api","ui","e2e","docs"]
-stage: "designing"
+stage: "implementing"
 release: "0.5.0"
 kind: "feature"
 domain: ["community","studio","ops"]
