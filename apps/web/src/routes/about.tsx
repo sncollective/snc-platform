@@ -156,9 +156,9 @@ function AboutPage(): React.ReactElement {
           </p>
           <p>
             These are lofty goals! The bottom line is that we consider financial
-            sustainability in service of environmental stewardship and gainful
-            labor, not the other way around, and intend to succeed or fail on
-            those merits.
+            sustainability to be in service of environmental stewardship and
+            gainful labor, not the other way around, and intend to succeed or
+            fail on those merits.
           </p>
         </section>
 
@@ -176,8 +176,8 @@ function AboutPage(): React.ReactElement {
               at least 50% of profits must be allocated to cooperative members
               in the form of cash payouts or internal capital accounts (which
               function similarly to a pension in practice). This allows us to
-              theoretically take on investor members with structured returns,
-              ensuring they will never take precedence in profits or voting.
+              optionally take on investor members with structured returns, but
+              they can never take precedence in profits or voting.
             </li>
             <li>
               <strong>Member-elected board:</strong> The majority of the board
