@@ -2,10 +2,10 @@
 id: "xezm94cm-mailing-list-schema-double-opt-in-and-unified-unsubscribe-api-admin-export-and-test-control-helper"
 title: "Mailing-list schema, double-opt-in and unified-unsubscribe API, admin export, and test-control helper"
 created: "2026-12-21T15:32:53Z"
-updated: "2026-12-21T15:32:53Z"
+updated: "2026-12-21T17:01:44Z"
 tags: ["security"]
 surfaces: ["code","schema","api"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "w3gap404-minimal-production-launch-mode-and-zero-friction-mailing-list"
 kind: "story"
