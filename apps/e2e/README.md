@@ -14,6 +14,26 @@ the test-control routes. The limiter table is in [docs/auth.md](../../docs/auth.
 are non-production only: the API refuses to load with `AUTH_RATE_LIMIT_PROFILE=e2e` when
 `NODE_ENV=production`, and production remains strict/fail-closed.
 
+## Projects and web servers
+
+The suite runs as Playwright projects, in this order: `setup` (the auth storage states),
+`chromium` and `mobile` (every spec, in parallel), then `chromium-playout` and `chromium-minimal`
+once both of those have finished. The console is quiet by default (the HTML and triage
+reporters); pass `--reporter=line` or `--reporter=list` to see progress.
+
+`chromium-minimal` covers the minimal launch surface (`tests/minimal-launch-mode.spec.ts`). The
+launch mode is fixed into the bundle by `VITE_LAUNCH_MODE` when Vite builds, so neither the staging
+stack nor CI's web server can serve it: the config starts one dedicated Vite dev server for that
+project, in every environment, and the project is its only client (`workers: 1`). The server
+listens on `http://localhost:3003` locally and `:3103` in CI, proxies `/api` to the same API as the
+other projects (`VITE_API_URL` for the browser's requests, `API_INTERNAL_URL` for the server's
+own), takes the staging feature-flag posture and `VITE_LAUNCH_MODE=minimal`, and keeps its own Vite
+dependency cache (`VITE_CACHE_DIR=node_modules/.vite-minimal`, read by `apps/web/vite.config.ts`)
+so it never contends with the `web-staging` process started from the same root. Locally a server
+an interrupted run left on the port is reused; CI starts fresh. Because its pages share the
+API's per-client auth bucket with every other project's, it runs after the desktop and mobile
+suites rather than alongside them.
+
 ## Deterministic fixtures and clocks
 
 Use `tests/helpers/determinism.ts` for any e2e setup that needs unique fixture names, IDs, tokens, emails, or browser-visible date assertions:
@@ -30,7 +50,7 @@ Prefer explicit IDs and timestamps in test-control/setup payloads. Product asser
 Journey specs that read mail or mutate seeded demo state share these helpers under `tests/helpers/`:
 
 - `mailpit.ts`: `isMailpitAvailable()` probes the local Mailpit API (`MAILPIT_URL`, default `http://127.0.0.1:8025`). Guard every email assertion with `test.skip(!await isMailpitAvailable(), ...)` so the same spec stays green where no sink exists (the Forgejo CI job has none). `waitForMailpitMessage({ to | replyTo, subjectPattern, bodyPattern })` polls until the message arrives. Addresses that must receive mail cannot use `.test`: the API never sends to reserved `.test` domains. Soft-launch e2e identities therefore live on `example.com` (`reservedSoftLaunchAddress()`), and reach only the local sink.
-- `test-control.ts`: `cleanupSoftLaunchState(request, email)` deletes a temporary `e2e-join-*` or `e2e-studio-*` identity through `POST /api/test-control/soft-launch/cleanup`. Call it in `finally` so a failed or interrupted journey leaves no user or inquiry behind.
+- `test-control.ts`: `cleanupSoftLaunchState(request, email)` deletes a temporary `e2e-join-*` or `e2e-studio-*` identity through `POST /api/test-control/soft-launch/cleanup`. Call it in `finally` so a failed or interrupted journey leaves no user or inquiry behind. `reservedMailingListAddress(testInfo, label)` builds a deterministic `e2e-mailing-list-*@example.com` address, and `issueMailingListTokens(request, email)` returns the signed confirmation and unsubscribe tokens the API mints for it (`null` when no subscriber has the address, which is also how a journey proves an erasure); the mailing-list journeys erase their subscriber through the admin API in teardown.
 - `shared-state-lock.ts`: `acquireSharedStateLock(stateKey, label)` serializes Playwright processes that mutate the same seeded entity (a creator's press kit or a follower's follow). Hold the lock across setup, the journey and the restore; it is stolen only from an owner whose process is gone.
 - `page-health.ts`: `trackPageHealth(page)` records uncaught page errors and every 4xx/5xx `/api/` response; `assertClean()` fails on either. Pass `allowApiFailure` for a refusal the journey is meant to provoke, such as the 400 an invalid unsubscribe token earns.
 - `hydration.ts`: `waitForHydration(page)` waits for React to attach its handlers before the first click or fill. An interaction that lands before hydration falls through to the browser's default action and reloads the page.

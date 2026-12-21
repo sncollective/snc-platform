@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, TestInfo } from "@playwright/test";
+
+import { stableTestId } from "./determinism.js";
 
 export type MayaProgrammingSeedOptions = {
   pool?: boolean;
@@ -44,6 +46,12 @@ export type AdminPlayoutPoolState = {
   createdChannel: boolean;
 };
 
+export type MailingListE2eTokens = {
+  subscriberId: string;
+  confirmToken: string;
+  unsubscribeToken: string;
+};
+
 const DEFAULT_TEST_CONTROL_SECRET = "dev-e2e-test-control-secret-minimum-32-chars";
 const TEST_CONTROL_HEADERS = {
   "x-test-control-secret": process.env.TEST_CONTROL_SECRET ?? DEFAULT_TEST_CONTROL_SECRET,
@@ -73,6 +81,32 @@ const assertOk = async <T>(
  */
 export const reservedSoftLaunchAddress = (kind: "join" | "studio"): string =>
   `e2e-${kind}-${Date.now()}-${randomBytes(3).toString("hex")}@example.com`;
+
+/**
+ * A reserved mailing-list e2e address for one deterministic fixture family, built with
+ * `stableTestId` so a rerun targets the same subscriber and its cleanup precisely. The API's
+ * token helper serves only the `e2e-mailing-list-*@example.com` namespace.
+ */
+export const reservedMailingListAddress = (testInfo: TestInfo, label: string): string =>
+  `${stableTestId(testInfo, label, { prefix: "e2e-mailing-list" })}@example.com`;
+
+/**
+ * The signed links a mailing-list journey would otherwise read from the confirmation email:
+ * `POST /api/test-control/mailing-list-tokens` answers for a reserved address that has already
+ * signed up. Returns null when no subscriber has the address, which is also how a journey
+ * proves an erasure went through.
+ */
+export const issueMailingListTokens = async (
+  request: APIRequestContext,
+  email: string,
+): Promise<MailingListE2eTokens | null> => {
+  const response = await request.post("/api/test-control/mailing-list-tokens", {
+    data: { email },
+    headers: TEST_CONTROL_HEADERS,
+  });
+  if (response.status() === 404) return null;
+  return assertOk<MailingListE2eTokens>(response, "issue mailing-list tokens");
+};
 
 /** Delete a temporary soft-launch user and any Studio inquiry with the same unique address. */
 export const cleanupSoftLaunchState = async (

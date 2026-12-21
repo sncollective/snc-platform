@@ -31,10 +31,11 @@ test.describe("brand voice typography", () => {
 
     await page.goto("/");
     // Homepage hero uses the showcase display face (--font-display-showcase: Fraunces Variable),
-    // while body copy uses the parent face (--font-body: Source Sans 3 Variable).
+    // while body copy uses the parent face (--font-body: Source Sans 3 Variable). The hero's
+    // paragraph is whichever of its two states renders, so it is found by position, not copy.
     await expectComputedFamily(page.getByRole("heading", { level: 1 }), "Fraunces Variable");
     await expectComputedFamily(
-      page.getByText(/We're building something different/),
+      page.getByRole("heading", { level: 1 }).locator("~ p").first(),
       "Source Sans 3 Variable",
     );
     const parentLatinExt = await probeWebFont(page, "Source Sans 3 Variable", "Žčž");
@@ -45,16 +46,12 @@ test.describe("brand voice typography", () => {
 
     await page.goto("/studio");
     // Booking is intentionally gated in staging, but the leaf voice boundary still guarantees
-    // that the real Coming Soon heading and copy resolve through the Studio family.
-    await expect(page.getByRole("heading", { name: "Studio — Coming Soon" })).toBeVisible();
-    await expectComputedFamily(
-      page.getByRole("heading", { name: "Studio — Coming Soon" }),
-      "Newsreader Variable",
-    );
-    await expectComputedFamily(
-      page.getByText(/Recording studio, podcast production/),
-      "Newsreader Variable",
-    );
+    // that the real Coming Soon heading and copy resolve through the Studio family. The copy is
+    // the flag registry's description, so the paragraph is found by position under the heading.
+    const comingSoonHeading = page.getByRole("heading", { name: "Studio — Coming Soon" });
+    await expect(comingSoonHeading).toBeVisible();
+    await expectComputedFamily(comingSoonHeading, "Newsreader Variable");
+    await expectComputedFamily(comingSoonHeading.locator("+ p"), "Newsreader Variable");
     const studioChip = await probeWebFont(page, "Newsreader Variable", "24·96");
     expect(studioChip).toEqual({
       checked: true,

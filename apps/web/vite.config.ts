@@ -132,6 +132,10 @@ export default defineConfig({
     // overhead during production builds without affecting emitted assets.
     reportCompressedSize: false,
   },
+  // A second dev server from this root (the e2e suite's minimal-launch server) names its
+  // own dependency cache, so two servers never write the same node_modules/.vite. Unset, Vite
+  // keeps its default. Vite's CLI has no flag for this, hence the environment variable.
+  ...(process.env["VITE_CACHE_DIR"] && { cacheDir: process.env["VITE_CACHE_DIR"] }),
   plugins: [
     tsConfigPaths({
       projects: ["./tsconfig.json"],

@@ -1,5 +1,5 @@
 ---
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Platform AGENTS.md
@@ -24,7 +24,7 @@ over this file.
 
 - `bun run --filter @snc/api test:unit` / `bun run --filter @snc/web test` / `bun run --filter @snc/shared test` — unit tests; `bun run test:unit` runs all three plus the template-render worker tests (`bun run test:template-render`, no Docker) and repository script tests (`bun run test:scripts`), failing if any suite failed
 - `bun run --filter @snc/api test:integration` — integration tests (real dev env, pre-review gate)
-- `bun run --filter @snc/e2e test` — Playwright golden-path e2e (staging env, localhost:3082). The PM2 dev API is started with explicit e2e-only profiles (`AUTH_RATE_LIMIT_PROFILE=e2e`, `TEST_CONTROL_PROFILE=e2e`) so the local command has the same deterministic setup surface as CI while production remains strict/fail-closed. First run on a fresh container: `bash scripts/dev/install-e2e-browsers.sh` (browsers install on demand, not in the devcontainer lifecycle)
+- `bun run --filter @snc/e2e test` — Playwright golden-path e2e (staging env, localhost:3082; the `chromium-minimal` project starts its own `VITE_LAUNCH_MODE=minimal` web server, see `apps/e2e/README.md`). The PM2 dev API is started with explicit e2e-only profiles (`AUTH_RATE_LIMIT_PROFILE=e2e`, `TEST_CONTROL_PROFILE=e2e`) so the local command has the same deterministic setup surface as CI while production remains strict/fail-closed. First run on a fresh container: `bash scripts/dev/install-e2e-browsers.sh` (browsers install on demand, not in the devcontainer lifecycle)
 - `bun run --filter @snc/api dev` / `bun run --filter @snc/web dev` — dev servers
 - `docker compose -f docker-compose.yml -f docker-compose.claude.yml up -d` — start the docker service stack (PostgreSQL, Garage, SRS, Liquidsoap, Mailpit, imgproxy, tusd, Caddy)
 - `bash scripts/dev/start-dev.sh` — full service bootstrap (pre-commit hooks, Caddy, docker stack with `--wait`, Garage init, PM2 dev servers); idempotent, the devcontainer runs it on every start. Environment definition lives in `.devcontainer/devcontainer.json`; `.env` scaffolding via `scripts/dev/ensure-env.sh`. The `docker-compose.claude.yml` overlay is applied automatically when the external `claude-net` network exists, skipped otherwise.

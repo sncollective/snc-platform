@@ -286,6 +286,9 @@ profile (`TEST_CONTROL_PROFILE=e2e` and the `x-test-control-secret` header; see
 a run can exercise the real confirm and unsubscribe endpoints with real signed links. It serves
 only reserved `e2e-mailing-list-*@example.com` addresses, so it can never mint a working link for
 a real subscriber, and answers `400` for any other address and `404` when no subscriber has it.
+`apps/e2e/tests/mailing-list.spec.ts` drives the whole journey with it: signup, the confirmation
+page (opening it subscribes nobody; the button does), the admin list, the CSV export's
+`unsubscribeUrl`, the `/unsubscribe` page with that token, and the admin erasure.
 
 ## The confirmation page
 

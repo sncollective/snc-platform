@@ -81,7 +81,15 @@ tracked as operator tasks in `.work/`, not here.
   consent history.
 - Under the e2e test-control profile, `POST /api/test-control/mailing-list-tokens` mints a
   confirmation and an unsubscribe token for a reserved `e2e-mailing-list-*@example.com` address so
-  Playwright can exercise the confirm and unsubscribe endpoints without an inbox.
+  Playwright can exercise the confirm and unsubscribe endpoints without an inbox. The Playwright
+  suite now drives the whole double-opt-in journey end to end (`apps/e2e/tests/mailing-list.spec.ts`):
+  signup, a confirmation page that subscribes nobody until pressed, the admin list and its CSV
+  export, the exported unsubscribe link, and the admin erasure. The minimal launch surface has
+  its own Playwright coverage too (`apps/e2e/tests/minimal-launch-mode.spec.ts`): the suite starts
+  one Vite server built with `VITE_LAUNCH_MODE=minimal` for its `chromium-minimal` project and
+  proves the redirects, the direct links, the share card and description, the header, footer and
+  absent bottom tab bar, and the landing page's signup form. See
+  [apps/e2e/README.md](apps/e2e/README.md).
 - `@snc/shared` gains a fail-closed `parseLaunchMode()` (`VITE_LAUNCH_MODE`: unset or empty is
   `full`, `minimal` is accepted, anything else throws) for the minimal launch surface.
 - Marketing email can be opted out of in one click. The three notification emails (creator
