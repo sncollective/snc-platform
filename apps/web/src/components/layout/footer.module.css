@@ -7,6 +7,11 @@
   font-size: var(--font-size-sm);
 }
 
+/* Minimal launch surface: no bottom tab bar, so no clearance for one. */
+.footerMinimal {
+  padding-bottom: var(--space-lg);
+}
+
 .divider {
   border: none;
   border-top: 1px solid var(--color-border);

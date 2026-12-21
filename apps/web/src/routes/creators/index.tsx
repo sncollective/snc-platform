@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import type React from "react";
 import { Users } from "lucide-react";
 import type { CreatorListItem, CreatorListResponse, CreatorProfileResponse } from "@snc/shared";
@@ -8,6 +8,7 @@ import { RouteErrorBoundary } from "../../components/error/route-error-boundary.
 import { CreatorCard } from "../../components/creator/creator-card.js";
 import { CreateCreatorForm } from "../../components/creator/create-creator-form.js";
 import { fetchApiServer } from "../../lib/api-server.js";
+import { isMinimalLaunchMode } from "../../lib/config.js";
 import { getCreatorsViewModeServer } from "../../lib/creators-view-mode-server.js";
 import {
   CREATORS_VIEW_MODE_COOKIE,
@@ -28,6 +29,11 @@ type CreatorsLoaderData = CreatorListResponse & {
 };
 
 export const Route = createFileRoute("/creators/")({
+  // The listing alone goes home in the minimal launch surface. The parent `/creators/$creatorId`
+  // route carries no guard, so press-kit and manage direct links keep working.
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   errorComponent: RouteErrorBoundary,
   loader: async (): Promise<CreatorsLoaderData> => {
     const [creators, initialViewMode] = await Promise.all([

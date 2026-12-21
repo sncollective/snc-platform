@@ -272,6 +272,11 @@ opt-out link per recipient and is treated as sensitive. A field a spreadsheet wo
 formula (`=`, `+`, `-` or `@`, also behind leading whitespace) is prefixed with an apostrophe;
 fields are quoted per RFC 4180.
 
+The web app's `/admin/mailing-list` page (`apps/web/src/routes/admin/mailing-list.tsx`) calls these
+four routes: counts and a status filter, one page of subscribers at a time, the export behind an
+**Export active CSV** button labelled with the warning above, and per-row unsubscribe and delete
+actions behind a confirmation dialog.
+
 ### E2E token helper
 
 A Playwright run has no inbox to read the confirmation email from. Under the e2e test-control
@@ -285,8 +290,9 @@ a real subscriber, and answers `400` for any other address and `404` when no sub
 ## The confirmation page
 
 `/unsubscribe` (`apps/web/src/routes/unsubscribe.tsx`) is public and needs no sign-in. It reads
-`?token=…`, explains what unsubscribing covers — go-live and new-content notification email, not
-account email such as sign-in codes or invitations — and sends nothing until the recipient presses
+`?token=…`, explains what unsubscribing covers — go-live and new-content notification email and
+mailing-list updates, not account email such as sign-in codes or invitations — and sends nothing
+until the recipient presses
 "Unsubscribe from all emails". It then posts `{ token }` and shows one of:
 
 - a confirmed status (`role="status"`): the recipient is unsubscribed and the action is gone;
@@ -295,7 +301,9 @@ account email such as sign-in codes or invitations — and sends nothing until t
 
 Without a usable token in the address the page says the link is incomplete and offers no action.
 The token is never written into the page. Every state links to `/settings/notifications`, where a
-signed-in user can choose fewer emails rather than none.
+signed-in user can choose fewer emails rather than none; an invalid, expired or missing token also
+names `admin@s-nc.org`, because a mailing-list subscriber has no account and so no preferences page
+to fall back on.
 
 ## Logging
 

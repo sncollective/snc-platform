@@ -6,12 +6,15 @@ import { RouteErrorBoundary } from "../../components/error/route-error-boundary.
 import { ComingSoon } from "../../components/coming-soon/coming-soon.js";
 import { ProductDetail } from "../../components/merch/product-detail.js";
 import { fetchApiServer } from "../../lib/api-server.js";
-import { isFeatureEnabled } from "../../lib/config.js";
+import { isFeatureEnabled, isMinimalLaunchMode } from "../../lib/config.js";
 import { buildProductJsonLd } from "../../lib/json-ld.js";
 
 // ── Route ──
 
 export const Route = createFileRoute("/merch/$handle")({
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   errorComponent: RouteErrorBoundary,
   loader: async ({ params }): Promise<MerchProductDetail | null> => {
     if (!isFeatureEnabled("merch")) return null;

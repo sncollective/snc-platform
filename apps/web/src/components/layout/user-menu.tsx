@@ -7,6 +7,7 @@ import type { AuthState } from "../../lib/auth.js";
 import { getAuthMenuItems } from "../../config/auth-menu-items.js";
 import { clsx } from "clsx/lite";
 
+import { isMinimalLaunchMode } from "../../lib/config.js";
 import { getInitials } from "../../lib/format.js";
 import {
   MenuRoot,
@@ -19,7 +20,11 @@ import styles from "./user-menu.module.css";
 
 // ── Public API ──
 
-/** Avatar button dropdown menu showing user info, role-based nav items, and logout. */
+/** Avatar button dropdown menu showing user info, role-based nav items, and logout.
+ *
+ * Logged out, it offers sign-in and sign-up; the minimal launch surface drops the sign-up link
+ * and keeps the route itself open.
+ */
 export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const session = useSession();
   const { roles, isPatron } = useAuthExtras();
@@ -57,9 +62,11 @@ export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
         <Link to="/login" className={styles.loginLink}>
           Log in
         </Link>
-        <Link to="/register" className={styles.signupLink}>
-          Sign up
-        </Link>
+        {!isMinimalLaunchMode() && (
+          <Link to="/register" className={styles.signupLink}>
+            Sign up
+          </Link>
+        )}
       </div>
     );
   }

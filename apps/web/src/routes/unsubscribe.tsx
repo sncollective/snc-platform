@@ -14,8 +14,11 @@ import styles from "./unsubscribe.module.css";
 
 // ── Private Constants ──
 
+/** Account-less subscribers (the mailing list only) have no preferences page to fall back on. */
+const RECOVERY_EMAIL = "admin@s-nc.org";
+
 const DESCRIPTION =
-  "Confirm that you want to stop receiving every notification email from S/NC.";
+  "Confirm that you want to stop receiving every notification and mailing-list email from S/NC.";
 
 /** What the unsubscribe endpoint answers for any token it accepts. */
 interface UnsubscribeResponse {
@@ -50,7 +53,8 @@ export const Route = createFileRoute("/unsubscribe")({
 /**
  * Confirmation page behind the "Unsubscribe from all emails" link. Public: CAN-SPAM forbids
  * making an opt-out depend on an account, so the signed token in the address is the only
- * credential and nothing is sent until the recipient confirms.
+ * credential and nothing is sent until the recipient confirms. One click opts the address out
+ * of account notification emails and mailing-list emails alike.
  */
 function UnsubscribePage(): React.ReactElement {
   const { token } = Route.useSearch();
@@ -88,7 +92,7 @@ function UnsubscribePage(): React.ReactElement {
         {submission === "confirmed" && (
           <p className={successStyles.success}>
             You&rsquo;re unsubscribed. S/NC will not send you any more go-live or new-content
-            notification emails.
+            notification emails, or mailing-list updates.
           </p>
         )}
       </div>
@@ -97,14 +101,23 @@ function UnsubscribePage(): React.ReactElement {
         {tokenToConfirm === null && submission !== "confirmed" && (
           <p className={errorStyles.error}>
             This unsubscribe link is incomplete, so it cannot be used. Open the link again from
-            your email, or manage your notification preferences below.
+            your email, or manage your notification preferences below. If you do not have an
+            S/NC account, email{" "}
+            <a href={`mailto:${RECOVERY_EMAIL}`} className={styles.recoveryLink}>
+              {RECOVERY_EMAIL}
+            </a>{" "}
+            and we will unsubscribe you by hand.
           </p>
         )}
         {submission === "invalid" && (
           <p className={errorStyles.error}>
             This unsubscribe link is invalid or has expired (links work for{" "}
             {EMAIL_UNSUBSCRIBE_TOKEN_TTL_DAYS} days). To stop these emails, manage your
-            notification preferences below.
+            notification preferences below. If you do not have an S/NC account, email{" "}
+            <a href={`mailto:${RECOVERY_EMAIL}`} className={styles.recoveryLink}>
+              {RECOVERY_EMAIL}
+            </a>{" "}
+            and we will unsubscribe you by hand.
           </p>
         )}
         {submission === "failed" && (
@@ -117,8 +130,9 @@ function UnsubscribePage(): React.ReactElement {
       {showConfirm && (
         <>
           <p className={styles.intro}>
-            Confirm and S/NC will stop sending you go-live and new-content notification emails.
-            Emails about your account, such as sign-in codes and invitations, are not affected.
+            Confirm and S/NC will stop sending you go-live and new-content notification emails,
+            and mailing-list updates. Emails about your account, such as sign-in codes and
+            invitations, are not affected.
           </p>
           <button
             type="button"

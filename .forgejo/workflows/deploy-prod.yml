@@ -229,6 +229,9 @@ jobs:
           FEATURE_BOOKING: ${{ vars.PROD_FEATURE_BOOKING || 'false' }}
           FEATURE_EMISSIONS: ${{ vars.PROD_FEATURE_EMISSIONS || 'false' }}
           FEATURE_FEDERATION: ${{ vars.PROD_FEATURE_FEDERATION || 'false' }}
+          # Which public surface the web build serves. Unset means the minimal launch surface;
+          # any other value than `minimal` or `full` fails the deploy before anything is built.
+          LAUNCH_MODE: ${{ vars.PROD_LAUNCH_MODE || 'minimal' }}
         run: |
           set -euo pipefail
 
@@ -240,6 +243,16 @@ jobs:
           mkdir -p ~/.ssh
           ssh-keyscan -H "$DEPLOY_HOST" >> ~/.ssh/known_hosts
           echo "::endgroup::"
+
+          # ── Launch mode (fail closed) ──
+          # Production serves either the full platform or the minimal launch surface, never a
+          # fallback. A typo must stop here: a build without a valid VITE_LAUNCH_MODE would
+          # default to the full platform and publish pages that are not ready for it.
+          case "$LAUNCH_MODE" in
+            minimal|full) ;;
+            *) echo "PROD_LAUNCH_MODE must be 'minimal' or 'full'; received '$LAUNCH_MODE'" >&2; exit 1 ;;
+          esac
+          echo "Deploying with LAUNCH_MODE=$LAUNCH_MODE"
 
           # ── Build .env patch locally with POSIX-safe single-quote escape ──
           echo "::group::Build .env patch"
@@ -323,6 +336,7 @@ jobs:
           set_env_line VITE_FEATURE_BOOKING "$FEATURE_BOOKING"
           set_env_line VITE_FEATURE_EMISSIONS "$FEATURE_EMISSIONS"
           set_env_line VITE_FEATURE_FEDERATION "$FEATURE_FEDERATION"
+          set_env_line VITE_LAUNCH_MODE "$LAUNCH_MODE"
           echo "::endgroup::"
 
           # ── Copy patch to remote (single file — no heredoc quoting games) ──
@@ -338,10 +352,11 @@ jobs:
           echo "Deploying ${DEPLOY_REF} at exact tested commit ${DEPLOY_SHA}"
 
           # ── Remote deploy — quoted heredoc so no local expansion ──
-          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$DEPLOY_SHA" "$APP_DIR" <<'DEPLOY'
+          ssh "${DEPLOY_USER}@${DEPLOY_HOST}" bash -s -- "$DEPLOY_SHA" "$APP_DIR" "$LAUNCH_MODE" <<'DEPLOY'
           set -euo pipefail
           DEPLOY_SHA="$1"
           APP_DIR="$2"
+          LAUNCH_MODE="$3"
           cd "$APP_DIR"
 
           # Merge env patch into .env (remove any existing matching KEY= lines, then append)
@@ -391,10 +406,31 @@ jobs:
             fi
           }
 
+          # Vite bakes VITE_* variables into the web bundle at build time, and this shell does not
+          # inherit the service environment, so every build loads the merged .env first.
+          load_build_env() {
+            set -a
+            source .env
+            set +a
+          }
+
+          # Put the previous commit back and rebuild it the same way, so a rollback serves the
+          # surface the previous release was built for, launch mode included.
+          rollback() {
+            git checkout "$BACKUP_TAG"
+            install_deps
+            load_build_env
+            NODE_OPTIONS="--max-old-space-size=4096" bun run build
+            sudo systemctl restart snc-api
+            sudo systemctl restart snc-web
+            echo "==> Rolled back to $BACKUP_TAG"
+          }
+
           echo "==> Installing dependencies..."
           install_deps
 
           echo "==> Building..."
+          load_build_env
           NODE_OPTIONS="--max-old-space-size=4096" bun run build
 
           echo "==> Running database migrations..."
@@ -422,13 +458,58 @@ jobs:
           done
           if [ "$DEPLOY_OK" != "true" ]; then
             echo "==> Health check failed after 30s! Rolling back..."
-            git checkout "$BACKUP_TAG"
-            install_deps
-            NODE_OPTIONS="--max-old-space-size=4096" bun run build
-            sudo systemctl restart snc-api
-            sudo systemctl restart snc-web
-            echo "==> Rolled back to $BACKUP_TAG"
+            rollback
             exit 1
+          fi
+          echo "::endgroup::"
+
+          echo "::group::Web and launch mode check"
+          # The web service listens locally on 3001; the API owns 3000.
+          WEB_URL="http://localhost:3001"
+          echo "==> Waiting for web to start..."
+          WEB_OK=false
+          for i in $(seq 1 15); do
+            if curl -sf -o /dev/null "$WEB_URL/"; then
+              echo "==> Web is up (attempt $i)"
+              WEB_OK=true
+              break
+            fi
+            if [ "$i" = "15" ]; then
+              break
+            fi
+            echo "==> Waiting for web... ($i/15)"
+            sleep 2
+          done
+          if [ "$WEB_OK" != "true" ]; then
+            echo "==> Web did not come up after 30s! Rolling back..."
+            rollback
+            exit 1
+          fi
+
+          # The minimal launch surface must not publish the About page's incorporation copy or the
+          # full platform's cooperative claim. A deploy that does is rolled back, not left up.
+          if [ "$LAUNCH_MODE" = "minimal" ]; then
+            echo "==> Verifying the minimal launch surface..."
+            fail_launch_check() {
+              echo "Launch mode check failed: $1" >&2
+              rollback
+              exit 1
+            }
+            about_status=$(curl -s -o /dev/null -w '%{http_code}' "$WEB_URL/about" || true)
+            case "$about_status" in
+              301|302|303|307|308) ;;
+              *) fail_launch_check "/about answered '$about_status' instead of redirecting" ;;
+            esac
+            home_html=$(curl -sf "$WEB_URL/")
+            printf '%s' "$home_html" | grep -q "Work with S/NC" \
+              || fail_launch_check "/ does not render the launch landing"
+            if printf '%s' "$home_html" | grep -q "Limited Cooperative Association"; then
+              fail_launch_check "/ renders the incorporation copy"
+            fi
+            if printf '%s' "$home_html" | grep -q "platform cooperative"; then
+              fail_launch_check "/ renders the platform cooperative claim"
+            fi
+            echo "==> Minimal launch surface verified"
           fi
           echo "::endgroup::"
           DEPLOY

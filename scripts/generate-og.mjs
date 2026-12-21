@@ -45,7 +45,20 @@ const variants = [
     domain: "s-nc.org",
     accent: "#FF6B5E",
   },
+  // The minimal launch surface's share card. It states what S/NC does and nothing about its
+  // legal structure: the incorporation is not filed yet, so no card may claim it.
+  {
+    file: "launch.png",
+    name: "Signal to Noise Collective",
+    subtitle: "Recording, production, and artist support services",
+    domain: "s-nc.org",
+    accent: "#F5A623",
+  },
 ];
+
+// `node scripts/generate-og.mjs launch press` regenerates only those cards (by file stem).
+const requested = new Set(process.argv.slice(2));
+const selected = requested.size === 0 ? variants : variants.filter((v) => requested.has(v.file.replace(/\.png$/, "")));
 
 const dataUrl = (buffer) => `data:font/woff2;base64,${buffer.toString("base64")}`;
 const html = ({ name, subtitle, domain, accent }) => `<!doctype html>
@@ -134,7 +147,7 @@ await mkdir(outputDir, { recursive: true });
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 });
-  for (const variant of variants) {
+  for (const variant of selected) {
     await page.setContent(html(variant), { waitUntil: "load" });
     await page.evaluate(() => document.fonts.ready);
     await page.locator(".card").screenshot({ path: resolve(outputDir, variant.file) });

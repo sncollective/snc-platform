@@ -1,9 +1,9 @@
 import type { FeatureFlag, Role } from "@snc/shared";
 
-import { Rss, Users, Radio, Mic, ShoppingBag, Info } from "lucide-react";
+import { Rss, Users, Radio, Mic, Leaf, ShoppingBag, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
-import { isFeatureEnabled } from "../lib/config.js";
+import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
 
 // ── Public Types ──
 
@@ -28,12 +28,23 @@ const ALL_NAV_LINKS: readonly Omit<NavLink, "disabled">[] = [
   { to: "/about", label: "About", icon: Info }, // standing-copy page linking out to /emissions and /privacy
 ];
 
+/**
+ * The minimal launch surface's public links. They stand in for the whole link list and for the
+ * mobile overflow sheet, because the bottom tab bar that opens it is not rendered.
+ */
+const MINIMAL_NAV_LINKS: readonly NavLink[] = [
+  { to: "/studio/inquire", label: "Studio Inquiry", icon: Mic, disabled: false },
+  { to: "/emissions", label: "Emissions", icon: Leaf, disabled: false },
+];
+
 // ── Public API ──
 
-export const NAV_LINKS: readonly NavLink[] = ALL_NAV_LINKS.map((link) => ({
-  ...link,
-  disabled: link.feature !== undefined && !isFeatureEnabled(link.feature),
-}));
+export const NAV_LINKS: readonly NavLink[] = isMinimalLaunchMode()
+  ? MINIMAL_NAV_LINKS
+  : ALL_NAV_LINKS.map((link) => ({
+      ...link,
+      disabled: link.feature !== undefined && !isFeatureEnabled(link.feature),
+    }));
 
 /**
  * Determines whether a nav link is "active" using a most-specific-match algorithm.

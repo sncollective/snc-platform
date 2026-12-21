@@ -1,0 +1,61 @@
+/* ── Launch Landing ── */
+
+.page {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--space-xl) var(--space-md) var(--space-section-fluid);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+/* The home route's display face, as the full landing's sections and the editorial pages use it. */
+.heading {
+  font-family: var(--font-display-showcase, var(--font-display));
+  font-size: var(--font-size-3xl-fluid);
+  line-height: var(--line-height-tight);
+  color: var(--color-text);
+  margin: 0;
+}
+
+.summary {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-lg);
+  line-height: 1.65;
+  max-width: 65ch;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-lg);
+}
+
+.sectionHeading {
+  font-family: var(--font-display-showcase, var(--font-display));
+  font-size: var(--font-size-xl);
+  line-height: var(--line-height-tight);
+  color: var(--color-text);
+  margin: 0;
+}
+
+.sectionIntro {
+  margin: 0;
+  color: var(--color-text-muted);
+  line-height: 1.65;
+  max-width: 65ch;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding: var(--space-2xl) var(--space-md) var(--space-section-fluid);
+  }
+}

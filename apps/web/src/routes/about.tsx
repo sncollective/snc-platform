@@ -1,12 +1,16 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import type React from "react";
+
+import { isMinimalLaunchMode } from "../lib/config.js";
+import { WhatWeOffer } from "../components/about/what-we-offer.js";
 
 import styles from "./about.module.css";
 
 // ── Standing copy page ────────────────────────────────────────────────────────
-// Always-on prose page covering S/NC's philosophy, cooperative structure,
+// Full-platform prose page covering S/NC's philosophy, cooperative structure,
 // personnel, and links to deeper policies. Copy authored by Kevin Cook
-// (2026-12-21).
+// (2026-12-21). The minimal launch surface sends this route home: the
+// incorporation copy below is not yet filed, so it must not publish there.
 
 const DESCRIPTION =
   "Philosophy, cooperative structure, and the people behind Signal to Noise Collective.";
@@ -32,6 +36,9 @@ const BOARD_MEMBERS: readonly BoardMember[] = [
 ];
 
 export const Route = createFileRoute("/about")({
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   head: () => ({
     meta: [
       { title: "About - S/NC" },
@@ -59,6 +66,8 @@ function AboutPage(): React.ReactElement {
       </header>
 
       <div className={styles.body}>
+        <WhatWeOffer />
+
         <section className={styles.section}>
           <h2>Philosophy</h2>
           <p>

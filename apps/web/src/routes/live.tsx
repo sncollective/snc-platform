@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
 import { Maximize2, PanelRightClose, PanelRightOpen, X } from "lucide-react";
 import type React from "react";
@@ -14,6 +14,7 @@ import type { LiveLayout, MediaMetadata } from "../contexts/global-player-contex
 import { ChatPanel } from "../components/chat/chat-panel.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { apiGet } from "../lib/fetch-utils.js";
+import { isMinimalLaunchMode } from "../lib/config.js";
 import { useRouteVoiceAttributes } from "../lib/route-voice/route-voice.js";
 import { usePolling } from "../hooks/use-polling.js";
 import type { PollingState } from "../hooks/use-polling.js";
@@ -70,6 +71,9 @@ function persistPrefs(prefs: LayoutPrefs): void {
 // ── Route ──
 
 export const Route = createFileRoute("/live")({
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   errorComponent: RouteErrorBoundary,
   validateSearch: z.object({
     channel: z.optional(z.string()),

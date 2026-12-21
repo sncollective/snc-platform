@@ -56,6 +56,24 @@
   }
 }
 
+/* Minimal launch surface: the only public links, so they show at every width. */
+.linksAlwaysVisible {
+  display: flex;
+}
+
+/* Below the desktop breakpoint the labels have to fit beside the logo and the account links. */
+@media (max-width: 767px) {
+  .linksAlwaysVisible {
+    gap: var(--space-md);
+  }
+}
+
+@media (max-width: 479px) {
+  .linksAlwaysVisible .navLink svg {
+    display: none;
+  }
+}
+
 .navLink {
   display: inline-flex;
   align-items: center;

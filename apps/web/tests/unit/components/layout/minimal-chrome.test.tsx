@@ -1,0 +1,171 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+import { makeLoggedInSessionResult, makeMockSessionResult } from "../../../helpers/auth-fixtures.js";
+import { createAuthMock } from "../../../helpers/auth-mock.js";
+import { createRouterMock } from "../../../helpers/router-mock.js";
+
+// ── Hoisted Mocks ──
+
+const { mockUseRouterState, mockNavigate, mockUseSession, mockUseAuthExtras } = vi.hoisted(() => ({
+  mockUseRouterState: vi.fn(),
+  mockNavigate: vi.fn(),
+  mockUseSession: vi.fn(),
+  mockUseAuthExtras: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", () =>
+  createRouterMock({
+    useNavigate: () => mockNavigate,
+    useRouterState: mockUseRouterState,
+  }),
+);
+
+vi.mock("../../../../src/lib/auth.js", () =>
+  createAuthMock({ useSession: mockUseSession, useAuthExtras: mockUseAuthExtras }),
+);
+
+vi.mock("../../../../src/lib/auth-client.js", () => ({
+  authClient: { signOut: vi.fn() },
+}));
+
+// The minimal launch surface: the mode is fixed at build, so the config module says so.
+vi.mock("../../../../src/lib/config.js", () => ({
+  DEMO_MODE: false,
+  features: {},
+  isFeatureEnabled: () => true,
+  isMinimalLaunchMode: () => true,
+}));
+
+// Stable class names: the processed modules hash theirs, and the mode is visible only as a class.
+vi.mock("../../../../src/components/layout/nav-bar.module.css", () => ({
+  default: {
+    header: "header",
+    nav: "nav",
+    logo: "logo",
+    logoMark: "logo-mark",
+    links: "links",
+    linksAlwaysVisible: "links-always-visible",
+    navLink: "nav-link",
+    navLinkActive: "nav-link-active",
+    navLinkDisabled: "nav-link-disabled",
+    right: "right",
+  },
+}));
+vi.mock("../../../../src/components/layout/footer.module.css", () => ({
+  default: {
+    footer: "footer",
+    footerMinimal: "footer-minimal",
+    divider: "divider",
+    content: "content",
+    tagline: "tagline",
+    links: "links",
+    copyright: "copyright",
+    srOnly: "sr-only",
+  },
+}));
+
+// ── Components under test ──
+
+import { Footer } from "../../../../src/components/layout/footer.js";
+import { NavBar } from "../../../../src/components/layout/nav-bar.js";
+import { UserMenu } from "../../../../src/components/layout/user-menu.js";
+
+// ── Test Lifecycle ──
+
+beforeEach(() => {
+  mockUseRouterState.mockReturnValue({ location: { pathname: "/" } });
+  mockUseSession.mockReturnValue(makeMockSessionResult());
+  mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false });
+});
+
+// ── Tests ──
+
+describe("minimal launch surface chrome", () => {
+  describe("NavBar", () => {
+    it("links the Studio inquiry form and the Emissions page", () => {
+      render(<NavBar />);
+
+      expect(screen.getByRole("link", { name: "Studio Inquiry" })).toHaveAttribute(
+        "href",
+        "/studio/inquire",
+      );
+      expect(screen.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
+    });
+
+    it("drops every link whose route the minimal surface redirects home", () => {
+      render(<NavBar />);
+
+      for (const label of ["Feed", "Creators", "Live", "Studio", "Merch", "About"]) {
+        expect(screen.queryByRole("link", { name: label })).toBeNull();
+      }
+    });
+
+    it("keeps the link list visible at every width, standing in for the hidden tab bar", () => {
+      const { container } = render(<NavBar />);
+
+      const list = container.querySelector("ul.links");
+      expect(list).toHaveClass("links-always-visible");
+      expect(list).toContainElement(screen.getByRole("link", { name: "Studio Inquiry" }));
+    });
+
+    it("marks the Studio inquiry link active on the inquiry form", () => {
+      mockUseRouterState.mockReturnValue({ location: { pathname: "/studio/inquire" } });
+
+      render(<NavBar />);
+
+      expect(screen.getByRole("link", { name: "Studio Inquiry" })).toHaveClass("nav-link-active");
+      expect(screen.getByRole("link", { name: "Emissions" })).not.toHaveClass("nav-link-active");
+    });
+  });
+
+  describe("UserMenu", () => {
+    it("offers Log in without Sign up to a visitor without an account", () => {
+      mockUseSession.mockReturnValue({ data: null, isPending: false, error: null });
+
+      render(<UserMenu />);
+
+      expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+      expect(screen.queryByRole("link", { name: "Sign up" })).toBeNull();
+    });
+
+    it("still opens the avatar menu for a signed-in user", async () => {
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult({ name: "Jane Doe" }));
+
+      render(<UserMenu />);
+
+      expect(screen.getByRole("button", { name: "User menu" })).toHaveTextContent("JD");
+    });
+  });
+
+  describe("Footer", () => {
+    it("links Emissions and Privacy, and has no About page to link", () => {
+      render(<Footer />);
+
+      expect(screen.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
+      expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+      expect(screen.queryByRole("link", { name: "About" })).toBeNull();
+    });
+
+    it("reads as a single Emissions · Privacy line", () => {
+      const { container } = render(<Footer />);
+
+      const links = container.querySelector("div.links");
+      expect(links).toHaveTextContent("Emissions · Privacy");
+    });
+
+    it("keeps no clearance for the bottom tab bar it does not render under", () => {
+      const { container } = render(<Footer />);
+
+      expect(container.querySelector("footer")).toHaveClass("footer-minimal");
+    });
+
+    it("keeps the license links and the copyright", () => {
+      render(<Footer />);
+
+      expect(screen.getByRole("link", { name: /AGPL-3\.0/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /CC-BY-SA-4\.0/ })).toBeInTheDocument();
+      expect(screen.getByText(/© 2026/)).toBeInTheDocument();
+    });
+  });
+});

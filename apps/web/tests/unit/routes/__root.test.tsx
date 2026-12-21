@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { act, render, screen, within } from "@testing-library/react";
@@ -85,8 +85,13 @@ vi.mock("../../../src/routes/__root.module.css", () => ({
   },
 }));
 
+const { mockIsMinimalLaunchMode } = vi.hoisted(() => ({
+  mockIsMinimalLaunchMode: vi.fn(() => false),
+}));
+
 vi.mock("../../../src/lib/config.js", () => ({
   DEMO_MODE: false,
+  isMinimalLaunchMode: () => mockIsMinimalLaunchMode(),
 }));
 
 vi.mock("../../../src/hooks/use-route-announcer.js", () => ({
@@ -298,6 +303,35 @@ describe("RootLayout", () => {
     });
   });
 
+  describe("launch mode", () => {
+    beforeEach(() => {
+      mockIsMinimalLaunchMode.mockReturnValue(false);
+    });
+
+    const tabBar = (): HTMLElement | null =>
+      screen.queryByRole("navigation", { name: "Primary navigation" });
+    /** The wrapper div that carries the shell's custom properties. */
+    const shell = (container: HTMLElement): HTMLElement | null =>
+      container.firstElementChild as HTMLElement | null;
+
+    it("renders the bottom tab bar on the full platform, inside the tab-bar clearance", () => {
+      const { container } = render(<RootLayout />);
+
+      expect(tabBar()).not.toBeNull();
+      // The shell leaves the token at its default so the footer and main reserve room for the bar.
+      expect(shell(container)?.style.getPropertyValue("--tab-bar-height")).toBe("");
+    });
+
+    it("renders no bottom tab bar on the minimal launch surface and zeroes its clearance", () => {
+      mockIsMinimalLaunchMode.mockReturnValue(true);
+      const { container } = render(<RootLayout />);
+
+      expect(tabBar()).toBeNull();
+      // Every tab-bar clearance (main, footer, player) resolves this property from the shell.
+      expect(shell(container)?.style.getPropertyValue("--tab-bar-height")).toBe("0px");
+    });
+  });
+
   it("preserves bootstrap-owned appearance attributes through hydration", async () => {
     localStorage.setItem("snc.appearance.theme", "dark");
     const app = (
@@ -389,5 +423,49 @@ describe("open-graph metadata merge contract", () => {
         "og:image:width",
       );
     }
+  });
+});
+
+describe("launch mode share card", () => {
+  type Head = () => { meta: Record<string, string>[] };
+
+  // `defaultOgImageUrl` is resolved when the module loads, so each surface is a fresh import
+  // under its own config; the module mocks above still apply to that import.
+  const importRootInMode = async (minimal: boolean): Promise<Head> => {
+    vi.resetModules();
+    vi.doMock("../../../src/lib/config.js", () => ({
+      DEMO_MODE: false,
+      isMinimalLaunchMode: () => minimal,
+    }));
+    const mod = await import("../../../src/routes/__root.js");
+    return (mod.Route as unknown as { head: Head }).head;
+  };
+
+  afterEach(() => {
+    vi.doUnmock("../../../src/lib/config.js");
+    vi.resetModules();
+  });
+
+  it("shares the claim-free launch card on the minimal launch surface", async () => {
+    const { meta } = (await importRootInMode(true))();
+
+    expect(meta).toEqual(
+      expect.arrayContaining([
+        { property: "og:image", content: "https://s-nc.org/og/launch.png" },
+        { name: "twitter:image", content: "https://s-nc.org/og/launch.png" },
+      ]),
+    );
+    expect(meta).not.toContainEqual(
+      expect.objectContaining({ content: "https://s-nc.org/og/default.png" }),
+    );
+  });
+
+  it("keeps the default card on the full platform", async () => {
+    const { meta } = (await importRootInMode(false))();
+
+    expect(meta).toContainEqual({ property: "og:image", content: "https://s-nc.org/og/default.png" });
+    expect(meta).not.toContainEqual(
+      expect.objectContaining({ content: "https://s-nc.org/og/launch.png" }),
+    );
   });
 });

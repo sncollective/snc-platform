@@ -40,3 +40,8 @@
   margin: 0;
   font-size: var(--font-size-sm);
 }
+
+.recoveryLink {
+  color: var(--color-link);
+  text-decoration: underline;
+}

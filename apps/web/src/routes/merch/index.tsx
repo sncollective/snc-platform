@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import type React from "react";
 import { Package } from "lucide-react";
 import * as z from "zod/mini";
@@ -7,7 +7,7 @@ import type { MerchProduct } from "@snc/shared";
 import { ComingSoon } from "../../components/coming-soon/coming-soon.js";
 import { ProductCard } from "../../components/merch/product-card.js";
 import { useCursorPagination } from "../../hooks/use-cursor-pagination.js";
-import { isFeatureEnabled } from "../../lib/config.js";
+import { isFeatureEnabled, isMinimalLaunchMode } from "../../lib/config.js";
 import successStyles from "../../styles/success-alert.module.css";
 import styles from "./merch-index.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
@@ -20,6 +20,9 @@ const MerchSearchSchema = z.object({
 });
 
 export const Route = createFileRoute("/merch/")({
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   validateSearch: MerchSearchSchema,
   head: () => ({
     meta: [

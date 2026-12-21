@@ -65,6 +65,10 @@ function PrivacyPage(): React.ReactElement {
               consent and the policy version you agreed to.
             </li>
             <li>
+              <strong>Mailing list:</strong> Your name, email address, and a timestamped record
+              of your consent and unsubscribe history when you sign up for S/NC updates.
+            </li>
+            <li>
               <strong>Studio inquiries:</strong> The contact and project details you submit
               on the Studio Client Interest Form (name, email, optional phone number,
               preferred contact method, links, project notes, and optional newsletter
@@ -96,8 +100,9 @@ function PrivacyPage(): React.ReactElement {
         <section className={styles.section}>
           <h2>Retention, choices, and deletion</h2>
           <p>
-            We keep account, follow, and studio inquiry records while your account,
-            subscription, or inquiry is active, or until you ask us to remove them. You can
+            We keep account, follow, mailing list, and studio inquiry records while your
+            account, subscription, or inquiry is active, or until you ask us to remove them.
+            You can
             unsubscribe from any email with one click (no sign-in required), adjust your
             notification settings anytime in{" "}
             <Link to="/settings/notifications">Notification Settings</Link>, or email{" "}

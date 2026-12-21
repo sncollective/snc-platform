@@ -1,4 +1,5 @@
-import type { FeatureFlag, FeatureFlags } from "@snc/shared";
+import { parseLaunchMode } from "@snc/shared";
+import type { FeatureFlag, FeatureFlags, LaunchMode } from "@snc/shared";
 
 // ── Helpers ──
 
@@ -9,6 +10,21 @@ const parseFlag = (raw: string | undefined): boolean =>
 // ── Public API ──
 
 export const DEMO_MODE: boolean = import.meta.env.VITE_DEMO_MODE === "true";
+
+// ── Launch Mode ──
+
+/**
+ * Which public surface this build serves, resolved once from `VITE_LAUNCH_MODE`.
+ *
+ * Absent or empty is `"full"`, so local development and Demo need no setting. `"minimal"`
+ * pares the public surface down to the launch footprint. Any other value throws here, at
+ * module load, so a mistyped mode stops the build instead of quietly serving the full
+ * platform from a host that was meant to serve the minimal surface.
+ */
+export const LAUNCH_MODE: LaunchMode = parseLaunchMode(import.meta.env.VITE_LAUNCH_MODE);
+
+/** Whether this build serves the minimal launch surface rather than the full platform. */
+export const isMinimalLaunchMode = (): boolean => LAUNCH_MODE === "minimal";
 
 /**
  * Resolved feature flags — absent env vars default to ON (dev behavior).

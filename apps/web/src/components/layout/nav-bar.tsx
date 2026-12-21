@@ -1,8 +1,10 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { clsx } from "clsx/lite";
 
 import { useSession, useAuthExtras } from "../../lib/auth.js";
 import type { AuthState } from "../../lib/auth.js";
 import { NAV_LINKS } from "../../config/navigation.js";
+import { isMinimalLaunchMode } from "../../lib/config.js";
 import { resolveRouteVoice } from "../../lib/route-voice/route-voice.js";
 import { NotificationBell } from "../notification-bell.js";
 import { UserMenu } from "./user-menu.js";
@@ -12,7 +14,11 @@ import styles from "./nav-bar.module.css";
 
 // ── Public API ──
 
-/** Top-level navigation header with desktop link list and user menu. */
+/** Top-level navigation header with desktop link list and user menu.
+ *
+ * In the minimal launch surface the link list stays visible at every width: the bottom tab
+ * bar that otherwise carries navigation on small screens is not rendered.
+ */
 export function NavBar({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
@@ -35,7 +41,10 @@ export function NavBar({ serverAuth }: { readonly serverAuth?: AuthState }) {
           <span className={styles.logoMark} aria-hidden="true" />
         </Link>
 
-        <ul className={styles.links} data-route={activeRouteVoice}>
+        <ul
+          className={clsx(styles.links, isMinimalLaunchMode() && styles.linksAlwaysVisible)}
+          data-route={activeRouteVoice}
+        >
           {NAV_LINKS.map((link) => (
             <NavLinkItem
               key={link.to}

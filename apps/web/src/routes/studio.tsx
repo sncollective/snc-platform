@@ -1,10 +1,10 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import type React from "react";
 
 import { STUDIO_SERVICES } from "@snc/shared";
 
 import { ComingSoon } from "../components/coming-soon/coming-soon.js";
-import { isFeatureEnabled } from "../lib/config.js";
+import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
 import { StudioHero } from "../components/studio/studio-hero.js";
 import { StudioServiceSection } from "../components/studio/studio-service-section.js";
 import { StudioEquipment } from "../components/studio/studio-equipment.js";
@@ -12,6 +12,10 @@ import { STUDIO_INQUIRY_COPY } from "../components/studio/studio-inquiry-copy.js
 import styles from "./studio.module.css";
 
 export const Route = createFileRoute("/studio")({
+  beforeLoad: () => {
+    // The inquiry form is the live Studio surface; the marketing page waits for the full platform.
+    if (isMinimalLaunchMode()) throw redirect({ to: "/studio/inquire" });
+  },
   head: () => {
     const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/+$/, "");
     const studioOgImage = `${siteUrl}/og/studio.png`;

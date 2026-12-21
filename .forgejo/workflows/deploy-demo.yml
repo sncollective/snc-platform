@@ -262,6 +262,8 @@ jobs:
           set_env_line BETTER_AUTH_URL "$BETTER_AUTH_URL"
           set_env_line VITE_SITE_URL "$BETTER_AUTH_URL"
           set_env_line VITE_DEMO_MODE "true"
+          # Demo serves the full platform, whatever production serves.
+          set_env_line VITE_LAUNCH_MODE "full"
           set_env_line GARAGE_ADMIN_TOKEN "$GARAGE_ADMIN_TOKEN"
           set_env_line GARAGE_IMGPROXY_ACCESS_KEY "$GARAGE_IMGPROXY_ACCESS_KEY"
           set_env_line GARAGE_IMGPROXY_SECRET_KEY "$GARAGE_IMGPROXY_SECRET_KEY"

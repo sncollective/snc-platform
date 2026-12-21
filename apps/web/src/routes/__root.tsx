@@ -27,7 +27,7 @@ import { UploadProvider } from "../contexts/upload-context.js";
 import { GlobalPlayer } from "../components/media/global-player.js";
 import { MiniUploadIndicator } from "../components/upload/mini-upload-indicator.js";
 import { BottomTabBar } from "../components/layout/bottom-tab-bar.js";
-import { DEMO_MODE } from "../lib/config.js";
+import { DEMO_MODE, isMinimalLaunchMode } from "../lib/config.js";
 import { fetchAuthStateServer } from "../lib/api-server.js";
 import { ToastProvider } from "../components/ui/toast.js";
 import globalCss from "../styles/global.css?url";
@@ -35,7 +35,10 @@ import sourceSansRomanUrl from "@fontsource-variable/source-sans-3/files/source-
 import styles from "./__root.module.css";
 
 const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/$/, "");
-const defaultOgImageUrl = `${siteUrl}/og/default.png`;
+// The minimal launch surface shares a card that makes no claim about the cooperative entity.
+const defaultOgImageUrl = isMinimalLaunchMode()
+  ? `${siteUrl}/og/launch.png`
+  : `${siteUrl}/og/default.png`;
 
 export const Route = createRootRoute({
   loader: async () => {
@@ -133,8 +136,15 @@ export function RootLayout(): ReactElement {
   useRouteAnnouncer();
   const { authState } = Route.useLoaderData();
 
+  // Custom properties set on this wrapper override their token defaults for the whole shell.
+  const shellVariables = {
+    ...(DEMO_MODE && { "--demo-banner-height": "32px" }),
+    // The minimal launch surface renders no bottom tab bar, so nothing reserves room for one.
+    ...(isMinimalLaunchMode() && { "--tab-bar-height": "0px" }),
+  } as CSSProperties;
+
   return (
-    <div style={DEMO_MODE ? { "--demo-banner-height": "32px" } as CSSProperties : undefined}>
+    <div style={shellVariables}>
       <DemoBanner />
       <a href="#main-content" className="skip-link">
         Skip to main content
@@ -193,7 +203,7 @@ function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
         />
       </main>
       <MiniUploadIndicator />
-      {!isTheater && <BottomTabBar />}
+      {!isTheater && !isMinimalLaunchMode() && <BottomTabBar />}
       {!isLiveLayout && !isTheater && <Footer />}
     </>
   );

@@ -97,7 +97,7 @@ describe("auth and utility page metadata", () => {
       page: "unsubscribe",
       head: () => staticHead(unsubscribeRoute)(),
       title: "Unsubscribe — S/NC",
-      description: "Confirm that you want to stop receiving every notification email from S/NC.",
+      description: "Confirm that you want to stop receiving every notification and mailing-list email from S/NC.",
     },
     {
       page: "privacy policy",

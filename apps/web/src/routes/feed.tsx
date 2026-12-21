@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import type React from "react";
 import { Inbox } from "lucide-react";
@@ -8,12 +8,16 @@ import { RouteErrorBoundary } from "../components/error/route-error-boundary.js"
 import { ContentCard } from "../components/content/content-card.js";
 import { FilterBar } from "../components/content/filter-bar.js";
 import { fetchApiServer } from "../lib/api-server.js";
+import { isMinimalLaunchMode } from "../lib/config.js";
 import { resolveContentItemVoice } from "../lib/showcase-item-voice.js";
 import { useCursorPagination } from "../hooks/use-cursor-pagination.js";
 import styles from "./feed.module.css";
 import listingStyles from "../styles/listing-page.module.css";
 
 export const Route = createFileRoute("/feed")({
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   errorComponent: RouteErrorBoundary,
   loader: async (): Promise<FeedResponse> => {
     try {

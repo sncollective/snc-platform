@@ -175,6 +175,54 @@ describe("UnsubscribePage", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it("says the opt-out covers mailing-list emails too, not only notifications", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+
+    expect(screen.getByText(/mailing-list updates/)).toBeInTheDocument();
+
+    await user.click(action());
+
+    expect(screen.getByRole("status")).toHaveTextContent(/mailing-list updates/);
+  });
+
+  const recoveryLink = (): HTMLAnchorElement =>
+    screen.getByRole("link", { name: "admin@s-nc.org" });
+
+  it("points a subscriber without an account at admin@s-nc.org when their link has expired", async () => {
+    mockFetch.mockResolvedValue(
+      jsonResponse(400, { error: { code: "VALIDATION_ERROR", message: "Invalid or expired" } }),
+    );
+    const user = userEvent.setup();
+    render(<Page />);
+
+    await user.click(action());
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("If you do not have an S/NC account, email admin@s-nc.org");
+    expect(within(alert).getByRole("link", { name: "admin@s-nc.org" })).toHaveAttribute(
+      "href",
+      "mailto:admin@s-nc.org",
+    );
+  });
+
+  it("offers the same recovery when the address carries no token", () => {
+    mockUseSearch.mockReturnValue({});
+
+    render(<Page />);
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent(/link is incomplete/i);
+    expect(recoveryLink()).toHaveAttribute("href", "mailto:admin@s-nc.org");
+  });
+
+  it("offers no recovery address while the link is still usable", () => {
+    render(<Page />);
+
+    expect(screen.queryByRole("link", { name: "admin@s-nc.org" })).toBeNull();
+    expect(screen.getByRole("alert")).toBeEmptyDOMElement();
+  });
+
   it("never writes the token into the page", async () => {
     const user = userEvent.setup();
     const { container } = render(<Page />);

@@ -21,6 +21,7 @@ vi.mock("../../../src/lib/config.js", () => ({
   DEMO_MODE: false,
   features: {},
   isFeatureEnabled: mockIsFeatureEnabled,
+  isMinimalLaunchMode: () => false,
 }));
 
 vi.mock("@tanstack/react-router", () =>

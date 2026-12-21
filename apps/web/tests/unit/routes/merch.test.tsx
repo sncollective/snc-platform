@@ -31,6 +31,7 @@ vi.mock("../../../src/lib/config.js", () => ({
   DEMO_MODE: false,
   features: {},
   isFeatureEnabled: mockIsFeatureEnabled,
+  isMinimalLaunchMode: () => false,
 }));
 
 // ── Component Under Test ──

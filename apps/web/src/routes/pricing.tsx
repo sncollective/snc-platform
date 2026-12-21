@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, redirect, useNavigate, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import type React from "react";
 import type { SubscriptionPlan } from "@snc/shared";
@@ -7,7 +7,7 @@ import { RouteErrorBoundary } from "../components/error/route-error-boundary.js"
 import { ComingSoon } from "../components/coming-soon/coming-soon.js";
 import { PlanCard } from "../components/subscription/plan-card.js";
 import { fetchApiServer } from "../lib/api-server.js";
-import { isFeatureEnabled } from "../lib/config.js";
+import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
 import { useCheckout } from "../hooks/use-checkout.js";
 import errorStyles from "../styles/error-alert.module.css";
@@ -15,6 +15,9 @@ import pageHeadingStyles from "../styles/page-heading.module.css";
 import styles from "./pricing.module.css";
 
 export const Route = createFileRoute("/pricing")({
+  beforeLoad: () => {
+    if (isMinimalLaunchMode()) throw redirect({ to: "/" });
+  },
   errorComponent: RouteErrorBoundary,
   loader: async (): Promise<SubscriptionPlan[]> => {
     if (!isFeatureEnabled("subscription")) return [];

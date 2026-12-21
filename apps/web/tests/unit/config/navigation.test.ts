@@ -21,6 +21,7 @@ describe("NAV_LINKS", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { NAV_LINKS } = await import("../../../src/config/navigation.js");
@@ -40,6 +41,7 @@ describe("NAV_LINKS", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { NAV_LINKS } = await import("../../../src/config/navigation.js");
@@ -60,6 +62,7 @@ describe("NAV_LINKS", () => {
       DEMO_MODE: false,
       features: flags,
       isFeatureEnabled: (flag: string) => flags[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { NAV_LINKS } = await import("../../../src/config/navigation.js");
@@ -97,6 +100,7 @@ describe("NAV_LINKS", () => {
       DEMO_MODE: false,
       features: flags,
       isFeatureEnabled: (flag: string) => flags[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { NAV_LINKS } = await import("../../../src/config/navigation.js");
@@ -117,6 +121,7 @@ describe("NAV_LINKS", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { NAV_LINKS } = await import("../../../src/config/navigation.js");
@@ -148,6 +153,7 @@ describe("isNavLinkActive", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { isNavLinkActive } = await import("../../../src/config/navigation.js");
@@ -161,6 +167,7 @@ describe("isNavLinkActive", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { isNavLinkActive } = await import("../../../src/config/navigation.js");
@@ -174,6 +181,7 @@ describe("isNavLinkActive", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { isNavLinkActive } = await import("../../../src/config/navigation.js");
@@ -187,6 +195,7 @@ describe("isNavLinkActive", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { isNavLinkActive } = await import("../../../src/config/navigation.js");
@@ -200,6 +209,7 @@ describe("isNavLinkActive", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { isNavLinkActive } = await import("../../../src/config/navigation.js");
@@ -213,6 +223,7 @@ describe("isNavLinkActive", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { isNavLinkActive } = await import("../../../src/config/navigation.js");
@@ -226,11 +237,67 @@ describe("isNavLinkActive", () => {
       DEMO_MODE: false,
       features: ALL_ON,
       isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => false,
     }));
 
     const { isNavLinkActive } = await import("../../../src/config/navigation.js");
 
     const link = makeLink({ to: "/feed", disabled: true });
     expect(isNavLinkActive(link, "/feed", allLinks)).toBe(false);
+  });
+});
+
+describe("NAV_LINKS on the minimal launch surface", () => {
+  const importMinimal = async () => {
+    vi.doMock("../../../src/lib/config.js", () => ({
+      DEMO_MODE: false,
+      features: ALL_ON,
+      isFeatureEnabled: (flag: string) => ALL_ON[flag as keyof FeatureFlags],
+      isMinimalLaunchMode: () => true,
+    }));
+    return import("../../../src/config/navigation.js");
+  };
+
+  it("offers only the Studio inquiry and Emissions, both enabled", async () => {
+    const { NAV_LINKS } = await importMinimal();
+
+    expect(NAV_LINKS).toEqual([
+      expect.objectContaining({ to: "/studio/inquire", label: "Studio Inquiry", disabled: false }),
+      expect.objectContaining({ to: "/emissions", label: "Emissions", disabled: false }),
+    ]);
+  });
+
+  it("drops every link whose route the minimal surface redirects home", async () => {
+    const { NAV_LINKS } = await importMinimal();
+
+    for (const label of ["Feed", "Creators", "Live", "Studio", "Merch", "About"]) {
+      expect(NAV_LINKS.map((l) => l.label)).not.toContain(label);
+    }
+  });
+
+  it("carries no feature flag, so no flag can disable a minimal link", async () => {
+    const { NAV_LINKS } = await importMinimal();
+
+    expect(NAV_LINKS.every((l) => l.feature === undefined)).toBe(true);
+  });
+
+  it("marks Studio Inquiry active on the inquiry form and on the Emissions page", async () => {
+    const { NAV_LINKS, isNavLinkActive } = await importMinimal();
+    const inquiry = NAV_LINKS.find((l) => l.label === "Studio Inquiry");
+    const emissions = NAV_LINKS.find((l) => l.label === "Emissions");
+
+    expect(inquiry).toBeDefined();
+    expect(emissions).toBeDefined();
+    expect(isNavLinkActive(inquiry!, "/studio/inquire", NAV_LINKS)).toBe(true);
+    expect(isNavLinkActive(emissions!, "/emissions", NAV_LINKS)).toBe(true);
+    expect(isNavLinkActive(inquiry!, "/", NAV_LINKS)).toBe(false);
+  });
+
+  it("does not light Studio Inquiry on the separate inquiries inbox route", async () => {
+    const { NAV_LINKS, isNavLinkActive } = await importMinimal();
+    const inquiry = NAV_LINKS.find((l) => l.label === "Studio Inquiry");
+
+    // `/studio/inquiries` shares the `/studio/inquire` prefix but is not beneath it.
+    expect(isNavLinkActive(inquiry!, "/studio/inquiries", NAV_LINKS)).toBe(false);
   });
 });

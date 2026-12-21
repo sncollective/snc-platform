@@ -13,10 +13,12 @@ import type {
 
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { fetchApiServer } from "../lib/api-server.js";
-import { isFeatureEnabled } from "../lib/config.js";
+import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
 import { ssrLogger } from "../lib/logger.js";
 import { apiMutate } from "../lib/fetch-utils.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
+import { LaunchLanding } from "../components/landing/launch-landing.js";
+import { LAUNCH_LANDING_COPY } from "../components/landing/launch-landing-copy.js";
 import { HeroSection } from "../components/landing/hero-section.js";
 import { WhatsOn } from "../components/landing/whats-on.js";
 import { RecentContent } from "../components/landing/recent-content.js";
@@ -32,9 +34,61 @@ export interface LandingData {
   upcomingEvents: UpcomingEventsResponse["items"];
 }
 
+// ── Private Constants ──
+
+const TITLE = "S/NC - Signal to Noise Collective";
+
+/** The full platform's search and share description. */
+const FULL_DESCRIPTION =
+  "A platform cooperative offering media services to connect content creators with fans.";
+
+const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/$/, "");
+const launchOgImageUrl = `${siteUrl}/og/launch.png`;
+
+/** What the loader returns when the launch landing has nothing to fetch for. */
+const EMPTY_LANDING_DATA: LandingData = {
+  creators: [],
+  recentContent: [],
+  plans: [],
+  channels: { channels: [], defaultChannelId: null },
+  upcomingEvents: [],
+};
+
+/** The minimal launch landing's metadata: no claim about a cooperative legal entity. */
+const launchHead = () => ({
+  meta: [
+    { title: TITLE },
+    { name: "description", content: LAUNCH_LANDING_COPY.page.description },
+    { property: "og:title", content: TITLE },
+    { property: "og:description", content: LAUNCH_LANDING_COPY.page.description },
+    { property: "og:type", content: "website" },
+    { property: "og:url", content: `${siteUrl}/` },
+    { property: "og:image", content: launchOgImageUrl },
+    { name: "twitter:card", content: "summary_large_image" },
+    { name: "twitter:title", content: TITLE },
+    { name: "twitter:description", content: LAUNCH_LANDING_COPY.page.description },
+    { name: "twitter:image", content: launchOgImageUrl },
+  ],
+  links: [{ rel: "canonical", href: "https://s-nc.org/" }],
+});
+
+const fullHead = () => ({
+  meta: [
+    { title: TITLE },
+    { name: "description", content: FULL_DESCRIPTION },
+    { property: "og:title", content: TITLE },
+    { property: "og:description", content: FULL_DESCRIPTION },
+    { property: "og:type", content: "website" },
+  ],
+  links: [{ rel: "canonical", href: "https://s-nc.org/" }],
+});
+
 export const Route = createFileRoute("/")({
   errorComponent: RouteErrorBoundary,
   loader: async (): Promise<LandingData> => {
+    // The launch landing renders none of the full platform's sections, so it fetches none of their data.
+    if (isMinimalLaunchMode()) return EMPTY_LANDING_DATA;
+
     const [creators, recentContent, plans, channels, upcomingEvents] = await Promise.all([
       (
         fetchApiServer({
@@ -84,20 +138,18 @@ export const Route = createFileRoute("/")({
     ]);
     return { creators, recentContent, plans, channels, upcomingEvents };
   },
-  head: () => ({
-    meta: [
-      { title: "S/NC - Signal to Noise Collective" },
-      { name: "description", content: "A platform cooperative offering media services to connect content creators with fans." },
-      { property: "og:title", content: "S/NC - Signal to Noise Collective" },
-      { property: "og:description", content: "A platform cooperative offering media services to connect content creators with fans." },
-      { property: "og:type", content: "website" },
-    ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/" }],
-  }),
+  head: () => (isMinimalLaunchMode() ? launchHead() : fullHead()),
   component: LandingPage,
 });
 
+// ── Components ──
+
+/** The launch mode is fixed at build time, so this page is one of two landings. */
 function LandingPage(): React.ReactElement {
+  return isMinimalLaunchMode() ? <LaunchLanding /> : <FullLandingPage />;
+}
+
+function FullLandingPage(): React.ReactElement {
   const data = Route.useLoaderData();
   const navigate = useNavigate();
   const { isAuthenticated } = usePlatformAuth();

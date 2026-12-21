@@ -1,20 +1,41 @@
+import { clsx } from "clsx/lite";
+
+import { isMinimalLaunchMode } from "../../lib/config.js";
+
 import styles from "./footer.module.css";
 
 // ── Public API ──
 
+/**
+ * Site footer: tagline, standing-page links and the license lines. The minimal launch surface
+ * links Emissions and Privacy only (it has no About page) and keeps no clearance for the
+ * bottom tab bar, because that bar is not rendered there.
+ */
 export function Footer() {
+  const isMinimal = isMinimalLaunchMode();
+
   return (
-    <footer className={styles.footer}>
+    <footer className={clsx(styles.footer, isMinimal && styles.footerMinimal)}>
       <hr className={styles.divider} />
       <div className={styles.content}>
         <span className={styles.tagline}>S/NC - Signal to Noise Collective</span>
       </div>
       <div className={styles.links}>
-        <a href="/about">About</a>
-        {" · "}
-        <a href="/emissions">Emissions</a>
-        {" · "}
-        <a href="/privacy">Privacy</a>
+        {isMinimal ? (
+          <>
+            <a href="/emissions">Emissions</a>
+            {" · "}
+            <a href="/privacy">Privacy</a>
+          </>
+        ) : (
+          <>
+            <a href="/about">About</a>
+            {" · "}
+            <a href="/emissions">Emissions</a>
+            {" · "}
+            <a href="/privacy">Privacy</a>
+          </>
+        )}
       </div>
       <div className={styles.copyright}>
         &copy; 2026{" · "}
