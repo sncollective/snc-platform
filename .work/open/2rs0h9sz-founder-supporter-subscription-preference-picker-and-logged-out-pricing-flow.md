@@ -2,10 +2,10 @@
 id: "2rs0h9sz-founder-supporter-subscription-preference-picker-and-logged-out-pricing-flow"
 title: "Founder supporter subscription, preference picker, and logged-out pricing flow"
 created: "2026-12-21T22:49:59Z"
-updated: "2026-12-21T23:09:59Z"
+updated: "2026-12-21T23:13:17Z"
 tags: ["design-review","security","integration"]
 surfaces: ["schema","api","ui","e2e","docs"]
-stage: "designing"
+stage: "implementing"
 release: "0.5.0"
 kind: "feature"
 domain: ["community","identity"]
