@@ -115,8 +115,8 @@ describe("BottomTabBar", () => {
     expect(moreTab).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("More tab becomes active on overflow paths like /studio, /merch, /emissions", () => {
-    for (const path of ["/studio", "/merch", "/emissions"]) {
+  it("More tab becomes active on overflow and linked policy paths", () => {
+    for (const path of ["/studio", "/merch", "/about", "/emissions", "/privacy"]) {
       mockUseRouterState.mockReturnValue({ location: { pathname: path } });
       const { unmount } = render(<BottomTabBar />);
 

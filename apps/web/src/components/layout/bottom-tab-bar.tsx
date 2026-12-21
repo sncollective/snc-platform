@@ -24,9 +24,9 @@ const TAB_ITEMS: readonly TabItem[] = [
   { to: "/creators", label: "Creators", icon: Users },
 ];
 
-/** Paths covered by the overflow sheet — used to highlight the More tab as
- *  active when the current route is Studio / Merch / Emissions. */
-const OVERFLOW_PATHS = ["/studio", "/merch", "/emissions"] as const;
+/** Paths covered by the overflow sheet and linked policy pages — used to
+ *  highlight the More tab as active when viewing Studio / Merch / About / Emissions / Privacy. */
+const OVERFLOW_PATHS = ["/studio", "/merch", "/about", "/emissions", "/privacy"] as const;
 
 // ── Public API ──
 

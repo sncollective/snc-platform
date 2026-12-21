@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type React from "react";
-import { Mic, ShoppingBag, Leaf } from "lucide-react";
+import { Mic, ShoppingBag, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import {
@@ -29,14 +29,14 @@ interface OverflowItem {
 const OVERFLOW_ITEMS: readonly OverflowItem[] = [
   { to: "/studio", label: "Studio", icon: Mic },
   { to: "/merch", label: "Merch", icon: ShoppingBag },
-  { to: "/emissions", label: "Emissions", icon: Leaf },
+  { to: "/about", label: "About", icon: Info },
 ];
 
 // ── Public API ──
 
 /**
  * Bottom-anchored navigation sheet for mobile overflow routes (Studio, Merch,
- * Emissions). Opened from the "More" tab in the bottom tab bar. Selecting a
+ * About). Opened from the "More" tab in the bottom tab bar. Selecting a
  * link closes the sheet and navigates. Desktop-hidden via the bottom tab bar's
  * own `display: none` at ≥768px; the sheet never mounts on desktop because
  * its trigger isn't visible there.

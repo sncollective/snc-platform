@@ -20,15 +20,15 @@ describe("NavOverflowSheet", () => {
 
     expect(screen.queryByRole("link", { name: /Studio/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Merch/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Emissions/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /About/i })).not.toBeInTheDocument();
   });
 
-  it("renders Studio, Merch, Emissions links when open", () => {
+  it("renders Studio, Merch, About links when open", () => {
     render(<NavOverflowSheet open={true} onOpenChange={vi.fn()} />);
 
     expect(screen.getByRole("link", { name: /Studio/i })).toHaveAttribute("href", "/studio");
     expect(screen.getByRole("link", { name: /Merch/i })).toHaveAttribute("href", "/merch");
-    expect(screen.getByRole("link", { name: /Emissions/i })).toHaveAttribute("href", "/emissions");
+    expect(screen.getByRole("link", { name: /About/i })).toHaveAttribute("href", "/about");
   });
 
   it("has an accessible title for screen readers", () => {

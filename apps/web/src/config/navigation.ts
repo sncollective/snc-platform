@@ -1,6 +1,6 @@
 import type { FeatureFlag, Role } from "@snc/shared";
 
-import { Rss, Users, Radio, Mic, ShoppingBag, Leaf } from "lucide-react";
+import { Rss, Users, Radio, Mic, ShoppingBag, Info } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { isFeatureEnabled } from "../lib/config.js";
@@ -25,7 +25,7 @@ const ALL_NAV_LINKS: readonly Omit<NavLink, "disabled">[] = [
   { to: "/live", label: "Live", icon: Radio },
   { to: "/studio", label: "Studio", icon: Mic }, // client inquiry intake is live; Phase 2 self-serve booking stays gated on /studio
   { to: "/merch", label: "Merch", feature: "merch", icon: ShoppingBag },
-  { to: "/emissions", label: "Emissions", icon: Leaf }, // standing-copy page: always on (ledger rebuild tracked separately)
+  { to: "/about", label: "About", icon: Info }, // standing-copy page linking out to /emissions and /privacy
 ];
 
 // ── Public API ──

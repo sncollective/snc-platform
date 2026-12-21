@@ -31,7 +31,7 @@ describe("NAV_LINKS", () => {
     expect(labels).toContain("Live");
     expect(labels).toContain("Studio");
     expect(labels).toContain("Merch");
-    expect(labels).toContain("Emissions");
+    expect(labels).toContain("About");
     expect(labels).not.toContain("Pricing");
   });
 
@@ -69,18 +69,18 @@ describe("NAV_LINKS", () => {
     expect(labels).toContain("Creators");
     expect(labels).toContain("Merch");
     expect(labels).toContain("Studio");
-    expect(labels).toContain("Emissions");
+    expect(labels).toContain("About");
 
     const merchLink = NAV_LINKS.find((l) => l.label === "Merch");
     const studioLink = NAV_LINKS.find((l) => l.label === "Studio");
-    const emissionsLink = NAV_LINKS.find((l) => l.label === "Emissions");
+    const aboutLink = NAV_LINKS.find((l) => l.label === "About");
     const feedLink = NAV_LINKS.find((l) => l.label === "Feed");
 
     expect(merchLink?.disabled).toBe(true);
     // Studio inquiry intake is live even when Phase 2 self-serve booking is off.
     expect(studioLink?.disabled).toBe(false);
-    // Emissions is a standing-copy page now — always enabled regardless of the flag.
-    expect(emissionsLink?.disabled).toBe(false);
+    // About is an always-on standing-copy page linking out to /emissions and /privacy.
+    expect(aboutLink?.disabled).toBe(false);
     expect(feedLink?.disabled).toBe(false);
   });
 

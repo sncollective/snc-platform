@@ -26,11 +26,18 @@
   font-weight: var(--font-weight-medium);
 }
 
-.copyright {
+.links {
   text-align: center;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   margin-top: var(--space-sm);
+}
+
+.copyright {
+  text-align: center;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  margin-top: var(--space-xs);
 }
 
 .srOnly {

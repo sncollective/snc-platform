@@ -31,4 +31,11 @@ test.describe("Feature gates", () => {
       page.getByRole("heading", { name: "Emissions", exact: true }),
     ).toBeVisible();
   });
+
+  test("/about renders its standing cooperative page", async ({ page }) => {
+    await page.goto("/about");
+    await expect(
+      page.getByRole("heading", { name: "What is S/NC?", exact: true }),
+    ).toBeVisible();
+  });
 });

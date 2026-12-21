@@ -36,6 +36,9 @@ const { route: unsubscribeRoute } = extractRoute(
 const { route: privacyRoute } = extractRoute(
   () => import("../../../src/routes/privacy.js"),
 );
+const { route: aboutRoute } = extractRoute(
+  () => import("../../../src/routes/about.js"),
+);
 
 // ── Types ──
 
@@ -102,6 +105,13 @@ describe("auth and utility page metadata", () => {
       title: "Privacy Policy - S/NC",
       description:
         "How Signal to Noise Collective collects, uses, and protects your personal information.",
+    },
+    {
+      page: "about",
+      head: () => staticHead(aboutRoute)(),
+      title: "About - S/NC",
+      description:
+        "Philosophy, cooperative structure, and the people behind Signal to Noise Collective.",
     },
   ])(
     "$page page carries its own title, description and Open Graph tags",

@@ -22,10 +22,11 @@ describe("Footer", () => {
     );
   });
 
-  it("renders Privacy link", () => {
+  it("renders About, Emissions, and Privacy links", () => {
     render(<Footer />);
-    const link = screen.getByRole("link", { name: "Privacy" });
-    expect(link).toHaveAttribute("href", "/privacy");
+    expect(screen.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
+    expect(screen.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
   });
 
   it("renders copyright year", () => {
