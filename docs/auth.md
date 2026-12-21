@@ -83,12 +83,14 @@ Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message
 | `/api/streaming/callbacks/*` (SRS) | 30 | `1_000` under `TEST_CONTROL_PROFILE=e2e`. |
 | `GET /api/sse` | 30 | Per subscription request; a reconnect counts again. |
 | `POST /api/studio/inquiries` | 5 | Public inquiry form. |
+| `POST /api/mailing-list/subscribe` | 5 | Public double-opt-in signup; each accepted submission may send a confirmation email. |
+| `POST /api/mailing-list/confirm` | 20 | Public confirmation; each attempt verifies a signed token. |
 | Press PDF renders (`one-pager.pdf`, `one-sheet.pdf`, release `one-sheet.pdf` and `epk.pdf` under `/api/creators/:creatorId/press/`) | 6 | Chromium PDF rendering is expensive. |
 
 The profile-aware caps resolve through `getAuthStrictRateLimitMax()` and `getScopedRateLimitMax()` in `apps/api/src/middleware/rate-limit.ts`:
 
 - `AUTH_RATE_LIMIT_PROFILE=strict` (default) applies the limits in the table.
-- `AUTH_RATE_LIMIT_PROFILE=e2e` raises the strict auth bucket and the OAuth start/callback, upload, chat, and invite-mutation caps to `1_000` per minute. It is set only for the PM2 development API (`ecosystem.config.cjs`) and the CI Playwright web server so browser/setup traffic is never throttled.
+- `AUTH_RATE_LIMIT_PROFILE=e2e` raises the strict auth bucket and the OAuth start/callback, upload, chat, invite-mutation and mailing-list caps to `1_000` per minute. It is set only for the PM2 development API (`ecosystem.config.cjs`) and the CI Playwright web server so browser/setup traffic is never throttled.
 - `NODE_ENV=production` together with `AUTH_RATE_LIMIT_PROFILE=e2e` is a startup configuration error: `apps/api/src/config.ts` refuses to load, so "production stays strict" is enforced rather than merely a deployment convention. The general auth and join-page limits are fixed values and are not relaxed by any profile.
 
 Two scoping decisions are deliberate:

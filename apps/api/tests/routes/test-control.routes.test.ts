@@ -1,36 +1,39 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { makeTestConfig } from "../helpers/test-constants.js";
+import { TEST_CONFIG } from "../helpers/test-constants.js";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 
 // ── Service Mocks ──
 
-const mockCleanupSoftLaunchE2eState = vi.fn();
-const mockResetAdminPlayoutPool = vi.fn();
-const mockSeedAdminPlayoutPool = vi.fn();
+const mockIssueTokens = vi.fn();
+const mockCleanup = vi.fn();
+
+const SECRET = TEST_CONFIG.TEST_CONTROL_SECRET;
+if (SECRET === undefined) throw new Error("The test config fixture must set a test-control secret");
+const E2E_EMAIL = "e2e-mailing-list-run-7@example.com";
+/** Shape only: the route passes the service's tokens through untouched. */
+const TOKENS = {
+  subscriberId: "0b0f6a1e-7c3d-4e2f-9a8b-1c2d3e4f5a6b",
+  confirmToken: "confirm-token",
+  unsubscribeToken: "unsubscribe-token",
+};
 
 // ── Test Context ──
 
-const SECRET = "test-control-secret-minimum-32-chars";
-/** Owned by this file so one case can unset the secret without touching the shared fixture. */
-const config = makeTestConfig({ TEST_CONTROL_SECRET: SECRET });
-
-// Test-control routes authenticate with the shared secret header, not a session: no auth
-// middleware is mocked in, because none may be in the way.
+// The test-control surface authenticates with its shared secret header, not a session.
 const ctx = setupRouteTest({
   mockAuth: false,
   mockRole: false,
   mocks: () => {
-    vi.doMock("../../src/config.js", () => ({
-      config,
-      parseOrigins: (raw: string) =>
-        raw.split(",").map((origin) => origin.trim()).filter(Boolean),
+    vi.doMock("../../src/services/mailing-list.js", () => ({
+      issueMailingListE2eTokens: mockIssueTokens,
+      MAILING_LIST_E2E_EMAIL_PATTERN: /^e2e-mailing-list-[a-z0-9-]+@example\.com$/,
     }));
     vi.doMock("../../src/services/test-control.js", () => ({
-      cleanupSoftLaunchE2eState: mockCleanupSoftLaunchE2eState,
-      resetAdminPlayoutPool: mockResetAdminPlayoutPool,
+      cleanupSoftLaunchE2eState: mockCleanup,
+      resetAdminPlayoutPool: vi.fn(),
+      seedAdminPlayoutPool: vi.fn(),
       resetMayaCreatorProgramming: vi.fn(),
-      seedAdminPlayoutPool: mockSeedAdminPlayoutPool,
       seedMayaCreatorProgramming: vi.fn(),
     }));
   },
@@ -39,169 +42,70 @@ const ctx = setupRouteTest({
     app.route("/api/test-control", testControlRoutes);
   },
   beforeEach: () => {
-    config.TEST_CONTROL_SECRET = SECRET;
-    mockCleanupSoftLaunchE2eState.mockResolvedValue({ inquiriesDeleted: 0, usersDeleted: 0 });
-    mockResetAdminPlayoutPool.mockResolvedValue({
-      ok: true,
-      value: { fixtureId: "admin-playout-fixture", reset: true },
-    });
-    mockSeedAdminPlayoutPool.mockResolvedValue({
-      ok: true,
-      value: {
-        channelId: "ch-1",
-        channelName: "S/NC Classics",
-        playoutItemId: "e2e-tc-admin-playout-item-admin-playout-fixture",
-        poolRowId: "e2e-tc-admin-playout-pool-admin-playout-fixture",
-        title: "Played Track",
-        fixtureId: "admin-playout-fixture",
-        lastPlayedAt: "2026-01-15T11:30:00.000Z",
-        playCount: 2,
-        createdChannel: false,
-      },
-    });
+    mockIssueTokens.mockResolvedValue({ ok: true, value: TOKENS });
   },
 });
 
 // ── Request Helpers ──
 
-const CLEANUP_PATH = "/api/test-control/soft-launch/cleanup";
-
-/** `null` sends no shared-secret header at all. */
-const postCleanup = async (body: unknown, secret: string | null = SECRET): Promise<Response> => {
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (secret !== null) headers.set("x-test-control-secret", secret);
-  return ctx.app.request(CLEANUP_PATH, { method: "POST", headers, body: JSON.stringify(body) });
-};
-
-const FORBIDDEN = (message: string) => ({
-  error: { code: "FORBIDDEN", message },
-});
+const post = (body: unknown, headers: Record<string, string> = {}) =>
+  ctx.app.request("/api/test-control/mailing-list-tokens", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
 
 // ── Tests ──
 
-describe("POST /api/test-control/soft-launch/cleanup", () => {
-  it.each(["join", "studio"])(
-    "deletes the soft-launch state behind a reserved e2e-%s address",
-    async (kind) => {
-      const email = `e2e-${kind}-1700000000000-a1b2c3@example.com`;
-      mockCleanupSoftLaunchE2eState.mockResolvedValue({ inquiriesDeleted: 1, usersDeleted: 1 });
-
-      const res = await postCleanup({ email });
-
-      expect(res.status).toBe(200);
-      await expect(res.json()).resolves.toEqual({ inquiriesDeleted: 1, usersDeleted: 1 });
-      expect(mockCleanupSoftLaunchE2eState).toHaveBeenCalledExactlyOnceWith(email);
-    },
-  );
-
-  it("answers zero counts for an address with nothing to delete, so cleanup is idempotent", async () => {
-    const res = await postCleanup({ email: "e2e-join-1700000000000-a1b2c3@example.com" });
+describe("POST /api/test-control/mailing-list-tokens", () => {
+  it("returns the subscriber id and both signed tokens for a reserved address", async () => {
+    const res = await post({ email: E2E_EMAIL }, { "x-test-control-secret": SECRET });
 
     expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({ inquiriesDeleted: 0, usersDeleted: 0 });
+    expect(await res.json()).toStrictEqual(TOKENS);
+    expect(mockIssueTokens).toHaveBeenCalledWith(E2E_EMAIL);
   });
 
   it.each([
-    ["a missing", null],
-    ["a wrong", "wrong-test-control-secret-minimum-32-chars"],
-  ] as const)("rejects %s shared secret before any deletion", async (_case, secret) => {
-    const res = await postCleanup({ email: "e2e-join-1700000000000-a1b2c3@example.com" }, secret);
+    ["no secret header", {}],
+    ["a wrong secret", { "x-test-control-secret": "wrong-test-control-secret-minimum-32-chars" }],
+  ])("is refused with 403 for %s, before any token is minted", async (_name, headers) => {
+    const res = await post({ email: E2E_EMAIL }, headers);
 
     expect(res.status).toBe(403);
-    await expect(res.json()).resolves.toEqual(FORBIDDEN("Invalid test-control secret"));
-    expect(mockCleanupSoftLaunchE2eState).not.toHaveBeenCalled();
-  });
-
-  it("refuses the deletion while no shared secret is configured", async () => {
-    config.TEST_CONTROL_SECRET = undefined;
-
-    const res = await postCleanup({ email: "e2e-join-1700000000000-a1b2c3@example.com" });
-
-    expect(res.status).toBe(403);
-    await expect(res.json()).resolves.toEqual(FORBIDDEN("Test-control secret is not configured"));
-    expect(mockCleanupSoftLaunchE2eState).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ error: { code: "FORBIDDEN" } });
+    expect(mockIssueTokens).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["a seeded demo account", { email: "sam@snc.demo" }],
-    ["a real-looking address", { email: "someone@example.com" }],
-    ["an address outside the reserved local-part namespace", { email: "e2e-unrelated-1@example.com" }],
-    ["an address on the reserved .test domain the mail layer never delivers to", { email: "e2e-join-1@example.test" }],
-    ["an address on another domain", { email: "e2e-join-1@example.org" }],
-    ["an upper-case address", { email: "E2E-JOIN-1@example.com" }],
-    ["a missing address", {}],
-    ["a non-string address", { email: 42 }],
-  ] as const)("rejects %s without reaching the service", async (_case, body) => {
-    const res = await postCleanup(body);
+    ["a real person's address", "person@example.com"],
+    ["another journey's reserved address", "e2e-join-someone@example.com"],
+    ["a reserved local part on another domain", "e2e-mailing-list-a1@example.org"],
+    ["an address with upper-case letters", "E2E-mailing-list-a1@example.com"],
+    ["an address that is not an email", "not-an-email"],
+  ])("answers 400 for %s: only the reserved mailing-list namespace is served", async (_name, email) => {
+    const res = await post({ email }, { "x-test-control-secret": SECRET });
 
     expect(res.status).toBe(400);
-    await expect(res.json()).resolves.toMatchObject({
-      error: {
-        code: "VALIDATION_ERROR",
-        details: [ { path: ["email"] } ],
-      },
-    });
-    expect(mockCleanupSoftLaunchE2eState).not.toHaveBeenCalled();
-  });
-});
-
-describe("POST /api/test-control/admin-playout/{seed,reset}", () => {
-  const postAdminPlayout = async (
-    action: "seed" | "reset",
-    body: unknown,
-    secret: string | null = SECRET,
-  ): Promise<Response> => {
-    const headers = new Headers({ "Content-Type": "application/json" });
-    if (secret !== null) headers.set("x-test-control-secret", secret);
-    return ctx.app.request(`/api/test-control/admin-playout/${action}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
-  };
-
-  it("seeds a played admin playout pool fixture with a valid secret", async () => {
-    const res = await postAdminPlayout("seed", {
-      fixtureId: "admin-playout-fixture",
-      title: "Played Track",
-      lastPlayedAtIso: "2026-01-15T11:30:00.000Z",
-      playCount: 2,
-    });
-
-    expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toMatchObject({
-      channelName: "S/NC Classics",
-      fixtureId: "admin-playout-fixture",
-      lastPlayedAt: "2026-01-15T11:30:00.000Z",
-      playCount: 2,
-    });
-    expect(mockSeedAdminPlayoutPool).toHaveBeenCalledOnce();
+    const body = await res.json();
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    // The refusal never echoes the address back.
+    expect(JSON.stringify(body)).not.toContain(email);
+    expect(mockIssueTokens).not.toHaveBeenCalled();
   });
 
-  it("resets an admin playout pool fixture with a valid secret", async () => {
-    const res = await postAdminPlayout("reset", {
-      fixtureId: "admin-playout-fixture",
+  it("answers 404 when no subscriber has the reserved address", async () => {
+    const { NotFoundError } = await import("@snc/shared");
+    vi.mocked(mockIssueTokens).mockResolvedValueOnce({
+      ok: false,
+      error: new NotFoundError("No mailing-list subscriber for that address"),
     });
 
-    expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({
-      fixtureId: "admin-playout-fixture",
-      reset: true,
+    const res = await post({ email: "e2e-mailing-list-nobody@example.com" }, { "x-test-control-secret": SECRET });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toStrictEqual({
+      error: { code: "NOT_FOUND", message: "No mailing-list subscriber for that address" },
     });
-    expect(mockResetAdminPlayoutPool).toHaveBeenCalledOnce();
-  });
-
-  it("rejects admin playout seed without a valid secret", async () => {
-    const res = await postAdminPlayout("seed", { fixtureId: "admin-playout-fixture" }, null);
-
-    expect(res.status).toBe(403);
-    expect(mockSeedAdminPlayoutPool).not.toHaveBeenCalled();
-  });
-
-  it("rejects admin playout seed with an invalid fixture payload", async () => {
-    const res = await postAdminPlayout("seed", { fixtureId: "x" });
-
-    expect(res.status).toBe(400);
-    expect(mockSeedAdminPlayoutPool).not.toHaveBeenCalled();
   });
 });

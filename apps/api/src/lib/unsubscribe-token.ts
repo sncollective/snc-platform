@@ -16,15 +16,19 @@ import type { Result } from "@snc/shared";
 export const UNSUBSCRIBE_TOKEN_TTL_MS = EMAIL_UNSUBSCRIBE_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1_000;
 
 /**
- * HKDF salt and info of the signing key. Domain-separated from the simulcast and Bandsintown
- * derivations on purpose, so one shared secret never yields the same key for two domains.
+ * HKDF salt and info of the signing key. Domain-separated from the simulcast, Bandsintown and
+ * mailing-list-confirm derivations on purpose, so one shared secret never yields the same key
+ * for two domains.
  */
 export const UNSUBSCRIBE_TOKEN_HKDF_SALT = "snc:email-unsubscribe:salt:v1";
 export const UNSUBSCRIBE_TOKEN_HKDF_INFO = "snc:email-unsubscribe:v1";
 
-const TOKEN_VERSION = 1;
+/** Version of the token that names an account by user id. */
+const USER_TOKEN_VERSION = 1;
+/** Version of the token that names a mailing-list subscriber by subscriber id. */
+const MAILING_LIST_TOKEN_VERSION = 2;
 const KEY_BYTES = 32;
-const MAX_USER_ID_LENGTH = 128;
+const MAX_ID_LENGTH = 128;
 const MAX_TOKEN_LENGTH = 2048;
 /** `<payload>.<signature>`, both unpadded base64url; a 32-byte HMAC-SHA256 signature is 43 characters. */
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{43}$/;
@@ -53,22 +57,55 @@ export class InvalidUnsubscribeTokenError extends ValidationError {
   }
 }
 
-export interface VerifiedUnsubscribeToken {
-  readonly userId: string;
-  /** Epoch milliseconds. The token is refused from this instant on. */
-  readonly expiresAt: number;
-}
+/**
+ * What a verified token names. Both kinds opt out of every email for the address, and the
+ * service applies the opt-out to both the account and the mailing list, so the kind decides
+ * only which row supplies the address.
+ */
+export type VerifiedUnsubscribeToken =
+  | {
+      readonly kind: "user";
+      readonly userId: string;
+      /** Epoch milliseconds. The token is refused from this instant on. */
+      readonly expiresAt: number;
+    }
+  | {
+      readonly kind: "mailing_list";
+      readonly subscriberId: string;
+      /** Epoch milliseconds. The token is refused from this instant on. */
+      readonly expiresAt: number;
+    };
 
 // ── Private Helpers ──
 
-const ClaimsSchema = z
+const TokenTimes = {
+  iat: z.number().int().nonnegative(),
+  exp: z.number().int().nonnegative(),
+} as const;
+
+/**
+ * The claims of each version, both strict. The two versions share one signing key; what keeps
+ * a token of one version from being honored as the other is that the signed claims name the
+ * version, and each version's shape admits nothing of the other's.
+ */
+const UserClaimsSchema = z
+  .object({ v: z.literal(USER_TOKEN_VERSION), uid: z.string().min(1).max(MAX_ID_LENGTH), ...TokenTimes })
+  .strict();
+
+const MailingListClaimsSchema = z
   .object({
-    v: z.literal(TOKEN_VERSION),
-    uid: z.string().min(1).max(MAX_USER_ID_LENGTH),
-    iat: z.number().int().nonnegative(),
-    exp: z.number().int().nonnegative(),
+    v: z.literal(MAILING_LIST_TOKEN_VERSION),
+    kind: z.literal("mailing_list"),
+    sid: z.string().min(1).max(MAX_ID_LENGTH),
+    ...TokenTimes,
   })
   .strict();
+
+const assertId = (id: string, label: string): void => {
+  if (id.length === 0 || id.length > MAX_ID_LENGTH) {
+    throw new ValidationError(`${label} must be between 1 and ${MAX_ID_LENGTH} characters`);
+  }
+};
 
 const deriveSigningKey = (source: UnsubscribeTokenKeySource): Buffer =>
   Buffer.from(
@@ -85,6 +122,12 @@ const deriveSigningKey = (source: UnsubscribeTokenKeySource): Buffer =>
 const signPayloadSegment = (payloadSegment: string, key: Buffer): string =>
   createHmac("sha256", key).update(payloadSegment, "ascii").digest("base64url");
 
+/** `<payload>.<signature>` for a claims object, signed under this module's key. */
+const seal = (claims: Record<string, unknown>, source: UnsubscribeTokenKeySource): string => {
+  const payloadSegment = Buffer.from(JSON.stringify(claims), "utf8").toString("base64url");
+  return `${payloadSegment}.${signPayloadSegment(payloadSegment, deriveSigningKey(source))}`;
+};
+
 /** Decode the signed claims, or `null` when they are not readable JSON. */
 const decodeClaims = (payloadSegment: string): unknown => {
   try {
@@ -92,6 +135,25 @@ const decodeClaims = (payloadSegment: string): unknown => {
   } catch {
     return null;
   }
+};
+
+/** The `v` a decoded payload declares, or `undefined` when it declares none. */
+const declaredVersion = (claims: unknown): unknown =>
+  typeof claims === "object" && claims !== null && "v" in claims
+    ? (claims as { v: unknown }).v
+    : undefined;
+
+/** Apply the expiry check shared by both versions, or build the verified value. */
+const finish = (
+  expSeconds: number,
+  nowMs: number,
+  verified: (expiresAt: number) => VerifiedUnsubscribeToken,
+): Result<VerifiedUnsubscribeToken, InvalidUnsubscribeTokenError> => {
+  const expiresAt = expSeconds * 1000;
+  if (nowMs >= expiresAt) {
+    return err(new InvalidUnsubscribeTokenError("expired"));
+  }
+  return ok(verified(expiresAt));
 };
 
 // ── Public API ──
@@ -111,7 +173,9 @@ export const isUnsubscribeToken = (value: string): boolean =>
  * Sign a user's unsubscribe token: `<base64url(payload)>.<base64url(signature)>`, where the
  * payload is `{ v, uid, iat, exp }` with `iat`/`exp` in Unix seconds and `exp = iat + 90 days`.
  * The token holds the user id only, never an email address. Deterministic for a given user and
- * instant: the same user signed in the same second gets the same token.
+ * instant: the same user signed in the same second gets the same token. The wire format is
+ * unchanged from before mailing-list tokens existed, so links already in recipients' inboxes
+ * keep verifying.
  *
  * @param nowMs - Injected clock; defaults to `Date.now()`.
  * @throws {ValidationError} When `userId` is empty or longer than 128 characters.
@@ -121,35 +185,57 @@ export const signUnsubscribeToken = (
   source: UnsubscribeTokenKeySource,
   nowMs: number = Date.now(),
 ): string => {
-  if (userId.length === 0 || userId.length > MAX_USER_ID_LENGTH) {
-    throw new ValidationError(`User id must be between 1 and ${MAX_USER_ID_LENGTH} characters`);
-  }
-
-  const payloadSegment = Buffer.from(
-    JSON.stringify({
-      v: TOKEN_VERSION,
+  assertId(userId, "User id");
+  return seal(
+    {
+      v: USER_TOKEN_VERSION,
       uid: userId,
       iat: Math.floor(nowMs / 1000),
       exp: Math.floor((nowMs + UNSUBSCRIBE_TOKEN_TTL_MS) / 1000),
-    }),
-    "utf8",
-  ).toString("base64url");
+    },
+    source,
+  );
+};
 
-  return `${payloadSegment}.${signPayloadSegment(payloadSegment, deriveSigningKey(source))}`;
+/**
+ * Sign a mailing-list subscriber's unsubscribe token: the same envelope, with the payload
+ * `{ v: 2, kind: "mailing_list", sid, iat, exp }` and the same 90-day lifetime as a user
+ * token. The token holds the subscriber id only, never an email address. Deterministic for a
+ * given subscriber and instant.
+ *
+ * @param nowMs - Injected clock; defaults to `Date.now()`.
+ * @throws {ValidationError} When `subscriberId` is empty or longer than 128 characters.
+ */
+export const signMailingListUnsubscribeToken = (
+  subscriberId: string,
+  source: UnsubscribeTokenKeySource,
+  nowMs: number = Date.now(),
+): string => {
+  assertId(subscriberId, "Subscriber id");
+  return seal(
+    {
+      v: MAILING_LIST_TOKEN_VERSION,
+      kind: "mailing_list",
+      sid: subscriberId,
+      iat: Math.floor(nowMs / 1000),
+      exp: Math.floor((nowMs + UNSUBSCRIBE_TOKEN_TTL_MS) / 1000),
+    },
+    source,
+  );
 };
 
 /**
  * Verify a token's signature and expiry. The signature is compared over the payload segment as
  * transmitted, in constant time, before the payload is read, so a re-encoded or altered payload
- * fails as a bad signature rather than being interpreted. The key is derived for this token
- * purpose alone, which is what makes a payload signed by any other HMAC user of the same secret
- * fail the signature check.
+ * fails as a bad signature rather than being interpreted. Only then is the version read to
+ * select the claims schema. The key is derived for this token purpose alone, which is what
+ * makes a payload signed by any other HMAC user of the same secret fail the signature check.
  *
  * @param nowMs - Injected clock; defaults to `Date.now()`.
- * @returns The user the token was issued for, or `InvalidUnsubscribeTokenError` with the reason:
- *   `malformed` (not the token shape, or signed claims that do not parse), `tampered` (signature
- *   mismatch), `unsupported_version` (a `v` other than the one this module signs) or `expired`
- *   (`nowMs` has reached `exp`).
+ * @returns Who the token was issued for, a user or a mailing-list subscriber, or
+ *   `InvalidUnsubscribeTokenError` with the reason: `malformed` (not the token shape, or signed
+ *   claims that do not parse), `tampered` (signature mismatch), `unsupported_version` (a `v`
+ *   other than the two this module signs) or `expired` (`nowMs` has reached `exp`).
  */
 export const verifyUnsubscribeToken = (
   token: string,
@@ -172,17 +258,30 @@ export const verifyUnsubscribeToken = (
   }
 
   // Only a token this key signed gets here, so the payload is the JSON this module emitted.
-  const claims = ClaimsSchema.safeParse(decodeClaims(payloadSegment));
-  if (!claims.success) {
-    const wrongVersion = claims.error.issues.some((issue) => issue.path[0] === "v");
-    return err(
-      new InvalidUnsubscribeTokenError(wrongVersion ? "unsupported_version" : "malformed"),
-    );
+  const claims = decodeClaims(payloadSegment);
+  if (declaredVersion(claims) === MAILING_LIST_TOKEN_VERSION) {
+    const mailingList = MailingListClaimsSchema.safeParse(claims);
+    if (!mailingList.success) {
+      return err(new InvalidUnsubscribeTokenError("malformed"));
+    }
+    return finish(mailingList.data.exp, nowMs, (expiresAt) => ({
+      kind: "mailing_list",
+      subscriberId: mailingList.data.sid,
+      expiresAt,
+    }));
   }
 
-  const expiresAt = claims.data.exp * 1000;
-  if (nowMs >= expiresAt) {
-    return err(new InvalidUnsubscribeTokenError("expired"));
+  if (declaredVersion(claims) === USER_TOKEN_VERSION) {
+    const user = UserClaimsSchema.safeParse(claims);
+    if (!user.success) {
+      return err(new InvalidUnsubscribeTokenError("malformed"));
+    }
+    return finish(user.data.exp, nowMs, (expiresAt) => ({
+      kind: "user",
+      userId: user.data.uid,
+      expiresAt,
+    }));
   }
-  return ok({ userId: claims.data.uid, expiresAt });
+
+  return err(new InvalidUnsubscribeTokenError("unsupported_version"));
 };

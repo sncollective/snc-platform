@@ -147,7 +147,7 @@ describe("handleNotificationSend", () => {
         verifyUnsubscribeToken(token, { BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET }),
       ).toEqual({
         ok: true,
-        value: { userId: "user-1", expiresAt: expect.any(Number) },
+        value: { kind: "user", userId: "user-1", expiresAt: expect.any(Number) },
       });
 
       // The body link opens the confirmation page with that same token, in HTML and in text.

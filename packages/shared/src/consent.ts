@@ -3,12 +3,13 @@
  * consent captures record the version the user agreed to. Web and API reference this
  * one value (no drift between the consent checkbox and the server-recorded version).
  */
-export const PRIVACY_POLICY_VERSION = "2026-12-20";
+export const PRIVACY_POLICY_VERSION = "2026-12-21";
 
 /** Current consent-checkbox copy versions accepted by each capture surface. */
 export const CURRENT_JOIN_CONSENT_TEXT_VERSION = "join-email-contact-v1";
 export const CURRENT_NOTIFY_CONSENT_TEXT_VERSION = "notify-email-contact-v1";
 export const CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION = "studio-newsletter-v1";
+export const CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION = "mailing-list-v1";
 
 /**
  * Exact consent-checkbox copy keyed by the version persisted in the consent log.
@@ -26,6 +27,11 @@ export const CONSENT_TEXT_REGISTRY = {
   },
   [CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION]: {
     beforePrivacyPolicyLink: "I would like to receive occasional S/NC Studio news and updates by email. See our ",
+    privacyPolicyLinkText: "privacy policy",
+    afterPrivacyPolicyLink: ".",
+  },
+  [CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION]: {
+    beforePrivacyPolicyLink: "I agree to receive occasional email updates from Signal to Noise Collective. See our ",
     privacyPolicyLinkText: "privacy policy",
     afterPrivacyPolicyLink: ".",
   },

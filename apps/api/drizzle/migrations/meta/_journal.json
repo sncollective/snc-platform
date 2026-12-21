@@ -295,6 +295,13 @@
       "when": 1797641983410,
       "tag": "0041_dapper_vulture",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797867903833,
+      "tag": "0042_thin_makkari",
+      "breakpoints": true
     }
   ]
 }

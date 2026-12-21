@@ -27,6 +27,8 @@ import { libraryRoutes } from "./routes/library.routes.js";
 import { libraryRawRoutes } from "./routes/library-raw.routes.js";
 import { creatorMemberRoutes } from "./routes/creator-members.routes.js";
 import { emailUnsubscribeRoutes } from "./routes/email-unsubscribe.routes.js";
+import { mailingListRoutes } from "./routes/mailing-list.routes.js";
+import { mailingListAdminRoutes } from "./routes/admin-mailing-list.routes.js";
 import { subscriptionRoutes } from "./routes/subscription.routes.js";
 import { webhookRoutes } from "./routes/webhook.routes.js";
 import { merchRoutes } from "./routes/merch.routes.js";
@@ -174,6 +176,8 @@ app.route("/api/me/creators", meCreatorsRoutes);
 app.route("/api/me/notifications", notificationPreferencesRoutes);
 // Public: the signed token in the request is the only credential (CAN-SPAM opt-out).
 app.route("/api/email", emailUnsubscribeRoutes);
+// Public: an anonymous signup, and a signed confirmation link that never mutates on GET.
+app.route("/api/mailing-list", mailingListRoutes);
 app.route("/api/uploads", uploadRoutes);
 app.route("/api/tusd", tusdHookRoutes);
 
@@ -208,6 +212,7 @@ app.route("/api/notify-when-live", notifyRoutes);
 app.route("/api/join", joinRoutes);
 app.route("/api/invites", inviteRoutes);
 app.route("/api/admin/creators", adminCreatorRoutes);
+app.route("/api/admin/mailing-list", mailingListAdminRoutes);
 app.route("/api/admin", adminRoutes);
 app.route("/api/dashboard", dashboardRoutes);
 app.route("/api/calendar", calendarRoutes);

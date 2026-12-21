@@ -55,6 +55,35 @@ tracked as operator tasks in `.work/`, not here.
 
 ### Added
 
+- A double-opt-in mailing list. A public `POST /api/mailing-list/subscribe` records a signup as
+  `pending`, appends a `requested` consent event and mails a confirmation link valid for 48 hours;
+  the address becomes a subscriber only once `POST /api/mailing-list/confirm` verifies that signed
+  link, which moves a `pending` or `unsubscribed` row to `active` and appends a `confirmed` event
+  carrying the privacy-policy and consent-text versions the person agreed to. Every accepted
+  submission answers the same `201 { "submitted": true }`, so the endpoint cannot be used to learn
+  whether an address is on the list; a pending resubmission takes the submitted name, an active
+  subscriber is never touched, a confirmation email is resent at most once per five minutes, and
+  simultaneous first-time submissions yield exactly one row, one event and one email. The
+  confirmation email repeats nothing the submitter typed and is sent without awaiting the relay.
+  Two tables hold the list (`mailing_list_subscribers`, unique on `lower(email)`, and the
+  append-only `mailing_list_consent_events`), with status, event type and source `CHECK`
+  constraints written from the shared registry. `PRIVACY_POLICY_VERSION` is bumped to
+  `2026-12-21` and the `mailing-list-v1` consent copy joins `CONSENT_TEXT_REGISTRY`.
+- "Unsubscribe from all emails" is now true across both stores. `POST /api/email/unsubscribe`
+  accepts a second token kind (`v: 2`) that names a mailing-list subscriber, and for either kind
+  one transaction opts the address out of account notification preferences (with a `consent_log`
+  withdrawal row) and of the mailing list (with an `unsubscribed` consent event) together, matched
+  on `lower(email)`.
+- Administrators manage the list at `/api/admin/mailing-list`: a paginated list with active,
+  pending, unsubscribed and total counts, an active-only RFC 4180 CSV export that neutralizes
+  spreadsheet formulas and carries a freshly signed unsubscribe link per row, an unsubscribe
+  action that appends `admin_unsubscribed`, and erasure that removes the subscriber with their
+  consent history.
+- Under the e2e test-control profile, `POST /api/test-control/mailing-list-tokens` mints a
+  confirmation and an unsubscribe token for a reserved `e2e-mailing-list-*@example.com` address so
+  Playwright can exercise the confirm and unsubscribe endpoints without an inbox.
+- `@snc/shared` gains a fail-closed `parseLaunchMode()` (`VITE_LAUNCH_MODE`: unset or empty is
+  `full`, `minimal` is accepted, anything else throws) for the minimal launch surface.
 - Marketing email can be opted out of in one click. The three notification emails (creator
   go-live, channel go-live and new content) carry the RFC 8058 `List-Unsubscribe` and
   `List-Unsubscribe-Post` headers and end with a plain "Unsubscribe from all emails" link;

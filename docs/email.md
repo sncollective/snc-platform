@@ -22,6 +22,7 @@ offer a one-click opt-out:
 | Sign-in codes, password-reset codes and the verify-your-email link | Better Auth in `apps/api/src/auth/auth.ts`: its `emailOTP` plugin through `sendOtpEmail()`, and `emailVerification` | Transactional | no | no |
 | Creator invitations | `createInvite()` in `apps/api/src/services/invites.ts` | Transactional | no | no |
 | Studio inquiry confirmation and stakeholder alert | `apps/api/src/services/studio-inquiries.ts` | Transactional | no | no |
+| Mailing-list confirmation (double opt-in) | `subscribeToMailingList()` in `apps/api/src/services/mailing-list.ts` | Transactional | no | no |
 
 A new email takes its class from the definitions above. A marketing email must be sent with
 `unsubscribeUrl`; a transactional one must not be.
@@ -72,15 +73,20 @@ templates under `apps/api/src/email/templates/`.
 ## The token
 
 `apps/api/src/lib/unsubscribe-token.ts` signs and verifies tokens; no database row is involved, so a
-token keeps working across API restarts and deploys.
+token keeps working across API restarts and deploys. One envelope carries two kinds of token,
+told apart by the signed `v`:
 
-- **Format:** `<base64url(payload)>.<base64url(signature)>`. The payload is
-  `{"v":1,"uid":<user id>,"iat":<seconds>,"exp":<seconds>}`. It holds the user id only, never an
-  email address or name.
+- **Format:** `<base64url(payload)>.<base64url(signature)>`. A user token's payload is
+  `{"v":1,"uid":<user id>,"iat":<seconds>,"exp":<seconds>}`; a mailing-list token's is
+  `{"v":2,"kind":"mailing_list","sid":<subscriber id>,"iat":<seconds>,"exp":<seconds>}`. Either
+  holds an opaque id only, never an email address or name. A token of one version is refused as
+  the other: each version's claims are read strictly, and the claims schema of one admits nothing
+  of the other's. The user token's wire format is unchanged from before mailing-list tokens
+  existed, so links already in recipients' inboxes keep verifying.
 - **Key:** HMAC-SHA256 under a key derived from `BETTER_AUTH_SECRET` with HKDF-SHA256, salt
-  `snc:email-unsubscribe:salt:v1` and info `snc:email-unsubscribe:v1`. The salt and info differ from
-  the simulcast and Bandsintown derivations, so the shared secret never produces the same key twice.
-  The raw secret is never used as a key.
+  `snc:email-unsubscribe:salt:v1` and info `snc:email-unsubscribe:v1`, shared by both versions.
+  The salt and info differ from the simulcast, Bandsintown and mailing-list-confirm derivations,
+  so the shared secret never produces the same key twice. The raw secret is never used as a key.
 - **Lifetime:** 90 days, `EMAIL_UNSUBSCRIBE_TOKEN_TTL_DAYS` in
   `packages/shared/src/notification.ts`. The API signs for that long and the unsubscribe page names
   the same number. 90 days is three times CAN-SPAM's 30-day floor for an opt-out link.
@@ -91,6 +97,9 @@ token keeps working across API restarts and deploys.
   `expired`. All four answer the request with the same 400 message; the reason exists for logs only.
 - **Determinism:** a user signed in the same second gets the same token. There is no nonce.
 
+The confirmation link of the mailing list is a different token altogether, signed under its own
+HKDF domain; see [Mailing list](#mailing-list).
+
 Rotating `BETTER_AUTH_SECRET` invalidates every unsubscribe link already in recipients' inboxes.
 Such a recipient sees the page's invalid-or-expired message and is pointed at their notification
 preferences.
@@ -99,7 +108,8 @@ preferences.
 
 Both routes live in `apps/api/src/routes/email-unsubscribe.routes.ts`, mounted at `/api/email`, and
 are public: no session is required or consulted, because CAN-SPAM forbids making an opt-out depend
-on an account. The signed token is the only credential. Both answer with `Cache-Control: no-store`
+on an account. The signed token is the only credential, and a user token and a mailing-list token
+are honored alike. Both answer with `Cache-Control: no-store`
 and share a limiter of 30 requests per minute per client address
 (`EMAIL_UNSUBSCRIBE_RATE_LIMIT_MAX`); only the explicit e2e profile
 (`AUTH_RATE_LIMIT_PROFILE=e2e`) raises it.
@@ -126,20 +136,30 @@ no query.
 ## What an unsubscribe does
 
 `unsubscribeFromAllEmails()` in `apps/api/src/services/email-unsubscribe.ts` verifies the token and
-touches nothing unless it holds. For a user that exists, one transaction then:
+touches nothing unless it holds. Whichever kind of token it is, the row it names is read under a
+lock to resolve an address, and one transaction then opts that address out of **both** email
+stores, matched on `lower(email)`:
 
-1. sets `enabled = false` on `notification_preferences` for every event type in
-   `NOTIFICATION_EVENT_TYPES` on the `email` channel, creating a disabled row where none existed;
-2. appends one `consent_log` row: `consent_type = "email_unsubscribe"`,
+1. for every account with the address, `enabled = false` on `notification_preferences` for every
+   event type in `NOTIFICATION_EVENT_TYPES` on the `email` channel (a disabled row is created where
+   none existed), and one `consent_log` row per account: `consent_type = "email_unsubscribe"`,
    `policy_version = PRIVACY_POLICY_VERSION`, `consent_text_version = null` (a withdrawal is not
    consent to checkbox copy), and `source = "one_click_unsubscribe"` or `"web_unsubscribe"`
-   according to the request shape.
+   according to the request shape;
+2. for the mailing-list subscriber with the address, `status = 'unsubscribed'` with
+   `unsubscribed_at` set, and one `mailing_list_consent_events` row with the same `source`, unless
+   the subscriber is already `unsubscribed`, in which case nothing is appended: that history
+   records transitions, and this one already happened.
 
-The two writes commit together or not at all. Each accepted request appends its own row: a user who
-opts out again after re-enabling leaves a second row. The user row is locked in key-share mode for
-the transaction, so an account deleted mid-request reads as absent instead of failing the foreign
-keys. A user who no longer exists still gets `200 { "unsubscribed": true }` and writes nothing —
-their notification rows went with the account.
+"Unsubscribe from all emails" is therefore true for a person present in both stores, whichever
+link they used. All writes commit together or not at all. Each accepted request appends its own
+`consent_log` row: a user who opts out again after re-enabling leaves a second row behind. The
+row the token named is locked for the transaction (key-share for an account, update for a
+subscriber), so an account deleted mid-request reads as absent instead of failing the foreign keys.
+
+When the row the token names no longer exists, its address cannot be resolved, so nothing is
+written and the request still succeeds with `200 { "unsubscribed": true }`: the account's rows
+went with the account, and a deleted subscriber is already gone.
 
 Both dispatch paths read the same preference rows, so no further email is enqueued for the user:
 `dispatchNotification()` in `apps/api/src/services/notification-dispatch.ts` for `go_live` and
@@ -148,6 +168,119 @@ Both dispatch paths read the same preference rows, so no further email is enqueu
 creates a recipient's in-app notification alongside the email, however, so a user it no longer
 emails gets no in-app notification from that dispatch either. The `consent_log` table is described
 in [creators.md](creators.md) and the send job in [job-queues.md](job-queues.md).
+
+## Mailing list
+
+The mailing list is double opt-in: a signup creates nothing sendable until the person confirms
+through a link mailed to the address. `apps/api/src/services/mailing-list.ts` owns the behaviour
+and `packages/shared/src/mailing-list.ts` the contracts (`MAILING_LIST_STATUSES`,
+`MAILING_LIST_CONSENT_EVENT_TYPES`, `MAILING_LIST_CONSENT_SOURCES`, the request and response
+schemas).
+
+### Records
+
+Two tables in `apps/api/src/db/schema/mailing-list.schema.ts`:
+
+- `mailing_list_subscribers` is the current state of one address: `id`, `email`, `name`, `status`
+  (`pending`, `active` or `unsubscribed`), `confirmed_at`, `unsubscribed_at`,
+  `last_confirmation_sent_at`, `created_at`, `updated_at`. A unique index on `lower(email)` holds
+  one row per address across casings, so a resubmission in another casing resolves to the same
+  row. A `CHECK` keeps `status` and its evidence in step: a `pending` row has confirmed nothing
+  and withdrawn nothing, an `active` row has a confirmation and no withdrawal, and an
+  `unsubscribed` row carries the instant it was withdrawn.
+- `mailing_list_consent_events` is the append-only history: one row per `requested`, `confirmed`,
+  `unsubscribed` or `admin_unsubscribed` transition, with `policy_version` and
+  `consent_text_version` recording the copy a confirmation agreed to (a withdrawal writes no text
+  version), a `source` (`web_subscribe`, `email_confirm`, `one_click_unsubscribe`,
+  `web_unsubscribe` or `admin`), and `created_at`. Rows are never updated and disappear only with
+  their subscriber (`ON DELETE CASCADE`). Both tables' `CHECK` constraints on status, event type
+  and source are written from the shared registry by the schema module.
+
+A signup and its confirmation record `PRIVACY_POLICY_VERSION` and
+`CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION` from `packages/shared/src/consent.ts`; a submission
+that sends any other value is refused before anything is read.
+
+### Sign up and confirm
+
+Both routes live in `apps/api/src/routes/mailing-list.routes.ts`, mounted at `/api/mailing-list`,
+and are public. Neither has a `GET`, so a mail scanner fetching a link can neither sign up nor
+confirm anything: the web confirmation page (`/mailing-list/confirm`) reads the token from its
+own address and posts it.
+
+| Method | Path | Request | Response |
+|---|---|---|---|
+| `POST` | `/api/mailing-list/subscribe` | `{ name, email, consent: true, policyVersion, consentTextVersion }` | `201 { "submitted": true }` |
+| `POST` | `/api/mailing-list/confirm` | `{ token }`; sends `Cache-Control: no-store` | `200 { "confirmed": true }` |
+
+**`POST /subscribe`** answers every accepted submission with the same `201`, whether the address
+is new, pending, active or unsubscribed and whether or not an email was sent, so the response
+cannot be used to learn whether an address is on the list. One transaction decides and writes:
+
+- an address not yet in the table is inserted `pending` with `last_confirmation_sent_at` set, and
+  a `requested` event is appended;
+- an address that exists is read under a row lock. An `active` row is left completely untouched and
+  no email is sent. A `pending` row takes the submitted `name`, so a later resubmission by the
+  address owner replaces a name a third party typed. An `unsubscribed` row stays `unsubscribed`
+  until its link is confirmed;
+- for a `pending` or `unsubscribed` row whose last confirmation email is at least five minutes
+  old (`MAILING_LIST_CONFIRMATION_RESEND_COOLDOWN_MS`), `last_confirmation_sent_at` is set, a
+  `requested` event is appended and a confirmation email is sent; inside that window nothing more
+  is written.
+
+Two simultaneous first-time submissions do not race: the loser's `INSERT ... ON CONFLICT
+(lower(email)) DO NOTHING` waits for the winner to commit, then reads the fresh
+`last_confirmation_sent_at` under the lock and sends nothing, so an address gets at most one
+email per cooldown window.
+
+The confirmation email is handed to the transport after the transaction commits and **not
+awaited**, so a slow or down relay is never a timing oracle for whether an address is known and
+never turns the `201` into a failure. With no `SMTP_HOST` configured the send is skipped with a
+warning and the signup stays recorded. The email (`buildMailingListConfirmEmail()` in
+`apps/api/src/email/templates.ts`) is transactional and repeats nothing the submitter typed: no
+`name`, so S/NC mail cannot be used to relay a third party's text to an unverified address.
+
+**`POST /confirm`** verifies a signed confirmation token (`apps/api/src/lib/mailing-list-confirm-token.ts`:
+the same envelope as an unsubscribe token, payload `{"v":1,"sid","pv","cv","iat","exp"}` with
+`iat`/`exp` in milliseconds and `exp = iat + 48 hours` — `MAILING_LIST_CONFIRM_TOKEN_TTL_HOURS` —
+signed under HKDF salt `snc:mailing-list-confirm:salt:v1` and info `snc:mailing-list-confirm:v1`,
+a domain of its own, so a confirmation link never verifies as an unsubscribe token or the
+reverse). `sid` names the subscriber and `pv`/`cv` the copy the person agreed to at signup. Under
+a row lock, a `pending` or `unsubscribed` row becomes `active` with `confirmed_at` set and
+`unsubscribed_at` cleared, and a `confirmed` event carrying `pv` and `cv` is appended; an
+`active` row is left as it is. A link issued at or before the row's `unsubscribed_at` is refused:
+it predates the opt-out, and only a link from a signup made after it may reactivate the address.
+Malformed, tampered, expired and superseded links, and links for a subscriber who no longer
+exists, are all the same `400 VALIDATION_ERROR` with the fixed message "Invalid or expired
+confirmation link"; the reason exists for logs only.
+
+### Managing the list
+
+`apps/api/src/routes/admin-mailing-list.routes.ts`, mounted at `/api/admin/mailing-list`; every
+route chains `requireAuth` then `requireRole("admin")`.
+
+| Method | Path | Response |
+|---|---|---|
+| `GET` | `/api/admin/mailing-list?status=active\|pending\|unsubscribed\|all&limit=&cursor=` | `{ items, nextCursor, counts: { active, pending, unsubscribed, total } }`, newest-first by keyset on `(created_at, id)`; the counts cover the whole list whatever the filter. `Cache-Control: no-store`. |
+| `GET` | `/api/admin/mailing-list/export` | The active subscribers as RFC 4180 CSV (CRLF, header row), most recently confirmed first: `name,email,confirmedAt,unsubscribeUrl`. `Cache-Control: no-store`. |
+| `POST` | `/api/admin/mailing-list/:id/unsubscribe` | `200 { "unsubscribed": true }`; sets `unsubscribed` and appends `admin_unsubscribed`. `404` for an unknown id. |
+| `DELETE` | `/api/admin/mailing-list/:id` | `200 { "deleted": true }`; erases the subscriber and, through the cascade, every consent event. `404` for an unknown id. |
+
+Each export row carries a freshly signed mailing-list unsubscribe token for its subscriber, in a
+`<web origin>/unsubscribe?token=` address that stays valid for the usual 90 days, so a campaign
+sent from the export has a working opt-out. The export therefore leaves the system with a live
+opt-out link per recipient and is treated as sensitive. A field a spreadsheet would read as a
+formula (`=`, `+`, `-` or `@`, also behind leading whitespace) is prefixed with an apostrophe;
+fields are quoted per RFC 4180.
+
+### E2E token helper
+
+A Playwright run has no inbox to read the confirmation email from. Under the e2e test-control
+profile (`TEST_CONTROL_PROFILE=e2e` and the `x-test-control-secret` header; see
+[auth.md](auth.md)), `POST /api/test-control/mailing-list-tokens` with `{ email }` returns
+`{ subscriberId, confirmToken, unsubscribeToken }` for a subscriber who has already signed up, so
+a run can exercise the real confirm and unsubscribe endpoints with real signed links. It serves
+only reserved `e2e-mailing-list-*@example.com` addresses, so it can never mint a working link for
+a real subscriber, and answers `400` for any other address and `404` when no subscriber has it.
 
 ## The confirmation page
 
@@ -166,6 +299,12 @@ signed-in user can choose fewer emails rather than none.
 
 ## Logging
 
-The routes log two audit events, by id only: `email_unsubscribe` (`userId`, `source`, `applied`,
-`ip`) and `email_unsubscribe_rejected` (`reason`, `source`, `ip`). No token or query string is ever
-logged; see [logging.md](logging.md) for the redaction paths that cover a token logged by accident.
+The unsubscribe routes log two audit events, by id only: `email_unsubscribe` (`userId` and
+`subscriberId`, whichever the token named and `null` for the other, `source`, `applied`, `ip`) and
+`email_unsubscribe_rejected` (`reason`, `source`, `ip`). The mailing-list routes log
+`mailing_list_subscribe` (`subscriberId`, `confirmationSent`, `ip`),
+`mailing_list_confirm_rejected` (`reason`, `ip`) and `mailing_list_confirmed` (`subscriberId`,
+`transition`); the admin routes log `mailing_list_exported` (`actorId`, `rowCount`, `ip`),
+`mailing_list_admin_unsubscribed` and `mailing_list_admin_deleted` (`actorId`, `subscriberId`,
+`ip`). No token, email address, name or query string is ever logged; see
+[logging.md](logging.md) for the redaction paths that cover a token logged by accident.

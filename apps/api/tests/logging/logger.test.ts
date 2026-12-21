@@ -110,6 +110,21 @@ describe("createRootLogger", () => {
     expect(JSON.stringify(logged)).not.toMatch(/top-level-token|nested-token|json-body-token|query-token/);
   });
 
+  it("redacts mailing-list confirmation tokens wherever they are logged", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({
+      confirmToken: "top-level-confirm",
+      tokens: { confirmToken: "nested-confirm", subscriberId: "kept" },
+    }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    expect(logged.confirmToken).toBe("[REDACTED]");
+    expect(logged.tokens).toEqual({ confirmToken: "[REDACTED]", subscriberId: "kept" });
+    expect(JSON.stringify(logged)).not.toMatch(/top-level-confirm|nested-confirm/);
+  });
+
   it("does not redact a token under an unrelated key: redaction is by path, which is why routes log ids only", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

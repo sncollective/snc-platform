@@ -36,6 +36,10 @@ const buildLoggerOptions = (cfg: Pick<Config, "LOG_LEVEL">): pino.LoggerOptions 
         "req.query.token",
         "*.unsubscribeToken",
         "unsubscribeToken",
+        // A mailing-list confirmation token activates a subscription for whoever holds it, and
+        // the e2e token helper returns it beside the unsubscribe token: both are redacted alike.
+        "*.confirmToken",
+        "confirmToken",
       ],
       censor: "[REDACTED]",
     },

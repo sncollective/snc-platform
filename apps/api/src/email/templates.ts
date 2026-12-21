@@ -1,4 +1,5 @@
 import {
+  MAILING_LIST_CONFIRM_TOKEN_TTL_HOURS,
   STUDIO_BUDGET_RANGE_LABELS,
   STUDIO_INQUIRY_SERVICE_LABELS,
   STUDIO_PROJECT_TYPE_LABELS,
@@ -30,6 +31,53 @@ export const escapeHtml = (str: string): string =>
 
 /** Link text of the plain opt-out every marketing email carries. */
 export const UNSUBSCRIBE_LINK_TEXT = "Unsubscribe from all emails";
+
+/**
+ * Mailing-list double-opt-in copy. Every word is fixed: the address is not verified yet, so
+ * nothing the submitter typed is repeated back to it. That keeps S/NC mail from being usable
+ * as a relay for a third party's text.
+ */
+export const MAILING_LIST_CONFIRM_EMAIL_COPY = {
+  subject: "Confirm your subscription to S/NC updates",
+  heading: "Confirm your subscription",
+  intro:
+    "Someone asked to receive occasional email updates from Signal to Noise Collective at this address.",
+  instruction: `Press the button within ${MAILING_LIST_CONFIRM_TOKEN_TTL_HOURS} hours to confirm your subscription.`,
+  buttonText: "Confirm subscription",
+  ignore:
+    "If you did not ask for this, ignore this email: nothing is sent to this address until you confirm.",
+} as const;
+
+/**
+ * Format the mailing-list confirmation email from the confirmation page address alone.
+ *
+ * @param confirmUrl - The `/mailing-list/confirm?token=` address built by the service.
+ * @returns Subject, HTML and plain-text bodies with fixed copy only. Transactional: it carries
+ *   no `unsubscribeUrl`, so no marketing headers are set on it.
+ */
+export const buildMailingListConfirmEmail = (input: {
+  readonly confirmUrl: string;
+}): { subject: string; html: string; text: string } => {
+  const confirmUrl = escapeHtml(input.confirmUrl);
+  const copy = MAILING_LIST_CONFIRM_EMAIL_COPY;
+  return {
+    subject: copy.subject,
+    html: `<h2>${copy.heading}</h2>
+<p>${copy.intro}</p>
+<p>${copy.instruction}</p>
+<p><a href="${confirmUrl}">${copy.buttonText}</a></p>
+<p>${copy.ignore}</p>`,
+    text: [
+      copy.heading,
+      "",
+      copy.intro,
+      "",
+      `${copy.instruction} ${copy.buttonText}: ${input.confirmUrl}`,
+      "",
+      copy.ignore,
+    ].join("\n"),
+  };
+};
 
 /**
  * Footer of a marketing email: why the recipient is being written to, then the plain

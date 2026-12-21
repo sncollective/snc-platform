@@ -25,7 +25,7 @@ const ctx = setupRouteTest({
     app.route("/api/email", emailUnsubscribeRoutes);
   },
   beforeEach: () => {
-    mockUnsubscribe.mockResolvedValue({ ok: true, value: { userId: "user-1", applied: true } });
+    mockUnsubscribe.mockResolvedValue({ ok: true, value: { userId: "user-1", subscriberId: null, applied: true } });
     mockLogger.info.mockReset();
   },
 });
@@ -203,7 +203,7 @@ describe("POST /api/email/unsubscribe", () => {
   });
 
   it("answers 200 the same way when the service found nothing to change", async () => {
-    mockUnsubscribe.mockResolvedValue({ ok: true, value: { userId: "user-1", applied: false } });
+    mockUnsubscribe.mockResolvedValue({ ok: true, value: { userId: "user-1", subscriberId: null, applied: false } });
 
     const res = await postJson({ token: TOKEN });
 
@@ -215,7 +215,7 @@ describe("POST /api/email/unsubscribe", () => {
     await postOneClick(undefined, undefined, "203.0.113.5");
 
     expect(mockLogger.info).toHaveBeenCalledWith(
-      { event: "email_unsubscribe", userId: "user-1", source: "one_click_unsubscribe", applied: true, ip: "203.0.113.5" },
+      { event: "email_unsubscribe", userId: "user-1", subscriberId: null, source: "one_click_unsubscribe", applied: true, ip: "203.0.113.5" },
       "Email unsubscribe",
     );
     expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain(TOKEN);

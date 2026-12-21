@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { StudioInquiryRecord } from "@snc/shared";
 
 import {
+  buildMailingListConfirmEmail,
   formatStudioInquiryConfirmationEmail,
   formatStudioInquiryNotificationEmail,
 } from "../../../src/email/templates.js";
@@ -60,5 +61,29 @@ describe("studio inquiry email templates", () => {
     expect(combined).not.toContain(inquiry.email);
     expect(combined).not.toContain(inquiry.projectDetails ?? "");
     expect(combined).not.toContain(inquiry.musicLinks ?? "");
+  });
+});
+
+describe("mailing-list confirmation email", () => {
+  const CONFIRM_URL = "https://s-nc.org/mailing-list/confirm?token=abc.def";
+
+  it("is built from the confirmation address alone: fixed copy, no name, no marketing footer", () => {
+    const email = buildMailingListConfirmEmail({ confirmUrl: CONFIRM_URL });
+
+    expect(Object.keys(email).sort()).toEqual(["html", "subject", "text"]);
+    expect(email.subject).toBe("Confirm your subscription to S/NC updates");
+    expect(email.html).toContain(`<a href="${CONFIRM_URL}">Confirm subscription</a>`);
+    expect(email.text).toContain(`${CONFIRM_URL}`);
+    // The instruction names the link's real lifetime.
+    expect(email.text).toContain("within 48 hours");
+    // Transactional mail: no List-Unsubscribe footer, which belongs to marketing sends only.
+    expect(email.html).not.toContain("Unsubscribe from all emails");
+  });
+
+  it("HTML-escapes the address so a crafted value cannot break out of the href", () => {
+    const email = buildMailingListConfirmEmail({ confirmUrl: 'https://s-nc.org/confirm?a=1&b="><script>alert(1)</script>' });
+
+    expect(email.html).not.toContain("<script>");
+    expect(email.html).toContain("b=&quot;&gt;&lt;script&gt;");
   });
 });

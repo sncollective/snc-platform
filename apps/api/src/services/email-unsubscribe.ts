@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 import { NOTIFICATION_EVENT_TYPES, PRIVACY_POLICY_VERSION, err, ok } from "@snc/shared";
 import type { Result } from "@snc/shared";
@@ -8,40 +8,149 @@ import type { Result } from "@snc/shared";
 import { config } from "../config.js";
 import { db } from "../db/connection.js";
 import { consentLog } from "../db/schema/consent.schema.js";
+import {
+  mailingListConsentEvents,
+  mailingListSubscribers,
+} from "../db/schema/mailing-list.schema.js";
 import { notificationPreferences } from "../db/schema/notification.schema.js";
 import { users } from "../db/schema/user.schema.js";
 import { InvalidUnsubscribeTokenError, verifyUnsubscribeToken } from "../lib/unsubscribe-token.js";
 
-// ── Public Types ──
+// ── Types ──
 
-/** Where an unsubscribe request came from, as the consent-log withdrawal row records it. */
+type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Where an unsubscribe request came from, as the consent rows record it. */
 export type EmailUnsubscribeSource = "one_click_unsubscribe" | "web_unsubscribe";
 
 export interface EmailUnsubscribeOutcome {
-  readonly userId: string;
+  /** The account the token named, for a `v: 1` user token; `null` for a mailing-list token. */
+  readonly userId: string | null;
+  /** The subscriber the token named, for a `v: 2` mailing-list token; `null` for a user token. */
+  readonly subscriberId: string | null;
   /**
-   * False when the user no longer exists: nothing was written, and the request is still a
-   * success because the account's notification rows were removed with it.
+   * True when at least one of the two stores had a row for the address, whether or not a
+   * transition was still needed. False when neither did, in which case nothing was written.
    */
   readonly applied: boolean;
 }
 
+// ── Private Helpers ──
+
+/**
+ * Turn off every email event type for each account that has the address, creating a disabled
+ * preference row where none existed, and append one withdrawal row per account.
+ *
+ * @returns Whether any account matched.
+ */
+const optOutAccountsByEmail = async (
+  tx: DbTransaction,
+  email: string,
+  source: EmailUnsubscribeSource,
+): Promise<boolean> => {
+  // Key-share locks: a concurrent account deletion waits for this transaction, so an account
+  // deleted mid-request reads as absent instead of failing the foreign keys below.
+  const accounts = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(sql`lower(${users.email}) = lower(${email})`)
+    .for("key share");
+  if (accounts.length === 0) return false;
+
+  const now = new Date();
+  await tx
+    .insert(notificationPreferences)
+    .values(
+      accounts.flatMap(({ id }) =>
+        NOTIFICATION_EVENT_TYPES.map((eventType) => ({
+          userId: id,
+          eventType,
+          channel: "email" as const,
+          enabled: false,
+        })),
+      ),
+    )
+    .onConflictDoUpdate({
+      target: [
+        notificationPreferences.userId,
+        notificationPreferences.eventType,
+        notificationPreferences.channel,
+      ],
+      set: { enabled: false, updatedAt: now },
+    });
+
+  await tx.insert(consentLog).values(
+    accounts.map(({ id }) => ({
+      id: randomUUID(),
+      userId: id,
+      consentType: "email_unsubscribe",
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: null,
+      source,
+    })),
+  );
+  return true;
+};
+
+/**
+ * Move each mailing-list subscriber that has the address to `unsubscribed` and append the
+ * `'unsubscribed'` event. A row already `unsubscribed` is left as it is and nothing is
+ * appended: the history records transitions, and this one already happened.
+ *
+ * @returns Whether any subscriber matched.
+ */
+const optOutMailingListByEmail = async (
+  tx: DbTransaction,
+  email: string,
+  source: EmailUnsubscribeSource,
+): Promise<boolean> => {
+  const [subscriber] = await tx
+    .select({ id: mailingListSubscribers.id, status: mailingListSubscribers.status })
+    .from(mailingListSubscribers)
+    .where(sql`lower(${mailingListSubscribers.email}) = lower(${email})`)
+    .for("update");
+  if (!subscriber || subscriber.status === "unsubscribed") return subscriber !== undefined;
+
+  const now = new Date();
+  await tx
+    .update(mailingListSubscribers)
+    .set({ status: "unsubscribed", unsubscribedAt: now, updatedAt: now })
+    .where(eq(mailingListSubscribers.id, subscriber.id));
+  await tx.insert(mailingListConsentEvents).values({
+    id: randomUUID(),
+    subscriberId: subscriber.id,
+    eventType: "unsubscribed",
+    policyVersion: PRIVACY_POLICY_VERSION,
+    consentTextVersion: null,
+    source,
+    createdAt: now,
+  });
+  return true;
+};
+
 // ── Public API ──
 
 /**
- * Opt a user out of every notification email, in one transaction.
+ * Opt an address out of every email, account notifications and mailing list alike, in one
+ * transaction.
  *
- * Verifies the token first and touches nothing unless its signature and expiry hold. Then, for
- * a user that exists, it sets `enabled = false` on every event type on the `email` channel (a
- * preference row that does not exist yet is created disabled) and appends one `consent_log`
- * withdrawal row; the two writes commit together or not at all. Each accepted request appends
- * its own row, so a user who opts out again after re-enabling leaves a second row behind. A
- * user deleted meanwhile is read as absent, not an error: a concurrent account deletion waits
- * for this transaction instead of racing its foreign keys.
+ * Verifies the token first and touches nothing unless its signature and expiry hold. A
+ * `v: 1` user token and a `v: 2` mailing-list token are handled the same way from the
+ * address onward: the row the token names is read under a lock to resolve the address, then
+ * every account with that address has `enabled = false` set on every event type on the
+ * `email` channel and one `consent_log` withdrawal row appended, and every mailing-list
+ * subscriber with that address is set `unsubscribed` with one `'unsubscribed'` consent event
+ * appended. "Unsubscribe from all emails" is therefore true for a person present in both
+ * stores, whichever link they used. All writes commit together or not at all. An account
+ * opted out again after re-enabling leaves a second withdrawal row behind.
  *
- * @param source - Recorded on the withdrawal row: `one_click_unsubscribe` for an RFC 8058
+ * When the row the token names no longer exists, the address cannot be resolved, so nothing is
+ * written and the request still succeeds: the account's rows went with the account, and a
+ * deleted subscriber is already gone.
+ *
+ * @param source - Recorded on the withdrawal rows: `one_click_unsubscribe` for an RFC 8058
  *   request, `web_unsubscribe` for the confirmation page.
- * @returns The user the token named and whether anything was written, or
+ * @returns Who the token named and whether either store had a row for the address, or
  *   `InvalidUnsubscribeTokenError` (400) for a malformed, tampered, wrong-version or expired
  *   token. Every refusal is the same 400 to the caller; the reason is on the error for logs.
  * @throws When the transaction fails (for example the database is unreachable). Nothing is
@@ -53,50 +162,39 @@ export const unsubscribeFromAllEmails = async (
 ): Promise<Result<EmailUnsubscribeOutcome, InvalidUnsubscribeTokenError>> => {
   const verified = verifyUnsubscribeToken(token, config);
   if (!verified.ok) return verified;
+  const named = verified.value;
 
-  const { userId } = verified.value;
-  let applied = false;
+  let accountApplied = false;
+  let mailingListApplied = false;
 
   await db.transaction(async (tx) => {
-    // A key-share lock on the user row: an account deletion waits for this transaction, so a
-    // user deleted mid-request reads as absent instead of failing the foreign keys below.
-    const [user] = await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.id, userId))
-      .for("key share");
-    if (!user) return;
+    // Resolve the address from the row the token names, locking it for the transaction.
+    const email =
+      named.kind === "user"
+        ? (
+            await tx
+              .select({ email: users.email })
+              .from(users)
+              .where(eq(users.id, named.userId))
+              .for("key share")
+          )[0]?.email
+        : (
+            await tx
+              .select({ email: mailingListSubscribers.email })
+              .from(mailingListSubscribers)
+              .where(eq(mailingListSubscribers.id, named.subscriberId))
+              .for("update")
+          )[0]?.email;
 
-    await tx
-      .insert(notificationPreferences)
-      .values(
-        NOTIFICATION_EVENT_TYPES.map((eventType) => ({
-          userId,
-          eventType,
-          channel: "email" as const,
-          enabled: false,
-        })),
-      )
-      .onConflictDoUpdate({
-        target: [
-          notificationPreferences.userId,
-          notificationPreferences.eventType,
-          notificationPreferences.channel,
-        ],
-        set: { enabled: false, updatedAt: new Date() },
-      });
+    if (email === undefined) return;
 
-    await tx.insert(consentLog).values({
-      id: randomUUID(),
-      userId,
-      consentType: "email_unsubscribe",
-      policyVersion: PRIVACY_POLICY_VERSION,
-      consentTextVersion: null,
-      source,
-    });
-
-    applied = true;
+    accountApplied = await optOutAccountsByEmail(tx, email, source);
+    mailingListApplied = await optOutMailingListByEmail(tx, email, source);
   });
 
-  return ok({ userId, applied });
+  return ok({
+    userId: named.kind === "user" ? named.userId : null,
+    subscriberId: named.kind === "mailing_list" ? named.subscriberId : null,
+    applied: accountApplied || mailingListApplied,
+  });
 };

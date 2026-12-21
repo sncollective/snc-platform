@@ -133,11 +133,13 @@ emailUnsubscribeRoutes.post(
   "/unsubscribe",
   describeRoute({
     description:
-      "Unsubscribe a user from every notification email. Accepts either an RFC 8058 one-click "
-      + "request (an `application/x-www-form-urlencoded` body of `List-Unsubscribe=One-Click` "
-      + "with the token in the query string) or a JSON body `{ token }`. Always answers "
-      + "`{ \"unsubscribed\": true }` for a valid token, whether or not the user still exists. "
-      + "Sends `Cache-Control: no-store`.",
+      "Unsubscribe an address from every email, account notifications and the mailing list "
+      + "alike. Accepts either an RFC 8058 one-click request (an "
+      + "`application/x-www-form-urlencoded` body of `List-Unsubscribe=One-Click` "
+      + "with the token in the query string) or a JSON body `{ token }`. A user token and a "
+      + "mailing-list token are both honored. Always answers "
+      + "`{ \"unsubscribed\": true }` for a valid token, whether or not anything was left to "
+      + "change. Sends `Cache-Control: no-store`.",
     tags: ["email"],
     parameters: [
       {
@@ -157,7 +159,7 @@ emailUnsubscribeRoutes.post(
     responses: {
       200: {
         description:
-          "Unsubscribed. Also the answer when the user was already unsubscribed or no longer exists",
+          "Unsubscribed. Also the answer when the address was already unsubscribed or no longer exists",
         content: { "application/json": { schema: resolver(UnsubscribeResponse) } },
       },
       400: ERROR_400,
@@ -188,6 +190,7 @@ emailUnsubscribeRoutes.post(
       {
         event: "email_unsubscribe",
         userId: result.value.userId,
+        subscriberId: result.value.subscriberId,
         source,
         applied: result.value.applied,
         ip: getClientIp(c),

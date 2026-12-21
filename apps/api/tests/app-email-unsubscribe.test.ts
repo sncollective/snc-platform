@@ -55,7 +55,7 @@ const buildApp = async (options: { readonly realService?: boolean } = {}): Promi
   } else {
     unsubscribeFromAllEmails.mockResolvedValue({
       ok: true,
-      value: { userId: "user-1", applied: true },
+      value: { userId: "user-1", subscriberId: null, applied: true },
     });
     vi.doMock(serviceModule, () => ({ unsubscribeFromAllEmails }));
   }

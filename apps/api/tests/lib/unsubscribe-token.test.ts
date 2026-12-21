@@ -6,6 +6,7 @@ import { ValidationError } from "@snc/shared";
 
 import {
   isUnsubscribeToken,
+  signMailingListUnsubscribeToken,
   signUnsubscribeToken,
   UNSUBSCRIBE_TOKEN_HKDF_INFO,
   UNSUBSCRIBE_TOKEN_HKDF_SALT,
@@ -75,7 +76,10 @@ describe("unsubscribe token signing", () => {
     expect(UNSUBSCRIBE_TOKEN_TTL_MS).toBe(90 * DAY_MS);
 
     const result = verifyUnsubscribeToken(signUnsubscribeToken(USER_ID, SOURCE, NOW), SOURCE, NOW);
-    expect(result).toEqual({ ok: true, value: { userId: USER_ID, expiresAt: NOW + 90 * DAY_MS } });
+    expect(result).toEqual({
+      ok: true,
+      value: { kind: "user", userId: USER_ID, expiresAt: NOW + 90 * DAY_MS },
+    });
   });
 
   it("round-trips the user id and nothing else: no email address, no name", () => {
@@ -87,7 +91,7 @@ describe("unsubscribe token signing", () => {
     expect(Object.keys(JSON.parse(payload) as object).sort()).toEqual(["exp", "iat", "uid", "v"]);
     expect(verifyUnsubscribeToken(token, SOURCE, NOW)).toEqual({
       ok: true,
-      value: { userId: USER_ID, expiresAt: expect.any(Number) },
+      value: { kind: "user", userId: USER_ID, expiresAt: expect.any(Number) },
     });
   });
 
@@ -137,7 +141,7 @@ describe("unsubscribe token verification", () => {
 
     expect(verifyUnsubscribeToken(token, SOURCE, expiresAt - 1)).toEqual({
       ok: true,
-      value: { userId: USER_ID, expiresAt },
+      value: { kind: "user", userId: USER_ID, expiresAt },
     });
     expect(rejectionReason(token, expiresAt)).toBe("expired");
   });
@@ -186,7 +190,7 @@ describe("unsubscribe token verification", () => {
   });
 
   it("refuses a wrong-version token signed under the same key", () => {
-    const token = forgeToken({ ...V1_CLAIMS, v: 2, exp: Math.floor((NOW + DAY_MS) / 1000) });
+    const token = forgeToken({ ...V1_CLAIMS, v: 3, exp: Math.floor((NOW + DAY_MS) / 1000) });
 
     expect(rejectionReason(token)).toBe("unsupported_version");
   });
@@ -226,7 +230,7 @@ describe("unsubscribe token verification", () => {
       verifyUnsubscribeToken("", SOURCE, NOW),
       verifyUnsubscribeToken(signUnsubscribeToken(USER_ID, OTHER_SOURCE, NOW), SOURCE, NOW),
       verifyUnsubscribeToken(signUnsubscribeToken(USER_ID, SOURCE, NOW - 91 * DAY_MS), SOURCE, NOW),
-      verifyUnsubscribeToken(forgeToken({ ...V1_CLAIMS, v: 2, exp: 1 }), SOURCE, NOW),
+      verifyUnsubscribeToken(forgeToken({ ...V1_CLAIMS, v: 3, exp: 1 }), SOURCE, NOW),
     ];
 
     for (const refusal of refusals) {
@@ -248,6 +252,130 @@ describe("unsubscribe token verification", () => {
       "expired",
       "unsupported_version",
     ]);
+  });
+});
+
+describe("mailing-list unsubscribe token", () => {
+  const SUBSCRIBER_ID = "019f3c2a5b7e4f8aa1c2d3e4f5a6b7c9";
+
+  it("is `<base64url(payload)>.<base64url(signature)>` over { v, kind, sid, iat, exp } only", () => {
+    const token = signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW);
+    const [payloadSegment, signature] = token.split(".");
+
+    expect(signature).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(JSON.parse(Buffer.from(payloadSegment!, "base64url").toString("utf8"))).toEqual({
+      v: 2,
+      kind: "mailing_list",
+      sid: SUBSCRIBER_ID,
+      iat: Math.floor(NOW / 1000),
+      exp: Math.floor((NOW + UNSUBSCRIBE_TOKEN_TTL_MS) / 1000),
+    });
+    // Signed under the same documented key as the user token; the signed claims tell them apart.
+    expect(token).toBe(
+      forgeToken({
+        v: 2,
+        kind: "mailing_list",
+        sid: SUBSCRIBER_ID,
+        iat: Math.floor(NOW / 1000),
+        exp: Math.floor((NOW + UNSUBSCRIBE_TOKEN_TTL_MS) / 1000),
+      }),
+    );
+  });
+
+  it("verifies as a mailing-list token with the same 90-day lifetime, and never as a user token", () => {
+    const result = verifyUnsubscribeToken(signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW), SOURCE, NOW);
+
+    expect(result).toEqual({
+      ok: true,
+      value: { kind: "mailing_list", subscriberId: SUBSCRIBER_ID, expiresAt: NOW + 90 * DAY_MS },
+    });
+    expect(rejectionReason(signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW - 90 * DAY_MS))).toBe("expired");
+  });
+
+  it("holds a subscriber id only: no email address, no name, no user id field", () => {
+    const token = signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW);
+    const claims = JSON.parse(Buffer.from(token.split(".")[0]!, "base64url").toString("utf8")) as Record<string, unknown>;
+
+    expect(token).not.toContain("@");
+    expect(Object.keys(claims).sort()).toEqual(["exp", "iat", "kind", "sid", "v"]);
+    expect(claims).not.toHaveProperty("uid");
+  });
+
+  it("is a different token from a user token for the same identifier, so neither can stand in for the other", () => {
+    const userToken = signUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW);
+    const mailingListToken = signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW);
+
+    expect(userToken).not.toBe(mailingListToken);
+    expect(verifyUnsubscribeToken(userToken, SOURCE, NOW)).toMatchObject({ ok: true, value: { kind: "user" } });
+    expect(verifyUnsubscribeToken(mailingListToken, SOURCE, NOW)).toMatchObject({
+      ok: true,
+      value: { kind: "mailing_list" },
+    });
+  });
+
+  it("is deterministic per subscriber and instant, and differs per subscriber", () => {
+    const token = signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW);
+
+    expect(signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW)).toBe(token);
+    expect(signMailingListUnsubscribeToken("another-subscriber", SOURCE, NOW)).not.toBe(token);
+    expect(signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW + 1_000)).not.toBe(token);
+  });
+
+  it("refuses to sign an empty or oversized subscriber id", () => {
+    for (const subscriberId of ["", "x".repeat(129)]) {
+      expect(() => signMailingListUnsubscribeToken(subscriberId, SOURCE, NOW)).toThrow(ValidationError);
+    }
+    expect(signMailingListUnsubscribeToken("x".repeat(128), SOURCE, NOW)).toMatch(/^[A-Za-z0-9_-]+\./);
+  });
+
+  it("is refused as tampered under another secret, and under the simulcast domain's key", () => {
+    expect(rejectionReason(signMailingListUnsubscribeToken(SUBSCRIBER_ID, OTHER_SOURCE, NOW))).toBe("tampered");
+
+    // Same secret, the simulcast domain's salt and info: the signature that key produces is refused.
+    const token = signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW);
+    const simulcastKey = Buffer.from(
+      hkdfSync(
+        "sha256",
+        Buffer.from(SOURCE.BETTER_AUTH_SECRET, "utf8"),
+        Buffer.from("snc-platform/simulcast-key-v1", "utf8"),
+        Buffer.from("simulcast_destinations:stream_key", "utf8"),
+        32,
+      ),
+    );
+    const payloadSegment = token.split(".")[0]!;
+    const simulcastSigned = `${payloadSegment}.${createHmac("sha256", simulcastKey).update(payloadSegment, "ascii").digest("base64url")}`;
+    expect(rejectionReason(simulcastSigned)).toBe("tampered");
+  });
+
+  it("refuses a signed v: 2 payload that is not the mailing-list claims", () => {
+    const exp = Math.floor((NOW + DAY_MS) / 1000);
+
+    for (const claims of [
+      { v: 2, sid: SUBSCRIBER_ID, iat: Math.floor(NOW / 1000), exp },
+      { v: 2, kind: "user", uid: SUBSCRIBER_ID, iat: Math.floor(NOW / 1000), exp },
+      { v: 2, kind: "mailing_list", sid: "", iat: Math.floor(NOW / 1000), exp },
+      { v: 2, kind: "mailing_list", sid: SUBSCRIBER_ID, iat: "now", exp },
+      { v: 2, kind: "mailing_list", sid: SUBSCRIBER_ID, iat: Math.floor(NOW / 1000), exp, extra: true },
+    ]) {
+      expect(rejectionReason(forgeToken(claims))).toBe("malformed");
+    }
+  });
+
+  it("refuses a payload whose version is spelled as a string", () => {
+    expect(rejectionReason(forgeToken({ ...V1_CLAIMS, v: "1", exp: Math.floor((NOW + DAY_MS) / 1000) }))).toBe(
+      "unsupported_version",
+    );
+  });
+
+  it("refuses a changed sid or exp as tampered", () => {
+    const token = signMailingListUnsubscribeToken(SUBSCRIBER_ID, SOURCE, NOW);
+    const [payloadSegment, signature] = token.split(".") as [string, string];
+    const claims = JSON.parse(Buffer.from(payloadSegment, "base64url").toString("utf8")) as Record<string, unknown>;
+
+    for (const altered of [{ ...claims, sid: "another-subscriber" }, { ...claims, exp: Number(claims.exp) + 86_400 }]) {
+      const reencoded = Buffer.from(JSON.stringify(altered), "utf8").toString("base64url");
+      expect(rejectionReason(`${reencoded}.${signature}`)).toBe("tampered");
+    }
   });
 });
 

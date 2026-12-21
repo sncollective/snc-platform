@@ -294,7 +294,7 @@ bun run --filter @snc/e2e test
 | Variable | Description |
 |----------|-------------|
 | `DATABASE_URL` | PostgreSQL connection string |
-| `BETTER_AUTH_SECRET` | Auth secret, min 32 characters (`openssl rand -base64 32`). Also derives the email unsubscribe-token key: rotating it invalidates unsubscribe links already sent (see [docs/email.md](docs/email.md)) |
+| `BETTER_AUTH_SECRET` | Auth secret, min 32 characters (`openssl rand -base64 32`). Also derives the email unsubscribe-token and mailing-list confirmation-token keys, each under its own HKDF domain: rotating it invalidates unsubscribe and confirmation links already sent (see [docs/email.md](docs/email.md)) |
 
 ### Optional (with defaults)
 
@@ -361,6 +361,8 @@ Outside production the API serves an OpenAPI 3.1 document at `/api/openapi.json`
 | Auth | `/api/auth/*` | Public | Sign up, sign in, sign out (Better Auth) |
 | Me | `GET /api/me` | Authenticated | Current user + session + roles |
 | Admin | `/api/admin/*` | Admin | User management, role assignment |
+| Mailing list | `/api/mailing-list/*` | Public | Double-opt-in signup and confirmation (the signed link is the credential) |
+| Admin mailing list | `/api/admin/mailing-list/*` | Admin | Subscriber list and counts, active-only CSV export, unsubscribe, erasure |
 | Content | `/api/content/*` | Mixed | CRUD, upload, feed, media streaming |
 | Creators | `/api/creators/*` | Mixed | Profiles, avatar/banner, team members, events |
 | Projects | `/api/projects/*` | Mixed | Creator project/series management |
@@ -472,7 +474,7 @@ Domain-specific documentation lives in `docs/`:
 | [Content](docs/content.md) | Publishing lifecycle, storage backends, access gating |
 | [Creators](docs/creators.md) | Creator profiles, team membership |
 | [Direction](docs/direction.md) | What the platform is for, who uses it, and the Now / Next / Later horizons |
-| [Email](docs/email.md) | Sending, marketing vs transactional classification, one-click unsubscribe |
+| [Email](docs/email.md) | Sending, marketing vs transactional classification, one-click unsubscribe, the double-opt-in mailing list |
 | [Feature Flags](docs/feature-flags.md) | Domain-level feature flag system |
 | [Job Queues](docs/job-queues.md) | pg-boss background jobs (media processing, playout) |
 | [Logging](docs/logging.md) | Structured logging conventions |

@@ -20,6 +20,10 @@ import { app } from "../../src/app.js";
 import { config } from "../../src/config.js";
 import { db } from "../../src/db/connection.js";
 import { consentLog } from "../../src/db/schema/consent.schema.js";
+import {
+  mailingListConsentEvents,
+  mailingListSubscribers,
+} from "../../src/db/schema/mailing-list.schema.js";
 import { creatorProfiles } from "../../src/db/schema/creator.schema.js";
 import {
   channelNotifySubscriptions,
@@ -31,6 +35,7 @@ import { channels } from "../../src/db/schema/streaming.schema.js";
 import { users } from "../../src/db/schema/user.schema.js";
 import { getFrontendBaseUrl } from "../../src/lib/route-utils.js";
 import {
+  signMailingListUnsubscribeToken,
   signUnsubscribeToken,
   UNSUBSCRIBE_TOKEN_TTL_MS,
 } from "../../src/lib/unsubscribe-token.js";
@@ -53,6 +58,8 @@ const FOLLOWER_UNSUB_ID = `${PREFIX}-follower-unsub`;
 const FOLLOWER_KEPT_ID = `${PREFIX}-follower-kept`;
 const SUBSCRIBER_UNSUB_ID = `${PREFIX}-subscriber-unsub`;
 const SUBSCRIBER_KEPT_ID = `${PREFIX}-subscriber-kept`;
+const BOTH_STORES_USER_ID = `${PREFIX}-both-stores-user`;
+const MATCHED_CASE_USER_ID = `${PREFIX}-matched-case-user`;
 const USER_IDS = [
   USER_ID,
   DELETED_USER_ID,
@@ -60,7 +67,14 @@ const USER_IDS = [
   FOLLOWER_KEPT_ID,
   SUBSCRIBER_UNSUB_ID,
   SUBSCRIBER_KEPT_ID,
+  BOTH_STORES_USER_ID,
+  MATCHED_CASE_USER_ID,
 ];
+/** Mailing-list rows this file creates, by subscriber id. */
+const ML_BOTH_ID = `${PREFIX}-ml-both`;
+const ML_CASE_ID = `${PREFIX}-ml-case`;
+const ML_DELETED_ID = `${PREFIX}-ml-deleted`;
+const ML_SUBSCRIBER_IDS = [ML_BOTH_ID, ML_CASE_ID, ML_DELETED_ID];
 const CREATOR_ID = `${PREFIX}-creator`;
 const CHANNEL_ID = `${PREFIX}-channel`;
 const emailOf = (userId: string): string => `${userId}@snc-test.invalid`;
@@ -142,7 +156,64 @@ const seedUsers = async (): Promise<void> => {
     .onConflictDoNothing();
 };
 
+const mailingListEventsOf = async (subscriberId: string) =>
+  db
+    .select({
+      eventType: mailingListConsentEvents.eventType,
+      source: mailingListConsentEvents.source,
+      policyVersion: mailingListConsentEvents.policyVersion,
+      consentTextVersion: mailingListConsentEvents.consentTextVersion,
+    })
+    .from(mailingListConsentEvents)
+    .where(eq(mailingListConsentEvents.subscriberId, subscriberId))
+    .orderBy(asc(mailingListConsentEvents.createdAt), asc(mailingListConsentEvents.id));
+
+const subscriberStatus = async (subscriberId: string): Promise<{ status: string; unsubscribedAt: Date | null } | undefined> =>
+  (
+    await db
+      .select({ status: mailingListSubscribers.status, unsubscribedAt: mailingListSubscribers.unsubscribedAt })
+      .from(mailingListSubscribers)
+      .where(eq(mailingListSubscribers.id, subscriberId))
+  )[0];
+
+/** An active mailing-list subscriber with a full double-opt-in history. */
+const seedActiveSubscriber = async (id: string, email: string, now: Date): Promise<void> => {
+  await db.delete(mailingListSubscribers).where(eq(mailingListSubscribers.id, id));
+  await db.insert(mailingListSubscribers).values({
+    id,
+    email,
+    name: "Mailing List Person",
+    status: "active",
+    confirmedAt: now,
+    lastConfirmationSentAt: now,
+    createdAt: now,
+    updatedAt: now,
+  });
+  // The opt-in history predates any unsubscribe this file performs.
+  await db.insert(mailingListConsentEvents).values([
+    {
+      id: randomUUID(),
+      subscriberId: id,
+      eventType: "requested",
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: "mailing-list-v1",
+      source: "web_subscribe",
+      createdAt: new Date(now.getTime() - 2_000),
+    },
+    {
+      id: randomUUID(),
+      subscriberId: id,
+      eventType: "confirmed",
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: "mailing-list-v1",
+      source: "email_confirm",
+      createdAt: new Date(now.getTime() - 1_000),
+    },
+  ]);
+};
+
 const cleanup = async (): Promise<void> => {
+  await db.delete(mailingListSubscribers).where(inArray(mailingListSubscribers.id, ML_SUBSCRIBER_IDS));
   // Preferences, follows, audit rows and inbox notifications cascade from the users;
   // notify subscriptions cascade from the channel.
   await db.delete(channels).where(eq(channels.id, CHANNEL_ID));
@@ -174,6 +245,7 @@ beforeEach(async () => {
   await seedUsers();
   await db.delete(notificationPreferences).where(inArray(notificationPreferences.userId, USER_IDS));
   await db.delete(consentLog).where(inArray(consentLog.userId, USER_IDS));
+  await db.delete(mailingListSubscribers).where(inArray(mailingListSubscribers.id, ML_SUBSCRIBER_IDS));
 });
 
 afterAll(cleanup);
@@ -312,6 +384,94 @@ describe("GET /api/email/unsubscribe (real DB)", () => {
     expect(res.headers.get("Location")).toBe(`${getFrontendBaseUrl()}/unsubscribe`);
     expect(await preferencesOf(USER_ID)).toEqual([]);
     expect(await consentRowsOf(USER_ID)).toEqual([]);
+  });
+});
+
+describe("unified unsubscribe across both stores (real DB)", () => {
+  const now = new Date();
+
+  it("a v: 1 user token also opts out the mailing-list subscriber who shares the address, in one transaction", async () => {
+    const email = emailOf(BOTH_STORES_USER_ID);
+    await seedActiveSubscriber(ML_BOTH_ID, email.toUpperCase(), now);
+
+    const res = await postOneClick(tokenFor(BOTH_STORES_USER_ID));
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual({ unsubscribed: true });
+    // Account store.
+    expect(await preferencesOf(BOTH_STORES_USER_ID)).toEqual(ALL_DISABLED);
+    expect(await consentRowsOf(BOTH_STORES_USER_ID)).toEqual([
+      { ...WITHDRAWAL_ROW, source: "one_click_unsubscribe" },
+    ]);
+    // Mailing-list store, matched case-insensitively.
+    expect(await subscriberStatus(ML_BOTH_ID)).toMatchObject({ status: "unsubscribed" });
+    expect((await subscriberStatus(ML_BOTH_ID))!.unsubscribedAt).toBeInstanceOf(Date);
+    // The earlier opt-in evidence is preserved and the withdrawal is appended after it.
+    expect(await mailingListEventsOf(ML_BOTH_ID)).toEqual([
+      { eventType: "requested", source: "web_subscribe", policyVersion: PRIVACY_POLICY_VERSION, consentTextVersion: "mailing-list-v1" },
+      { eventType: "confirmed", source: "email_confirm", policyVersion: PRIVACY_POLICY_VERSION, consentTextVersion: "mailing-list-v1" },
+      { eventType: "unsubscribed", source: "one_click_unsubscribe", policyVersion: PRIVACY_POLICY_VERSION, consentTextVersion: null },
+    ]);
+  });
+
+  it("a v: 2 mailing-list token also opts out the account that shares the address, whatever the casing", async () => {
+    const email = emailOf(MATCHED_CASE_USER_ID);
+    await seedActiveSubscriber(ML_CASE_ID, email, now);
+    await db.insert(notificationPreferences).values({ userId: MATCHED_CASE_USER_ID, eventType: "go_live", channel: "email", enabled: true });
+    const token = signMailingListUnsubscribeToken(ML_CASE_ID, config);
+
+    const res = await postJson(token);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await res.json()).toStrictEqual({ unsubscribed: true });
+    expect(await subscriberStatus(ML_CASE_ID)).toMatchObject({ status: "unsubscribed" });
+    expect((await mailingListEventsOf(ML_CASE_ID)).at(-1)).toEqual({
+      eventType: "unsubscribed",
+      source: "web_unsubscribe",
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: null,
+    });
+    expect(await preferencesOf(MATCHED_CASE_USER_ID)).toEqual(ALL_DISABLED);
+    expect(await consentRowsOf(MATCHED_CASE_USER_ID)).toEqual([{ ...WITHDRAWAL_ROW, source: "web_unsubscribe" }]);
+  });
+
+  it("a v: 2 token for a subscriber who was deleted answers 200 and writes nothing, even for a matching account", async () => {
+    // The account shares the address a deleted subscriber had; the token can no longer resolve it.
+    const token = signMailingListUnsubscribeToken(ML_DELETED_ID, config);
+    expect(await subscriberStatus(ML_DELETED_ID)).toBeUndefined();
+
+    const res = await postJson(token);
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual({ unsubscribed: true });
+    expect(await preferencesOf(BOTH_STORES_USER_ID)).toEqual([]);
+    expect(await consentRowsOf(BOTH_STORES_USER_ID)).toEqual([]);
+  });
+
+  it("a repeat unsubscribe is idempotent for both stores: no second mailing-list event", async () => {
+    await seedActiveSubscriber(ML_BOTH_ID, emailOf(BOTH_STORES_USER_ID), now);
+    await postOneClick(tokenFor(BOTH_STORES_USER_ID));
+
+    const again = await postOneClick(tokenFor(BOTH_STORES_USER_ID));
+
+    expect(again.status).toBe(200);
+    expect((await mailingListEventsOf(ML_BOTH_ID)).filter((event) => event.eventType === "unsubscribed")).toHaveLength(1);
+    // The account store, by contrast, records each accepted withdrawal.
+    expect(await consentRowsOf(BOTH_STORES_USER_ID)).toHaveLength(2);
+  });
+
+  it("the same token is honored through the full app mount", async () => {
+    await seedActiveSubscriber(ML_CASE_ID, emailOf(MATCHED_CASE_USER_ID), now);
+
+    const res = await app.request("/api/email/unsubscribe", {
+      method: "POST",
+      headers: headers({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ token: signMailingListUnsubscribeToken(ML_CASE_ID, config) }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await subscriberStatus(ML_CASE_ID)).toMatchObject({ status: "unsubscribed" });
   });
 });
 

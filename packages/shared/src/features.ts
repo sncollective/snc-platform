@@ -14,6 +14,35 @@ export type FeatureFlag = (typeof FEATURE_FLAGS)[number];
 /** Complete set of feature flags with their enabled/disabled state. */
 export type FeatureFlags = Readonly<Record<FeatureFlag, boolean>>;
 
+// ── Launch Mode ──
+
+/**
+ * The public surfaces the web app can be built for: the full platform, or the minimal launch
+ * footprint (`/`, the studio intake form and the mailing list).
+ */
+export const LAUNCH_MODES = ["full", "minimal"] as const;
+
+/** Which public surface the web app renders. */
+export type LaunchMode = (typeof LAUNCH_MODES)[number];
+
+/**
+ * Resolve the `VITE_LAUNCH_MODE` build value into a `LaunchMode`, failing closed.
+ *
+ * An absent or empty value is `"full"`, so local development and Demo need no setting.
+ * `"full"` and `"minimal"` pass through. Any other value throws at build start instead of
+ * falling back: a typo such as `"Minimal"` must stop the build rather than quietly publish the
+ * full platform on a host that was meant to serve the minimal surface.
+ *
+ * @throws {Error} When `raw` is set to anything other than `"full"` or `"minimal"`.
+ */
+export const parseLaunchMode = (raw: string | undefined): LaunchMode => {
+  if (raw === undefined || raw === "") return "full";
+  if (raw === "full" || raw === "minimal") return raw;
+  throw new Error(
+    `VITE_LAUNCH_MODE must be one of ${LAUNCH_MODES.join(", ")}; received ${JSON.stringify(raw)}`,
+  );
+};
+
 // ── Presets ──
 
 /** Preset with every feature enabled — used in development and testing. */

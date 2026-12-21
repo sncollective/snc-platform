@@ -2,13 +2,14 @@ import { timingSafeEqual } from "node:crypto";
 
 import { Hono } from "hono";
 import type { MiddlewareHandler } from "hono";
-import { describeRoute } from "hono-openapi";
+import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
 import { ForbiddenError } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { config } from "../config.js";
+import { MAILING_LIST_E2E_EMAIL_PATTERN, issueMailingListE2eTokens } from "../services/mailing-list.js";
 import {
   cleanupSoftLaunchE2eState,
   resetAdminPlayoutPool,
@@ -55,6 +56,18 @@ const SoftLaunchCleanupSchema = z.object({
     SOFT_LAUNCH_E2E_EMAIL,
     "Only reserved soft-launch e2e addresses can be cleaned up",
   ),
+});
+
+/**
+ * Mailing-list e2e runs have no inbox to read the confirmation email from. This buys the
+ * signed links instead, and only for a reserved `e2e-mailing-list-*@example.com` address, so
+ * the helper can never mint a working link for a real subscriber.
+ */
+const MailingListTokensSchema = z.object({
+  email: z
+    .string()
+    .email()
+    .regex(MAILING_LIST_E2E_EMAIL_PATTERN, "Only reserved mailing-list e2e addresses can be issued tokens"),
 });
 
 const secretsMatch = (provided: string | undefined, expected: string): boolean => {
@@ -115,6 +128,42 @@ testControlRoutes.post(
   }),
   validator("json", SoftLaunchCleanupSchema),
   async (c) => c.json(await cleanupSoftLaunchE2eState(c.req.valid("json").email)),
+);
+
+testControlRoutes.post(
+  "/mailing-list-tokens",
+  describeRoute({
+    description:
+      "Return the subscriber id, a signed confirmation token and a signed unsubscribe token " +
+      "for a reserved mailing-list e2e address, so a run without an inbox can exercise the " +
+      "confirm and unsubscribe endpoints with real signed links.",
+    tags: ["test-control"],
+    responses: {
+      200: {
+        description: "Signed tokens for the subscriber",
+        content: {
+          "application/json": {
+            schema: resolver(
+              z.object({
+                subscriberId: z.string(),
+                confirmToken: z.string(),
+                unsubscribeToken: z.string(),
+              }),
+            ),
+          },
+        },
+      },
+      400: { description: "Address is outside the reserved e2e namespace" },
+      403: { description: "Missing or invalid test-control secret" },
+      404: { description: "No subscriber has that address" },
+    },
+  }),
+  validator("json", MailingListTokensSchema),
+  async (c) => {
+    const result = await issueMailingListE2eTokens(c.req.valid("json").email);
+    if (!result.ok) throw result.error;
+    return c.json(result.value);
+  },
 );
 
 testControlRoutes.post(
