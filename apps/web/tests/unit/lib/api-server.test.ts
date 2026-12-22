@@ -140,22 +140,53 @@ describe("fetchAuthStateServer", () => {
     });
   });
 
-  it("returns user, roles, and isPatron on success", async () => {
+  it("returns user, roles, isPatron and Founder status on success", async () => {
     mockGetRequestHeader.mockReturnValue("session=xyz");
     const mockFetch = vi.mocked(globalThis.fetch);
     mockFetch.mockResolvedValue(
       new Response(
-        JSON.stringify({ user: { id: "u1" }, roles: ["stakeholder"], isPatron: true }),
+        JSON.stringify({
+          user: { id: "u1" },
+          roles: ["stakeholder"],
+          isPatron: true,
+          isFounder: true,
+          founderSince: "2026-12-01T12:00:00.000Z",
+        }),
         { status: 200 },
       ),
     );
 
     const result = await capturedHandlers.fetchAuthStateServer!();
 
-    expect(result).toEqual({ user: { id: "u1" }, roles: ["stakeholder"], isPatron: true });
+    expect(result).toEqual({
+      user: { id: "u1" },
+      roles: ["stakeholder"],
+      isPatron: true,
+      isFounder: true,
+      founderSince: "2026-12-01T12:00:00.000Z",
+    });
   });
 
-  it("returns { user: null, roles: [], isPatron: false } on non-OK response", async () => {
+  it("reads Founder status only from a literal true and a string founderSince", async () => {
+    mockGetRequestHeader.mockReturnValue("session=xyz");
+    const mockFetch = vi.mocked(globalThis.fetch);
+    mockFetch.mockResolvedValue(
+      new Response(
+        JSON.stringify({ user: { id: "u1" }, roles: [], isFounder: "yes", founderSince: 42 }),
+        { status: 200 },
+      ),
+    );
+
+    const result = (await capturedHandlers.fetchAuthStateServer!()) as {
+      isFounder: boolean;
+      founderSince: string | null;
+    };
+
+    expect(result.isFounder).toBe(false);
+    expect(result.founderSince).toBeNull();
+  });
+
+  it("returns the guest state on non-OK response", async () => {
     mockGetRequestHeader.mockReturnValue(undefined);
     const mockFetch = vi.mocked(globalThis.fetch);
     mockFetch.mockResolvedValue(
@@ -164,17 +195,29 @@ describe("fetchAuthStateServer", () => {
 
     const result = await capturedHandlers.fetchAuthStateServer!();
 
-    expect(result).toEqual({ user: null, roles: [], isPatron: false });
+    expect(result).toEqual({
+      user: null,
+      roles: [],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+    });
   });
 
-  it("returns { user: null, roles: [], isPatron: false } on fetch error", async () => {
+  it("returns the guest state on fetch error", async () => {
     mockGetRequestHeader.mockReturnValue(undefined);
     const mockFetch = vi.mocked(globalThis.fetch);
     mockFetch.mockRejectedValue(new Error("ECONNREFUSED"));
 
     const result = await capturedHandlers.fetchAuthStateServer!();
 
-    expect(result).toEqual({ user: null, roles: [], isPatron: false });
+    expect(result).toEqual({
+      user: null,
+      roles: [],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+    });
   });
 
   it("returns user and roles when getRequestHeader throws (fetches without cookie)", async () => {
@@ -192,6 +235,12 @@ describe("fetchAuthStateServer", () => {
     const result = await capturedHandlers.fetchAuthStateServer!();
 
     // Still succeeds — getRequestHeader error is caught, fetch proceeds without cookie
-    expect(result).toEqual({ user: { id: "u1" }, roles: [], isPatron: false });
+    expect(result).toEqual({
+      user: { id: "u1" },
+      roles: [],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+    });
   });
 });

@@ -7,6 +7,7 @@ import { z, email as zodEmail, minLength, safeParse } from "zod/mini";
 
 import { authClient } from "../../lib/auth-client.js";
 import { extractFieldErrors } from "../../lib/form-utils.js";
+import { getValidReturnTo, parseReturnToTarget } from "../../lib/return-to.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./auth-form.module.css";
 import { FormField } from "./form-field.js";
@@ -27,9 +28,19 @@ type RegisterFields = z.infer<typeof REGISTER_SCHEMA>;
 
 type FieldErrors = Partial<Record<"name" | "email" | "password", string>>;
 
+// ── Public Types ──
+
+export interface RegisterFormProps {
+  /**
+   * Validated relative path the new account is sent to once signed up. An email signup
+   * navigates there directly; a social sign-up receives it as its OAuth `callbackURL`.
+   */
+  readonly returnTo?: string | undefined;
+}
+
 // ── Public API ──
 
-export function RegisterForm(): React.ReactElement {
+export function RegisterForm({ returnTo }: RegisterFormProps): React.ReactElement {
   const navigate = useNavigate();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -76,7 +87,7 @@ export function RegisterForm(): React.ReactElement {
         return;
       }
 
-      void navigate({ to: "/feed" });
+      void navigate(parseReturnToTarget(returnTo));
     } catch {
       setServerError("Registration failed. Please try again.");
     } finally {
@@ -135,7 +146,7 @@ export function RegisterForm(): React.ReactElement {
         </button>
       </form>
       <SocialLoginButtons
-        callbackURL="/feed"
+        callbackURL={getValidReturnTo(returnTo)}
         onMastodonClick={() => setShowMastodonDialog(true)}
       />
       <MastodonLoginDialog

@@ -1,0 +1,180 @@
+/* ── Founder Supporter Card ── */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  padding: var(--space-xl);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.heading {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+  color: var(--color-text);
+  margin: 0;
+}
+
+.since {
+  margin: calc(-1 * var(--space-md)) 0 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+/* ── Preference editor ── */
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.editor p,
+.editor div[role="alert"] {
+  margin: 0;
+}
+
+.unlistedNote {
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-info);
+  border-radius: var(--radius-sm);
+  color: var(--color-info);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+}
+
+/* ── Contribution history ── */
+
+.history {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding-top: var(--space-lg);
+  border-top: 1px solid var(--color-border);
+}
+
+.subHeading {
+  font-family: var(--font-display);
+  font-size: var(--font-size-lg);
+  color: var(--color-text);
+  margin: 0;
+}
+
+.empty {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.contributions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.contribution {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-sm);
+}
+
+.contributionAmount {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.contributionCadence {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-muted);
+}
+
+.contributionDate {
+  color: var(--color-text-muted);
+}
+
+/* ── Status Badge ── */
+
+.statusBadge {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  color: var(--color-text-muted);
+}
+
+.statusCompleted,
+.statusActive {
+  border-color: var(--color-success);
+  background-color: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.statusPastDue {
+  border-color: var(--color-warning);
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning);
+}
+
+.statusCanceled {
+  background-color: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+/* ── Summary line (settings index) ── */
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.summaryText {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.summaryLink {
+  margin-left: auto;
+  color: var(--color-link);
+  font-size: var(--font-size-sm);
+  text-decoration: underline;
+}
+
+.summaryLink:hover {
+  color: var(--color-link-hover);
+}
+
+@media (max-width: 480px) {
+  .contribution {
+    grid-template-columns: 1fr auto;
+  }
+
+  .contributionDate {
+    grid-column: 1 / -1;
+  }
+}

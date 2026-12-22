@@ -7,7 +7,8 @@ import { ChangePasswordForm } from "../../components/auth/change-password-form.j
 import { SetPasswordBanner } from "../../components/auth/set-password-banner.js";
 import { AppearanceSettings } from "../../components/settings/appearance-settings.js";
 import { ProfileSettingsForm } from "../../components/settings/profile-settings-form.js";
-import { useSession } from "../../lib/auth.js";
+import { FounderSummary } from "../../components/subscription/founder-supporter-card.js";
+import { useAuthExtras, useSession } from "../../lib/auth.js";
 import settingsStyles from "../../styles/settings-page.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
 
@@ -25,6 +26,7 @@ export const Route = createFileRoute("/settings/")({
 
 function SettingsPage() {
   const session = useSession();
+  const { isFounder, founderSince } = useAuthExtras();
   const userEmail = session.data?.user?.email;
   const userName = session.data?.user?.name;
 
@@ -37,6 +39,7 @@ function SettingsPage() {
         initialName={userName ?? ""}
         isPending={session.isPending === true}
       />
+      {isFounder && <FounderSummary founderSince={founderSince} />}
       <AppearanceSettings />
       <h2>Change password</h2>
       <ChangePasswordForm />

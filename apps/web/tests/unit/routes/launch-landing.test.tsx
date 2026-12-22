@@ -60,6 +60,7 @@ describe("launch landing (minimal launch mode)", () => {
         creators: [],
         recentContent: [],
         plans: [],
+        founderConfig: expect.objectContaining({ enabled: false }),
         channels: { channels: [], defaultChannelId: null },
         upcomingEvents: [],
       });

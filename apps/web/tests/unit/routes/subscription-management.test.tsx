@@ -1,15 +1,11 @@
-import {
-  describe,
-  it,
-  expect,
-  vi,
-  beforeEach,
-} from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+
+import { makeMockFounderMe } from "../../helpers/founder-fixtures.js";
 import { makeMockUserSubscription } from "../../helpers/subscription-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute, extractRouteComponent } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
@@ -17,18 +13,41 @@ const {
   mockFetchMySubscriptions,
   mockCancelSubscription,
   mockConfirm,
+  mockUseAuthExtras,
+  mockFetchMyFounder,
+  mockUpdateMyFounderPreference,
+  mockIsFeatureEnabled,
+  mockFetchAuthStateServer,
+  mockRedirect,
 } = vi.hoisted(() => ({
   mockFetchMySubscriptions: vi.fn(),
   mockCancelSubscription: vi.fn(),
   mockConfirm: vi.fn(),
+  mockUseAuthExtras: vi.fn(),
+  mockFetchMyFounder: vi.fn(),
+  mockUpdateMyFounderPreference: vi.fn(),
+  mockIsFeatureEnabled: vi.fn(),
+  mockFetchAuthStateServer: vi.fn(),
+  mockRedirect: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ redirect: vi.fn() }),
+  createRouterMock({ redirect: mockRedirect }),
 );
 
 vi.mock("../../../src/lib/api-server.js", () => ({
-  fetchAuthStateServer: vi.fn().mockResolvedValue({ user: { id: "u1" }, roles: [] }),
+  fetchAuthStateServer: mockFetchAuthStateServer,
+}));
+
+vi.mock("../../../src/lib/auth.js", () => ({
+  useAuthExtras: mockUseAuthExtras,
+}));
+
+vi.mock("../../../src/lib/config.js", () => ({
+  DEMO_MODE: false,
+  features: {},
+  isFeatureEnabled: mockIsFeatureEnabled,
+  isMinimalLaunchMode: () => false,
 }));
 
 vi.mock("../../../src/lib/subscription.js", () => ({
@@ -36,13 +55,28 @@ vi.mock("../../../src/lib/subscription.js", () => ({
   cancelSubscription: mockCancelSubscription,
 }));
 
+vi.mock("../../../src/lib/founder.js", () => ({
+  fetchMyFounder: mockFetchMyFounder,
+  updateMyFounderPreference: mockUpdateMyFounderPreference,
+}));
+
 // ── Component Under Test ──
 
-const SubscriptionManagementPage = extractRouteComponent(() => import("../../../src/routes/settings/subscriptions.js"));
+const SubscriptionManagementPage = extractRouteComponent(
+  () => import("../../../src/routes/settings/subscriptions.js"),
+);
+const { route } = extractRoute(() => import("../../../src/routes/settings/subscriptions.js"));
 
 // ── Test Lifecycle ──
 
 beforeEach(() => {
+  vi.clearAllMocks();
+  mockIsFeatureEnabled.mockReturnValue(true);
+  mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
+  mockFetchMyFounder.mockResolvedValue(makeMockFounderMe());
+  mockUpdateMyFounderPreference.mockResolvedValue({
+    preference: { option: "live_sessions", otherText: null, isListed: true },
+  });
   mockFetchMySubscriptions.mockResolvedValue([
     makeMockUserSubscription({ id: "sub-1", status: "active" }),
   ]);
@@ -230,5 +264,183 @@ describe("SubscriptionManagementPage", () => {
     expect(mockConfirm).toHaveBeenCalledWith(
       expect.stringContaining("current billing period"),
     );
+  });
+
+  it("does not render the Founder card or fetch Founder status for a non-Founder", async () => {
+    render(<SubscriptionManagementPage />);
+
+    await waitFor(() => expect(screen.getByText("S/NC All Access")).toBeInTheDocument());
+    expect(mockFetchMyFounder).not.toHaveBeenCalled();
+    expect(screen.queryByText("Founder Supporter")).toBeNull();
+  });
+});
+
+describe("SubscriptionManagementPage Founder Supporter card", () => {
+  beforeEach(() => {
+    mockUseAuthExtras.mockReturnValue({
+      roles: [],
+      isPatron: true,
+      isFounder: true,
+      founderSince: "2026-12-01T12:00:00.000Z",
+    });
+  });
+
+  it("fetches the Founder status and renders the card above the recurring list", async () => {
+    render(<SubscriptionManagementPage />);
+
+    const card = await screen.findByRole("heading", { level: 2, name: "Founder Supporter" });
+    expect(card).toBeInTheDocument();
+    expect(screen.getByText("Founder")).toBeInTheDocument();
+    expect(screen.getByText(/Founder since Dec 1, 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Recurring subscriptions" })).toBeInTheDocument();
+    expect(
+      screen
+        .getByRole("heading", { level: 2, name: "Founder Supporter" })
+        .compareDocumentPosition(screen.getByRole("heading", { level: 2, name: "Recurring subscriptions" })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it("shows the contribution history alongside the active subscriptions", async () => {
+    render(<SubscriptionManagementPage />);
+
+    expect(await screen.findByText("Your contributions")).toBeInTheDocument();
+    const history = screen.getByRole("heading", { level: 3, name: "Your contributions" }).closest("div");
+    expect(history).not.toBeNull();
+    expect(within(history as HTMLElement).getByText("$25.00")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("S/NC All Access")).toBeInTheDocument());
+  });
+
+  it("saves an edited preference through the API and confirms", async () => {
+    const user = userEvent.setup();
+    render(<SubscriptionManagementPage />);
+
+    await screen.findByRole("heading", { level: 2, name: "Founder Supporter" });
+    await user.click(screen.getByRole("radio", { name: /Live sessions/ }));
+    await user.click(screen.getByRole("button", { name: /save preference/i }));
+
+    await waitFor(() =>
+      expect(mockUpdateMyFounderPreference).toHaveBeenCalledWith({
+        option: "live_sessions",
+        otherText: null,
+      }),
+    );
+    expect(await screen.findByText("Preference saved.")).toBeInTheDocument();
+    // The stored preference now reflects the save.
+    expect(screen.getByRole("radio", { name: /Live sessions/ })).toBeChecked();
+  });
+
+  it("shows a calm alert when the Founder status cannot be loaded", async () => {
+    mockFetchMyFounder.mockRejectedValue(new Error("Network error"));
+
+    render(<SubscriptionManagementPage />);
+
+    await waitFor(() =>
+      expect(screen.getByText("Failed to load your Founder status")).toHaveAttribute("role", "alert"),
+    );
+    expect(screen.queryByText("Founder Supporter")).toBeNull();
+  });
+});
+
+describe("/settings/subscriptions access", () => {
+  // A guard redirects by throwing, so the thrown value is the guard's result.
+  const beforeLoad = async (pathname = "/settings/subscriptions"): Promise<unknown> => {
+    try {
+      await (
+        route.beforeLoad as unknown as (args: { location: { pathname: string } }) => Promise<unknown>
+      )({ location: { pathname } });
+      return undefined;
+    } catch (thrown) {
+      return thrown;
+    }
+  };
+
+  const signedIn = (isFounder: boolean): void => {
+    mockFetchAuthStateServer.mockResolvedValue({
+      user: { id: "u1" },
+      roles: [],
+      isPatron: false,
+      isFounder,
+      founderSince: null,
+    });
+  };
+
+  it("lets a signed-in non-Founder in while the subscription feature is on", async () => {
+    mockIsFeatureEnabled.mockReturnValue(true);
+    signedIn(false);
+
+    await beforeLoad();
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+  });
+
+  it("redirects to / when the feature is off and the user is not a Founder", async () => {
+    mockIsFeatureEnabled.mockReturnValue(false);
+    signedIn(false);
+
+    await beforeLoad();
+
+    expect(mockRedirect).toHaveBeenCalledWith({ to: "/" });
+  });
+
+  it("stays open to a Founder even when the subscription feature is off", async () => {
+    mockIsFeatureEnabled.mockReturnValue(false);
+    signedIn(true);
+
+    await beforeLoad();
+
+    expect(mockRedirect).not.toHaveBeenCalled();
+  });
+
+  it("never sends a guest to sign in while the feature is off", async () => {
+    mockIsFeatureEnabled.mockReturnValue(false);
+    mockFetchAuthStateServer.mockResolvedValue({
+      user: null,
+      roles: [],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+    });
+
+    await beforeLoad();
+
+    expect(mockRedirect).toHaveBeenCalledWith({ to: "/" });
+    expect(mockRedirect).not.toHaveBeenCalledWith(
+      expect.objectContaining({ search: expect.anything() }),
+    );
+  });
+
+  it("sends a signed-out visitor to login with a return path when the feature is on", async () => {
+    mockIsFeatureEnabled.mockReturnValue(true);
+    mockFetchAuthStateServer.mockResolvedValue({
+      user: null,
+      roles: [],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+    });
+
+    await beforeLoad();
+
+    expect(mockRedirect).toHaveBeenCalledWith({
+      to: "/login",
+      search: { returnTo: "/settings/subscriptions" },
+    });
+  });
+
+  it("renders only the Founder card, with no recurring section, while the feature is off", async () => {
+    mockIsFeatureEnabled.mockReturnValue(false);
+    mockUseAuthExtras.mockReturnValue({
+      roles: [],
+      isPatron: false,
+      isFounder: true,
+      founderSince: "2026-12-01T12:00:00.000Z",
+    });
+
+    render(<SubscriptionManagementPage />);
+
+    await screen.findByRole("heading", { level: 2, name: "Founder Supporter" });
+    expect(screen.queryByRole("heading", { level: 2, name: "Recurring subscriptions" })).toBeNull();
+    expect(mockFetchMySubscriptions).not.toHaveBeenCalled();
+    expect(screen.getByText("You can change this at any time.")).toBeInTheDocument();
   });
 });

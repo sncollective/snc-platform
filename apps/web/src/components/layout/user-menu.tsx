@@ -5,6 +5,7 @@ import { authClient } from "../../lib/auth-client.js";
 import { useSession, useAuthExtras } from "../../lib/auth.js";
 import type { AuthState } from "../../lib/auth.js";
 import { getAuthMenuItems } from "../../config/auth-menu-items.js";
+import { clearFounderDraft } from "../../lib/founder-draft.js";
 import { clsx } from "clsx/lite";
 
 import { isMinimalLaunchMode } from "../../lib/config.js";
@@ -16,6 +17,7 @@ import {
   MenuItem,
   MenuSeparator,
 } from "../ui/menu.js";
+import { FounderBadge } from "../subscription/founder-badge.js";
 import styles from "./user-menu.module.css";
 
 // ── Public API ──
@@ -23,14 +25,17 @@ import styles from "./user-menu.module.css";
 /** Avatar button dropdown menu showing user info, role-based nav items, and logout.
  *
  * Logged out, it offers sign-in and sign-up; the minimal launch surface drops the sign-up link
- * and keeps the route itself open.
+ * and keeps the route itself open. A Founder Supporter sees a ring on the avatar and the
+ * Founder badge beside their name in the dropdown header. Logging out also drops any pending
+ * Founder checkout draft, which belongs to the session that is ending.
  */
 export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const session = useSession();
-  const { roles, isPatron } = useAuthExtras();
+  const { roles, isPatron, isFounder } = useAuthExtras();
   const navigate = useNavigate();
 
   const handleLogout = async () => {
+    clearFounderDraft();
     try {
       await authClient.signOut();
     } catch {
@@ -49,6 +54,9 @@ export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const effectiveIsPatron = session.isPending
     ? serverAuth?.isPatron ?? false
     : isPatron;
+  const effectiveIsFounder = session.isPending
+    ? serverAuth?.isFounder ?? false
+    : isFounder;
 
   // Still loading and no server data at all — show skeleton
   // (serverAuth undefined = genuinely unknown; serverAuth.user null = confirmed logged out)
@@ -81,7 +89,14 @@ export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
           aria-label="User menu"
           type="button"
         >
-          <span className={clsx(styles.avatar, effectiveIsPatron && styles.patronAvatar)}>
+          <span
+            className={clsx(
+              styles.avatar,
+              effectiveIsFounder
+                ? styles.founderAvatar
+                : effectiveIsPatron && styles.patronAvatar,
+            )}
+          >
             {initials}
           </span>
         </button>
@@ -91,6 +106,7 @@ export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
         <div className={styles.userInfo}>
           <span className={styles.userName}>
             {user.name}
+            {effectiveIsFounder && <FounderBadge size="sm" className={styles.founderBadge} />}
             {effectiveIsPatron && (
               <span className={styles.patronBadge} aria-label="Patron">
                 patron

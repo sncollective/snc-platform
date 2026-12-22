@@ -22,7 +22,12 @@ vi.mock("better-auth/react", () => ({
 // ── Imports (after mocks) ──
 
 import { createAuthClient } from "better-auth/react";
-import { useAuthExtras, fetchAuthState, hasRole } from "../../../src/lib/auth.js";
+import {
+  GUEST_AUTH_STATE,
+  useAuthExtras,
+  fetchAuthState,
+  hasRole,
+} from "../../../src/lib/auth.js";
 
 // ── Test Lifecycle ──
 
@@ -53,11 +58,16 @@ describe("useAuthExtras", () => {
     const { result } = renderHook(() => useAuthExtras());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ roles: [], isPatron: false });
+      expect(result.current).toEqual({
+        roles: [],
+        isPatron: false,
+        isFounder: false,
+        founderSince: null,
+      });
     });
   });
 
-  it("returns roles and isPatron from API when session exists", async () => {
+  it("returns roles, isPatron and Founder status from the API when a session exists", async () => {
     const user = makeMockUser();
     const session = makeMockSession({ userId: user.id });
     mockUseSession.mockReturnValue({
@@ -68,7 +78,13 @@ describe("useAuthExtras", () => {
 
     getMockFetch().mockResolvedValue(
       new Response(
-        JSON.stringify({ user, roles: ["stakeholder"], isPatron: true }),
+        JSON.stringify({
+          user,
+          roles: ["stakeholder"],
+          isPatron: true,
+          isFounder: true,
+          founderSince: "2026-12-01T12:00:00.000Z",
+        }),
         { status: 200 },
       ),
     );
@@ -76,7 +92,12 @@ describe("useAuthExtras", () => {
     const { result } = renderHook(() => useAuthExtras());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ roles: ["stakeholder"], isPatron: true });
+      expect(result.current).toEqual({
+        roles: ["stakeholder"],
+        isPatron: true,
+        isFounder: true,
+        founderSince: "2026-12-01T12:00:00.000Z",
+      });
     });
 
     expect(getMockFetch()).toHaveBeenCalledWith("/api/me", {
@@ -98,7 +119,12 @@ describe("useAuthExtras", () => {
     const { result } = renderHook(() => useAuthExtras());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ roles: [], isPatron: false });
+      expect(result.current).toEqual({
+        roles: [],
+        isPatron: false,
+        isFounder: false,
+        founderSince: null,
+      });
     });
   });
 
@@ -116,7 +142,12 @@ describe("useAuthExtras", () => {
     const { result } = renderHook(() => useAuthExtras());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ roles: [], isPatron: false });
+      expect(result.current).toEqual({
+        roles: [],
+        isPatron: false,
+        isFounder: false,
+        founderSince: null,
+      });
     });
   });
 });
@@ -153,7 +184,13 @@ describe("fetchAuthState", () => {
 
     getMockFetch().mockResolvedValue(
       new Response(
-        JSON.stringify({ user: userJson, roles: ["stakeholder"], isPatron: true }),
+        JSON.stringify({
+          user: userJson,
+          roles: ["stakeholder"],
+          isPatron: true,
+          isFounder: true,
+          founderSince: "2026-12-01T12:00:00.000Z",
+        }),
         { status: 200 },
       ),
     );
@@ -163,21 +200,51 @@ describe("fetchAuthState", () => {
     expect(result.user).toEqual(userJson);
     expect(result.roles).toEqual(["stakeholder"]);
     expect(result.isPatron).toBe(true);
+    expect(result.isFounder).toBe(true);
+    expect(result.founderSince).toBe("2026-12-01T12:00:00.000Z");
   });
 
-  it("returns null user when response is not ok", async () => {
+  it("reads Founder status only from a literal true and a string founderSince", async () => {
+    getMockFetch().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          user: null,
+          roles: [],
+          isPatron: "yes",
+          isFounder: "yes",
+          founderSince: 1764547200000,
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const result = await fetchAuthState();
+
+    expect(result.isPatron).toBe(false);
+    expect(result.isFounder).toBe(false);
+    expect(result.founderSince).toBeNull();
+  });
+
+  it("returns the guest state when response is not ok", async () => {
     getMockFetch().mockResolvedValue(new Response(null, { status: 401 }));
 
     const result = await fetchAuthState();
 
-    expect(result).toEqual({ user: null, roles: [], isPatron: false });
+    expect(result).toEqual(GUEST_AUTH_STATE);
+    expect(result).toEqual({
+      user: null,
+      roles: [],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+    });
   });
 
-  it("returns null user when fetch throws", async () => {
+  it("returns the guest state when fetch throws", async () => {
     getMockFetch().mockRejectedValue(new Error("Network error"));
 
     const result = await fetchAuthState();
 
-    expect(result).toEqual({ user: null, roles: [], isPatron: false });
+    expect(result).toEqual(GUEST_AUTH_STATE);
   });
 });

@@ -5,15 +5,18 @@ import { useState, useCallback } from "react";
 import type {
   CreatorListResponse,
   FeedResponse,
+  FounderConfigResponse,
   SubscriptionPlan,
   ChannelListResponse,
   UpcomingEventsResponse,
   UpcomingEvent,
 } from "@snc/shared";
+import { FounderConfigResponseSchema } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
+import { DISABLED_FOUNDER_CONFIG } from "../lib/founder.js";
 import { ssrLogger } from "../lib/logger.js";
 import { apiMutate } from "../lib/fetch-utils.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
@@ -30,6 +33,8 @@ export interface LandingData {
   creators: CreatorListResponse["items"];
   recentContent: FeedResponse["items"];
   plans: SubscriptionPlan[];
+  /** Runtime Founder checkout config; `enabled: false` when the flag or the switch is off, or the fetch failed. */
+  founderConfig: FounderConfigResponse;
   channels: ChannelListResponse;
   upcomingEvents: UpcomingEventsResponse["items"];
 }
@@ -50,6 +55,7 @@ const EMPTY_LANDING_DATA: LandingData = {
   creators: [],
   recentContent: [],
   plans: [],
+  founderConfig: DISABLED_FOUNDER_CONFIG,
   channels: { channels: [], defaultChannelId: null },
   upcomingEvents: [],
 };
@@ -89,7 +95,8 @@ export const Route = createFileRoute("/")({
     // The launch landing renders none of the full platform's sections, so it fetches none of their data.
     if (isMinimalLaunchMode()) return EMPTY_LANDING_DATA;
 
-    const [creators, recentContent, plans, channels, upcomingEvents] = await Promise.all([
+    const [creators, recentContent, plans, founderConfig, channels, upcomingEvents] =
+      await Promise.all([
       (
         fetchApiServer({
           data: "/api/creators?limit=8",
@@ -122,6 +129,21 @@ export const Route = createFileRoute("/")({
               return [] as SubscriptionPlan[];
             })
         : ([] as SubscriptionPlan[]),
+      // Founder checkout config (always mounted on the API). Off reads as `enabled: false`.
+      isFeatureEnabled("subscription")
+        ? (fetchApiServer({ data: "/api/subscriptions/founder/config" }) as Promise<unknown>)
+            .then((raw) => {
+              const parsed = FounderConfigResponseSchema.safeParse(raw);
+              return parsed.success ? parsed.data : DISABLED_FOUNDER_CONFIG;
+            })
+            .catch((e: unknown) => {
+              ssrLogger.warn(
+                { error: e instanceof Error ? e.message : String(e) },
+                "Failed to load Founder config",
+              );
+              return DISABLED_FOUNDER_CONFIG;
+            })
+        : DISABLED_FOUNDER_CONFIG,
       // Streaming status (no auth needed)
       (fetchApiServer({ data: "/api/streaming/status" }) as Promise<ChannelListResponse>)
         .catch((e: unknown) => {
@@ -136,7 +158,7 @@ export const Route = createFileRoute("/")({
           return [] as UpcomingEventsResponse["items"];
         }),
     ]);
-    return { creators, recentContent, plans, channels, upcomingEvents };
+    return { creators, recentContent, plans, founderConfig, channels, upcomingEvents };
   },
   head: () => (isMinimalLaunchMode() ? launchHead() : fullHead()),
   component: LandingPage,
@@ -193,7 +215,7 @@ function FullLandingPage(): React.ReactElement {
 
   return (
     <>
-      <HeroSection plans={data.plans} />
+      <HeroSection plans={data.plans} founderConfig={data.founderConfig} />
       <WhatsOn channels={data.channels} />
       <RecentContent items={data.recentContent} />
       <ComingUp
@@ -202,7 +224,9 @@ function FullLandingPage(): React.ReactElement {
         remindingEventId={remindingEventId}
       />
       <FeaturedCreators creators={data.creators} />
-      {isFeatureEnabled("subscription") && <LandingPricing plans={data.plans} />}
+      {isFeatureEnabled("subscription") && (
+        <LandingPricing plans={data.plans} founderConfig={data.founderConfig} />
+      )}
     </>
   );
 }

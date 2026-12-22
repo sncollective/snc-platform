@@ -19,11 +19,13 @@ const {
   mockUseSession,
   mockUseAuthExtras,
   mockSignOut,
+  mockClearFounderDraft,
 } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
   mockUseSession: vi.fn(),
   mockUseAuthExtras: vi.fn(),
   mockSignOut: vi.fn(),
+  mockClearFounderDraft: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
@@ -38,6 +40,10 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
   authClient: { signOut: mockSignOut },
 }));
 
+vi.mock("../../../src/lib/founder-draft.js", () => ({
+  clearFounderDraft: mockClearFounderDraft,
+}));
+
 // ── Import component under test (after mocks) ──
 
 import { UserMenu } from "../../../src/components/layout/user-menu.js";
@@ -46,8 +52,9 @@ import { UserMenu } from "../../../src/components/layout/user-menu.js";
 
 beforeEach(() => {
   mockUseSession.mockReturnValue(makeMockSessionResult());
-  mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false });
+  mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
   mockSignOut.mockResolvedValue(undefined);
+  mockClearFounderDraft.mockReset();
 });
 
 // ── Tests ──
@@ -109,7 +116,7 @@ describe("UserMenu", () => {
     mockUseSession.mockReturnValue(
       makeLoggedInSessionResult({ name: "Jane Doe" }),
     );
-    mockUseAuthExtras.mockReturnValue({ roles: ["stakeholder", "admin"], isPatron: false });
+    mockUseAuthExtras.mockReturnValue({ roles: ["stakeholder", "admin"], isPatron: false, isFounder: false, founderSince: null });
 
     render(<UserMenu />);
 
@@ -129,7 +136,7 @@ describe("UserMenu", () => {
     mockUseSession.mockReturnValue(
       makeLoggedInSessionResult({ name: "Jane Doe" }),
     );
-    mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: true });
+    mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: true, isFounder: false, founderSince: null });
 
     render(<UserMenu />);
 
@@ -163,7 +170,7 @@ describe("UserMenu", () => {
     mockUseSession.mockReturnValue(
       makeLoggedInSessionResult({ name: "Jane Doe" }),
     );
-    mockUseAuthExtras.mockReturnValue({ roles: ["stakeholder"], isPatron: false });
+    mockUseAuthExtras.mockReturnValue({ roles: ["stakeholder"], isPatron: false, isFounder: false, founderSince: null });
 
     render(<UserMenu />);
 
@@ -238,6 +245,8 @@ describe("UserMenu", () => {
       user: null,
       roles: [] as Role[],
       isPatron: false,
+      isFounder: false,
+      founderSince: null,
     };
 
     render(<UserMenu serverAuth={serverAuth} />);
@@ -266,6 +275,8 @@ describe("UserMenu", () => {
       user: makeMockUser({ name: "Server User" }),
       roles: [] as Role[],
       isPatron: false,
+      isFounder: false,
+      founderSince: null,
     };
 
     render(<UserMenu serverAuth={serverAuth} />);
@@ -279,7 +290,7 @@ describe("UserMenu", () => {
     mockUseSession.mockReturnValue(
       makeLoggedInSessionResult({ name: "Patron User" }),
     );
-    mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: true });
+    mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: true, isFounder: false, founderSince: null });
 
     render(<UserMenu />);
 
@@ -299,6 +310,94 @@ describe("UserMenu", () => {
     expect(avatar.className).not.toContain("patronAvatar");
   });
 
+  describe("Founder Supporter", () => {
+    it("shows the Founder badge in the dropdown header beside the name", async () => {
+      const user = userEvent.setup();
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult({ name: "Jane Doe" }));
+      mockUseAuthExtras.mockReturnValue({
+        roles: [],
+        isPatron: false,
+        isFounder: true,
+        founderSince: "2026-12-01T12:00:00.000Z",
+      });
+
+      render(<UserMenu />);
+
+      await user.click(screen.getByLabelText("User menu"));
+
+      await waitFor(() => screen.getByText("Log out"));
+      const badge = screen.getByText("Founder");
+      expect(badge).toBeInTheDocument();
+      expect(badge.closest("[class*='userInfo']")).not.toBeNull();
+    });
+
+    it("does not show the Founder badge for a non-Founder", async () => {
+      const user = userEvent.setup();
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult({ name: "Jane Doe" }));
+      mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
+
+      render(<UserMenu />);
+
+      await user.click(screen.getByLabelText("User menu"));
+
+      await waitFor(() => screen.getByText("Log out"));
+      expect(screen.queryByText("Founder")).toBeNull();
+    });
+
+    it("uses the server-prefetched Founder status while the session is still pending", async () => {
+      const user = userEvent.setup();
+      mockUseSession.mockReturnValue({ data: null, isPending: true, error: null });
+
+      render(
+        <UserMenu
+          serverAuth={{
+            user: makeMockUser({ name: "Server User" }),
+            roles: [] as Role[],
+            isPatron: false,
+            isFounder: true,
+            founderSince: "2026-12-01T12:00:00.000Z",
+          }}
+        />,
+      );
+
+      const avatar = screen.getByText("SU");
+      expect(avatar.className).toContain("founderAvatar");
+
+      await user.click(screen.getByLabelText("User menu"));
+      await waitFor(() => screen.getByText("Founder"));
+    });
+
+    it("renders the Founder avatar ring in place of the patron ring", () => {
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult({ name: "Patron User" }));
+      mockUseAuthExtras.mockReturnValue({
+        roles: [],
+        isPatron: true,
+        isFounder: true,
+        founderSince: "2026-12-01T12:00:00.000Z",
+      });
+
+      render(<UserMenu />);
+
+      const avatar = screen.getByText("PU");
+      expect(avatar.className).toContain("founderAvatar");
+      expect(avatar.className).not.toContain("patronAvatar");
+    });
+
+    it("clears a pending Founder checkout draft on logout", async () => {
+      const user = userEvent.setup();
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult({ name: "Jane Doe" }));
+
+      render(<UserMenu />);
+
+      await user.click(screen.getByLabelText("User menu"));
+      await user.click(await screen.findByRole("menuitem", { name: /Log out/ }));
+
+      await waitFor(() => expect(mockSignOut).toHaveBeenCalled());
+      expect(mockClearFounderDraft).toHaveBeenCalledTimes(1);
+      expect(mockNavigate).toHaveBeenCalledWith({ to: "/login" });
+    });
+  });
+
   it("uses serverAuth roles for menu items when session pending", async () => {
     const user = userEvent.setup();
     mockUseSession.mockReturnValue({
@@ -311,6 +410,8 @@ describe("UserMenu", () => {
       user: makeMockUser({ name: "Server User" }),
       roles: ["stakeholder"] as Role[],
       isPatron: false,
+      isFounder: false,
+      founderSince: null,
     };
 
     render(<UserMenu serverAuth={serverAuth} />);

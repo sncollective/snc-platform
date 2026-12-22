@@ -6,12 +6,13 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockNavigate, mockSignInEmail, mockSignUpEmail, mockNavigateExternal } =
+const { mockNavigate, mockSignInEmail, mockSignUpEmail, mockNavigateExternal, mockSocialProps } =
   vi.hoisted(() => ({
     mockNavigate: vi.fn(),
     mockSignInEmail: vi.fn(),
     mockSignUpEmail: vi.fn(),
     mockNavigateExternal: vi.fn(),
+    mockSocialProps: vi.fn(),
   }));
 
 vi.mock("@tanstack/react-router", () =>
@@ -30,6 +31,14 @@ vi.mock("../../../src/lib/url.js", () => ({
   navigateExternal: mockNavigateExternal,
 }));
 
+// The social buttons record the callbackURL each form hands them.
+vi.mock("../../../src/components/auth/social-login-buttons.js", () => ({
+  SocialLoginButtons: (props: { callbackURL: string }) => {
+    mockSocialProps(props);
+    return null;
+  },
+}));
+
 // ── Import components under test (after mocks) ──
 
 import { LoginForm } from "../../../src/components/auth/login-form.js";
@@ -42,11 +51,69 @@ beforeEach(() => {
   mockSignUpEmail.mockReset();
   mockNavigate.mockReset();
   mockNavigateExternal.mockReset();
+  mockSocialProps.mockReset();
 });
+
+// ── Shared completion helper ──
+
+const fillRegisterForm = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
+  await user.type(screen.getByLabelText("Name"), "Jane Doe");
+  await user.type(screen.getByLabelText("Email"), "jane@example.com");
+  await user.type(screen.getByLabelText("Password"), "password123");
+  await user.click(screen.getByRole("button", { name: /create account/i }));
+};
+
+const lastCallbackURL = (): string | undefined =>
+  mockSocialProps.mock.calls.at(-1)?.[0]?.callbackURL as string | undefined;
 
 // ── Tests ──
 
 describe("LoginForm", () => {
+  it("navigates to a plain returnTo path after a successful login", async () => {
+    const user = userEvent.setup();
+    mockSignInEmail.mockResolvedValue({ data: {}, error: null });
+
+    render(<LoginForm returnTo="/pricing" />);
+    await user.type(screen.getByLabelText("Email"), "jane@example.com");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.click(screen.getByRole("button", { name: /^log in$/i }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith({ to: "/pricing" });
+    });
+  });
+
+  it("keeps a returnTo query string across the login redirect", async () => {
+    const user = userEvent.setup();
+    mockSignInEmail.mockResolvedValue({ data: {}, error: null });
+
+    render(
+      <LoginForm returnTo="/checkout/success?kind=founder&cadence=monthly&session_id=cs_1" />,
+    );
+    await user.type(screen.getByLabelText("Email"), "jane@example.com");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.click(screen.getByRole("button", { name: /^log in$/i }));
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/checkout/success",
+        search: { kind: "founder", cadence: "monthly", session_id: "cs_1" },
+      });
+    });
+  });
+
+  it("hands the validated returnTo string to the OAuth callbackURL", () => {
+    render(<LoginForm returnTo="/checkout/success?kind=founder&session_id=cs_1" />);
+
+    expect(lastCallbackURL()).toBe("/checkout/success?kind=founder&session_id=cs_1");
+  });
+
+  it("falls back to /feed for an unsafe returnTo", () => {
+    render(<LoginForm returnTo="//evil.com" />);
+
+    expect(lastCallbackURL()).toBe("/feed");
+  });
+
   it("validates email format", async () => {
     const user = userEvent.setup();
     render(<LoginForm />);
@@ -202,15 +269,12 @@ describe("RegisterForm", () => {
     );
   });
 
-  it("calls signUp.email on valid submit", async () => {
+  it("calls signUp.email on valid submit and lands on /feed by default", async () => {
     const user = userEvent.setup();
     mockSignUpEmail.mockResolvedValue({ data: {}, error: null });
     render(<RegisterForm />);
 
-    await user.type(screen.getByLabelText("Name"), "Jane Doe");
-    await user.type(screen.getByLabelText("Email"), "jane@example.com");
-    await user.type(screen.getByLabelText("Password"), "password123");
-    await user.click(screen.getByRole("button", { name: /create account/i }));
+    await fillRegisterForm(user);
 
     await waitFor(() => {
       expect(mockSignUpEmail).toHaveBeenCalledWith({
@@ -220,6 +284,45 @@ describe("RegisterForm", () => {
       });
     });
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
+  });
+
+  it("returns a new account to the returnTo path (Flow 1: /pricing)", async () => {
+    const user = userEvent.setup();
+    mockSignUpEmail.mockResolvedValue({ data: {}, error: null });
+
+    render(<RegisterForm returnTo="/pricing" />);
+    await fillRegisterForm(user);
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith({ to: "/pricing" });
+    });
+  });
+
+  it("keeps a returnTo query string after an email signup", async () => {
+    const user = userEvent.setup();
+    mockSignUpEmail.mockResolvedValue({ data: {}, error: null });
+
+    render(<RegisterForm returnTo="/checkout/success?kind=founder&session_id=cs_2" />);
+    await fillRegisterForm(user);
+
+    await waitFor(() => {
+      expect(mockNavigate).toHaveBeenCalledWith({
+        to: "/checkout/success",
+        search: { kind: "founder", session_id: "cs_2" },
+      });
+    });
+  });
+
+  it("hands the validated returnTo string to the OAuth callbackURL", () => {
+    render(<RegisterForm returnTo="/pricing" />);
+
+    expect(lastCallbackURL()).toBe("/pricing");
+  });
+
+  it("falls back to /feed for an unsafe OAuth callbackURL", () => {
+    render(<RegisterForm returnTo="javascript:alert(1)" />);
+
+    expect(lastCallbackURL()).toBe("/feed");
   });
 
   it("shows server error on duplicate email", async () => {

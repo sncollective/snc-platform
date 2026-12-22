@@ -256,6 +256,7 @@ export function ChatPanel({
                 targetUserName={msg.userName}
                 targetAvatarUrl={msg.avatarUrl}
                 roomId={state.activeRoomId}
+                badges={msg.badges}
               >
                 {msg.userName}
               </ChatUserCard>

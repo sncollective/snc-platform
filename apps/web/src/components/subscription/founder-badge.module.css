@@ -1,0 +1,26 @@
+/* ── Founder Badge ── */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: 2px var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-normal);
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.small {
+  padding: 0 var(--space-xs);
+}
+
+.icon {
+  flex-shrink: 0;
+}

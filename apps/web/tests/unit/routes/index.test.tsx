@@ -1,12 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { makeMockFounderConfig } from "../../helpers/founder-fixtures.js";
+import { makeMockPlan } from "../../helpers/subscription-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRoute } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
-const { mockUseLoaderData } = vi.hoisted(() => ({
+const { mockUseLoaderData, mockFetchApiServer } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
+  mockFetchApiServer: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
@@ -14,7 +17,7 @@ vi.mock("@tanstack/react-router", () =>
 );
 
 vi.mock("../../../src/lib/api-server.js", () => ({
-  fetchApiServer: vi.fn(),
+  fetchApiServer: mockFetchApiServer,
 }));
 
 vi.mock("../../../src/lib/fetch-utils.js", () => ({
@@ -28,8 +31,12 @@ vi.mock("../../../src/hooks/use-platform-auth.js", () => ({
 vi.mock("../../../src/components/landing/hero-section.js", async () => {
   const React = await import("react");
   return {
-    HeroSection: () =>
-      React.createElement("section", { "data-testid": "hero-section" }, "Hero"),
+    HeroSection: ({ founderConfig }: { founderConfig: { enabled: boolean } }) =>
+      React.createElement(
+        "section",
+        { "data-testid": "hero-section", "data-founder-enabled": String(founderConfig.enabled) },
+        "Hero",
+      ),
   };
 });
 
@@ -76,10 +83,10 @@ vi.mock("../../../src/components/landing/coming-up.js", async () => {
 vi.mock("../../../src/components/landing/landing-pricing.js", async () => {
   const React = await import("react");
   return {
-    LandingPricing: () =>
+    LandingPricing: ({ founderConfig }: { founderConfig: { enabled: boolean } }) =>
       React.createElement(
         "section",
-        { "data-testid": "landing-pricing" },
+        { "data-testid": "landing-pricing", "data-founder-enabled": String(founderConfig.enabled) },
         "Pricing",
       ),
   };
@@ -96,6 +103,7 @@ beforeEach(() => {
     creators: [],
     recentContent: [],
     plans: [],
+    founderConfig: makeMockFounderConfig({ enabled: false }),
     channels: { channels: [], defaultChannelId: null },
     upcomingEvents: [],
   });
@@ -155,5 +163,78 @@ describe("LandingPage", () => {
 
   it("has a loader that pre-fetches landing data", () => {
     expect(RouteObject).toHaveProperty("loader");
+  });
+
+  it("passes the loader's Founder config through to the hero and the pricing section", () => {
+    mockUseLoaderData.mockReturnValue({
+      creators: [],
+      recentContent: [],
+      plans: [],
+      founderConfig: makeMockFounderConfig({ enabled: true }),
+      channels: { channels: [], defaultChannelId: null },
+      upcomingEvents: [],
+    });
+
+    render(<LandingPage />);
+
+    expect(screen.getByTestId("hero-section")).toHaveAttribute("data-founder-enabled", "true");
+    expect(screen.getByTestId("landing-pricing")).toHaveAttribute("data-founder-enabled", "true");
+  });
+});
+
+describe("landing loader", () => {
+  interface LandingLoaderData {
+    readonly plans: unknown[];
+    readonly founderConfig: { readonly enabled: boolean; readonly preferenceOptions: unknown[] };
+  }
+
+  const load = (): Promise<LandingLoaderData> =>
+    (RouteObject.loader as unknown as () => Promise<LandingLoaderData>)();
+
+  beforeEach(() => {
+    mockFetchApiServer.mockReset();
+    mockFetchApiServer.mockImplementation(async ({ data }: { data: string }) => {
+      if (data === "/api/subscriptions/founder/config") return makeMockFounderConfig({ enabled: true });
+      if (data === "/api/subscriptions/plans?type=platform") return { plans: [makeMockPlan()] };
+      if (data === "/api/streaming/status") return { channels: [], defaultChannelId: null };
+      if (data === "/api/creators?limit=8") return { items: [] };
+      if (data === "/api/events/upcoming?limit=5") return { items: [] };
+      return { items: [] };
+    });
+  });
+
+  it("fetches the Founder config alongside the plans", async () => {
+    const data = await load();
+
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/subscriptions/founder/config" });
+    expect(data.founderConfig.enabled).toBe(true);
+    expect(data.founderConfig.preferenceOptions.length).toBeGreaterThan(0);
+    expect(data.plans).toHaveLength(1);
+  });
+
+  it("falls back to a disabled Founder config when that endpoint fails, keeping the rest", async () => {
+    mockFetchApiServer.mockImplementation(async ({ data }: { data: string }) => {
+      if (data === "/api/subscriptions/founder/config") throw new Error("503");
+      if (data === "/api/subscriptions/plans?type=platform") return { plans: [makeMockPlan()] };
+      if (data === "/api/streaming/status") return { channels: [], defaultChannelId: null };
+      return { items: [] };
+    });
+
+    const data = await load();
+
+    expect(data.founderConfig.enabled).toBe(false);
+    expect(data.plans).toHaveLength(1);
+  });
+
+  it("falls back to a disabled Founder config when the payload is malformed", async () => {
+    mockFetchApiServer.mockImplementation(async ({ data }: { data: string }) => {
+      if (data === "/api/subscriptions/founder/config") return { enabled: "yes" };
+      if (data === "/api/streaming/status") return { channels: [], defaultChannelId: null };
+      return { items: [] };
+    });
+
+    const data = await load();
+
+    expect(data.founderConfig.enabled).toBe(false);
   });
 });

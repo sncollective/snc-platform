@@ -4,11 +4,13 @@ import userEvent from "@testing-library/user-event";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { createAuthMock } from "../../helpers/auth-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockUseSession, mockUpdateUser, mockApiGet } = vi.hoisted(() => ({
+const { mockUseSession, mockUseAuthExtras, mockUpdateUser, mockApiGet } = vi.hoisted(() => ({
   mockUseSession: vi.fn(),
+  mockUseAuthExtras: vi.fn(),
   mockUpdateUser: vi.fn(),
   mockApiGet: vi.fn(),
 }));
@@ -24,9 +26,9 @@ vi.mock("../../../src/lib/api-server.js", () => ({
   }),
 }));
 
-vi.mock("../../../src/lib/auth.js", () => ({
-  useSession: mockUseSession,
-}));
+vi.mock("../../../src/lib/auth.js", () =>
+  createAuthMock({ useSession: mockUseSession, useAuthExtras: mockUseAuthExtras }),
+);
 
 vi.mock("../../../src/lib/auth-client.js", () => ({
   authClient: {
@@ -50,6 +52,7 @@ const SettingsPage = extractRouteComponent(
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
   mockUseSession.mockReturnValue({
     data: {
       user: {
@@ -65,6 +68,33 @@ beforeEach(() => {
 });
 
 // ── Tests ──
+
+describe("SettingsPage Founder summary", () => {
+  it("shows the Founder badge and a link to edit the preference for a Founder", () => {
+    mockUseAuthExtras.mockReturnValue({
+      roles: [],
+      isPatron: false,
+      isFounder: true,
+      founderSince: "2026-12-01T12:00:00.000Z",
+    });
+
+    render(<SettingsPage />);
+
+    expect(screen.getByText("Founder")).toBeInTheDocument();
+    expect(screen.getByText(/Founder since Dec 1, 2026/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /view or change your preference/i })).toHaveAttribute(
+      "href",
+      "/settings/subscriptions",
+    );
+  });
+
+  it("shows no Founder summary for a non-Founder", () => {
+    render(<SettingsPage />);
+
+    expect(screen.queryByText("Founder")).toBeNull();
+    expect(screen.queryByRole("link", { name: /view or change your preference/i })).toBeNull();
+  });
+});
 
 describe("SettingsPage profile section", () => {
   it("renders read-only email and editable display name initialized from session", () => {

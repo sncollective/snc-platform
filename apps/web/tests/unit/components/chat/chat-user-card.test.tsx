@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import type { BadgeType } from "@snc/shared";
+
 // ── Mocks (hoisted before module imports) ──
 
 const { mockUseChat, mockApiGet, mockToasterSuccess } = vi.hoisted(() => ({
@@ -97,6 +99,8 @@ const DEFAULT_CARD_PROPS = {
   roomId: "room-1",
 };
 
+type CardOverrides = Partial<typeof DEFAULT_CARD_PROPS> & { badges?: readonly BadgeType[] };
+
 beforeEach(() => {
   vi.clearAllMocks();
   // Default: no ban
@@ -105,10 +109,7 @@ beforeEach(() => {
 
 // ── Helpers ──
 
-function renderCard(
-  stateOverrides?: Partial<typeof VIEWER_STATE>,
-  propsOverrides?: Partial<typeof DEFAULT_CARD_PROPS>,
-) {
+function renderCard(stateOverrides?: Partial<typeof VIEWER_STATE>, propsOverrides?: CardOverrides) {
   const state = { ...VIEWER_STATE, ...stateOverrides };
   mockUseChat.mockReturnValue({ state, actions: BASE_ACTIONS });
 
@@ -170,6 +171,48 @@ describe("ChatUserCard — viewer (non-moderator)", () => {
     // apiGet should not be called for non-moderators (ban state not needed)
     // Note: the hook still calls it because showModCluster is the render gate, not the fetch gate.
     // The query always fires on open. Viewer still won't see mod actions due to the render guard.
+  });
+});
+
+// ── Test: Founder badge in the identity header ──
+
+describe("ChatUserCard — Founder badge", () => {
+  it("shows the Founder badge in the identity header when the badges include founder", async () => {
+    const user = userEvent.setup();
+    renderCard(VIEWER_STATE, { badges: ["founder", "platform"] });
+
+    await user.click(screen.getByRole("button", { name: /View profile of Jordan/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Jordan", { selector: "[class*='displayName']" })).toBeInTheDocument();
+    });
+    const badge = screen.getByText("Founder");
+    expect(badge).toBeInTheDocument();
+    expect(badge.closest("[class*='header']")).not.toBeNull();
+  });
+
+  it("shows no Founder badge without the founder badge", async () => {
+    const user = userEvent.setup();
+    renderCard(VIEWER_STATE, { badges: ["platform"] });
+
+    await user.click(screen.getByRole("button", { name: /View profile of Jordan/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Jordan", { selector: "[class*='displayName']" })).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Founder")).toBeNull();
+  });
+
+  it("shows no Founder badge when no badges are passed", async () => {
+    const user = userEvent.setup();
+    renderCard();
+
+    await user.click(screen.getByRole("button", { name: /View profile of Jordan/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Jordan", { selector: "[class*='displayName']" })).toBeInTheDocument();
+    });
+    expect(screen.queryByText("Founder")).toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@ import type React from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
 
-import type { SubscriptionPlan } from "@snc/shared";
+import type { FounderConfigResponse, SubscriptionPlan } from "@snc/shared";
 
 import { usePlatformAuth } from "../../hooks/use-platform-auth.js";
 import { useCheckout } from "../../hooks/use-checkout.js";
@@ -13,10 +13,17 @@ import styles from "./hero-section.module.css";
 
 interface HeroSectionProps {
   readonly plans: readonly SubscriptionPlan[];
+  /** Runtime Founder config; when Founder mode is on the CTA leads to `/pricing`, never to a fixed plan. */
+  readonly founderConfig: FounderConfigResponse;
 }
 
-/** Landing page hero with a CTA that adapts to auth/subscription state and enabled feature flags. */
-export function HeroSection({ plans }: HeroSectionProps): React.ReactElement {
+/**
+ * Landing page hero with a CTA that adapts to auth/subscription state and enabled feature flags.
+ * Logged out, the CTA is Flow 1: straight to `/pricing`, where the visitor picks a plan and is
+ * then sent to `/register` with a return path. Logged in, it starts checkout for the first
+ * platform plan unless Founder mode is on or no plan loaded, in which case it goes to `/pricing`.
+ */
+export function HeroSection({ plans, founderConfig }: HeroSectionProps): React.ReactElement {
   const navigate = useNavigate();
   const { isAuthenticated, isSubscribed } = usePlatformAuth();
   const platformPlanId: string | undefined = plans[0]?.id;
@@ -34,13 +41,13 @@ export function HeroSection({ plans }: HeroSectionProps): React.ReactElement {
     }
 
     if (!isAuthenticated) {
-      void navigate({ to: "/login" });
+      void navigate({ to: "/pricing" });
       return;
     }
 
-    // Authenticated but not subscribed — start checkout
-    if (platformPlanId === undefined) {
-      // No plans loaded — fall back to pricing page
+    // Authenticated but not subscribed: Founder mode has no fixed plan to check out, and
+    // neither does an empty plan list, so both land on the pricing page.
+    if (founderConfig.enabled || platformPlanId === undefined) {
       void navigate({ to: "/pricing" });
       return;
     }

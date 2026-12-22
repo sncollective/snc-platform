@@ -17,16 +17,46 @@ export interface AuthState {
   readonly user: User | null;
   readonly roles: Role[];
   readonly isPatron: boolean;
+  /** Permanent Founder Supporter status; independent of any live subscription or feature flag. */
+  readonly isFounder: boolean;
+  readonly founderSince: string | null;
 }
 
 /** Default auth state for unauthenticated/guest users. */
-export const GUEST_AUTH_STATE: AuthState = { user: null, roles: [], isPatron: false };
+export const GUEST_AUTH_STATE: AuthState = {
+  user: null,
+  roles: [],
+  isPatron: false,
+  isFounder: false,
+  founderSince: null,
+};
+
+interface MeResponseBody {
+  readonly user: User | null;
+  readonly roles?: Role[];
+  readonly isPatron?: boolean;
+  readonly isFounder?: boolean;
+  readonly founderSince?: string | null;
+}
+
+/**
+ * Narrow the `GET /api/me` body to an `AuthState`. Only a literal `true` grants patron or
+ * Founder status, so an older API without the fields reads as neither rather than as both.
+ */
+function toAuthState(body: MeResponseBody): AuthState {
+  return {
+    user: body.user ?? null,
+    roles: body.roles ?? [],
+    isPatron: body.isPatron === true,
+    isFounder: body.isFounder === true,
+    founderSince: typeof body.founderSince === "string" ? body.founderSince : null,
+  };
+}
 
 /** Fetch the current user's authentication state, returning null user on failure. */
 export async function fetchAuthState(): Promise<AuthState> {
   try {
-    const body = await apiGet<{ user: User | null; roles?: Role[]; isPatron?: boolean }>("/api/me");
-    return { user: body.user ?? null, roles: body.roles ?? [], isPatron: body.isPatron ?? false };
+    return toAuthState(await apiGet<MeResponseBody>("/api/me"));
   } catch {
     return GUEST_AUTH_STATE;
   }
@@ -44,21 +74,30 @@ export function hasRole(roles: readonly Role[], role: Role): boolean {
 interface AuthExtras {
   readonly roles: Role[];
   readonly isPatron: boolean;
+  readonly isFounder: boolean;
+  readonly founderSince: string | null;
 }
+
+const NO_EXTRAS: AuthExtras = { roles: [], isPatron: false, isFounder: false, founderSince: null };
 
 /** Manage the current user's roles and patron status, re-fetching when the session changes. */
 export function useAuthExtras(): AuthExtras {
   const session = useSession();
-  const [extras, setExtras] = useState<AuthExtras>({ roles: [], isPatron: false });
+  const [extras, setExtras] = useState<AuthExtras>(NO_EXTRAS);
 
   useEffect(() => {
     const fetchExtras = async () => {
       if (!session.data) {
-        setExtras({ roles: [], isPatron: false });
+        setExtras(NO_EXTRAS);
         return;
       }
       const state = await fetchAuthState();
-      setExtras({ roles: state.roles, isPatron: state.isPatron });
+      setExtras({
+        roles: state.roles,
+        isPatron: state.isPatron,
+        isFounder: state.isFounder,
+        founderSince: state.founderSince,
+      });
     };
 
     void fetchExtras();

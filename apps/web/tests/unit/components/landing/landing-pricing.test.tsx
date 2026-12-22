@@ -6,6 +6,7 @@ import {
   makeMockSessionResult,
   makeLoggedInSessionResult,
 } from "../../../helpers/auth-fixtures.js";
+import { makeMockFounderConfig } from "../../../helpers/founder-fixtures.js";
 import { makeMockPlan, makeMockUserSubscription } from "../../../helpers/subscription-fixtures.js";
 import { createRouterMock } from "../../../helpers/router-mock.js";
 import { createAuthMock } from "../../../helpers/auth-mock.js";
@@ -78,12 +79,15 @@ import { LandingPricing } from "../../../../src/components/landing/landing-prici
 // ── Shared fixtures ──
 
 const DEFAULT_PLANS = [makeMockPlan({ id: "plan-platform-monthly" })];
+const FOUNDER_OFF = makeMockFounderConfig({ enabled: false });
+const FOUNDER_ON = makeMockFounderConfig({ enabled: true });
 
 // ── Test Lifecycle ──
 
 beforeEach(() => {
   mockUseSession.mockReturnValue(makeMockSessionResult());
   mockFetchMySubscriptions.mockResolvedValue([]);
+  mockCreateCheckout.mockReset();
   mockCreateCheckout.mockResolvedValue("https://checkout.stripe.com/test");
 });
 
@@ -92,7 +96,7 @@ beforeEach(() => {
 describe("LandingPricing", () => {
   describe("success state", () => {
     it("renders section heading 'Support the Collective'", () => {
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       expect(
         screen.getByRole("heading", { level: 2, name: "Support the Collective" }),
@@ -100,7 +104,7 @@ describe("LandingPricing", () => {
     });
 
     it("renders subheading text", () => {
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       expect(
         screen.getByText(/independent creator cooperative a reality/),
@@ -112,14 +116,14 @@ describe("LandingPricing", () => {
         makeMockPlan({ id: "plan-platform-monthly", name: "S/NC All Access" }),
       ];
 
-      render(<LandingPricing plans={plans} />);
+      render(<LandingPricing plans={plans} founderConfig={FOUNDER_OFF} />);
 
       expect(screen.getByTestId("plan-card-plan-platform-monthly")).toBeInTheDocument();
       expect(screen.getByText("S/NC All Access")).toBeInTheDocument();
     });
 
     it("renders 'Learn more about pricing' link with href to /pricing", () => {
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       const link = screen.getByRole("link", { name: /learn more about pricing/i });
       expect(link).toBeInTheDocument();
@@ -134,7 +138,7 @@ describe("LandingPricing", () => {
         makeMockUserSubscription({ status: "active" }),
       ]);
 
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByText("You're subscribed!")).toBeInTheDocument();
@@ -147,7 +151,7 @@ describe("LandingPricing", () => {
         makeMockUserSubscription({ status: "active" }),
       ]);
 
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         const link = screen.getByRole("link", { name: "Explore content" });
@@ -159,7 +163,7 @@ describe("LandingPricing", () => {
     it("fetches subscriptions when session data exists", async () => {
       mockUseSession.mockReturnValue(makeLoggedInSessionResult());
 
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(mockFetchMySubscriptions).toHaveBeenCalled();
@@ -168,11 +172,11 @@ describe("LandingPricing", () => {
   });
 
   describe("subscribe flow", () => {
-    it("calls handleSubscribe → navigate to /login when unauthenticated", async () => {
+    it("navigates a logged-out Subscribe click to /pricing, never to /login", async () => {
       const user = userEvent.setup();
       mockUseSession.mockReturnValue(makeMockSessionResult());
 
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
@@ -181,8 +185,9 @@ describe("LandingPricing", () => {
       await user.click(screen.getByRole("button", { name: "Subscribe" }));
 
       await waitFor(() => {
-        expect(mockNavigate).toHaveBeenCalledWith({ to: "/login" });
+        expect(mockNavigate).toHaveBeenCalledWith({ to: "/pricing" });
       });
+      expect(mockNavigate).not.toHaveBeenCalledWith({ to: "/login" });
     });
 
     it("calls createCheckout with plan ID when authenticated", async () => {
@@ -190,7 +195,7 @@ describe("LandingPricing", () => {
       mockUseSession.mockReturnValue(makeLoggedInSessionResult());
       mockFetchMySubscriptions.mockResolvedValue([]);
 
-      render(<LandingPricing plans={DEFAULT_PLANS} />);
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
@@ -206,9 +211,58 @@ describe("LandingPricing", () => {
 
   describe("empty state", () => {
     it("shows empty message when no plans available (empty array)", () => {
-      render(<LandingPricing plans={[]} />);
+      render(<LandingPricing plans={[]} founderConfig={FOUNDER_OFF} />);
 
       expect(screen.getByText(/Membership plans coming soon/)).toBeInTheDocument();
+    });
+  });
+
+  describe("Founder mode", () => {
+    it("hides the fixed PlanCards and shows the operator's startup-phase copy", () => {
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
+
+      expect(screen.queryByTestId("plan-card-plan-platform-monthly")).toBeNull();
+      expect(
+        screen.getByText(
+          /in our startup phase we're instead offering a pay-what-you-want founder subscription/,
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/We intend to grow a catalogue/)).toBeNull();
+    });
+
+    it("offers one call to action straight to /pricing", () => {
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
+
+      const cta = screen.getByRole("link", { name: "Support the Collective" });
+      expect(cta).toHaveAttribute("href", "/pricing");
+      expect(screen.queryByRole("button", { name: "Subscribe" })).toBeNull();
+      expect(screen.queryByRole("link", { name: /learn more about pricing/i })).toBeNull();
+    });
+
+    it("does not call checkout in Founder mode", async () => {
+      const user = userEvent.setup();
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+      mockFetchMySubscriptions.mockResolvedValue([]);
+
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
+
+      await user.click(screen.getByRole("link", { name: "Support the Collective" }));
+
+      expect(mockCreateCheckout).not.toHaveBeenCalled();
+    });
+
+    it("keeps the subscribed banner for a subscriber even in Founder mode", async () => {
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+      mockFetchMySubscriptions.mockResolvedValue([
+        makeMockUserSubscription({ status: "active" }),
+      ]);
+
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
+
+      await waitFor(() => {
+        expect(screen.getByText("You're subscribed!")).toBeInTheDocument();
+      });
+      expect(screen.queryByRole("link", { name: "Support the Collective" })).toBeNull();
     });
   });
 });

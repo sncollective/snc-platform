@@ -96,13 +96,14 @@ describe("SubscribeCta", () => {
     );
   });
 
-  it("unauthenticated user sees Subscribe link pointing to /login", () => {
+  it("unauthenticated user sees a Subscribe link pointing to /pricing (Flow 1), never /login", () => {
     mockUsePlatformAuth.mockReturnValue({ isAuthenticated: false, isSubscribed: false });
 
     render(<SubscribeCta contentType="video" plans={[makeMockPlan()]} />);
 
     const subscribeLink = screen.getByRole("link", { name: /^subscribe$/i });
-    expect(subscribeLink).toHaveAttribute("href", "/login");
+    expect(subscribeLink).toHaveAttribute("href", "/pricing");
+    expect(subscribeLink).not.toHaveAttribute("href", "/login");
   });
 
   it("shows only pricing link when creator has no plans", () => {

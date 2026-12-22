@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { createRouterMock } from "../../../helpers/router-mock.js";
@@ -183,6 +183,62 @@ describe("ChatPanel badge rendering", () => {
     expect(badge).toBeInTheDocument();
     expect(badge).toHaveAttribute("data-badge", "creator");
     expect(badge).toHaveTextContent("Sub");
+  });
+
+  it("renders the founder badge with its label and data attribute", () => {
+    mockUseChat.mockReturnValue({
+      state: { ...DEFAULT_CHAT_STATE, messages: [makeMessage({ badges: ["founder"] })] },
+      actions: DEFAULT_CHAT_ACTIONS,
+    });
+
+    render(<ChatPanel />);
+    const badge = screen.getByTitle("Founder");
+    expect(badge).toHaveAttribute("data-badge", "founder");
+    expect(badge).toHaveTextContent("Founder");
+  });
+
+  it("renders all three badges in order", () => {
+    mockUseChat.mockReturnValue({
+      state: {
+        ...DEFAULT_CHAT_STATE,
+        messages: [makeMessage({ badges: ["platform", "creator", "founder"] })],
+      },
+      actions: DEFAULT_CHAT_ACTIONS,
+    });
+
+    render(<ChatPanel />);
+    const badges = screen.getAllByTitle(/Patron|Sub|Founder/);
+    expect(badges.map((b) => b.getAttribute("data-badge"))).toEqual(["platform", "creator", "founder"]);
+  });
+
+  it("passes each message's badges to its ChatUserCard, which shows the Founder badge in its identity header", async () => {
+    const user = userEvent.setup();
+    mockUseChat.mockReturnValue({
+      state: { ...DEFAULT_CHAT_STATE, messages: [makeMessage({ badges: ["founder"] })] },
+      actions: DEFAULT_CHAT_ACTIONS,
+    });
+
+    render(<ChatPanel />);
+    // Inline chip only until the popover opens.
+    expect(screen.getAllByText("Founder")).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: /View profile of Alice/i }));
+
+    await waitFor(() => expect(screen.getAllByText("Founder")).toHaveLength(2));
+  });
+
+  it("shows no Founder badge in the user card for a message without the founder badge", async () => {
+    const user = userEvent.setup();
+    mockUseChat.mockReturnValue({
+      state: { ...DEFAULT_CHAT_STATE, messages: [makeMessage({ badges: ["platform"] })] },
+      actions: DEFAULT_CHAT_ACTIONS,
+    });
+
+    render(<ChatPanel />);
+    await user.click(screen.getByRole("button", { name: /View profile of Alice/i }));
+
+    await waitFor(() => screen.getByText("Alice", { selector: "[class*='displayName']" }));
+    expect(screen.queryByText("Founder")).toBeNull();
   });
 
   it("renders both badges in order (platform first, then creator)", () => {

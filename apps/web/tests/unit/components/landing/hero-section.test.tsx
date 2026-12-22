@@ -6,6 +6,7 @@ import {
   makeMockSessionResult,
   makeLoggedInSessionResult,
 } from "../../../helpers/auth-fixtures.js";
+import { makeMockFounderConfig } from "../../../helpers/founder-fixtures.js";
 import { makeMockPlan, makeMockUserSubscription } from "../../../helpers/subscription-fixtures.js";
 import { createRouterMock } from "../../../helpers/router-mock.js";
 import { createAuthMock } from "../../../helpers/auth-mock.js";
@@ -63,6 +64,8 @@ import { HeroSection } from "../../../../src/components/landing/hero-section.js"
 // ── Shared fixtures ──
 
 const DEFAULT_PLANS = [makeMockPlan({ id: "plan-platform-monthly" })];
+const FOUNDER_OFF = makeMockFounderConfig({ enabled: false });
+const FOUNDER_ON = makeMockFounderConfig({ enabled: true });
 
 // ── Test Lifecycle ──
 
@@ -78,7 +81,7 @@ beforeEach(() => {
 describe("HeroSection", () => {
   describe("static content", () => {
     it("renders heading text", () => {
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       expect(
         screen.getByRole("heading", { level: 1, name: "Signal to Noise Collective" }),
@@ -86,7 +89,7 @@ describe("HeroSection", () => {
     });
 
     it("renders subheading paragraph", () => {
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       expect(
         screen.getByText(/A platform cooperative offering media services/),
@@ -94,7 +97,7 @@ describe("HeroSection", () => {
     });
 
     it("renders 'Browse Free Content' link with href to /feed", () => {
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       const link = screen.getByRole("link", { name: "Browse Free Content" });
       expect(link).toBeInTheDocument();
@@ -106,21 +109,61 @@ describe("HeroSection", () => {
     it("renders 'Subscribe' button", () => {
       mockUseSession.mockReturnValue(makeMockSessionResult());
 
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
     });
 
-    it("navigates to /login on Subscribe click", async () => {
+    it("navigates to /pricing on Subscribe click (Flow 1), never to /login", async () => {
       const user = userEvent.setup();
       mockUseSession.mockReturnValue(makeMockSessionResult());
 
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await user.click(screen.getByRole("button", { name: "Subscribe" }));
 
       await waitFor(() => {
-        expect(mockNavigate).toHaveBeenCalledWith({ to: "/login" });
+        expect(mockNavigate).toHaveBeenCalledWith({ to: "/pricing" });
+      });
+      expect(mockNavigate).not.toHaveBeenCalledWith({ to: "/login" });
+    });
+  });
+
+  describe("Founder mode", () => {
+    it("sends a signed-in non-subscriber to /pricing instead of a fixed-plan checkout", async () => {
+      const user = userEvent.setup();
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+      mockFetchMySubscriptions.mockResolvedValue([]);
+
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole("button", { name: "Subscribe" }));
+
+      await waitFor(() => {
+        expect(mockNavigate).toHaveBeenCalledWith({ to: "/pricing" });
+      });
+      expect(mockCreateCheckout).not.toHaveBeenCalled();
+    });
+
+    it("still sends a signed-in non-subscriber straight to checkout when Founder mode is off", async () => {
+      const user = userEvent.setup();
+      mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+      mockFetchMySubscriptions.mockResolvedValue([]);
+
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
+
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole("button", { name: "Subscribe" }));
+
+      await waitFor(() => {
+        expect(mockCreateCheckout).toHaveBeenCalledWith("plan-platform-monthly");
       });
     });
   });
@@ -130,7 +173,7 @@ describe("HeroSection", () => {
       mockUseSession.mockReturnValue(makeLoggedInSessionResult());
       mockFetchMySubscriptions.mockResolvedValue([]);
 
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
@@ -142,7 +185,7 @@ describe("HeroSection", () => {
       mockUseSession.mockReturnValue(makeLoggedInSessionResult());
       mockFetchMySubscriptions.mockResolvedValue([]);
 
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
@@ -160,7 +203,7 @@ describe("HeroSection", () => {
       mockUseSession.mockReturnValue(makeLoggedInSessionResult());
       mockFetchMySubscriptions.mockResolvedValue([]);
 
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
@@ -178,7 +221,7 @@ describe("HeroSection", () => {
       mockUseSession.mockReturnValue(makeLoggedInSessionResult());
       mockFetchMySubscriptions.mockResolvedValue([]);
 
-      render(<HeroSection plans={[]} />);
+      render(<HeroSection plans={[]} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
@@ -197,7 +240,7 @@ describe("HeroSection", () => {
       mockFetchMySubscriptions.mockResolvedValue([]);
       mockCreateCheckout.mockRejectedValue(new Error("Checkout failed"));
 
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         expect(screen.getByRole("button", { name: "Subscribe" })).toBeInTheDocument();
@@ -218,7 +261,7 @@ describe("HeroSection", () => {
         makeMockUserSubscription({ status: "active" }),
       ]);
 
-      render(<HeroSection plans={DEFAULT_PLANS} />);
+      render(<HeroSection plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
 
       await waitFor(() => {
         const link = screen.getByRole("link", { name: "Explore Content" });
@@ -236,7 +279,7 @@ describe("HeroSection", () => {
         (flag: string) => flag !== "subscription",
       );
 
-      render(<HeroSection plans={[]} />);
+      render(<HeroSection plans={[]} founderConfig={FOUNDER_OFF} />);
 
       expect(
         screen.getByText(/We're building a cooperatively-owned community platform/),
@@ -249,7 +292,7 @@ describe("HeroSection", () => {
         (flag: string) => flag !== "subscription",
       );
 
-      render(<HeroSection plans={[]} />);
+      render(<HeroSection plans={[]} founderConfig={FOUNDER_OFF} />);
 
       expect(screen.queryByRole("button", { name: "Subscribe" })).toBeNull();
       expect(screen.queryByRole("link", { name: "Browse Free Content" })).toBeNull();
@@ -260,7 +303,7 @@ describe("HeroSection", () => {
         (flag: string) => flag !== "subscription",
       );
 
-      render(<HeroSection plans={[]} />);
+      render(<HeroSection plans={[]} founderConfig={FOUNDER_OFF} />);
 
       expect(
         screen.getByRole("heading", { level: 1, name: "Signal to Noise Collective" }),
@@ -272,7 +315,7 @@ describe("HeroSection", () => {
         (flag: string) => flag !== "subscription",
       );
 
-      render(<HeroSection plans={[]} />);
+      render(<HeroSection plans={[]} founderConfig={FOUNDER_OFF} />);
 
       expect(screen.queryByText(/We cut through the noise/)).toBeNull();
     });

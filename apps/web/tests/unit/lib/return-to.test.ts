@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 
-import { buildLoginRedirect, getValidReturnTo } from "../../../src/lib/return-to.js";
+import {
+  buildLoginRedirect,
+  getValidReturnTo,
+  parseReturnToTarget,
+} from "../../../src/lib/return-to.js";
 
 describe("buildLoginRedirect", () => {
   it("includes returnTo for non-trivial paths", () => {
@@ -70,5 +74,53 @@ describe("getValidReturnTo", () => {
 
   it("allows paths with hash fragments", () => {
     expect(getValidReturnTo("/page#section")).toBe("/page#section");
+  });
+
+  it("rejects backslashes (protocol-relative URL in disguise)", () => {
+    expect(getValidReturnTo("/\\evil.com")).toBe("/feed");
+    expect(getValidReturnTo("/foo\\bar")).toBe("/feed");
+  });
+
+  it("rejects ASCII control characters a URL parser would strip", () => {
+    expect(getValidReturnTo("/\t/evil.com")).toBe("/feed");
+    expect(getValidReturnTo("/\n//evil.com")).toBe("/feed");
+    expect(getValidReturnTo("/feed\u0000")).toBe("/feed");
+    expect(getValidReturnTo("/feed\u007f")).toBe("/feed");
+  });
+
+  it("still accepts a path that merely contains a colon or dot segment", () => {
+    expect(getValidReturnTo("/content/a:b")).toBe("/content/a:b");
+    expect(getValidReturnTo("/creators/user-1")).toBe("/creators/user-1");
+  });
+});
+
+describe("parseReturnToTarget", () => {
+  it("splits a path with a query string into a router target that keeps the query", () => {
+    expect(parseReturnToTarget("/checkout/success?kind=founder&session_id=cs_123")).toEqual({
+      to: "/checkout/success",
+      search: { kind: "founder", session_id: "cs_123" },
+    });
+  });
+
+  it("returns a bare path without a search key", () => {
+    expect(parseReturnToTarget("/pricing")).toEqual({ to: "/pricing" });
+    expect("search" in parseReturnToTarget("/pricing")).toBe(false);
+  });
+
+  it("keeps a hash fragment", () => {
+    expect(parseReturnToTarget("/page#section")).toEqual({ to: "/page", hash: "section" });
+  });
+
+  it("resolves invalid and missing input to the /feed fallback", () => {
+    expect(parseReturnToTarget(undefined)).toEqual({ to: "/feed" });
+    expect(parseReturnToTarget("//evil.com")).toEqual({ to: "/feed" });
+    expect(parseReturnToTarget("/\\evil.com")).toEqual({ to: "/feed" });
+  });
+
+  it("normalises dot segments rather than passing them through", () => {
+    expect(parseReturnToTarget("/a/../pricing?x=1")).toEqual({
+      to: "/pricing",
+      search: { x: "1" },
+    });
   });
 });

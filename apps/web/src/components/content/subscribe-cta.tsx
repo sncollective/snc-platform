@@ -88,7 +88,7 @@ export function SubscribeCta({
               {checkoutLoading ? "Subscribing…" : "Subscribe"}
             </button>
           ) : (
-            <Link to="/login" className={buttonStyles.primaryButtonLink}>
+            <Link to="/pricing" className={buttonStyles.primaryButtonLink}>
               Subscribe
             </Link>
           )}

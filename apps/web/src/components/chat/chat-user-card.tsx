@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import type React from "react";
 
-import type { ModerationAction } from "@snc/shared";
+import type { BadgeType, ModerationAction } from "@snc/shared";
 
 import { useChat } from "../../contexts/chat-context.js";
 import { apiGet } from "../../lib/fetch-utils.js";
@@ -10,6 +10,7 @@ import {
   PopoverTrigger,
   PopoverContent,
 } from "../ui/popover.js";
+import { FounderBadge } from "../subscription/founder-badge.js";
 import { toaster } from "../ui/toast.js";
 
 import styles from "./chat-user-card.module.css";
@@ -49,12 +50,15 @@ export function ChatUserCard({
   targetUserName,
   targetAvatarUrl,
   roomId,
+  badges,
   children,
 }: {
   readonly targetUserId: string;
   readonly targetUserName: string;
   readonly targetAvatarUrl?: string | null;
   readonly roomId: string | null;
+  /** The user's chat badges; the Founder badge is shown in the identity header. */
+  readonly badges?: readonly BadgeType[];
   readonly children: React.ReactNode;
 }): React.ReactElement {
   const { state, actions } = useChat();
@@ -178,6 +182,7 @@ export function ChatUserCard({
           )}
           <div className={styles.identity}>
             <span className={styles.displayName}>{targetUserName}</span>
+            {badges?.includes("founder") && <FounderBadge size="sm" />}
           </div>
         </div>
 

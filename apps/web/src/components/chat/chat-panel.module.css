@@ -183,6 +183,14 @@
   color: var(--color-on-accent);
 }
 
+/* Founder is a permanent status rather than a live subscription, so its chip is the lighter
+   outlined pill rather than the solid subscription chip. */
+.badge[data-badge="founder"] {
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+  border: 1px solid var(--color-border);
+}
+
 .content {
   color: var(--color-text);
   word-break: break-word;

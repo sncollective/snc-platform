@@ -33,6 +33,7 @@ export const ADMIN_NAV: ContextNavConfig = {
     { to: "/playout", label: "Playout" },
     { to: "/simulcast", label: "Simulcast" },
     { to: "/creators", label: "Creators" },
+    { to: "/founders", label: "Founders" },
     { to: "/mailing-list", label: "Mailing List" },
   ],
 };

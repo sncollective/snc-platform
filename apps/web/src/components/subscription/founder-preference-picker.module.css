@@ -1,0 +1,70 @@
+/* ── Founder Preference Picker ── */
+
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.fieldset:disabled {
+  opacity: 0.6;
+}
+
+.hint {
+  margin: 0;
+}
+
+.options {
+  display: grid;
+  gap: var(--space-sm);
+}
+
+.option {
+  display: flex;
+  gap: var(--space-md);
+  align-items: flex-start;
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: background var(--duration-fast), border-color var(--duration-fast);
+}
+
+.option:hover {
+  background: var(--color-hover-bg);
+}
+
+.option[data-selected="true"] {
+  background: var(--color-selected-bg);
+  border-color: var(--color-focus);
+}
+
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.option input {
+  margin-top: var(--space-2xs);
+  accent-color: var(--color-focus);
+}
+
+.option span {
+  display: grid;
+  gap: var(--space-2xs);
+}
+
+.option strong {
+  color: var(--color-text);
+  font-weight: var(--font-weight-medium);
+}
+
+.option small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}

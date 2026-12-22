@@ -25,11 +25,11 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 1. **Better Auth client** (`apps/web/src/lib/auth-client.ts`) — a `createAuthClient()` instance with the `emailOTPClient` plugin. Provides `useSession()` for reactive session state. Email-capture UI uses `emailOtp.sendVerificationOtp({ type: "sign-in" })` followed by `signIn.emailOtp()` so anonymous users can create/sign into an account with a code before completing capture actions.
 
-2. **Auth state fetching** (`apps/web/src/lib/auth.ts`) — `fetchAuthState()` calls `GET /api/me` and returns `{ user, roles, isPatron }`. The `useAuthExtras()` hook re-fetches roles and patron status when the session changes. `hasRole(roles, role)` is a pure helper for role checks.
+2. **Auth state fetching** (`apps/web/src/lib/auth.ts`) — `fetchAuthState()` calls `GET /api/me` and returns `{ user, roles, isPatron, isFounder, founderSince }`. `isFounder` and `founderSince` are permanent Founder Supporter status, independent of any live subscription; both patron and Founder status are read only from a literal `true`, so an older API without the fields reads as neither. The `useAuthExtras()` hook re-fetches roles and patron and Founder status when the session changes. `hasRole(roles, role)` is a pure helper for role checks.
 
-3. **Login redirects** (`apps/web/src/lib/return-to.ts`) — `buildLoginRedirect(currentPath)` attaches a `returnTo` query param (skipping `/`, `/login`, `/register`). `getValidReturnTo(returnTo)` sanitizes the value, rejecting non-relative paths and falling back to `/feed`.
+3. **Login redirects** (`apps/web/src/lib/return-to.ts`) — `buildLoginRedirect(currentPath)` attaches a `returnTo` query param (skipping `/`, `/login`, `/register`). `getValidReturnTo(returnTo)` sanitizes the value, rejecting non-relative paths and falling back to `/feed`. `parseReturnToTarget(returnTo)` turns a validated path into a router target `{ to, search?, hash? }`, so a `returnTo` that carries a query string (such as `/checkout/success?kind=founder&session_id=...`) keeps it through the redirect. Both `/login` and `/register` accept `validateSearch` of `returnTo`, hand it to the email sign-in or sign-up redirect and to the OAuth `callbackURL` (as the validated string), and preserve it on the `/login` to `/register` cross-links.
 
-4. **Guest redirect** (`apps/web/src/hooks/use-guest-redirect.ts`) — `useGuestRedirect()` redirects authenticated users away from login/register pages to `/feed`. Uses a `confirmedGuest` ref to prevent flicker during session refetch.
+4. **Guest redirect** (`apps/web/src/hooks/use-guest-redirect.ts`) — `useGuestRedirect(returnTo?)` redirects authenticated users away from login/register pages to the validated `returnTo` (default `/feed`, which keeps `forgot-password` backward compatible). Uses a `confirmedGuest` ref to prevent flicker during session refetch.
 
 5. **Access denied** (`apps/web/src/lib/errors.ts`) — `AccessDeniedError` (403) is thrown by route `beforeLoad` guards when a user lacks required permissions.
 
@@ -248,7 +248,7 @@ If a CDN or another proxy is put in front of Caddy, revisit both Caddy's `truste
 
 - **OIDC client seeding runs on every startup** — `seedOidcClients()` uses `INSERT ... ON CONFLICT DO UPDATE` so it is safe to call repeatedly. Config changes to the client secret or redirect URL are automatically picked up on the next deploy.
 
-- **`returnTo` sanitization rejects non-relative paths** — `getValidReturnTo()` only accepts paths starting with a single `/`. Paths starting with `//` or containing `://` are treated as open-redirect attempts and fall back to `/feed`.
+- **`returnTo` sanitization rejects non-relative and ambiguous paths** — `getValidReturnTo()` only accepts paths starting with a single `/`. Paths starting with `//`, containing `://`, containing a backslash (browsers treat `/` and `\` alike in some positions, so `/\evil.com` is a protocol-relative URL in disguise), or carrying an ASCII control character (URL parsers strip a leading tab or newline before reading the host, so `/\t/evil.com` becomes `//evil.com`) are treated as open-redirect attempts and fall back to `/feed`. The `returnTo` value itself is never rendered as a link; it is only ever parsed with `parseReturnToTarget` into a same-origin router navigation.
 
 - **`useGuestRedirect` uses a ref to prevent flicker** — once a user is confirmed as a guest (no session, not pending), the hook locks to `true` so that session refetch events (e.g. window focus) do not unmount the login/register form.
 

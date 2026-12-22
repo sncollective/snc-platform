@@ -73,6 +73,25 @@ describe("useGuestRedirect", () => {
     expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
   });
 
+  it("navigates an authenticated visitor to the returnTo path, keeping its query string", () => {
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    renderHook(() => useGuestRedirect("/checkout/success?kind=founder&session_id=cs_1"));
+
+    expect(mockNavigate).toHaveBeenCalledWith({
+      to: "/checkout/success",
+      search: { kind: "founder", session_id: "cs_1" },
+    });
+  });
+
+  it("falls back to /feed for an unsafe returnTo", () => {
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    renderHook(() => useGuestRedirect("//evil.com"));
+
+    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
+  });
+
   it("stays true during subsequent isPending flickers after guest confirmed", () => {
     // First render: confirmed as guest (not pending, no data)
     mockUseSession.mockReturnValue(

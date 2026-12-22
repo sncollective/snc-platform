@@ -7,7 +7,7 @@ import { z, email as zodEmail, minLength, safeParse } from "zod/mini";
 
 import { authClient } from "../../lib/auth-client.js";
 import { extractFieldErrors } from "../../lib/form-utils.js";
-import { getValidReturnTo } from "../../lib/return-to.js";
+import { getValidReturnTo, parseReturnToTarget } from "../../lib/return-to.js";
 import { navigateExternal } from "../../lib/url.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./auth-form.module.css";
@@ -84,7 +84,7 @@ export function LoginForm({
       if (oidcAuthorizeUrl) {
         navigateExternal(oidcAuthorizeUrl);
       } else {
-        void navigate({ to: getValidReturnTo(returnTo) });
+        void navigate(parseReturnToTarget(returnTo));
       }
     } catch {
       // In OIDC flow, the after-hook 302 redirect causes a fetch error,

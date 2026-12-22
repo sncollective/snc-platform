@@ -19,9 +19,17 @@
   font-size: var(--font-size-base);
   text-align: center;
   margin: 0 0 var(--space-xl) 0;
-  max-width: 480px;
+  max-width: 560px;
   margin-left: auto;
   margin-right: auto;
+  line-height: var(--line-height-relaxed);
+}
+
+/* ── Founder Offer (fixed plans hidden) ── */
+
+.founderActions {
+  display: flex;
+  justify-content: center;
 }
 
 /* ── Plan Card Grid ── */

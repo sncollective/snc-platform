@@ -4,7 +4,7 @@ import { z } from "zod/mini";
 
 import { LoginForm } from "../components/auth/login-form.js";
 import { useSession } from "../lib/auth.js";
-import { getValidReturnTo } from "../lib/return-to.js";
+import { parseReturnToTarget } from "../lib/return-to.js";
 import { getOidcAuthorizeUrl, navigateExternal } from "../lib/url.js";
 import styles from "../components/auth/auth-form.module.css";
 
@@ -37,7 +37,7 @@ function LoginPage() {
       if (oidcAuthorizeUrl) {
         navigateExternal(oidcAuthorizeUrl);
       } else {
-        void navigate({ to: getValidReturnTo(returnTo) });
+        void navigate(parseReturnToTarget(returnTo));
       }
     }
   }, [session.data, navigate, oidcAuthorizeUrl, returnTo]);
@@ -52,7 +52,12 @@ function LoginPage() {
       <LoginForm oidcAuthorizeUrl={oidcAuthorizeUrl} returnTo={returnTo} />
       <p className={styles.altLink}>
         Don&apos;t have an account?{" "}
-        <Link to="/register">Sign up</Link>
+        <Link
+          to="/register"
+          {...(returnTo !== undefined ? { search: { returnTo } } : {})}
+        >
+          Sign up
+        </Link>
       </p>
     </div>
   );

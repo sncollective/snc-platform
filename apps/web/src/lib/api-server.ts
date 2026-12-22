@@ -7,6 +7,14 @@ import { ApiServerError } from "./errors.js";
 import { extractErrorMessage } from "./fetch-utils.js";
 import { ssrLogger } from "./logger.js";
 
+interface MeResponseBody {
+  readonly user: unknown;
+  readonly roles?: unknown[];
+  readonly isPatron?: boolean;
+  readonly isFounder?: boolean;
+  readonly founderSince?: string | null;
+}
+
 /** Resolve the API base URL from server-only env vars with fallback. */
 function getServerBaseUrl(): string {
   const env =
@@ -87,10 +95,13 @@ export const fetchAuthStateServer = createServerFn({ method: "GET" })
       return GUEST_AUTH_STATE;
     }
 
-    const body = (await res.json()) as { user: unknown; roles?: unknown[]; isPatron?: boolean };
+    const body = (await res.json()) as MeResponseBody;
     return {
       user: (body.user ?? null) as AuthState["user"],
       roles: (body.roles ?? []) as AuthState["roles"],
-      isPatron: body.isPatron ?? false,
+      // Only a literal `true` grants patron or Founder status; an older API reads as neither.
+      isPatron: body.isPatron === true,
+      isFounder: body.isFounder === true,
+      founderSince: typeof body.founderSince === "string" ? body.founderSince : null,
     };
   });

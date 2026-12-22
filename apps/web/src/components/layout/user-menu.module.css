@@ -115,6 +115,17 @@
   text-transform: lowercase;
 }
 
+.founderBadge {
+  margin-left: var(--space-xs);
+  vertical-align: middle;
+}
+
 .patronAvatar {
   box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+}
+
+/* Founder ring: dashed, so it reads apart from the patron's solid ring. */
+.founderAvatar {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: 2px;
 }
