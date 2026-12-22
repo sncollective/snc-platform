@@ -19,7 +19,11 @@ export type ChatRoom = z.infer<typeof ChatRoomSchema>;
 
 // ── Badge Types ──
 
-export const BADGE_TYPES = ["platform", "creator"] as const;
+/**
+ * Chat badge kinds. `founder` is permanent Founder Supporter status and is resolved from
+ * `founder_supporters`, not from a live subscription, so it survives cancellation.
+ */
+export const BADGE_TYPES = ["platform", "creator", "founder"] as const;
 export type BadgeType = (typeof BADGE_TYPES)[number];
 
 // ── Chat Message ──

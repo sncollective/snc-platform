@@ -6,7 +6,7 @@ import { NOTIFICATION_EVENT_TYPES, PRIVACY_POLICY_VERSION, err, ok } from "@snc/
 import type { Result } from "@snc/shared";
 
 import { config } from "../config.js";
-import { db } from "../db/connection.js";
+import { db, type DbTransaction } from "../db/connection.js";
 import { consentLog } from "../db/schema/consent.schema.js";
 import {
   mailingListConsentEvents,
@@ -17,8 +17,6 @@ import { users } from "../db/schema/user.schema.js";
 import { InvalidUnsubscribeTokenError, verifyUnsubscribeToken } from "../lib/unsubscribe-token.js";
 
 // ── Types ──
-
-type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Where an unsubscribe request came from, as the consent rows record it. */
 export type EmailUnsubscribeSource = "one_click_unsubscribe" | "web_unsubscribe";

@@ -19,6 +19,7 @@ import styles from "./chat-panel.module.css";
 const BADGE_LABELS: Record<BadgeType, string> = {
   platform: "Patron",
   creator: "Sub",
+  founder: "Founder",
 };
 
 const SIGN_IN_REDIRECT = buildLoginRedirect("/live");

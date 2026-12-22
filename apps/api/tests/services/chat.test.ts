@@ -81,6 +81,9 @@ const setupService = async () => {
       type: "type",
       creatorId: "creatorId",
     },
+    founderSupporters: {
+      userId: "userId",
+    },
   }));
   vi.doMock("../../src/services/chat-moderation-auth.js", () => ({
     isUserBanned: mockIsUserBanned,
@@ -126,11 +129,15 @@ const buildSelectWhereOrderByLimitChain = (rows: unknown[]) => ({
   }),
 });
 
-/** insert .values().returning() → resolves to rows */
-const buildInsertReturningChain = (rows: unknown[]) => ({
-  values: vi.fn().mockReturnValue({
-    returning: vi.fn().mockResolvedValue(rows),
-  }),
+/**
+ * insert .values().returning() → resolves to the stored row. The row echoes the values that
+ * were inserted, as a real insert would, so a test's assertions cover what the service wrote
+ * (the badges it resolved, for instance) rather than a fixture it handed the mock.
+ */
+const buildInsertReturningChain = (row: Record<string, unknown>) => ({
+  values: vi.fn().mockImplementation((values: Record<string, unknown>) => ({
+    returning: vi.fn().mockResolvedValue([{ ...row, ...values }]),
+  })),
 });
 
 /** update .set().where() → resolves */
@@ -199,7 +206,7 @@ describe("chat service", () => {
       const roomRow = makeRoomRow();
 
       mockDbSelect.mockReturnValueOnce(buildSelectWhereChain([]));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([roomRow]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(roomRow));
 
       const { ensurePlatformRoom } = await setupService();
       const result = await ensurePlatformRoom();
@@ -231,7 +238,7 @@ describe("chat service", () => {
         name: "Creator's Stream",
       });
 
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([roomRow]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(roomRow));
 
       const { createChannelRoom } = await setupService();
       const result = await createChannelRoom("channel-1", "Creator's Stream");
@@ -281,7 +288,7 @@ describe("chat service", () => {
       });
 
       mockDbSelect.mockReturnValueOnce(buildSelectWhereChain([]));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([roomRow]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(roomRow));
 
       const { ensureChannelRoom } = await setupService();
       const result = await ensureChannelRoom("channel-1", "S/NC Radio");
@@ -300,7 +307,7 @@ describe("chat service", () => {
       mockDbSelect
         .mockReturnValueOnce(buildSelectWhereChain([roomRow]))
         .mockReturnValueOnce(buildSelectJoinWhereChain([]));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([messageRow]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({
@@ -365,8 +372,9 @@ describe("chat service", () => {
 
       mockDbSelect
         .mockReturnValueOnce(buildSelectWhereChain([roomRow]))
-        .mockReturnValueOnce(buildSelectJoinWhereChain([]));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([sanitizedRow]));
+        .mockReturnValueOnce(buildSelectJoinWhereChain([]))
+        .mockReturnValueOnce(buildSelectWhereChain([]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(sanitizedRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({
@@ -407,8 +415,9 @@ describe("chat service", () => {
 
       mockDbSelect
         .mockReturnValueOnce(buildSelectWhereChain([roomRow]))
-        .mockReturnValueOnce(buildSelectJoinWhereChain(platformSub));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([messageRow]));
+        .mockReturnValueOnce(buildSelectJoinWhereChain(platformSub))
+        .mockReturnValueOnce(buildSelectWhereChain([]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({
@@ -435,8 +444,9 @@ describe("chat service", () => {
       mockDbSelect
         .mockReturnValueOnce(buildSelectWhereChain([roomRow]))
         .mockReturnValueOnce(buildSelectJoinWhereChain(creatorSub))
+        .mockReturnValueOnce(buildSelectWhereChain([]))
         .mockReturnValueOnce(buildSelectWhereChain(channelRow));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([messageRow]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({
@@ -453,6 +463,33 @@ describe("chat service", () => {
       }
     });
 
+    it("persists the founder badge for a Founder Supporter with no subscription at all", async () => {
+      setupDefaultModerationMocks();
+      const roomRow = makeRoomRow();
+      const messageRow = makeMessageRow();
+
+      mockDbSelect
+        .mockReturnValueOnce(buildSelectWhereChain([roomRow]))
+        .mockReturnValueOnce(buildSelectJoinWhereChain([]))
+        .mockReturnValueOnce(buildSelectWhereChain([{ userId: "user-1" }]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
+
+      const { createMessage } = await setupService();
+      const result = await createMessage({
+        roomId: "room-1",
+        userId: "user-1",
+        userName: "Alice",
+        avatarUrl: null,
+        content: "Hello",
+      });
+
+      expect(result.ok).toBe(true);
+      if (result.ok) {
+        // Permanent Founder status is its own badge, with no subscription behind it.
+        expect(result.value.badges).toEqual(["founder"]);
+      }
+    });
+
     it("persists both badges for user with platform and creator subscription", async () => {
       setupDefaultModerationMocks();
       const roomRow = makeRoomRow({ type: "channel", channelId: "channel-1" });
@@ -466,8 +503,9 @@ describe("chat service", () => {
       mockDbSelect
         .mockReturnValueOnce(buildSelectWhereChain([roomRow]))
         .mockReturnValueOnce(buildSelectJoinWhereChain(subs))
+        .mockReturnValueOnce(buildSelectWhereChain([{ userId: "user-1" }]))
         .mockReturnValueOnce(buildSelectWhereChain(channelRow));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([messageRow]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({
@@ -480,7 +518,8 @@ describe("chat service", () => {
 
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(result.value.badges).toEqual(["platform", "creator"]);
+        // Founder status is permanent, so it sits beside the subscription badges.
+        expect(result.value.badges).toEqual(["platform", "creator", "founder"]);
       }
     });
 
@@ -497,8 +536,9 @@ describe("chat service", () => {
               where: vi.fn().mockRejectedValue(new Error("DB failure")),
             }),
           }),
-        });
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([messageRow]));
+        })
+        .mockReturnValueOnce(buildSelectWhereChain([{ userId: "user-1" }]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({
@@ -525,8 +565,9 @@ describe("chat service", () => {
       mockDbSelect
         .mockReturnValueOnce(buildSelectWhereChain([roomRow]))
         .mockReturnValueOnce(buildSelectJoinWhereChain(creatorSub))
+        .mockReturnValueOnce(buildSelectWhereChain([]))
         .mockReturnValueOnce(buildSelectWhereChain(channelRow));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([messageRow]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({
@@ -625,9 +666,10 @@ describe("chat service", () => {
       const messageRow = makeMessageRow();
 
       mockDbSelect.mockReturnValueOnce(buildSelectWhereChain([roomRow]));
-      // Badge resolution: subscription join
+      // Badge resolution: subscription join, then the Founder lookup
       mockDbSelect.mockReturnValueOnce(buildSelectJoinWhereChain([]));
-      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain([messageRow]));
+      mockDbSelect.mockReturnValueOnce(buildSelectWhereChain([]));
+      mockDbInsert.mockReturnValueOnce(buildInsertReturningChain(messageRow));
 
       const { createMessage } = await setupService();
       const result = await createMessage({

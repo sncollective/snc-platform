@@ -27,7 +27,7 @@ When a flag is OFF, its API routes are never registered — requests return 404.
 
 | Flag | Label | Description | API default | What it gates |
 |------|-------|-------------|-------------|---------------|
-| `subscription` | Subscriptions | Platform and creator subscription plans. | ON | `/api/subscriptions/*` and `/api/webhooks/stripe`; on the web `/pricing`, `/checkout/*`, `/settings/subscriptions` and the landing-page pricing section |
+| `subscription` | Subscriptions | Platform and creator subscription plans. | ON | `/api/subscriptions/*` (except the always-mounted `GET /founder/config`) and `/api/webhooks/stripe`; on the web `/pricing`, `/checkout/*` and the landing-page pricing section. `/api/me/founder` and `/settings/subscriptions` stay reachable for Founder Supporters whatever the flag |
 | `merch` | Merch | Merchandise from our creators and the collective. | ON | `/api/merch/*`; on the web `/merch` and `/merch/$handle` |
 | `booking` | Studio | Recording studio, podcast production, practice space, and venue hire. | ON | `/api/services/*` and `/api/bookings/*`; on the web the `/studio` marketing placeholder and `/settings/bookings` |
 | `emissions` | Emissions | Our carbon footprint — tracked, reduced, and offset. | ON | `/api/emissions/*` only; the web `/emissions` page is standing copy with no flag of its own (the minimal launch surface redirects it home) |
@@ -39,6 +39,20 @@ When a flag is OFF, its API routes are never registered — requests return 404.
 - `ecosystem.config.cjs` sets the `VITE_FEATURE_*` variables for the PM2 `web-staging` process.
 - `apps/e2e/playwright.config.ts` sets both forms for the servers Playwright starts in CI.
 - `.forgejo/workflows/deploy-demo.yml` writes both forms into the demo environment, with every gated domain on except federation.
+
+### Founder Supporter runtime toggle
+
+`FOUNDER_SUBSCRIPTION_ENABLED` (default `true`, parsed with the same `booleanFlag` transformer as the feature flags) is a runtime switch, not a feature flag: it is not in `FEATURE_FLAGS`, has no `VITE_*` twin, and never unmounts a route. The always-mounted `GET /api/subscriptions/founder/config` reports `enabled = FEATURE_SUBSCRIPTION && FOUNDER_SUBSCRIPTION_ENABLED` together with the pay-what-you-want bounds, presets and preference options, so the web reverts `/pricing` and the landing pricing to the fixed plans on its next load — no web rebuild — and answers `200 { enabled: false }` rather than a 404 when either switch is off. The config endpoint never depends on Stripe credentials.
+
+What the switch changes when off:
+
+- `POST /api/subscriptions/founder/checkout` answers `403 FOUNDER_SUBSCRIPTION_DISABLED`. A monthly cadence is additionally refused with `409 ALREADY_SUBSCRIBED` while the user holds a platform subscription that is `active`, `past_due` or `incomplete`; the same guard protects the fixed-plan `POST /api/subscriptions/checkout` for platform plans. One-time Founder contributions may repeat.
+- Existing Founders keep everything: `GET /api/me/founder` and `PATCH /api/me/founder/preference` are always mounted, the `founder` chat badge and the `isFounder` / `founderSince` fields on `GET /api/me` are always resolved, and the admin listing `/api/admin/founders` is always mounted.
+- Both deploy workflows write the variable (`vars.PROD_FOUNDER_SUBSCRIPTION_ENABLED` / `vars.DEMO_FOUNDER_SUBSCRIPTION_ENABLED`, falling back to the shared variable and then `true`).
+
+### E2E worker switch
+
+`E2E_DISABLE_WORKERS` (default `false`) skips pg-boss, the job workers and the Liquidsoap playout startup in `apps/api/src/index.ts`. It is honoured only when `TEST_CONTROL_PROFILE=e2e` and `NODE_ENV` is not `production`, so the auxiliary API instance a Playwright project boots beside the primary one cannot consume shared queues or rewrite the shared playout config, while a stray value in a deployed environment changes nothing.
 
 ### Web gating patterns
 
@@ -125,7 +139,7 @@ When a domain ships, remove its flag in the same change:
 
 **Web flags default to ON, federation included.** `parseFlag` returns `true` for an absent or empty value, so a web build with no `VITE_FEATURE_*` variables enables `federation` even though the API default for it is OFF. Keep the API and web values aligned in every deployed environment.
 
-**Disabled API routes return 404, not 403.** A disabled flag removes the whole route group from `app.ts`. Client-side gating keeps visitors away from these endpoints, but an API consumer sees 404s for a disabled feature.
+**Disabled API routes return 404, not 403.** A disabled flag removes the whole route group from `app.ts`. Client-side gating keeps visitors away from these endpoints, but an API consumer sees 404s for a disabled feature. The one exception inside `/api/subscriptions` is `GET /api/subscriptions/founder/config`, which is mounted outside the gate on purpose (see [Founder Supporter runtime toggle](#founder-supporter-runtime-toggle)).
 
 **Federation loads dynamically.** When its flag is on, federation routes are imported with a dynamic `import()` in `app.ts` and mounted at `/` rather than under `/api`, because `/.well-known/*` and `/ap/*` live at the root. A failed import is logged rather than crashing the server.
 

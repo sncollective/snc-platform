@@ -13,6 +13,7 @@ import { channels } from "../db/schema/streaming.schema.js";
 import {
   userSubscriptions,
   subscriptionPlans,
+  founderSupporters,
 } from "../db/schema/subscription.schema.js";
 
 // ── Constants ──
@@ -47,32 +48,41 @@ const toMessageResponse = (
 });
 
 /**
- * Resolve patron badges for a user in a given chat room.
+ * Resolve badges for a user in a given chat room.
  *
- * Checks active subscriptions against the room context:
+ * Checks active subscriptions against the room context, and Founder status:
  * - `platform` badge if the user has any active platform subscription
  * - `creator` badge if the room is a channel room and the user subscribes to that channel's creator
+ * - `founder` badge if the user is a Founder Supporter, whatever their subscription state
+ *
+ * The subscription and Founder lookups run together: the badge adds no serial round trip.
  */
 const resolveUserBadges = async (
   userId: string,
   room: { channelId: string | null },
 ): Promise<BadgeType[]> => {
-  const activeSubs = await db
-    .select({
-      planType: subscriptionPlans.type,
-      creatorId: subscriptionPlans.creatorId,
-    })
-    .from(userSubscriptions)
-    .innerJoin(
-      subscriptionPlans,
-      eq(userSubscriptions.planId, subscriptionPlans.id),
-    )
-    .where(
-      and(
-        eq(userSubscriptions.userId, userId),
-        eq(userSubscriptions.status, "active"),
+  const [activeSubs, founderRows] = await Promise.all([
+    db
+      .select({
+        planType: subscriptionPlans.type,
+        creatorId: subscriptionPlans.creatorId,
+      })
+      .from(userSubscriptions)
+      .innerJoin(
+        subscriptionPlans,
+        eq(userSubscriptions.planId, subscriptionPlans.id),
+      )
+      .where(
+        and(
+          eq(userSubscriptions.userId, userId),
+          eq(userSubscriptions.status, "active"),
+        ),
       ),
-    );
+    db
+      .select({ userId: founderSupporters.userId })
+      .from(founderSupporters)
+      .where(eq(founderSupporters.userId, userId)),
+  ]);
 
   const badges: BadgeType[] = [];
 
@@ -94,6 +104,10 @@ const resolveUserBadges = async (
         badges.push("creator");
       }
     }
+  }
+
+  if (founderRows.length > 0) {
+    badges.push("founder");
   }
 
   return badges;

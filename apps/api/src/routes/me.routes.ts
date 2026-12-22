@@ -10,6 +10,7 @@ import { getUserRoles } from "../auth/user-roles.js";
 import { db } from "../db/connection.js";
 import { accounts } from "../db/schema/user.schema.js";
 import { subscriptionPlans, userSubscriptions } from "../db/schema/subscription.schema.js";
+import { getFounderIdentity } from "../services/founder-supporter.js";
 import { requireAuth } from "../middleware/require-auth.js";
 
 // ── Schemas ──
@@ -19,6 +20,9 @@ const MeAuthenticatedResponse = z.object({
   session: SessionSchema,
   roles: z.array(z.string()),
   isPatron: z.boolean(),
+  /** Permanent Founder Supporter status; independent of any live subscription or feature flag. */
+  isFounder: z.boolean(),
+  founderSince: z.string().nullable(),
 });
 
 const MeUnauthenticatedResponse = z.object({
@@ -57,7 +61,7 @@ meRoutes.get(
       return c.json({ user: null });
     }
 
-    const [roles, patronRow] = await Promise.all([
+    const [roles, patronRow, founder] = await Promise.all([
       getUserRoles(sessionResult.user.id),
       db
         .select({ id: userSubscriptions.id })
@@ -71,6 +75,7 @@ meRoutes.get(
           ),
         )
         .limit(1),
+      getFounderIdentity(sessionResult.user.id),
     ]);
 
     const isPatron = patronRow.length > 0;
@@ -83,6 +88,8 @@ meRoutes.get(
       session: sessionResult.session,
       roles,
       isPatron,
+      isFounder: founder.isFounder,
+      founderSince: founder.founderSince,
     });
   },
 );

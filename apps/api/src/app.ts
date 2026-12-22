@@ -39,6 +39,7 @@ import { studioRoutes } from "./routes/studio.routes.js";
 import { dashboardRoutes } from "./routes/dashboard.routes.js";
 import { adminRoutes } from "./routes/admin.routes.js";
 import { adminCreatorRoutes } from "./routes/admin-creators.routes.js";
+import { adminFounderRoutes, founderConfigRoutes, meFounderRoutes } from "./routes/founder.routes.js";
 import { emissionsRoutes } from "./routes/emissions.routes.js";
 import { calendarRoutes } from "./routes/calendar.routes.js";
 import { calendarFeedRoutes } from "./routes/calendar-feed.routes.js";
@@ -178,6 +179,7 @@ app.route("/api/auth", authRoutes);
 app.route("/api/auth/mastodon", mastodonAuthRoutes);
 app.route("/api/me", meRoutes);
 app.route("/api/me/creators", meCreatorsRoutes);
+app.route("/api/me/founder", meFounderRoutes);
 app.route("/api/me/notifications", notificationPreferencesRoutes);
 // Public: the signed token in the request is the only credential (CAN-SPAM opt-out).
 app.route("/api/email", emailUnsubscribeRoutes);
@@ -218,6 +220,8 @@ app.route("/api/join", joinRoutes);
 app.route("/api/invites", inviteRoutes);
 app.route("/api/admin/creators", adminCreatorRoutes);
 app.route("/api/admin/mailing-list", mailingListAdminRoutes);
+// Static `/founders` must register ahead of `/api/admin`'s param routes.
+app.route("/api/admin/founders", adminFounderRoutes);
 app.route("/api/admin", adminRoutes);
 app.route("/api/dashboard", dashboardRoutes);
 app.route("/api/calendar", calendarRoutes);
@@ -238,6 +242,9 @@ app.route("/api/playout", playoutChannelRoutes);
 app.route("/api/creator/playout", creatorPlayoutRoutes);
 app.route("/api/simulcast", simulcastRoutes);
 app.route("/api/studio", studioRoutes);
+// Always-on: the web must read `enabled: false` from the Founder config when the
+// subscription flag below is off, rather than a 404.
+app.route("/api/subscriptions", founderConfigRoutes);
 
 // Feature-gated routes (unshipped)
 if (features.subscription) {

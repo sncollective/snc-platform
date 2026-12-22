@@ -9,6 +9,7 @@ export * from "./content.js";
 export * from "./creator.js";
 export * from "./storage.js";
 export * from "./subscription.js";
+export * from "./founder.js";
 export * from "./merch.js";
 export * from "./booking.js";
 export * from "./dashboard.js";

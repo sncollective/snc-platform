@@ -7,6 +7,7 @@ import { makeMockUser, makeMockSession } from "../helpers/auth-fixtures.js";
 
 const mockGetSession = vi.fn();
 const mockGetUserRoles = vi.fn();
+const mockGetFounderIdentity = vi.fn();
 
 // ── Drizzle chain mocks ──
 
@@ -50,6 +51,10 @@ const ctx = setupRouteTest({
       accounts: {},
     }));
 
+    vi.doMock("../../src/services/founder-supporter.js", () => ({
+      getFounderIdentity: mockGetFounderIdentity,
+    }));
+
     // Mock requireAuth so /providers tests can control auth state directly
     vi.doMock("../../src/middleware/require-auth.js", () => ({
       requireAuth: async (c: any, next: any) => {
@@ -80,6 +85,8 @@ const ctx = setupRouteTest({
     mockLimit.mockResolvedValue([]);
     // Default: no providers
     mockProvidersWhere.mockResolvedValue([]);
+    // Default: not a Founder
+    mockGetFounderIdentity.mockResolvedValue({ isFounder: false, founderSince: null });
   },
 });
 
@@ -220,6 +227,47 @@ describe("isPatron field", () => {
     const body = await res.json();
     expect(body).toStrictEqual({ user: null });
     expect(body.isPatron).toBeUndefined();
+  });
+});
+
+describe("founder identity field", () => {
+  it("returns isFounder false and founderSince null for a non-founder", async () => {
+    mockGetSession.mockResolvedValue({ user: makeMockUser(), session: makeMockSession() });
+    mockGetUserRoles.mockResolvedValue([]);
+
+    const res = await ctx.app.request("/api/me", {
+      headers: { Cookie: "better-auth.session_token=valid_token" },
+    });
+
+    const body = await res.json();
+    expect(body.isFounder).toBe(false);
+    expect(body.founderSince).toBeNull();
+    expect(mockGetFounderIdentity).toHaveBeenCalledWith("user_test123");
+  });
+
+  it("returns isFounder true with the Founder since date for a Founder", async () => {
+    const since = new Date("2026-12-21T00:00:00.000Z");
+    mockGetSession.mockResolvedValue({ user: makeMockUser(), session: makeMockSession() });
+    mockGetUserRoles.mockResolvedValue([]);
+    mockGetFounderIdentity.mockResolvedValue({ isFounder: true, founderSince: since.toISOString() });
+
+    const res = await ctx.app.request("/api/me", {
+      headers: { Cookie: "better-auth.session_token=valid_token" },
+    });
+
+    const body = await res.json();
+    expect(body.isFounder).toBe(true);
+    expect(body.founderSince).toBe("2026-12-21T00:00:00.000Z");
+  });
+
+  it("does not include founder fields for unauthenticated response", async () => {
+    mockGetSession.mockResolvedValue(null);
+
+    const res = await ctx.app.request("/api/me");
+
+    const body = await res.json();
+    expect(body).toStrictEqual({ user: null });
+    expect(mockGetFounderIdentity).not.toHaveBeenCalled();
   });
 });
 

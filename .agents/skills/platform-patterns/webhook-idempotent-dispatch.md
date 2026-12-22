@@ -1,130 +1,132 @@
 # Pattern: Webhook Idempotent Dispatch
 
-Stripe webhook endpoint verifies signature via the service layer, deduplicates via an INSERT-on-unique-constraint check, then dispatches to per-event handler functions through a `Record<string, handler | undefined>` map; unknown events are silently acknowledged.
+Stripe webhook endpoint verifies the signature over the raw body via the service layer, then runs the `payment_events` dedupe insert and every handler inside one `db.transaction`: a replayed event id inserts nothing and is acknowledged; a handler that throws rolls the dedupe row back so Stripe's retry reprocesses the event from scratch.
 
 ## Rationale
 
-Stripe can deliver the same event multiple times. The `paymentEvents` table acts as a deduplication log: a successful INSERT means "first time seen"; a `duplicate key` exception means "already processed — return 200 immediately." The event dispatch map centralises routing without a switch statement and lets unknown events pass through without error. Each handler receives a loosely-typed `Record<string, unknown>` extracted from the verified event object.
+Stripe can deliver the same event multiple times, and a handler can fail halfway. The old shape — INSERT the dedupe row, catch the unique-constraint error, then run handlers outside any transaction — suppressed the retry when a handler crashed *after* the dedupe row committed: Stripe would resend, see a 200, and the event was lost. Doing both in one transaction makes the dedupe row a receipt of completed work rather than a claim on it. `ON CONFLICT DO NOTHING ... RETURNING` replaces the `23505` catch: inside a PostgreSQL transaction an aborted statement would poison the transaction, whereas the conflict clause returns an empty set for a replay and the callback simply returns. Unknown events are acknowledged after the dedupe row is written, as before.
 
 ## Examples
 
-### Example 1: 4-step webhook processing flow
-**File**: `apps/api/src/routes/webhook.routes.ts:201`
+### Example 1: The transactional flow
+**File**: `apps/api/src/routes/webhook.routes.ts:321`
 ```typescript
-webhookRoutes.post("/stripe", describeRoute({...}), async (c) => {
-  // Step 1: Read raw body for signature verification
-  const rawBody = await c.req.text();
-  const signature = c.req.header("stripe-signature") ?? "";
+// Step 1: Read raw body for signature verification (never parse before verifying)
+const rawBody = await c.req.text();
+const verifyResult = verifyWebhookSignature(rawBody, c.req.header("stripe-signature") ?? "");
+if (!verifyResult.ok) throw verifyResult.error;  // → 400 WEBHOOK_SIGNATURE_ERROR
+const event = verifyResult.value;
 
-  // Step 2: Verify signature via service layer (synchronous, returns Result)
-  const verifyResult = verifyWebhookSignature(rawBody, signature);
-  if (!verifyResult.ok) {
-    throw verifyResult.error;  // → 400 WEBHOOK_SIGNATURE_ERROR
-  }
+// Step 2: Fetch anything the handlers need from Stripe BEFORE the transaction opens,
+// so no external HTTP call runs inside it, and fail here (never guess) when it is unavailable.
+const liveSub = await resolveLiveSubscription(event);
+if (!liveSub.ok) throw liveSub.error;  // → the Stripe error (502); nothing was written
 
-  const event = verifyResult.value as unknown as StripeEventData;
-
-  // Step 3: Idempotency check — INSERT event ID (PK) into dedup table
-  try {
-    await db.insert(paymentEvents).values({ id: event.id, type: event.type });
-  } catch (e) {
-    if (e instanceof Error && e.message.includes("duplicate key")) {
-      return c.json({ received: true as const });  // Already processed — 200 OK
-    }
-    throw e;  // Unexpected DB error — re-throw
-  }
-
-  // Step 4: Dispatch to per-event handler (unknown types silently pass)
-  const handler = EVENT_HANDLERS[event.type];
-  if (handler) {
-    await handler(event.data.object as Record<string, unknown>);
-  }
-
-  return c.json({ received: true as const });
-});
-```
-
-### Example 2: Event dispatch map — `Record<string, handler | undefined>`
-**File**: `apps/api/src/routes/webhook.routes.ts:171`
-```typescript
-const EVENT_HANDLERS: Record<
-  string,
-  ((data: Record<string, unknown>) => Promise<void>) | undefined
-> = {
-  "checkout.session.completed": handleCheckoutCompleted,
-  "invoice.paid": handleInvoicePaid,
-  "invoice.payment_failed": handlePaymentFailed,
-  "customer.subscription.updated": handleSubscriptionUpdated,
-  "customer.subscription.deleted": handleSubscriptionDeleted,
-};
-```
-
-### Example 3: Private handler extracting fields with optional-chain guards
-**File**: `apps/api/src/routes/webhook.routes.ts:47`
-```typescript
-const handleCheckoutCompleted = async (
-  data: Record<string, unknown>,
-): Promise<void> => {
-  const metadata = data.metadata as { userId?: string; planId?: string } | undefined;
-  const userId = metadata?.userId;
-  const planId = metadata?.planId;
-  const stripeSubscriptionId = data.subscription as string | undefined;
-  const stripeCustomerId = data.customer as string | undefined;
-
-  if (!userId || !planId || !stripeSubscriptionId || !stripeCustomerId) {
-    console.error("checkout.session.completed missing required fields:", {
-      userId, planId, stripeSubscriptionId, stripeCustomerId,
-    });
-    return;  // Silent drop — do NOT throw; Stripe retries on non-200
-  }
-
-  await db.insert(userSubscriptions).values({
-    id: `sub_${node_crypto.randomUUID()}`,
-    userId, planId, stripeSubscriptionId, stripeCustomerId,
-    status: "active", currentPeriodEnd: null, cancelAtPeriodEnd: false,
+// Step 3: Dedupe + dispatch atomically
+try {
+  await db.transaction(async (tx) => {
+    const inserted = await tx.insert(paymentEvents)
+      .values({ id: event.id, type: event.type })
+      .onConflictDoNothing()
+      .returning({ id: paymentEvents.id });
+    if (inserted.length === 0) return;  // replayed event: acknowledged, nothing runs
+    await dispatchEvent(tx, event, liveSub.value);  // a throw rolls the dedupe row back too
   });
+} catch (e) {
+  if (e instanceof AppError) throw e;
+  rootLogger.error({ err: e }, "Webhook processing failed");
+  throw new AppError("INTERNAL_ERROR", "Webhook processing failed", 500);  // Stripe retries
+}
+return c.json({ received: true as const });
+```
+
+### Example 2: Handlers take the transaction handle
+**File**: `apps/api/src/routes/webhook.routes.ts:216`
+```typescript
+const dispatchEvent = async (tx: DbTransaction, event: Stripe.Event, liveSub: RetrievedSubscription | null): Promise<void> => {
+  switch (event.type) {
+    case "checkout.session.completed":
+    case "checkout.session.async_payment_succeeded": {
+      const session = event.data.object;
+      await handleCheckoutCompleted(tx, session);  // fixed plans
+      const founderResult = await recordFounderCheckoutCompleted(tx, session, liveSub);  // Founder PWYW
+      if (!founderResult.ok) throw founderResult.error;
+      break;
+    }
+    case "invoice.paid":
+      await handleInvoicePaid(tx, event.data.object);
+      await recordFounderRenewalInvoicePaid(tx, event.data.object);
+      // ...
+  }
 };
 ```
 
-### Example 4: Tests verify idempotency by simulating duplicate-key error
-**File**: `apps/api/tests/routes/webhook.routes.test.ts:188`
+### Example 3: A live read that must not be guessed
+**File**: `apps/api/src/routes/webhook.routes.ts:195`
 ```typescript
-it("returns 200 for duplicate event ID (already processed)", async () => {
-  mockInsertValues.mockRejectedValue(
-    new Error('duplicate key value violates unique constraint "payment_events_pkey"'),
-  );
+const resolveLiveSubscription = async (event: Stripe.Event): Promise<Result<RetrievedSubscription | null, AppError>> => {
+  // Only a paid monthly Founder checkout needs Stripe's state.
+  if ((event.type !== "checkout.session.completed" && event.type !== "checkout.session.async_payment_succeeded")
+    || event.data.object.payment_status !== "paid"
+    || founderCheckoutCadence(event.data.object) !== "monthly") {
+    return ok(null);
+  }
+  const sub = event.data.object.subscription;
+  const stripeSubscriptionId = typeof sub === "string" ? sub : sub?.id;
+  if (!stripeSubscriptionId) return ok(null);  // the handler refuses it inside the transaction
+  return retrieveSubscription(stripeSubscriptionId);  // err → the webhook fails before any write
+};
+```
 
-  const res = await postWebhook(app, JSON.stringify(makeCheckoutSessionCompletedEvent()));
-  const body = await res.json();
+### Example 4: Handlers stay independently idempotent
+**File**: `apps/api/src/services/founder-supporter.ts:414`
+```typescript
+// Keyed by the Stripe object the row represents: a redelivered or paired event inserts nothing.
+await tx.insert(founderContributions).values({ /* ... */ })
+  .onConflictDoNothing({ target: founderContributions.stripeCheckoutSessionId });
 
-  expect(res.status).toBe(200);
-  expect(body.received).toBe(true);
-});
+await tx.insert(userSubscriptions).values({ /* ... */ })
+  .onConflictDoNothing({ target: userSubscriptions.stripeSubscriptionId });
+
+await tx.insert(founderContributions).values({ /* renewal, keyed by invoice */ })
+  .onConflictDoNothing({ target: founderContributions.stripeInvoiceId });
 ```
 
 ### Example 5: Deduplication table schema (unique PK = Stripe event ID)
-**File**: `apps/api/src/db/schema/subscription.schema.ts:65`
+**File**: `apps/api/src/db/schema/subscription.schema.ts:90`
 ```typescript
 export const paymentEvents = pgTable("payment_events", {
   id: text("id").primaryKey(),   // Stripe event ID — unique by design
   type: text("type").notNull(),
-  processedAt: timestamp("processed_at", { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+  processedAt: timestamp("processed_at", { withTimezone: true }).notNull().defaultNow(),
 });
+```
+
+### Example 6: Tests prove the rollback with a real database
+**File**: `apps/api/tests/integration/founder-webhook.test.ts`
+```typescript
+mockRecordFounderCheckoutCompleted.mockImplementationOnce(async () => { throw new Error("handler crashed"); });
+const failed = await deliver(event);
+expect(failed.status).toBe(500);
+expect(await paymentEventExists(event.id)).toBe(false);  // the dedupe row rolled back
+expect(await contributionsOf(userId)).toEqual([]);
+const retry = await deliver(event);  // Stripe's retry
+expect(retry.status).toBe(200);
+expect(await contributionsOf(userId)).toHaveLength(1);
 ```
 
 ## When to Use
 - Any endpoint that receives Stripe (or other payment provider) webhooks
-- Any event-driven system where the same event may be delivered more than once
+- Any event-driven system where the same event may be delivered more than once, or a handler may fail after the dedupe check
 
 ## When NOT to Use
 - Inbound webhooks from fully-idempotent sources where duplicate delivery is impossible
 - Internal event buses — use a proper message queue instead
 
 ## Common Violations
-- Parsing body with `c.req.json()` before signature verification: the signature is computed over the raw text; JSON re-serialisation would invalidate it
-- Throwing inside a handler on missing fields: Stripe retries on non-200 responses, causing infinite retry loops; log and return instead
-- Omitting `paymentEvents` INSERT: without idempotency, concurrent deliveries can create duplicate subscription records
-- Using `switch` instead of the dispatch map: `Record<string, handler | undefined>` makes adding new event types trivial without restructuring the handler
-- **Writing non-idempotent handlers**: If a handler crashes after the event INSERT succeeds, retries are suppressed by the dedup check. Handlers must be independently idempotent (e.g., use INSERT with conflict handling, or check-before-write) so they can be safely re-invoked manually if needed
+- Parsing the body with `c.req.json()` before signature verification: the signature is computed over the raw text; JSON re-serialisation would invalidate it
+- Running the dedupe INSERT in its own statement outside the transaction and catching `23505`: a handler that fails afterwards leaves a committed dedupe row, and Stripe's retry is acknowledged without reprocessing
+- Reading from Stripe inside the transaction: the external call holds a transaction open. Fetch before `db.transaction` and pass the result in
+- Defaulting a status when a live read fails: a monthly Founder checkout without its live subscription must fail the webhook (502) so Stripe retries; it must never record a guessed `"active"`
+- Writing non-idempotent handlers: the transaction makes a retry possible, and the retry re-runs every handler for the event. Each write is keyed by the Stripe object it represents (`onConflictDoNothing` on the checkout session, subscription or invoice id) so the second run inserts nothing
+- Throwing inside a handler on *expected* missing fields: Stripe retries on non-200 responses, causing infinite retry loops. Log and return for data that will never become valid; throw only for state a retry can fix

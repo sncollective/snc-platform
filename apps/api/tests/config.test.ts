@@ -63,6 +63,8 @@ describe("parseConfig", () => {
       SMTP_PORT: 587,
       EMAIL_FROM: "S/NC <noreply@s-nc.org>",
       STUDIO_FREE_DEMO_ENABLED: true,
+      FOUNDER_SUBSCRIPTION_ENABLED: true,
+      E2E_DISABLE_WORKERS: false,
       AUTH_RATE_LIMIT_PROFILE: "strict",
       TEST_CONTROL_PROFILE: "disabled",
       FEATURE_SUBSCRIPTION: true,
@@ -229,6 +231,26 @@ describe("parseConfig", () => {
   ])("accepts 32-byte simulcast keys in supported encodings", (value) => {
     expect(parseConfig({ ...BASE_ENV, SIMULCAST_ENCRYPTION_KEY: value }).SIMULCAST_ENCRYPTION_KEY)
       .toBe(value);
+  });
+
+  // ── Founder supporter runtime toggle ──
+
+  it("enables Founder supporter checkout by default and honours an explicit false", () => {
+    expect(parseConfig(BASE_ENV).FOUNDER_SUBSCRIPTION_ENABLED).toBe(true);
+    expect(parseConfig({ ...BASE_ENV, FOUNDER_SUBSCRIPTION_ENABLED: "false" }).FOUNDER_SUBSCRIPTION_ENABLED).toBe(false);
+    // Same transformer as the other boolean flags: anything but "true" is off.
+    expect(parseConfig({ ...BASE_ENV, FOUNDER_SUBSCRIPTION_ENABLED: "1" }).FOUNDER_SUBSCRIPTION_ENABLED).toBe(false);
+  });
+
+  // ── E2E worker switch ──
+
+  it("keeps background workers on by default and only E2E_DISABLE_WORKERS=true turns them off", () => {
+    expect(parseConfig(BASE_ENV).E2E_DISABLE_WORKERS).toBe(false);
+    expect(parseConfig({ ...BASE_ENV, E2E_DISABLE_WORKERS: "true" }).E2E_DISABLE_WORKERS).toBe(true);
+    expect(parseConfig({ ...BASE_ENV, E2E_DISABLE_WORKERS: "TRUE" }).E2E_DISABLE_WORKERS).toBe(false);
+    // The switch is plain config in production too: the gate that ignores it lives where the
+    // workers start, so a production parse never fails on it.
+    expect(parseConfig(PRODUCTION_ENV).E2E_DISABLE_WORKERS).toBe(false);
   });
 
   // ── Bandsintown ──

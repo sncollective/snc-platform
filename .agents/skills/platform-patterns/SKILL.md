@@ -49,8 +49,8 @@ Available patterns:
 - [human-readable-url-slug.md](human-readable-url-slug.md) — Prefer `handle ?? id` in user-facing URL params; backend dual-mode resolver accepts both; keep UUID for API data fetches and React keys
 
 ### Subscriptions & Content Gating
-- [stripe-service-layer.md](stripe-service-layer.md) — getStripe() factory from stripe-client.ts (Stripe optional, 503 when unconfigured) + wrapStripeErrorGranular for typed HTTP status mapping + all exports return Result<T, AppError>
-- [webhook-idempotent-dispatch.md](webhook-idempotent-dispatch.md) — 4-step flow: raw text → verify signature → INSERT idempotency check → Record<string, handler | undefined> dispatch; unknown events silently acknowledged
+- [stripe-service-layer.md](stripe-service-layer.md) — getStripe() factory from stripe-client.ts (Stripe optional, 503 when unconfigured) + wrapStripeErrorGranular for typed HTTP status mapping + all exports return Result<T, AppError>; customer ids are read from the local billing tables before any Stripe Customer Search
+- [webhook-idempotent-dispatch.md](webhook-idempotent-dispatch.md) — verify signature over raw text → fetch any live Stripe state BEFORE the transaction → `payment_events` dedupe (`onConflictDoNothing().returning()`) + every handler inside one `db.transaction`, so a failed handler rolls back for Stripe's retry; handlers keyed by their Stripe object
 - [content-access-gate.md](content-access-gate.md) — checkContentAccess() returns ContentGateResult discriminated union with 5 priority rules; callers branch on .reason for 401 vs 403
 
 ### Shopify Merch Storefront

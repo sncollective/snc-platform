@@ -7,6 +7,8 @@ import { setupRouteTest } from "../helpers/route-test-factory.js";
 
 const mockIssueTokens = vi.fn();
 const mockCleanup = vi.fn();
+const mockSeedFounder = vi.fn();
+const mockCleanupFounder = vi.fn();
 
 const SECRET = TEST_CONFIG.TEST_CONTROL_SECRET;
 if (SECRET === undefined) throw new Error("The test config fixture must set a test-control secret");
@@ -35,6 +37,8 @@ const ctx = setupRouteTest({
       seedAdminPlayoutPool: vi.fn(),
       resetMayaCreatorProgramming: vi.fn(),
       seedMayaCreatorProgramming: vi.fn(),
+      seedFounderSupporterE2e: mockSeedFounder,
+      cleanupFounderSupporterE2e: mockCleanupFounder,
     }));
   },
   mountRoute: async (app) => {
@@ -107,5 +111,106 @@ describe("POST /api/test-control/mailing-list-tokens", () => {
     expect(await res.json()).toStrictEqual({
       error: { code: "NOT_FOUND", message: "No mailing-list subscriber for that address" },
     });
+  });
+});
+
+describe("POST /api/test-control/founder-supporter", () => {
+  const FOUNDER_EMAIL = "e2e-founder-7f3a@example.com";
+  const seeded = {
+    userId: "0b0f6a1e-7c3d-4e2f-9a8b-1c2d3e4f5a6b",
+    stripeCheckoutSessionId: "cs_e2e_abc",
+    stripeSubscriptionId: "sub_e2e_abc",
+  };
+  const postFounder = (body: unknown, headers: Record<string, string> = {}) =>
+    ctx.app.request("/api/test-control/founder-supporter", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+
+  it("seeds a reserved founder user and returns the ids the real handler recorded", async () => {
+    mockSeedFounder.mockResolvedValue({ ok: true, value: seeded });
+
+    const res = await postFounder(
+      { email: FOUNDER_EMAIL, cadence: "monthly", amountCents: 1500, preference: { option: "other", otherText: "Jazz" } },
+      { "x-test-control-secret": SECRET },
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual(seeded);
+    expect(mockSeedFounder).toHaveBeenCalledWith({
+      email: FOUNDER_EMAIL,
+      cadence: "monthly",
+      amountCents: 1500,
+      preference: { option: "other", otherText: "Jazz" },
+    });
+  });
+
+  it("is refused with 403 without the test-control secret, before anything is seeded", async () => {
+    const res = await postFounder({ email: FOUNDER_EMAIL, cadence: "one_time", amountCents: 100 });
+
+    expect(res.status).toBe(403);
+    expect(mockSeedFounder).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a real person's address", { email: "person@example.com", cadence: "monthly", amountCents: 100 }],
+    ["another journey's reserved address", { email: "e2e-join-a1@example.com", cadence: "monthly", amountCents: 100 }],
+    ["an amount below the minimum", { email: FOUNDER_EMAIL, cadence: "monthly", amountCents: 99 }],
+    ["an unknown cadence", { email: FOUNDER_EMAIL, cadence: "weekly", amountCents: 100 }],
+    ["an other preference without text", { email: FOUNDER_EMAIL, cadence: "one_time", amountCents: 100, preference: { option: "other" } }],
+  ])("answers 400 for %s", async (_name, body) => {
+    const res = await postFounder(body, { "x-test-control-secret": SECRET });
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    expect(mockSeedFounder).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when no reserved user has the address yet", async () => {
+    const { NotFoundError } = await import("@snc/shared");
+    vi.mocked(mockSeedFounder).mockResolvedValueOnce({
+      ok: false,
+      error: new NotFoundError("Reserved founder e2e user not found; register it first"),
+    });
+
+    const res = await postFounder({ email: FOUNDER_EMAIL, cadence: "one_time", amountCents: 100 }, { "x-test-control-secret": SECRET });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ error: { code: "NOT_FOUND" } });
+  });
+});
+
+describe("DELETE /api/test-control/founder-supporter", () => {
+  const FOUNDER_EMAIL = "e2e-founder-7f3a@example.com";
+  const remove = (query: string, headers: Record<string, string> = {}) =>
+    ctx.app.request(`/api/test-control/founder-supporter${query}`, { method: "DELETE", headers });
+
+  it("cleans up the reserved founder user and billing rows, and reports what was removed", async () => {
+    const counts = { contributionsDeleted: 2, supportersDeleted: 1, subscriptionsDeleted: 1, usersDeleted: 1 };
+    mockCleanupFounder.mockResolvedValue({ ok: true, value: counts });
+
+    const res = await remove(`?email=${encodeURIComponent(FOUNDER_EMAIL)}`, { "x-test-control-secret": SECRET });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toStrictEqual(counts);
+    expect(mockCleanupFounder).toHaveBeenCalledWith(FOUNDER_EMAIL);
+  });
+
+  it("is refused with 403 without the test-control secret", async () => {
+    const res = await remove(`?email=${encodeURIComponent(FOUNDER_EMAIL)}`);
+
+    expect(res.status).toBe(403);
+    expect(mockCleanupFounder).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a real person's address", "person@example.com"],
+    ["another journey's reserved address", "e2e-studio-a1@example.com"],
+  ])("answers 400 for %s", async (_name, email) => {
+    const res = await remove(`?email=${encodeURIComponent(email)}`, { "x-test-control-secret": SECRET });
+
+    expect(res.status).toBe(400);
+    expect(mockCleanupFounder).not.toHaveBeenCalled();
   });
 });

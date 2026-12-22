@@ -17,3 +17,6 @@ export const sql = postgres(config.DATABASE_URL);
  * Used for all typed database queries throughout the application.
  */
 export const db = drizzle(sql);
+
+/** The transaction handle a `db.transaction` callback receives, for helpers that run inside one. */
+export type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];

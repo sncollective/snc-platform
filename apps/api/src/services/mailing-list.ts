@@ -23,7 +23,7 @@ import type {
 } from "@snc/shared";
 
 import { config } from "../config.js";
-import { db } from "../db/connection.js";
+import { db, type DbTransaction } from "../db/connection.js";
 import {
   mailingListConsentEvents,
   mailingListSubscribers,
@@ -73,7 +73,6 @@ const CSV_FORMULA_PREFIX = /^[\s]*[=+\-@\t\r]/;
 
 // ── Types ──
 
-type DbTransaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type MailingListLogger = Pick<Logger, "info" | "warn" | "error">;
 
 export interface MailingListSubscribeOutcome {

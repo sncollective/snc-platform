@@ -26,6 +26,7 @@ type DbUserSubscriptionRow = {
   status: "active" | "canceled" | "past_due" | "incomplete";
   currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
+  customPriceCents: number | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -59,6 +60,7 @@ export const makeMockSubscription = (
   status: "active",
   currentPeriodEnd: new Date("2026-03-01T00:00:00Z"),
   cancelAtPeriodEnd: false,
+  customPriceCents: null,
   createdAt: new Date("2026-02-01T00:00:00Z"),
   updatedAt: new Date("2026-02-01T00:00:00Z"),
   ...overrides,

@@ -68,6 +68,8 @@ export const getJoinPagePayload = async (
     .where(eq(creatorFollows.creatorId, profile.id));
   const followerCount = followerRow?.count ?? 0;
 
+  // Only active plans are public. The canonical inactive Founder plan (and any retired
+  // plan) is sold through its own pay-what-you-want flow and must never surface here.
   const creatorPlanRows = await db
     .select({
       id: subscriptionPlans.id,
@@ -76,7 +78,12 @@ export const getJoinPagePayload = async (
       interval: subscriptionPlans.interval,
     })
     .from(subscriptionPlans)
-    .where(eq(subscriptionPlans.creatorId, profile.id));
+    .where(
+      and(
+        eq(subscriptionPlans.creatorId, profile.id),
+        eq(subscriptionPlans.active, true),
+      ),
+    );
 
   const sncPlanRows = await db
     .select({
@@ -86,7 +93,12 @@ export const getJoinPagePayload = async (
       interval: subscriptionPlans.interval,
     })
     .from(subscriptionPlans)
-    .where(isNull(subscriptionPlans.creatorId));
+    .where(
+      and(
+        isNull(subscriptionPlans.creatorId),
+        eq(subscriptionPlans.active, true),
+      ),
+    );
 
   return ok({
     creator: {

@@ -5,16 +5,25 @@ import type { MiddlewareHandler } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
-import { ForbiddenError } from "@snc/shared";
+import {
+  FOUNDER_MAX_AMOUNT_CENTS,
+  FOUNDER_MIN_AMOUNT_CENTS,
+  ForbiddenError,
+  FounderCadenceSchema,
+  FounderPreferenceWriteSchema,
+} from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { config } from "../config.js";
 import { MAILING_LIST_E2E_EMAIL_PATTERN, issueMailingListE2eTokens } from "../services/mailing-list.js";
+import { FOUNDER_E2E_EMAIL_PATTERN } from "../services/founder-supporter.js";
 import {
+  cleanupFounderSupporterE2e,
   cleanupSoftLaunchE2eState,
   resetAdminPlayoutPool,
   resetMayaCreatorProgramming,
   seedAdminPlayoutPool,
+  seedFounderSupporterE2e,
   seedMayaCreatorProgramming,
 } from "../services/test-control.js";
 
@@ -68,6 +77,23 @@ const MailingListTokensSchema = z.object({
     .string()
     .email()
     .regex(MAILING_LIST_E2E_EMAIL_PATTERN, "Only reserved mailing-list e2e addresses can be issued tokens"),
+});
+
+/**
+ * Founder e2e seeds and cleanups only ever name a reserved `e2e-founder-*@example.com` user, so
+ * the adapter can never mark a real supporter as paid or delete a real account.
+ */
+const FounderE2eEmailSchema = z.object({
+  email: z
+    .string()
+    .email()
+    .regex(FOUNDER_E2E_EMAIL_PATTERN, "Only reserved founder e2e addresses can be seeded or cleaned up"),
+});
+
+const FounderSupporterSeedSchema = FounderE2eEmailSchema.extend({
+  cadence: FounderCadenceSchema,
+  amountCents: z.number().int().min(FOUNDER_MIN_AMOUNT_CENTS).max(FOUNDER_MAX_AMOUNT_CENTS),
+  preference: FounderPreferenceWriteSchema.nullable().optional(),
 });
 
 const secretsMatch = (provided: string | undefined, expected: string): boolean => {
@@ -244,6 +270,78 @@ testControlRoutes.post(
   async (c) => {
     const body = c.req.valid("json");
     const result = await seedAdminPlayoutPool(body);
+    if (!result.ok) throw result.error;
+    return c.json(result.value);
+  },
+);
+
+testControlRoutes.post(
+  "/founder-supporter",
+  describeRoute({
+    description:
+      "Mark a reserved `e2e-founder-*@example.com` user as a paid Founder Supporter by running " +
+      "the real checkout webhook handler over a synthetic settled Stripe session. The user must " +
+      "already exist (register it through the UI first). Monthly seeds also record an active " +
+      "subscription against the canonical Founder plan.",
+    tags: ["test-control"],
+    responses: {
+      200: {
+        description: "The seeded Founder ids",
+        content: {
+          "application/json": {
+            schema: resolver(
+              z.object({
+                userId: z.string(),
+                stripeCheckoutSessionId: z.string(),
+                stripeSubscriptionId: z.string().nullable(),
+              }),
+            ),
+          },
+        },
+      },
+      400: { description: "Address is outside the reserved e2e namespace, or an invalid amount or preference" },
+      403: { description: "Missing or invalid test-control secret" },
+      404: { description: "No reserved user has that address" },
+    },
+  }),
+  validator("json", FounderSupporterSeedSchema),
+  async (c) => {
+    const result = await seedFounderSupporterE2e(c.req.valid("json"));
+    if (!result.ok) throw result.error;
+    return c.json(result.value);
+  },
+);
+
+testControlRoutes.delete(
+  "/founder-supporter",
+  describeRoute({
+    description:
+      "Delete a reserved `e2e-founder-*@example.com` user with their Founder contributions, " +
+      "supporter row and subscriptions. The shared canonical Founder plan is never touched.",
+    tags: ["test-control"],
+    responses: {
+      200: {
+        description: "How many rows of each kind were removed",
+        content: {
+          "application/json": {
+            schema: resolver(
+              z.object({
+                contributionsDeleted: z.number().int(),
+                supportersDeleted: z.number().int(),
+                subscriptionsDeleted: z.number().int(),
+                usersDeleted: z.number().int(),
+              }),
+            ),
+          },
+        },
+      },
+      400: { description: "Address is outside the reserved e2e namespace" },
+      403: { description: "Missing or invalid test-control secret" },
+    },
+  }),
+  validator("query", FounderE2eEmailSchema),
+  async (c) => {
+    const result = await cleanupFounderSupporterE2e(c.req.valid("query").email);
     if (!result.ok) throw result.error;
     return c.json(result.value);
   },

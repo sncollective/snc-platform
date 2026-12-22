@@ -347,6 +347,7 @@ bun run --filter @snc/e2e test
 | `EMAIL_FROM` | `S/NC <noreply@s-nc.org>` | Sender address for outbound email |
 | `STUDIO_INQUIRY_EMAIL` | — | Email address for studio client inquiries |
 | `STUDIO_FREE_DEMO_ENABLED` | `true` | Toggle the free-demo promotional question on the studio intake form |
+| `FOUNDER_SUBSCRIPTION_ENABLED` | `true` | Runtime switch for new Founder Supporter checkouts; `GET /api/subscriptions/founder/config` reports it and existing Founders keep their badge and preference editor either way |
 | `FEATURE_SUBSCRIPTION`, `FEATURE_MERCH`, `FEATURE_BOOKING`, `FEATURE_EMISSIONS` | `true` | Feature flags for unshipped domains; the web reads the matching `VITE_FEATURE_*` variables — see [Feature Flags](docs/feature-flags.md) |
 | `FEATURE_FEDERATION` | `false` | ActivityPub federation flag, off until configured |
 | `VITE_API_URL` | `http://localhost:3000` | API URL for the frontend (in `apps/web/.env.local`) |
@@ -359,16 +360,17 @@ Outside production the API serves an OpenAPI 3.1 document at `/api/openapi.json`
 |-------|-----------|------|-------------|
 | Health | `GET /health` | Public | Health check |
 | Auth | `/api/auth/*` | Public | Sign up, sign in, sign out (Better Auth) |
-| Me | `GET /api/me` | Authenticated | Current user + session + roles |
+| Me | `GET /api/me`, `/api/me/founder` | Authenticated | Current user + session + roles + patron/Founder status; the caller's Founder preference and contribution history |
 | Admin | `/api/admin/*` | Admin | User management, role assignment |
 | Mailing list | `/api/mailing-list/*` | Public | Double-opt-in signup and confirmation (the signed link is the credential) |
 | Admin mailing list | `/api/admin/mailing-list/*` | Admin | Subscriber list and counts, active-only CSV export, unsubscribe, erasure |
+| Admin founders | `/api/admin/founders` | Admin | Founder Supporter list with preference counts and contribution totals |
 | Content | `/api/content/*` | Mixed | CRUD, upload, feed, media streaming |
 | Creators | `/api/creators/*` | Mixed | Profiles, avatar/banner, team members, events |
 | Projects | `/api/projects/*` | Mixed | Creator project/series management |
 | Calendar | `/api/calendar/*` | Stakeholder | Cooperative calendar, event types, iCal feed |
-| Subscriptions | `/api/subscriptions/*` | Mixed | Plans, checkout, cancel |
-| Webhooks | `POST /api/webhooks/stripe` | Stripe signature | Payment event processing |
+| Subscriptions | `/api/subscriptions/*` | Mixed | Plans, checkout, cancel; the pay-what-you-want Founder checkout; the always-mounted `/founder/config` |
+| Webhooks | `POST /api/webhooks/stripe` | Stripe signature | Payment event processing: dedupe and every handler write commit in one transaction, so a failed handler leaves the event for Stripe to retry |
 | Merch | `/api/merch/*` | Public | Product listing, detail, checkout |
 | Bookings | `/api/bookings/*` | Mixed | Services, booking requests, review |
 | Dashboard | `/api/dashboard/*` | Stakeholder | Revenue, subscribers, bookings KPIs |
@@ -425,11 +427,14 @@ stripe listen --forward-to localhost:3000/api/webhooks/stripe
 ```
 
 The webhook handler processes these events:
-- `checkout.session.completed`
+- `checkout.session.completed` and `checkout.session.async_payment_succeeded` (fixed-plan subscriptions and Founder contributions)
+- `checkout.session.async_payment_failed` (logged)
 - `customer.subscription.updated`
 - `customer.subscription.deleted`
-- `invoice.paid`
+- `invoice.paid` (renewals; month-2+ Founder renewals are added to the contribution ledger)
 - `invoice.payment_failed`
+
+A monthly Founder checkout reads the live subscription from Stripe before the database transaction opens; if that read fails the webhook answers 502 without recording the event, so Stripe's retry records the subscription's true state rather than an assumed one.
 
 ## Shopify Merch Setup
 

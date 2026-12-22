@@ -39,6 +39,11 @@ const mockGetOrCreateCustomer = vi.fn();
 const mockCreateCheckoutSession = vi.fn();
 const mockCancelSubscriptionAtPeriodEnd = vi.fn();
 
+// ── Mock Founder Service ──
+
+const mockRefuseDuplicatePlatformSubscription = vi.fn();
+const mockCreateFounderCheckout = vi.fn();
+
 // ── Test Setup ──
 
 const ctx = setupRouteTest({
@@ -77,6 +82,11 @@ const ctx = setupRouteTest({
       createCheckoutSession: mockCreateCheckoutSession,
       cancelSubscriptionAtPeriodEnd: mockCancelSubscriptionAtPeriodEnd,
     }));
+
+    vi.doMock("../../src/services/founder-supporter.js", () => ({
+      refuseDuplicatePlatformSubscription: mockRefuseDuplicatePlatformSubscription,
+      createFounderCheckout: mockCreateFounderCheckout,
+    }));
   },
   mountRoute: async (app) => {
     const { subscriptionRoutes } = await import(
@@ -89,6 +99,10 @@ const ctx = setupRouteTest({
     mockSelectWhere.mockResolvedValue([]);
     mockJoinWhere.mockResolvedValue([]);
     mockUpdateReturning.mockResolvedValue([]);
+
+    // Default: no blocking platform subscription
+    mockRefuseDuplicatePlatformSubscription.mockResolvedValue({ ok: true, value: undefined });
+    mockCreateFounderCheckout.mockResolvedValue({ ok: true, value: { checkoutUrl: "https://checkout.stripe.com/founder" } });
 
     // Default Stripe service responses
     mockGetOrCreateCustomer.mockResolvedValue({ ok: true, value: "cus_test" });
@@ -322,6 +336,103 @@ describe("subscription routes", () => {
       });
 
       expect(res.status).toBe(502);
+    });
+
+    it("refuses a second platform subscription with 409 ALREADY_SUBSCRIBED before any Stripe call", async () => {
+      const { AppError } = await import("@snc/shared");
+      mockSelectWhere.mockResolvedValue([makeMockPlan()]);
+      mockRefuseDuplicatePlatformSubscription.mockResolvedValue({
+        ok: false,
+        error: new AppError("ALREADY_SUBSCRIBED", "You already have an active or pending platform subscription", 409),
+      });
+
+      const res = await ctx.app.request("/api/subscriptions/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId: "plan_test_platform_monthly" }),
+      });
+      const body = await res.json();
+
+      expect(res.status).toBe(409);
+      expect(body.error.code).toBe("ALREADY_SUBSCRIBED");
+      expect(mockRefuseDuplicatePlatformSubscription).toHaveBeenCalledWith(ctx.auth.user!.id);
+      expect(mockGetOrCreateCustomer).not.toHaveBeenCalled();
+      expect(mockCreateCheckoutSession).not.toHaveBeenCalled();
+    });
+
+    it("does not apply the duplicate guard to a creator plan", async () => {
+      mockSelectWhere.mockResolvedValue([makeMockPlan({ type: "creator", creatorId: "creator-1" })]);
+
+      const res = await ctx.app.request("/api/subscriptions/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId: "plan_test_platform_monthly" }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockRefuseDuplicatePlatformSubscription).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── POST /api/subscriptions/founder/checkout ──
+
+  describe("POST /api/subscriptions/founder/checkout", () => {
+    const monthly = { cadence: "monthly", amountCents: 1500, preference: { option: "other", otherText: "Jazz" } };
+    const post = (payload: unknown) =>
+      ctx.app.request("/api/subscriptions/founder/checkout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+    it("creates a Founder checkout session and returns its URL", async () => {
+      const user = makeMockUser();
+      ctx.auth.user = user;
+
+      const res = await post(monthly);
+      const body = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(body.checkoutUrl).toBe("https://checkout.stripe.com/founder");
+      expect(mockCreateFounderCheckout).toHaveBeenCalledWith(user.id, user.email, {
+        cadence: "monthly",
+        amountCents: 1500,
+        preference: { option: "other", otherText: "Jazz" },
+      });
+    });
+
+    it("returns 401 when unauthenticated", async () => {
+      ctx.auth.user = null;
+
+      expect((await post(monthly)).status).toBe(401);
+      expect(mockCreateFounderCheckout).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["an amount below the minimum", { cadence: "monthly", amountCents: 99 }],
+      ["an amount above the maximum", { cadence: "monthly", amountCents: 10_000_001 }],
+      ["a non-integer amount", { cadence: "one_time", amountCents: 100.5 }],
+      ["an unknown cadence", { cadence: "weekly", amountCents: 100 }],
+      ["an other preference without text", { cadence: "one_time", amountCents: 100, preference: { option: "other" } }],
+    ])("returns 400 for %s", async (_name, payload) => {
+      expect((await post(payload)).status).toBe(400);
+      expect(mockCreateFounderCheckout).not.toHaveBeenCalled();
+    });
+
+    it("passes the service error through with its machine code", async () => {
+      const { AppError } = await import("@snc/shared");
+      for (const [code, status] of [
+        ["FOUNDER_SUBSCRIPTION_DISABLED", 403],
+        ["ALREADY_SUBSCRIBED", 409],
+      ] as const) {
+        mockCreateFounderCheckout.mockResolvedValue({ ok: false, error: new AppError(code, "refused", status) });
+
+        const res = await post(monthly);
+        const body = await res.json();
+
+        expect(res.status).toBe(status);
+        expect(body.error.code).toBe(code);
+      }
     });
   });
 
@@ -641,6 +752,24 @@ describe("subscription routes", () => {
       expect(typeof s.plan.updatedAt).toBe("string");
       expect(s.createdAt).toBe(sub.createdAt.toISOString());
       expect(s.plan.createdAt).toBe(plan.createdAt.toISOString());
+    });
+
+    it("reports a subscription's pay-what-you-want amount as the plan price", async () => {
+      const user = makeMockUser();
+      ctx.auth.user = user;
+      const plan = makeMockPlan({ id: "plan_founder_monthly", price: 0 });
+      const fixed = makeMockSubscription({ userId: user.id, planId: plan.id });
+      const pwyw = { ...makeMockSubscription({ id: "sub_pwyw", userId: user.id, planId: plan.id }), customPriceCents: 1500 };
+
+      mockJoinWhere.mockResolvedValue([
+        { user_subscriptions: pwyw, subscription_plans: plan },
+        { user_subscriptions: fixed, subscription_plans: plan },
+      ]);
+
+      const body = await (await ctx.app.request("/api/subscriptions/mine")).json();
+
+      expect(body.subscriptions[0].plan.price).toBe(1500);
+      expect(body.subscriptions[1].plan.price).toBe(0);
     });
   });
 });

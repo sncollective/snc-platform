@@ -25,8 +25,11 @@ All routes are mounted at `/api/admin` (`apps/api/src/app.ts`).
 | `GET` | `/users` | `admin` | List or search users with roles (cursor-paginated, optional `q` query) | — | `{ items: AdminUser[], nextCursor: string \| null }` |
 | `POST` | `/users/:userId/roles` | `admin` | Assign a role to a user (idempotent) | `{ role: "admin" \| "stakeholder" }` | `{ user: AdminUser }` |
 | `DELETE` | `/users/:userId/roles` | `admin` | Revoke a role from a user | `{ role: "admin" \| "stakeholder" }` | `{ user: AdminUser }` |
+| `GET` | `/founders` | `admin` | List Founder Supporters newest-first with contribution totals and the preference breakdown (cursor-paginated; mounted as its own sub-app ahead of `/api/admin`'s param routes) | — | `AdminFoundersResponse` |
 
 Every route requires both `requireAuth` (session validation, 401 on failure) and `requireRole("admin")` (role check, 403 on failure).
+
+**Founder Supporters.** `GET /api/admin/founders` accepts `limit` (1-100, default 50) and `cursor`, ordered by `founder_since DESC, user_id DESC`. Each item carries the supporter's name, email, stored Stripe customer, `founderSince`, the preference in read shape (`option` as stored, `isListed` false for a key the platform no longer offers), `totalContributedCents` and `contributionCount` across every settled payment (first checkout and each monthly renewal), and `hasActiveMonthly`. Beside the page it returns `totalFounders`, `preferenceCounts` (one entry per offered option, plus `unlisted` for stored keys that are no longer offered and `unset` for supporters without a preference, each only when non-empty) and the 50 most recent `other` write-ins. The shared types live in `packages/shared/src/founder.ts`.
 
 **Pagination & search:** The user list uses cursor-based keyset pagination ordered by `createdAt DESC, id DESC`. Query parameters: `cursor` (opaque string, optional), `limit` (1-100, default 20), and `q` (optional trimmed search string, max 254 characters). When `q` is non-empty after trimming, the endpoint filters case-insensitively (`ILIKE`) across `name` and `email` with `%`, `_`, and `\` escaped as literal characters, composing with cursor pagination. The frontend requests pages of 20 via `useCursorPagination<AdminUser>` with a debounced search input and a "Load more" button.
 

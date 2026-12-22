@@ -54,6 +54,16 @@ export const ENV_SCHEMA = z.object({
   EMAIL_FROM: z.string().default("S/NC <noreply@s-nc.org>"),
   STUDIO_INQUIRY_EMAIL: z.string().email().optional(),
   STUDIO_FREE_DEMO_ENABLED: booleanFlag,
+  // Founder Supporter checkout is a runtime switch, not a feature flag: the config endpoint
+  // stays mounted and reports `enabled: false` so the web reverts to fixed plans without a
+  // rebuild. Existing Founders keep their badge and preference editor either way.
+  FOUNDER_SUBSCRIPTION_ENABLED: booleanFlag,
+  // Skip pg-boss workers and Liquidsoap playout startup. Honoured only under the e2e
+  // test-control profile outside production (see index.ts); everywhere else it is ignored.
+  E2E_DISABLE_WORKERS: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
   // Social Login — Google
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),

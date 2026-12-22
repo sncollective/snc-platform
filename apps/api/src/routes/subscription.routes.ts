@@ -12,6 +12,7 @@ import {
   CancelRequestSchema,
   UserSubscriptionWithPlanSchema,
   MySubscriptionsResponseSchema,
+  FounderCheckoutRequestSchema,
   NotFoundError,
   ForbiddenError,
   ValidationError,
@@ -38,6 +39,7 @@ import {
   ERROR_401,
   ERROR_403,
   ERROR_404,
+  ERROR_409,
   ERROR_502,
   ERROR_503,
 } from "../lib/openapi-errors.js";
@@ -46,6 +48,7 @@ import {
   createCheckoutSession,
   cancelSubscriptionAtPeriodEnd,
 } from "../services/stripe.js";
+import { createFounderCheckout, refuseDuplicatePlatformSubscription } from "../services/founder-supporter.js";
 import { getFrontendBaseUrl } from "../lib/route-utils.js";
 import { toISO, toISOOrNull } from "../lib/response-helpers.js";
 
@@ -74,7 +77,8 @@ const toPlanResponse = (row: PlanRow): SubscriptionPlan => ({
 
 /**
  * Transform a subscription DB row + plan DB row into the API response shape
- * with nested plan object. Used by POST /cancel and GET /mine.
+ * with nested plan object. Used by POST /cancel and GET /mine. A subscription
+ * with its own pay-what-you-want amount reports that amount as the plan price.
  */
 const toSubscriptionWithPlanResponse = (
   sub: SubscriptionRow,
@@ -88,7 +92,7 @@ const toSubscriptionWithPlanResponse = (
   cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
   createdAt: toISO(sub.createdAt),
   updatedAt: toISO(sub.updatedAt),
-  plan: toPlanResponse(plan),
+  plan: { ...toPlanResponse(plan), price: sub.customPriceCents ?? plan.price },
 });
 
 // ── Private Constants ──
@@ -157,7 +161,10 @@ subscriptionRoutes.post(
   "/checkout",
   requireAuth,
   describeRoute({
-    description: "Create a Stripe Checkout session for a subscription plan",
+    description:
+      "Create a Stripe Checkout session for a subscription plan. A platform plan is refused " +
+      "with ALREADY_SUBSCRIBED while the user already holds a platform subscription that is " +
+      "active or pending.",
     tags: ["subscriptions"],
     responses: {
       200: {
@@ -168,6 +175,7 @@ subscriptionRoutes.post(
       },
       400: ERROR_400,
       401: ERROR_401,
+      409: ERROR_409,
       502: ERROR_502,
       503: ERROR_503,
     },
@@ -190,6 +198,12 @@ subscriptionRoutes.post(
 
     if (!plan) {
       throw new ValidationError("Plan not found or inactive");
+    }
+
+    // One platform subscription per user: a second would double-charge for the same access.
+    if (plan.type === "platform") {
+      const guard = await refuseDuplicatePlatformSubscription(user.id);
+      if (!guard.ok) throw guard.error;
     }
 
     // Get or create Stripe customer
@@ -218,6 +232,42 @@ subscriptionRoutes.post(
     }
 
     return c.json({ checkoutUrl: sessionResult.value });
+  },
+);
+
+// POST /founder/checkout — Create a pay-what-you-want Founder checkout session
+
+subscriptionRoutes.post(
+  "/founder/checkout",
+  requireAuth,
+  describeRoute({
+    description:
+      "Create a pay-what-you-want Stripe Checkout session for a Founder Supporter contribution " +
+      "(monthly or one-time, $1.00 to $100,000.00). Refused with FOUNDER_SUBSCRIPTION_DISABLED " +
+      "while Founder checkout is switched off, and with ALREADY_SUBSCRIBED for a monthly cadence " +
+      "while the user already holds a platform subscription; one-time contributions may repeat.",
+    tags: ["subscriptions", "founder"],
+    responses: {
+      200: {
+        description: "Checkout session created",
+        content: {
+          "application/json": { schema: resolver(CheckoutResponseSchema) },
+        },
+      },
+      400: ERROR_400,
+      401: ERROR_401,
+      403: { ...ERROR_403, description: "FOUNDER_SUBSCRIPTION_DISABLED: Founder checkout is off" },
+      409: ERROR_409,
+      502: ERROR_502,
+      503: ERROR_503,
+    },
+  }),
+  validator("json", FounderCheckoutRequestSchema),
+  async (c) => {
+    const user = c.get("user");
+    const result = await createFounderCheckout(user.id, user.email, c.req.valid("json"));
+    if (!result.ok) throw result.error;
+    return c.json({ checkoutUrl: result.value.checkoutUrl });
   },
 );
 

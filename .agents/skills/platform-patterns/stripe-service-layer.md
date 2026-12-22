@@ -53,33 +53,33 @@ export const wrapStripeErrorGranular = (e: unknown): AppError => {
 ```
 
 ### Example 3: Service function using getStripe() + wrapStripeErrorGranular
-**File**: `apps/api/src/services/stripe.ts:28`
+**File**: `apps/api/src/services/stripe.ts`
 ```typescript
 export const getOrCreateCustomer = async (
   userId: string,
   email: string,
 ): Promise<Result<string, AppError>> => {
-  const stripeResult = getStripe();
-  if (!stripeResult.ok) return err(stripeResult.error);
-  const stripe = stripeResult.value;
+  // A customer id already stored locally wins: Customer Search is eventually consistent and
+  // would otherwise mint a second customer for a repeat payer.
+  const localCustomerId = await findLocalCustomerId(userId);
+  if (localCustomerId !== null) return ok(localCustomerId);
 
-  try {
-    const search = await stripe.customers.search({
-      query: `metadata["sncUserId"]:"${userId}"`,
-    });
-    const [first] = search.data;
-    if (first !== undefined) return ok(first.id);
+  return withStripe(async (stripe) => {
+    try {
+      const search = await stripe.customers.search({ query: `metadata["sncUserId"]:"${userId}"` });
+      const [first] = search.data;
+      if (first !== undefined) return ok(first.id);
 
-    const customer = await stripe.customers.create({
-      email,
-      metadata: { sncUserId: userId },
-    });
-    return ok(customer.id);
-  } catch (e) {
-    return err(wrapStripeErrorGranular(e));
-  }
+      const customer = await stripe.customers.create({ email, metadata: { sncUserId: userId } });
+      return ok(customer.id);
+    } catch (e) {
+      return err(wrapStripeErrorGranular(e));
+    }
+  });
 };
 ```
+
+`retrieveSubscription(id)` is the other read the webhooks need: it returns the live status, current period end and unit amount as a `Result`, and is called *before* the webhook opens its transaction so a failing Stripe call never holds a transaction open or defaults a status (see [webhook-idempotent-dispatch.md](webhook-idempotent-dispatch.md)).
 
 ### Example 4: Routes consume the service layer via Result checks
 **File**: `apps/api/src/routes/subscription.routes.ts`

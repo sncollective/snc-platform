@@ -44,14 +44,28 @@ ensurePlatformRoom().catch((err) =>
   ),
 );
 
-startBoss()
-  .then((boss) => registerWorkers(boss))
-  .catch((err) =>
-    rootLogger.error(
-      { error: err instanceof Error ? err.message : String(err) },
-      "Failed to start pg-boss",
-    ),
-  );
+// An auxiliary API instance for the Founder e2e project boots beside the primary one against
+// the same database. With workers on, both would consume pg-boss queues and write the shared
+// Liquidsoap config, so the e2e-only switch keeps pg-boss, the workers and the playout
+// startup off. It is honoured only under the test-control profile outside production, so a
+// stray value can never silence a deployed environment's workers.
+const workersDisabled =
+  config.E2E_DISABLE_WORKERS &&
+  config.TEST_CONTROL_PROFILE === "e2e" &&
+  process.env.NODE_ENV !== "production";
+
+if (workersDisabled) {
+  rootLogger.info("Background workers disabled by E2E_DISABLE_WORKERS");
+} else {
+  startBoss()
+    .then((boss) => registerWorkers(boss))
+    .catch((err) =>
+      rootLogger.error(
+        { error: err instanceof Error ? err.message : String(err) },
+        "Failed to start pg-boss",
+      ),
+    );
+}
 
 // ── Graceful Shutdown ──
 

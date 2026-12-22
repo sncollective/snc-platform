@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+
+import type Stripe from "stripe";
 import { and, asc, eq, like, or } from "drizzle-orm";
-import { AppError, ok, err } from "@snc/shared";
-import type { Result } from "@snc/shared";
+import { AppError, NotFoundError, ok, err, ValidationError } from "@snc/shared";
+import type { FounderCadence, FounderPreference, Result } from "@snc/shared";
 
 import { db } from "../db/connection.js";
 import { content } from "../db/schema/content.schema.js";
@@ -8,11 +11,13 @@ import { channelContent, playoutQueue } from "../db/schema/playout-queue.schema.
 import { playoutItems } from "../db/schema/playout.schema.js";
 import { channels } from "../db/schema/streaming.schema.js";
 import { studioInquiries } from "../db/schema/studio.schema.js";
+import { founderContributions, founderSupporters, userSubscriptions } from "../db/schema/subscription.schema.js";
 import { users } from "../db/schema/user.schema.js";
 import { config } from "../config.js";
 import { regenerateAndRestart, waitForHealth } from "./liquidsoap-config.js";
 import { enqueue } from "./playout-queue-transitions.js";
 import { orchestrator } from "../routes/playout-channels.init.js";
+import { FOUNDER_E2E_EMAIL_PATTERN, recordFounderCheckoutCompleted } from "./founder-supporter.js";
 
 // ── Stable Demo Fixture IDs ──
 
@@ -50,6 +55,19 @@ export type AdminPlayoutPoolState = {
   readonly lastPlayedAt: string;
   readonly playCount: number;
   readonly createdChannel: boolean;
+};
+
+export type FounderSupporterSeedOptions = {
+  readonly email: string;
+  readonly cadence: FounderCadence;
+  readonly amountCents: number;
+  readonly preference?: FounderPreference | null | undefined;
+};
+
+export type FounderSupporterSeed = {
+  readonly userId: string;
+  readonly stripeCheckoutSessionId: string;
+  readonly stripeSubscriptionId: string | null;
 };
 
 export type MayaProgrammingSeedOptions = {
@@ -566,4 +584,119 @@ export const seedAdminPlayoutPool = async (
     playCount,
     createdChannel,
   });
+};
+
+/**
+ * Mark a reserved `e2e-founder-*@example.com` user as a paid Founder Supporter by running the
+ * real webhook handler over a synthetic, already-settled Stripe checkout session. The user
+ * must already exist: the Founder journey registers it through the UI first, as a real
+ * supporter would. Monthly seeds carry a synthetic live subscription (active, renewing in
+ * 30 days) so the handler records the subscription row exactly as a webhook would.
+ *
+ * @returns The seeded ids, or `ValidationError` (400) for an address outside the reserved
+ *   namespace and `NotFoundError` (404) when no reserved user has that address.
+ */
+export const seedFounderSupporterE2e = async (
+  options: FounderSupporterSeedOptions,
+): Promise<Result<FounderSupporterSeed, AppError>> => {
+  if (!FOUNDER_E2E_EMAIL_PATTERN.test(options.email)) {
+    return err(new ValidationError("Only reserved founder e2e addresses can be seeded"));
+  }
+  const [user] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, options.email))
+    .limit(1);
+  if (!user) return err(new NotFoundError("Reserved founder e2e user not found; register it first"));
+
+  const monthly = options.cadence === "monthly";
+  const stripeCheckoutSessionId = `cs_e2e_${randomUUID()}`;
+  const stripeSubscriptionId = monthly ? `sub_e2e_${randomUUID()}` : null;
+  const preference = options.preference ?? null;
+  const session = {
+    id: stripeCheckoutSessionId,
+    object: "checkout.session",
+    mode: monthly ? "subscription" : "payment",
+    payment_status: "paid",
+    currency: "usd",
+    amount_total: options.amountCents,
+    customer: `cus_e2e_${randomUUID()}`,
+    subscription: stripeSubscriptionId,
+    payment_intent: `pi_e2e_${randomUUID()}`,
+    metadata: {
+      checkoutKind: "founder",
+      userId: user.id,
+      cadence: options.cadence,
+      amountCents: String(options.amountCents),
+      ...(preference
+        ? { preferenceOption: preference.option, ...(preference.otherText ? { preferenceOther: preference.otherText } : {}) }
+        : {}),
+    },
+    created: Math.floor(Date.now() / 1000),
+  } as unknown as Stripe.Checkout.Session;
+  const liveSub = monthly
+    ? {
+        status: "active" as const,
+        currentPeriodEnd: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        unitAmountCents: options.amountCents,
+        currency: "usd",
+      }
+    : null;
+
+  const recorded = await db.transaction((tx) => recordFounderCheckoutCompleted(tx, session, liveSub));
+  if (!recorded.ok) return recorded;
+
+  return ok({ userId: user.id, stripeCheckoutSessionId, stripeSubscriptionId });
+};
+
+/**
+ * Delete a reserved `e2e-founder-*@example.com` user and every Founder billing row that
+ * belongs to them: contributions, the supporter row, and their subscriptions. The shared
+ * canonical Founder plan is never touched, and the address pattern keeps the delete inside
+ * the reserved namespace.
+ *
+ * @returns How many rows of each kind were removed, or `ValidationError` (400) for an
+ *   address outside the reserved namespace.
+ */
+export const cleanupFounderSupporterE2e = async (
+  email: string,
+): Promise<
+  Result<
+    {
+      readonly contributionsDeleted: number;
+      readonly supportersDeleted: number;
+      readonly subscriptionsDeleted: number;
+      readonly usersDeleted: number;
+    },
+    AppError
+  >
+> => {
+  if (!FOUNDER_E2E_EMAIL_PATTERN.test(email)) {
+    return err(new ValidationError("Only reserved founder e2e addresses can be cleaned up"));
+  }
+  const [user] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
+  if (!user) {
+    return ok({ contributionsDeleted: 0, supportersDeleted: 0, subscriptionsDeleted: 0, usersDeleted: 0 });
+  }
+
+  const deleted = await db.transaction(async (tx) => {
+    const contributions = await tx.delete(founderContributions)
+      .where(eq(founderContributions.userId, user.id)).returning({ id: founderContributions.id });
+    const supporters = await tx.delete(founderSupporters)
+      .where(eq(founderSupporters.userId, user.id)).returning({ id: founderSupporters.userId });
+    const subscriptions = await tx.delete(userSubscriptions)
+      .where(eq(userSubscriptions.userId, user.id)).returning({ id: userSubscriptions.id });
+    const removedUsers = await tx.delete(users).where(eq(users.id, user.id)).returning({ id: users.id });
+    return {
+      contributionsDeleted: contributions.length,
+      supportersDeleted: supporters.length,
+      subscriptionsDeleted: subscriptions.length,
+      usersDeleted: removedUsers.length,
+    };
+  });
+  return ok(deleted);
 };

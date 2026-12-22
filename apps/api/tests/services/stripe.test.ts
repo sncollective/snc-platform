@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import Stripe from "stripe";
 
 import { TEST_CONFIG } from "../helpers/test-constants.js";
@@ -10,6 +10,7 @@ const mockCustomersSearch = vi.fn();
 const mockCustomersCreate = vi.fn();
 const mockCheckoutSessionsCreate = vi.fn();
 const mockSubscriptionsUpdate = vi.fn();
+const mockSubscriptionsRetrieve = vi.fn();
 const mockWebhooksConstructEvent = vi.fn();
 
 const mockStripeInstance = {
@@ -24,15 +25,31 @@ const mockStripeInstance = {
   },
   subscriptions: {
     update: mockSubscriptionsUpdate,
+    retrieve: mockSubscriptionsRetrieve,
   },
   webhooks: {
     constructEvent: mockWebhooksConstructEvent,
   },
 };
 
+// ── Local customer lookup (db) ──
+
+// Both local lookups are `select → from → where → limit`; the subscription query runs first.
+const mockLocalCustomerLimit = vi.fn();
+const mockDb = {
+  select: vi.fn(() => ({
+    from: vi.fn(() => ({ where: vi.fn(() => ({ limit: mockLocalCustomerLimit })) })),
+  })),
+};
+
 // ── Setup Factory ──
 
 const setupStripeService = async () => {
+  vi.doMock("../../src/db/connection.js", () => ({ db: mockDb, sql: vi.fn() }));
+  vi.doMock("../../src/db/schema/subscription.schema.js", () => ({
+    userSubscriptions: { userId: {}, stripeCustomerId: {} },
+    founderSupporters: { userId: {}, stripeCustomerId: {} },
+  }));
   vi.doMock("../../src/services/stripe-client.js", () => ({
     getStripe: () => ({ ok: true, value: mockStripeInstance }),
   }));
@@ -47,6 +64,11 @@ const setupStripeService = async () => {
 const setupStripeServiceUnconfigured = async () => {
   const { AppError, err } = await import("@snc/shared");
 
+  vi.doMock("../../src/db/connection.js", () => ({ db: mockDb, sql: vi.fn() }));
+  vi.doMock("../../src/db/schema/subscription.schema.js", () => ({
+    userSubscriptions: { userId: {}, stripeCustomerId: {} },
+    founderSupporters: { userId: {}, stripeCustomerId: {} },
+  }));
   vi.doMock("../../src/services/stripe-client.js", () => ({
     getStripe: () =>
       err(
@@ -68,11 +90,42 @@ const setupStripeServiceUnconfigured = async () => {
 // ── Tests ──
 
 describe("stripe service", () => {
+  beforeEach(() => {
+    // Default: no customer is stored locally, so the Stripe lookup path is exercised.
+    mockLocalCustomerLimit.mockResolvedValue([]);
+  });
+
   afterEach(() => {
     vi.resetModules();
   });
 
   describe("getOrCreateCustomer", () => {
+    it("returns the customer already stored on a subscription without calling Stripe", async () => {
+      mockLocalCustomerLimit
+        .mockResolvedValueOnce([{ stripeCustomerId: "cus_local_sub" }])
+        .mockResolvedValueOnce([]);
+
+      const { getOrCreateCustomer } = await setupStripeService();
+      const result = await getOrCreateCustomer("user_123", "user@example.com");
+
+      expect(result).toEqual({ ok: true, value: "cus_local_sub" });
+      expect(mockCustomersSearch).not.toHaveBeenCalled();
+      expect(mockCustomersCreate).not.toHaveBeenCalled();
+    });
+
+    it("returns the customer stored on a Founder supporter row, so a repeat payer is not duplicated", async () => {
+      mockLocalCustomerLimit
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ stripeCustomerId: "cus_local_founder" }]);
+
+      const { getOrCreateCustomer } = await setupStripeService();
+      const result = await getOrCreateCustomer("user_123", "user@example.com");
+
+      expect(result).toEqual({ ok: true, value: "cus_local_founder" });
+      expect(mockCustomersSearch).not.toHaveBeenCalled();
+      expect(mockCustomersCreate).not.toHaveBeenCalled();
+    });
+
     it("returns existing customer ID when search finds a match", async () => {
       mockCustomersSearch.mockResolvedValue({ data: [{ id: "cus_existing" }] });
 
@@ -206,6 +259,184 @@ describe("stripe service", () => {
         expect(result.error).toBeInstanceOf(Error);
         expect(result.error.code).toBe("STRIPE_ERROR");
       }
+    });
+  });
+
+  describe("createFounderCheckoutSession", () => {
+    const params = {
+      customerId: "cus_123",
+      userId: "user_123",
+      cadence: "monthly" as const,
+      amountCents: 1500,
+      preference: { option: "other" as const, otherText: "Jazz nights" },
+      successUrl: "https://example.com/checkout/success",
+      cancelUrl: "https://example.com/checkout/cancel",
+    };
+
+    it("creates a monthly session from inline price_data with card only, expiring in 35 minutes", async () => {
+      mockCheckoutSessionsCreate.mockResolvedValue({ url: "https://checkout.stripe.com/pay/cs_f" });
+      const before = Math.floor(Date.now() / 1000);
+
+      const { createFounderCheckoutSession } = await setupStripeService();
+      const result = await createFounderCheckoutSession(params);
+
+      expect(result).toEqual({ ok: true, value: "https://checkout.stripe.com/pay/cs_f" });
+      const [createParams] = mockCheckoutSessionsCreate.mock.calls[0] as unknown as [Record<string, unknown>];
+      expect(createParams).toMatchObject({
+        customer: "cus_123",
+        mode: "subscription",
+        payment_method_types: ["card"],
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: "usd",
+              unit_amount: 1500,
+              product_data: { name: "S/NC Founder Supporter (monthly)" },
+              recurring: { interval: "month" },
+            },
+          },
+        ],
+        metadata: {
+          checkoutKind: "founder",
+          userId: "user_123",
+          cadence: "monthly",
+          amountCents: "1500",
+          preferenceOption: "other",
+          preferenceOther: "Jazz nights",
+        },
+        subscription_data: {
+          metadata: { checkoutKind: "founder", userId: "user_123", cadence: "monthly", amountCents: "1500" },
+        },
+        success_url:
+          "https://example.com/checkout/success?kind=founder&cadence=monthly&session_id={CHECKOUT_SESSION_ID}",
+        cancel_url: "https://example.com/checkout/cancel",
+      });
+      const expiresAt = createParams.expires_at as number;
+      expect(expiresAt).toBeGreaterThanOrEqual(before + 2100);
+      expect(expiresAt).toBeLessThanOrEqual(before + 2100 + 5);
+    });
+
+    it("creates a one-time session in payment mode with no expiry and no subscription data", async () => {
+      mockCheckoutSessionsCreate.mockResolvedValue({ url: "https://checkout.stripe.com/pay/cs_o" });
+
+      const { createFounderCheckoutSession } = await setupStripeService();
+      await createFounderCheckoutSession({ ...params, cadence: "one_time", amountCents: 2500, preference: null });
+
+      const [createParams] = mockCheckoutSessionsCreate.mock.calls[0] as unknown as [Record<string, unknown>];
+      expect(createParams.mode).toBe("payment");
+      expect(createParams.expires_at).toBeUndefined();
+      expect(createParams.subscription_data).toBeUndefined();
+      expect(createParams.metadata).toEqual({
+        checkoutKind: "founder",
+        userId: "user_123",
+        cadence: "one_time",
+        amountCents: "2500",
+      });
+      expect(createParams.success_url).toBe(
+        "https://example.com/checkout/success?kind=founder&cadence=one_time&session_id={CHECKOUT_SESSION_ID}",
+      );
+    });
+
+    it("omits the preference metadata when the listed option carries no free text", async () => {
+      mockCheckoutSessionsCreate.mockResolvedValue({ url: "https://checkout.stripe.com/pay/cs_l" });
+
+      const { createFounderCheckoutSession } = await setupStripeService();
+      await createFounderCheckoutSession({
+        ...params,
+        cadence: "one_time",
+        preference: { option: "interviews_bts", otherText: null },
+      });
+
+      const [createParams] = mockCheckoutSessionsCreate.mock.calls[0] as unknown as [{ metadata: Record<string, string> }];
+      expect(createParams.metadata.preferenceOption).toBe("interviews_bts");
+      expect(createParams.metadata).not.toHaveProperty("preferenceOther");
+    });
+
+    it("returns err when session URL is null or Stripe fails", async () => {
+      const { createFounderCheckoutSession } = await setupStripeService();
+
+      mockCheckoutSessionsCreate.mockResolvedValue({ url: null });
+      const nullUrl = await createFounderCheckoutSession(params);
+      expect(nullUrl.ok).toBe(false);
+      if (!nullUrl.ok) expect(nullUrl.error.code).toBe("STRIPE_ERROR");
+
+      mockCheckoutSessionsCreate.mockRejectedValue(new Error("API error"));
+      const failed = await createFounderCheckoutSession(params);
+      expect(failed.ok).toBe(false);
+      if (!failed.ok) expect(failed.error.statusCode).toBe(502);
+    });
+
+    it("returns BILLING_NOT_CONFIGURED when Stripe is not configured", async () => {
+      const { createFounderCheckoutSession } = await setupStripeServiceUnconfigured();
+
+      const result = await createFounderCheckoutSession(params);
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe("BILLING_NOT_CONFIGURED");
+    });
+  });
+
+  describe("retrieveSubscription", () => {
+    it("reads status, period end and unit amount from the first subscription item", async () => {
+      mockSubscriptionsRetrieve.mockResolvedValue({
+        status: "past_due",
+        items: {
+          data: [
+            {
+              current_period_end: 1_800_000_000,
+              price: { unit_amount: 1500, currency: "usd" },
+            },
+          ],
+        },
+      });
+
+      const { retrieveSubscription } = await setupStripeService();
+      const result = await retrieveSubscription("sub_123");
+
+      expect(mockSubscriptionsRetrieve).toHaveBeenCalledWith("sub_123");
+      expect(result).toEqual({
+        ok: true,
+        value: {
+          status: "past_due",
+          currentPeriodEnd: new Date(1_800_000_000_000),
+          unitAmountCents: 1500,
+          currency: "usd",
+        },
+      });
+    });
+
+    it("returns nulls when the subscription has no items", async () => {
+      mockSubscriptionsRetrieve.mockResolvedValue({ status: "active", items: { data: [] } });
+
+      const { retrieveSubscription } = await setupStripeService();
+      const result = await retrieveSubscription("sub_123");
+
+      expect(result).toEqual({
+        ok: true,
+        value: { status: "active", currentPeriodEnd: null, unitAmountCents: null, currency: null },
+      });
+    });
+
+    it("returns the typed Stripe error when the retrieval fails", async () => {
+      mockSubscriptionsRetrieve.mockRejectedValue(
+        new Stripe.errors.StripeInvalidRequestError({ type: "invalid_request_error", message: "No such subscription" }),
+      );
+
+      const { retrieveSubscription } = await setupStripeService();
+      const result = await retrieveSubscription("sub_missing");
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe("STRIPE_INVALID_REQUEST");
+    });
+
+    it("returns BILLING_NOT_CONFIGURED when Stripe is not configured", async () => {
+      const { retrieveSubscription } = await setupStripeServiceUnconfigured();
+
+      const result = await retrieveSubscription("sub_123");
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error.code).toBe("BILLING_NOT_CONFIGURED");
     });
   });
 
