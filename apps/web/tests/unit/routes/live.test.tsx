@@ -4,6 +4,7 @@ import { act, render, screen, fireEvent, waitFor, within } from "@testing-librar
 
 import { extractRouteComponent } from "../../helpers/route-test-utils.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
+import { createAuthMock } from "../../helpers/auth-mock.js";
 import { FakeEventSource } from "../../helpers/fake-event-source.js";
 import { RouteVoiceScope } from "../../../src/lib/route-voice/route-voice.js";
 
@@ -16,6 +17,12 @@ const { mockIsFeatureEnabled, mockUseLoaderData, mockUseSearch, mockNavigate, mo
   mockNavigate: vi.fn(),
   mockApiGet: vi.fn<() => Promise<unknown>>().mockResolvedValue({ channels: [], defaultChannelId: null }),
 }));
+
+vi.mock("../../../src/lib/auth.js", () =>
+  createAuthMock({
+    useSession: () => ({ data: null, isPending: false }),
+  }),
+);
 
 vi.mock("../../../src/lib/config.js", () => ({
   DEMO_MODE: false,
