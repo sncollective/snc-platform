@@ -328,7 +328,7 @@ describe("PricingPage (Founder mode)", () => {
 
       await user.click(screen.getByRole("radio", { name: "One-time" }));
       await user.click(screen.getByRole("radio", { name: "$50.00" }));
-      await user.click(screen.getByRole("radio", { name: /Interviews and behind-the-scenes/ }));
+      await user.click(screen.getByRole("radio", { name: /First Party Content/ }));
       await user.click(screen.getByRole("button", { name: "Continue" }));
 
       await waitFor(() => {
@@ -343,7 +343,7 @@ describe("PricingPage (Founder mode)", () => {
       const draft = JSON.parse(raw ?? "{}") as Record<string, unknown>;
       expect(draft.cadence).toBe("one_time");
       expect(draft.amountCents).toBe(5000);
-      expect(draft.preference).toEqual({ option: "interviews_bts", otherText: null });
+      expect(draft.preference).toEqual({ option: "first_party_content", otherText: null });
       expect(typeof draft.savedAt).toBe("number");
       expect(mockCreateFounderCheckout).not.toHaveBeenCalled();
     });
@@ -403,14 +403,14 @@ describe("PricingPage (Founder mode)", () => {
       renderFounderMode();
 
       await user.click(screen.getByRole("radio", { name: "$25.00" }));
-      await user.click(screen.getByRole("radio", { name: /Community events/ }));
+      await user.click(screen.getByRole("radio", { name: /Events and live shows/ }));
       await user.click(screen.getByRole("button", { name: "Continue to Stripe Checkout" }));
 
       await waitFor(() => {
         expect(mockCreateFounderCheckout).toHaveBeenCalledWith({
           cadence: "monthly",
           amountCents: 2500,
-          preference: { option: "community_events", otherText: null },
+          preference: { option: "events_live_shows", otherText: null },
         });
       });
       expect(mockNavigateExternal).toHaveBeenCalledWith("https://checkout.stripe.com/test");
@@ -479,13 +479,13 @@ describe("PricingPage (Founder mode)", () => {
     it("prefills the stored preference for a returning Founder", async () => {
       mockFetchMyFounder.mockResolvedValue(
         makeMockFounderMe({
-          preference: { option: "live_sessions", otherText: null, isListed: true },
+          preference: { option: "artists_repertoire", otherText: null, isListed: true },
         }),
       );
       renderFounderMode();
 
       await waitFor(() => {
-        expect(screen.getByRole("radio", { name: /Live sessions and studio performances/ })).toBeChecked();
+        expect(screen.getByRole("radio", { name: /Artists & Repertoire/ })).toBeChecked();
       });
     });
 
@@ -495,20 +495,20 @@ describe("PricingPage (Founder mode)", () => {
         JSON.stringify({
           cadence: "monthly",
           amountCents: 5000,
-          preference: { option: "artist_services", otherText: null },
+          preference: { option: "creator_services", otherText: null },
           savedAt: Date.now(),
         }),
       );
       mockFetchMyFounder.mockResolvedValue(
         makeMockFounderMe({
-          preference: { option: "live_sessions", otherText: null, isListed: true },
+          preference: { option: "artists_repertoire", otherText: null, isListed: true },
         }),
       );
 
       renderFounderMode();
 
       await waitFor(() => {
-        expect(screen.getByRole("radio", { name: /Artist recording, release/ })).toBeChecked();
+        expect(screen.getByRole("radio", { name: /Creator & professional services/ })).toBeChecked();
       });
       expect(mockFetchMyFounder).not.toHaveBeenCalled();
     });
@@ -555,14 +555,14 @@ describe("PricingPage (Founder mode)", () => {
         JSON.stringify({
           cadence: "monthly",
           amountCents: 2500,
-          preference: { option: "artist_services", otherText: null },
+          preference: { option: "creator_services", otherText: null },
           savedAt: Date.now(),
         }),
       );
       // The stored preference differs from the draft's, so a prefill would be visible in the picker.
       mockFetchMyFounder.mockResolvedValue(
         makeMockFounderMe({
-          preference: { option: "live_sessions", otherText: null, isListed: true },
+          preference: { option: "artists_repertoire", otherText: null, isListed: true },
         }),
       );
       mockUsePlatformAuth.mockReturnValue({ isAuthenticated: false, isSubscribed: false });
@@ -571,7 +571,7 @@ describe("PricingPage (Founder mode)", () => {
       await waitFor(() => {
         expect(screen.getByText(/We restored the support you chose earlier/)).toBeInTheDocument();
       });
-      expect(screen.getByRole("radio", { name: /Artist recording, release/ })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /Creator & professional services/ })).toBeChecked();
 
       // SSR hydration or an OAuth return: the same page learns the visitor is signed in.
       mockUsePlatformAuth.mockReturnValue({ isAuthenticated: true, isSubscribed: false });
@@ -585,9 +585,9 @@ describe("PricingPage (Founder mode)", () => {
       expect(mockFetchMyFounder).not.toHaveBeenCalled();
       expect(screen.getByRole("radio", { name: "Monthly" })).toBeChecked();
       expect(screen.getByRole("radio", { name: "$25.00" })).toBeChecked();
-      expect(screen.getByRole("radio", { name: /Artist recording, release/ })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /Creator & professional services/ })).toBeChecked();
       expect(
-        screen.getByRole("radio", { name: /Live sessions and studio performances/ }),
+        screen.getByRole("radio", { name: /Artists & Repertoire/ }),
       ).not.toBeChecked();
     });
 

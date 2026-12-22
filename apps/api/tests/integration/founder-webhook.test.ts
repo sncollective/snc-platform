@@ -328,7 +328,7 @@ describe("monthly Founder checkout", () => {
         userId: USER_IDS.monthly,
         cadence: "monthly",
         amountCents: "1500",
-        preferenceOption: "interviews_bts",
+        preferenceOption: "first_party_content",
       },
     });
 
@@ -345,7 +345,7 @@ describe("monthly Founder checkout", () => {
       status: "active",
     });
     const [supporter] = await supporterOf(USER_IDS.monthly);
-    expect(supporter).toMatchObject({ stripeCustomerId: session.customer, preferenceOption: "interviews_bts" });
+    expect(supporter).toMatchObject({ stripeCustomerId: session.customer, preferenceOption: "first_party_content" });
     expect(supporter!.preferenceUpdatedAt?.getTime()).toBe(session.created * 1000);
     const [subscription] = await subscriptionsOf(USER_IDS.monthly);
     expect(subscription).toMatchObject({
@@ -540,13 +540,13 @@ describe("checkout preference ordering", () => {
 
   it("a newer checkout overwrites an older checkout's preference", async () => {
     const earlier = nowSeconds() - 600;
-    expect((await deliver(checkoutEvent(withPreference(earlier, "interviews_bts")))).status).toBe(200);
-    expect((await supporterOf(USER_IDS.race))[0]).toMatchObject({ preferenceOption: "interviews_bts" });
+    expect((await deliver(checkoutEvent(withPreference(earlier, "first_party_content")))).status).toBe(200);
+    expect((await supporterOf(USER_IDS.race))[0]).toMatchObject({ preferenceOption: "first_party_content" });
 
     const later = nowSeconds() - 300;
-    expect((await deliver(checkoutEvent(withPreference(later, "live_sessions")))).status).toBe(200);
+    expect((await deliver(checkoutEvent(withPreference(later, "artists_repertoire")))).status).toBe(200);
     const [supporter] = await supporterOf(USER_IDS.race);
-    expect(supporter!.preferenceOption).toBe("live_sessions");
+    expect(supporter!.preferenceOption).toBe("artists_repertoire");
     expect(supporter!.preferenceUpdatedAt!.getTime()).toBe(later * 1000);
   });
 
@@ -555,16 +555,16 @@ describe("checkout preference ordering", () => {
     expect(edited.ok).toBe(true);
 
     // Created before the edit, delivered after it: the Settings edit wins.
-    expect((await deliver(checkoutEvent(withPreference(nowSeconds() - 120, "community_events")))).status).toBe(200);
+    expect((await deliver(checkoutEvent(withPreference(nowSeconds() - 120, "events_live_shows")))).status).toBe(200);
     let [supporter] = await supporterOf(USER_IDS.race);
     expect(supporter).toMatchObject({ preferenceOption: "other", preferenceOther: "Set in Settings" });
     const editedAt = supporter!.preferenceUpdatedAt;
 
     // Created after the edit: the checkout wins, as a later expression of the user's intent.
     const afterEdit = nowSeconds() + 60;
-    expect((await deliver(checkoutEvent(withPreference(afterEdit, "community_events")))).status).toBe(200);
+    expect((await deliver(checkoutEvent(withPreference(afterEdit, "events_live_shows")))).status).toBe(200);
     [supporter] = await supporterOf(USER_IDS.race);
-    expect(supporter).toMatchObject({ preferenceOption: "community_events", preferenceOther: null });
+    expect(supporter).toMatchObject({ preferenceOption: "events_live_shows", preferenceOther: null });
     expect(supporter!.preferenceUpdatedAt!.getTime()).toBeGreaterThan(editedAt!.getTime());
   });
 

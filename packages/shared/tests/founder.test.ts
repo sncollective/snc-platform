@@ -57,7 +57,7 @@ describe("founder constants", () => {
     expect(new Set(FOUNDER_PREFERENCE_KEYS).size).toBe(FOUNDER_PREFERENCE_KEYS.length);
     for (const option of FOUNDER_PREFERENCE_OPTIONS) {
       expect(option.label.length).toBeGreaterThan(0);
-      expect(option.description.length).toBeGreaterThan(0);
+      expect(typeof option.description).toBe("string");
     }
   });
 
@@ -106,12 +106,12 @@ describe("FounderPreferenceWriteSchema", () => {
   });
 
   it("clears otherText to null for every listed option", () => {
-    expect(FounderPreferenceWriteSchema.parse({ option: "interviews_bts", otherText: "stale text" })).toEqual({
-      option: "interviews_bts",
+    expect(FounderPreferenceWriteSchema.parse({ option: "first_party_content", otherText: "stale text" })).toEqual({
+      option: "first_party_content",
       otherText: null,
     });
-    expect(FounderPreferenceWriteSchema.parse({ option: "live_sessions" })).toEqual({
-      option: "live_sessions",
+    expect(FounderPreferenceWriteSchema.parse({ option: "artists_repertoire" })).toEqual({
+      option: "artists_repertoire",
       otherText: null,
     });
   });
@@ -133,11 +133,11 @@ describe("FounderPreferenceReadSchema", () => {
       isListed: false,
     });
     expect(result.isListed).toBe(false);
-    expect(FounderPreferenceReadSchema.safeParse({ option: "interviews_bts", otherText: null, isListed: true }).success).toBe(true);
+    expect(FounderPreferenceReadSchema.safeParse({ option: "first_party_content", otherText: null, isListed: true }).success).toBe(true);
   });
 
   it("requires the isListed flag", () => {
-    expect(FounderPreferenceReadSchema.safeParse({ option: "interviews_bts", otherText: null }).success).toBe(false);
+    expect(FounderPreferenceReadSchema.safeParse({ option: "first_party_content", otherText: null }).success).toBe(false);
   });
 });
 

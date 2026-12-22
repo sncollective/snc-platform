@@ -10,7 +10,7 @@ import {
 } from "../../../src/lib/founder-preference.js";
 
 const read = (overrides: Partial<FounderPreferenceRead>): FounderPreferenceRead => ({
-  option: "interviews_bts",
+  option: "first_party_content",
   otherText: null,
   isListed: true,
   ...overrides,
@@ -18,7 +18,14 @@ const read = (overrides: Partial<FounderPreferenceRead>): FounderPreferenceRead 
 
 describe("isFounderPreferenceKey", () => {
   it("accepts the configured keys and refuses anything else", () => {
-    for (const key of ["interviews_bts", "live_sessions", "artist_services", "community_events", "other"]) {
+    for (const key of [
+      "first_party_content",
+      "artists_repertoire",
+      "creator_services",
+      "events_live_shows",
+      "platform_community",
+      "other",
+    ]) {
       expect(isFounderPreferenceKey(key)).toBe(true);
     }
     expect(isFounderPreferenceKey("retired_option")).toBe(false);
@@ -28,8 +35,8 @@ describe("isFounderPreferenceKey", () => {
 
 describe("toFounderPreferenceWrite", () => {
   it("maps a listed stored preference into the write shape", () => {
-    expect(toFounderPreferenceWrite(read({ option: "live_sessions" }))).toEqual({
-      option: "live_sessions",
+    expect(toFounderPreferenceWrite(read({ option: "artists_repertoire" }))).toEqual({
+      option: "artists_repertoire",
       otherText: null,
     });
   });
@@ -40,8 +47,8 @@ describe("toFounderPreferenceWrite", () => {
       otherText: "More live sessions",
     });
     expect(
-      toFounderPreferenceWrite(read({ option: "interviews_bts", otherText: "stray text" })),
-    ).toEqual({ option: "interviews_bts", otherText: null });
+      toFounderPreferenceWrite(read({ option: "first_party_content", otherText: "stray text" })),
+    ).toEqual({ option: "first_party_content", otherText: null });
   });
 
   it("returns null for an unlisted (archived) key and for no preference", () => {
@@ -56,9 +63,9 @@ describe("validateFounderPreference", () => {
   });
 
   it("accepts a listed option without text", () => {
-    expect(validateFounderPreference({ option: "community_events", otherText: null })).toEqual({
+    expect(validateFounderPreference({ option: "events_live_shows", otherText: null })).toEqual({
       ok: true,
-      preference: { option: "community_events", otherText: null },
+      preference: { option: "events_live_shows", otherText: null },
     });
   });
 

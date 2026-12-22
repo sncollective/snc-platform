@@ -345,11 +345,11 @@ describe("stripe service", () => {
       await createFounderCheckoutSession({
         ...params,
         cadence: "one_time",
-        preference: { option: "interviews_bts", otherText: null },
+        preference: { option: "first_party_content", otherText: null },
       });
 
       const [createParams] = mockCheckoutSessionsCreate.mock.calls[0] as unknown as [{ metadata: Record<string, string> }];
-      expect(createParams.metadata.preferenceOption).toBe("interviews_bts");
+      expect(createParams.metadata.preferenceOption).toBe("first_party_content");
       expect(createParams.metadata).not.toHaveProperty("preferenceOther");
     });
 

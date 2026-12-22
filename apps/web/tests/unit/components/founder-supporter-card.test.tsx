@@ -42,9 +42,9 @@ describe("FounderSupporterCard", () => {
   });
 
   it("checks the radio for the stored preference", () => {
-    renderCard({ preference: { option: "live_sessions", otherText: null, isListed: true } });
+    renderCard({ preference: { option: "artists_repertoire", otherText: null, isListed: true } });
 
-    expect(screen.getByRole("radio", { name: /Live sessions/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Artists & Repertoire/ })).toBeChecked();
   });
 
   it("checks the Other radio and shows its stored text", () => {
@@ -68,22 +68,22 @@ describe("FounderSupporterCard", () => {
     renderCard({ preference: null });
     expect(saveButton()).toBeDisabled();
 
-    await userEvent.setup().click(screen.getByRole("radio", { name: /Community events/ }));
+    await userEvent.setup().click(screen.getByRole("radio", { name: /Events and live shows/ }));
     expect(saveButton()).toBeEnabled();
   });
 
   it("saves the write shape and confirms", async () => {
     const user = userEvent.setup();
-    onSave.mockResolvedValue({ option: "artist_services", otherText: null, isListed: true });
+    onSave.mockResolvedValue({ option: "creator_services", otherText: null, isListed: true });
     renderCard();
 
-    await user.click(screen.getByRole("radio", { name: /Artist recording/ }));
+    await user.click(screen.getByRole("radio", { name: /Creator & professional services/ }));
     await user.click(saveButton());
 
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ option: "artist_services", otherText: null }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ option: "creator_services", otherText: null }));
     expect(await screen.findByText("Preference saved.")).toHaveAttribute("role", "status");
     // The stored preference now follows the save, so the note about a retired key would clear.
-    expect(screen.getByRole("radio", { name: /Artist recording/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Creator & professional services/ })).toBeChecked();
   });
 
   it("adopts exactly what the server stored after a save", async () => {
@@ -101,7 +101,7 @@ describe("FounderSupporterCard", () => {
 
   it("clears the retired-key note once a new preference is saved", async () => {
     const user = userEvent.setup();
-    onSave.mockResolvedValue({ option: "interviews_bts", otherText: null, isListed: true });
+    onSave.mockResolvedValue({ option: "first_party_content", otherText: null, isListed: true });
     const { rerender } = render(
       <FounderSupporterCard
         me={makeMockFounderMe({ preference: { option: "retired_option", otherText: null, isListed: false } })}
@@ -110,14 +110,14 @@ describe("FounderSupporterCard", () => {
     );
     expect(screen.getByRole("status")).toHaveTextContent(/no longer offer/);
 
-    await user.click(screen.getByRole("radio", { name: /Interviews/ }));
+    await user.click(screen.getByRole("radio", { name: /First Party Content/ }));
     await user.click(saveButton());
     expect(await screen.findByText("Preference saved.")).toBeInTheDocument();
 
     // The parent replaces `me` with the stored preference; the note goes with it.
     rerender(
       <FounderSupporterCard
-        me={makeMockFounderMe({ preference: { option: "interviews_bts", otherText: null, isListed: true } })}
+        me={makeMockFounderMe({ preference: { option: "first_party_content", otherText: null, isListed: true } })}
         onSave={onSave}
       />,
     );
@@ -126,14 +126,14 @@ describe("FounderSupporterCard", () => {
 
   it("normalises Other text to null when a non-Other option is saved", async () => {
     const user = userEvent.setup();
-    onSave.mockResolvedValue({ option: "interviews_bts", otherText: null, isListed: true });
+    onSave.mockResolvedValue({ option: "first_party_content", otherText: null, isListed: true });
     renderCard({ preference: { option: "other", otherText: "More live sessions", isListed: true } });
 
-    await user.click(screen.getByRole("radio", { name: /Interviews/ }));
+    await user.click(screen.getByRole("radio", { name: /First Party Content/ }));
     await user.click(saveButton());
 
     await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({ option: "interviews_bts", otherText: null }),
+      expect(onSave).toHaveBeenCalledWith({ option: "first_party_content", otherText: null }),
     );
   });
 
@@ -153,7 +153,7 @@ describe("FounderSupporterCard", () => {
     onSave.mockRejectedValue(new Error("Only Founder supporters can update this preference"));
     renderCard();
 
-    await user.click(screen.getByRole("radio", { name: /Interviews/ }));
+    await user.click(screen.getByRole("radio", { name: /First Party Content/ }));
     await user.click(saveButton());
 
     expect(await screen.findByRole("alert")).toHaveTextContent(

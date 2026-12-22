@@ -39,9 +39,9 @@ const FOUNDER_BADGE = "Founder";
 
 /** Preference option labels, as the picker renders them from the shared config. */
 const PREFERENCE = {
-  interviews: "Interviews and behind-the-scenes content",
-  liveSessions: "Live sessions and studio performances",
-  artistServices: "Artist recording, release, and production services",
+  firstParty: "First Party Content",
+  artistsRepertoire: "Artists & Repertoire",
+  creatorServices: "Creator & professional services",
 } as const;
 
 /** The picker's radio name is the label followed by its description. */
@@ -166,7 +166,7 @@ test.describe("Founder Supporter", () => {
     // A choice that differs from every default, so the restore is observable.
     await card.getByRole("radio", { name: "One-time", exact: true }).check();
     await card.getByRole("radio", { name: "$50.00", exact: true }).check();
-    await card.getByRole("radio", preferenceRadio(PREFERENCE.liveSessions)).check();
+    await card.getByRole("radio", preferenceRadio(PREFERENCE.artistsRepertoire)).check();
     await card.getByRole("button", { name: "Continue", exact: true }).click();
 
     await expect(page).toHaveURL(
@@ -187,7 +187,7 @@ test.describe("Founder Supporter", () => {
     await expect(restored.getByRole("radio", { name: "One-time", exact: true })).toBeChecked();
     await expect(restored.getByRole("radio", { name: "$50.00", exact: true })).toBeChecked();
     await expect(
-      restored.getByRole("radio", preferenceRadio(PREFERENCE.liveSessions)),
+      restored.getByRole("radio", preferenceRadio(PREFERENCE.artistsRepertoire)),
     ).toBeChecked();
     // Signed in now, the same card offers the real checkout.
     await expect(
@@ -210,7 +210,7 @@ test.describe("Founder Supporter", () => {
       email,
       cadence: "monthly",
       amountCents: 2500,
-      preference: { option: "interviews_bts" },
+      preference: { option: "first_party_content" },
     });
 
     const context = await signedInContext(browser, origin, founder);
@@ -241,10 +241,10 @@ test.describe("Founder Supporter", () => {
     await expect(supporter.getByText(/^Founder since /)).toBeVisible();
     await expect(supporter.getByText(/\$25\.00/)).toBeVisible();
     await expect(
-      supporter.getByRole("radio", preferenceRadio(PREFERENCE.interviews)),
+      supporter.getByRole("radio", preferenceRadio(PREFERENCE.firstParty)),
     ).toBeChecked();
 
-    await supporter.getByRole("radio", preferenceRadio(PREFERENCE.artistServices)).check();
+    await supporter.getByRole("radio", preferenceRadio(PREFERENCE.creatorServices)).check();
     await supporter.getByRole("button", { name: "Save preference" }).click();
     await expect(supporter.getByRole("status")).toHaveText(PREFERENCE_SAVED);
 
@@ -252,10 +252,10 @@ test.describe("Founder Supporter", () => {
     await page.reload();
     const reloaded = page.getByRole("region", { name: "Founder Supporter", exact: true });
     await expect(
-      reloaded.getByRole("radio", preferenceRadio(PREFERENCE.artistServices)),
+      reloaded.getByRole("radio", preferenceRadio(PREFERENCE.creatorServices)),
     ).toBeChecked();
     await expect(
-      reloaded.getByRole("radio", preferenceRadio(PREFERENCE.interviews)),
+      reloaded.getByRole("radio", preferenceRadio(PREFERENCE.firstParty)),
     ).not.toBeChecked();
     health.assertClean();
     await context.close();
@@ -275,7 +275,7 @@ test.describe("Founder Supporter", () => {
       email,
       cadence: "monthly",
       amountCents: 1000,
-      preference: { option: "community_events" },
+      preference: { option: "events_live_shows" },
     });
 
     // The supporter picks a different preference in Settings first.
@@ -283,7 +283,7 @@ test.describe("Founder Supporter", () => {
     const founderPage = await founderContext.newPage();
     await founderPage.goto("/settings/subscriptions");
     const supporter = founderPage.getByRole("region", { name: "Founder Supporter", exact: true });
-    await supporter.getByRole("radio", preferenceRadio(PREFERENCE.liveSessions)).check();
+    await supporter.getByRole("radio", preferenceRadio(PREFERENCE.artistsRepertoire)).check();
     await supporter.getByRole("button", { name: "Save preference" }).click();
     await expect(supporter.getByRole("status")).toHaveText(PREFERENCE_SAVED);
     await founderContext.close();
@@ -301,7 +301,7 @@ test.describe("Founder Supporter", () => {
     const table = page.getByRole("table", { name: "Founder Supporters" });
     const row = table.getByRole("row").filter({ hasText: email });
     await expect(row).toContainText(FOUNDER_NAME);
-    await expect(row).toContainText(PREFERENCE.liveSessions);
+    await expect(row).toContainText(PREFERENCE.artistsRepertoire);
     await expect(row).toContainText("$10.00 (1)");
     await expect(row).toContainText("Active");
     health.assertClean();

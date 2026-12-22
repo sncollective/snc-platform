@@ -59,19 +59,19 @@ describe("FounderPreferencePicker", () => {
   });
 
   it("checks the radio matching the value", () => {
-    renderPicker({ option: "live_sessions", otherText: null });
+    renderPicker({ option: "artists_repertoire", otherText: null });
 
-    expect(screen.getByRole("radio", { name: /Live sessions/ })).toBeChecked();
-    expect(screen.getByRole("radio", { name: /Interviews/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /Artists & Repertoire/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /First Party Content/ })).not.toBeChecked();
   });
 
   it("emits the write shape with otherText cleared when a non-Other option is chosen", async () => {
     const user = userEvent.setup();
     renderPicker({ option: "other", otherText: "leftover" });
 
-    await user.click(screen.getByRole("radio", { name: /Community events/ }));
+    await user.click(screen.getByRole("radio", { name: /Events and live shows/ }));
 
-    expect(onChange).toHaveBeenCalledWith({ option: "community_events", otherText: null });
+    expect(onChange).toHaveBeenCalledWith({ option: "events_live_shows", otherText: null });
   });
 
   it("reveals a labelled text input for Other and emits its text", async () => {
@@ -93,8 +93,8 @@ describe("FounderPreferencePicker", () => {
     const user = userEvent.setup();
     renderPicker({ option: "other", otherText: "Earlier text" });
 
-    await user.click(screen.getByRole("radio", { name: /Interviews/ }));
-    expect(onChange).toHaveBeenLastCalledWith({ option: "interviews_bts", otherText: null });
+    await user.click(screen.getByRole("radio", { name: /First Party Content/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ option: "first_party_content", otherText: null });
     expect(screen.queryByLabelText("Tell us what you would like to see")).toBeNull();
 
     await user.click(screen.getByRole("radio", { name: /Other/ }));

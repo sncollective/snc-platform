@@ -50,7 +50,7 @@ const ctx = setupRouteTest({
     });
     mockUpdateMyFounderPreference.mockResolvedValue({
       ok: true,
-      value: { option: "live_sessions", otherText: null, isListed: true },
+      value: { option: "artists_repertoire", otherText: null, isListed: true },
     });
     mockListAdminFounders.mockResolvedValue({
       ok: true,
@@ -131,7 +131,7 @@ describe("PATCH /api/me/founder/preference", () => {
     const res = await ctx.app.request("/api/me/founder/preference", json("PATCH", { option: "other", otherText: "  Jazz  " }));
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toStrictEqual({ preference: { option: "live_sessions", otherText: null, isListed: true } });
+    expect(await res.json()).toStrictEqual({ preference: { option: "artists_repertoire", otherText: null, isListed: true } });
     expect(mockUpdateMyFounderPreference).toHaveBeenCalledWith(ctx.auth.user!.id, { option: "other", otherText: "Jazz" });
   });
 

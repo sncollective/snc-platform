@@ -245,7 +245,7 @@ beforeAll(async () => {
     supporterRow(IDS.founder, {
       stripeCustomerId: "cus_fr_founder",
       founderSince: new Date("2026-12-01T00:00:00.000Z"),
-      preferenceOption: "interviews_bts",
+      preferenceOption: "first_party_content",
       preferenceUpdatedAt: new Date("2026-12-01T00:00:00.000Z"),
     }),
     supporterRow(IDS.oneTimeOnly, {
@@ -471,7 +471,7 @@ describe("GET /api/me/founder", () => {
     expect(res.status).toBe(200);
     expect(body.isFounder).toBe(true);
     expect(body.founderSince).toBe("2026-12-01T00:00:00.000Z");
-    expect(body.preference).toStrictEqual({ option: "interviews_bts", otherText: null, isListed: true });
+    expect(body.preference).toStrictEqual({ option: "first_party_content", otherText: null, isListed: true });
     expect(body.contributions.map((contribution: { amountCents: number; status: string }) => [contribution.amountCents, contribution.status])).toEqual([
       [1500, "completed"],
       [1500, "completed"],
@@ -527,10 +527,10 @@ describe("PATCH /api/me/founder/preference", () => {
   const patch = (preference: unknown) => main.app.request("/api/me/founder/preference", json("PATCH", preference));
 
   it("answers 401 without a session and 403 NOT_A_FOUNDER for a non-founder", async () => {
-    expect((await patch({ option: "live_sessions" })).status).toBe(401);
+    expect((await patch({ option: "artists_repertoire" })).status).toBe(401);
 
     signIn(main, IDS.stranger);
-    const res = await patch({ option: "live_sessions" });
+    const res = await patch({ option: "artists_repertoire" });
 
     expect(res.status).toBe(403);
     expect(await res.json()).toStrictEqual({
@@ -550,8 +550,8 @@ describe("PATCH /api/me/founder/preference", () => {
     expect(row!.preferenceUpdatedAt).toBeInstanceOf(Date);
 
     // A listed option clears the free text, and the stored row never contradicts its option.
-    const cleared = await patch({ option: "artist_services", otherText: "ignored" });
-    expect(await cleared.json()).toStrictEqual({ preference: { option: "artist_services", otherText: null, isListed: true } });
+    const cleared = await patch({ option: "creator_services", otherText: "ignored" });
+    expect(await cleared.json()).toStrictEqual({ preference: { option: "creator_services", otherText: null, isListed: true } });
   });
 
   it("refuses an other option without text", async () => {
@@ -709,7 +709,7 @@ describe("test-control founder supporter seed and cleanup", () => {
   });
 
   it("seeds a paid monthly Founder through the real handler, then cleans up every row but the plan", async () => {
-    const seeded = await seed({ email: RESERVED_EMAIL, cadence: "monthly", amountCents: 1800, preference: { option: "live_sessions" } });
+    const seeded = await seed({ email: RESERVED_EMAIL, cadence: "monthly", amountCents: 1800, preference: { option: "artists_repertoire" } });
     expect(seeded.status).toBe(200);
     const ids = await seeded.json();
     expect(ids).toMatchObject({ userId: IDS.reserved, stripeSubscriptionId: expect.stringMatching(/^sub_e2e_/) });
@@ -717,7 +717,7 @@ describe("test-control founder supporter seed and cleanup", () => {
     const [subscription] = await db.select().from(userSubscriptions).where(eq(userSubscriptions.userId, IDS.reserved));
     expect(subscription).toMatchObject({ planId: "plan_founder_monthly", status: "active", customPriceCents: 1800 });
     const [supporter] = await db.select().from(founderSupporters).where(eq(founderSupporters.userId, IDS.reserved));
-    expect(supporter).toMatchObject({ preferenceOption: "live_sessions" });
+    expect(supporter).toMatchObject({ preferenceOption: "artists_repertoire" });
     expect(await db.select().from(founderContributions).where(eq(founderContributions.userId, IDS.reserved))).toHaveLength(1);
 
     signIn(main, IDS.reserved);

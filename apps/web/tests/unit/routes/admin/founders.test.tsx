@@ -33,7 +33,7 @@ const ada = makeMockAdminFounder({
   userId: "u1",
   name: "Ada Lovelace",
   email: "ada@example.com",
-  preference: { option: "interviews_bts", otherText: null, isListed: true },
+  preference: { option: "first_party_content", otherText: null, isListed: true },
   totalContributedCents: 6000,
   contributionCount: 3,
   hasActiveMonthly: true,
@@ -63,7 +63,7 @@ const defaultResponse = () =>
   makeMockAdminFoundersResponse({
     totalFounders: 4,
     preferenceCounts: [
-      { key: "interviews_bts", label: "Interviews and behind-the-scenes content", count: 1 },
+      { key: "first_party_content", label: "First Party Content", count: 1 },
       { key: "unlisted", label: "Unlisted", count: 1 },
       { key: "unset", label: "Unset", count: 1 },
     ],
@@ -112,8 +112,8 @@ describe("/admin/founders", () => {
     const section = summary.closest("section");
     expect(section).not.toBeNull();
     const breakdown = within(section as HTMLElement).getByLabelText("Preference breakdown");
-    const interviews = within(breakdown).getByText("Interviews and behind-the-scenes content");
-    expect(interviews.parentElement).toHaveTextContent("1");
+    const firstParty = within(breakdown).getByText("First Party Content");
+    expect(firstParty.parentElement).toHaveTextContent("1");
     expect(within(breakdown).getByText("Unlisted").parentElement).toHaveTextContent("1");
     expect(within(breakdown).getByText("Unset").parentElement).toHaveTextContent("1");
   });
@@ -142,7 +142,7 @@ describe("/admin/founders", () => {
     await screen.findByRole("table", { name: "Founder Supporters" });
 
     const adaRow = rowFor("ada@example.com");
-    expect(adaRow).toHaveTextContent("Interviews and behind-the-scenes content");
+    expect(adaRow).toHaveTextContent("First Party Content");
     expect(adaRow).toHaveTextContent("Dec 1, 2026");
     expect(adaRow).toHaveTextContent("$60.00 (3)");
     expect(within(adaRow).getByText("Active")).toBeInTheDocument();

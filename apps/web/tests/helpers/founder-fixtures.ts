@@ -44,7 +44,7 @@ export const makeMockFounderContribution = (
 export const makeMockFounderPreferenceRead = (
   overrides: Partial<FounderPreferenceRead> = {},
 ): FounderPreferenceRead => ({
-  option: "interviews_bts",
+  option: "first_party_content",
   otherText: null,
   isListed: true,
   ...overrides,
@@ -78,7 +78,7 @@ export const makeMockAdminFoundersResponse = (
 ): AdminFoundersResponse => ({
   totalFounders: 1,
   preferenceCounts: [
-    { key: "interviews_bts", label: "Interviews and behind-the-scenes content", count: 1 },
+    { key: "first_party_content", label: "First Party Content", count: 1 },
   ],
   otherWriteIns: [],
   items: [makeMockAdminFounder()],

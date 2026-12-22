@@ -83,7 +83,7 @@ export function FounderPreferencePicker({
               />
               <span>
                 <strong>{option.label}</strong>
-                <small>{option.description}</small>
+                {option.description !== "" && <small>{option.description}</small>}
               </span>
             </label>
           );

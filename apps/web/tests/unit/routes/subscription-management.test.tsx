@@ -75,7 +75,7 @@ beforeEach(() => {
   mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
   mockFetchMyFounder.mockResolvedValue(makeMockFounderMe());
   mockUpdateMyFounderPreference.mockResolvedValue({
-    preference: { option: "live_sessions", otherText: null, isListed: true },
+    preference: { option: "artists_repertoire", otherText: null, isListed: true },
   });
   mockFetchMySubscriptions.mockResolvedValue([
     makeMockUserSubscription({ id: "sub-1", status: "active" }),
@@ -315,18 +315,18 @@ describe("SubscriptionManagementPage Founder Supporter card", () => {
     render(<SubscriptionManagementPage />);
 
     await screen.findByRole("heading", { level: 2, name: "Founder Supporter" });
-    await user.click(screen.getByRole("radio", { name: /Live sessions/ }));
+    await user.click(screen.getByRole("radio", { name: /Artists & Repertoire/ }));
     await user.click(screen.getByRole("button", { name: /save preference/i }));
 
     await waitFor(() =>
       expect(mockUpdateMyFounderPreference).toHaveBeenCalledWith({
-        option: "live_sessions",
+        option: "artists_repertoire",
         otherText: null,
       }),
     );
     expect(await screen.findByText("Preference saved.")).toBeInTheDocument();
     // The stored preference now reflects the save.
-    expect(screen.getByRole("radio", { name: /Live sessions/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Artists & Repertoire/ })).toBeChecked();
   });
 
   it("shows a calm alert when the Founder status cannot be loaded", async () => {

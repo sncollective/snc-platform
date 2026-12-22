@@ -325,7 +325,7 @@ describe("recordFounderCheckoutCompleted", () => {
 
     const result = await recordFounderCheckoutCompleted(
       mockTx,
-      founderSession({ metadata: { checkoutKind: "founder", userId: "user_1", cadence: "one_time", amountCents: "1500", preferenceOption: "interviews_bts" } }),
+      founderSession({ metadata: { checkoutKind: "founder", userId: "user_1", cadence: "one_time", amountCents: "1500", preferenceOption: "first_party_content" } }),
       null,
     );
 
@@ -347,7 +347,7 @@ describe("recordFounderCheckoutCompleted", () => {
     expect(supporter).toMatchObject({
       userId: "user_1",
       stripeCustomerId: "cus_1",
-      preferenceOption: "interviews_bts",
+      preferenceOption: "first_party_content",
       preferenceOther: null,
       preferenceUpdatedAt: new Date(1_800_000_000_000),
     });
@@ -529,7 +529,7 @@ describe("updateMyFounderPreference", () => {
   it("answers 403 NOT_A_FOUNDER when no supporter row was updated", async () => {
     const { updateMyFounderPreference } = await setupService();
 
-    const result = await updateMyFounderPreference("user_1", { option: "live_sessions", otherText: null });
+    const result = await updateMyFounderPreference("user_1", { option: "artists_repertoire", otherText: null });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {

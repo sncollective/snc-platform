@@ -30,34 +30,37 @@ export const FOUNDER_PREFERENCE_OTHER_MAX_LENGTH = 280;
 export const FOUNDER_PLAN_ID = "plan_founder_monthly";
 
 /**
- * PLACEHOLDER CONTENT — operator copy swap.
- *
  * The content/services preference a Founder picks at checkout and edits in Settings. Keys and
- * labels are plain strings with no database enum, so the operator can replace this array
- * in place without a migration. Swapping a key leaves earlier stored picks readable: the
- * read path reports them with `isListed: false` rather than failing. `other` must stay last
- * and keep its key — it is the free-text option the picker pairs with `otherText`.
+ * labels are plain strings with no database enum, so options can be edited in place without a
+ * migration. Swapping a key leaves earlier stored picks readable: the read path reports them
+ * with `isListed: false` rather than failing. `other` must stay last and keep its key — it is
+ * the free-text option the picker pairs with `otherText`.
  */
 export const FOUNDER_PREFERENCE_OPTIONS = [
   {
-    key: "interviews_bts",
-    label: "Interviews and behind-the-scenes content",
-    description: "Long-form conversations and the making of the work.",
+    key: "first_party_content",
+    label: "First Party Content",
+    description: "Interviews, behind-the-scenes, gear reviews, tutorials, etc.",
   },
   {
-    key: "live_sessions",
-    label: "Live sessions and studio performances",
-    description: "Streamed sets, open rehearsals and in-studio sessions.",
+    key: "artists_repertoire",
+    label: "Artists & Repertoire",
+    description: "Label projects like Animal Future and their debut album Survived By.",
   },
   {
-    key: "artist_services",
-    label: "Artist recording, release, and production services",
-    description: "Recording, release and production help for artists.",
+    key: "creator_services",
+    label: "Creator & professional services",
+    description: "Photography, videography, press, booking.",
   },
   {
-    key: "community_events",
-    label: "Community events, early access, and merch",
-    description: "Gatherings, first dibs on releases, and merchandise.",
+    key: "events_live_shows",
+    label: "Events and live shows",
+    description: "",
+  },
+  {
+    key: "platform_community",
+    label: "Platform & Community",
+    description: "Comments, forums, chat.",
   },
   {
     key: "other",
