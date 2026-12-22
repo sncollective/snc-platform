@@ -22,3 +22,11 @@ interface ErrorContext {
 export function logClientError(ctx: ErrorContext): void {
   console.error("[client-error]", JSON.stringify(ctx));
 }
+
+/**
+ * Structured warning for the browser, with the same object-then-message shape as the server's pino
+ * calls so a reader recognizes the pair. Console-only like `logClientError`.
+ */
+export function logClientWarn(context: Readonly<Record<string, unknown>>, message: string): void {
+  console.warn(`[warn] ${message}`, JSON.stringify(context));
+}

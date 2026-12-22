@@ -16,8 +16,9 @@ import { FounderConfigResponseSchema } from "@snc/shared";
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
+import { siteUrl } from "../lib/site-url.js";
 import { DISABLED_FOUNDER_CONFIG } from "../lib/founder.js";
-import { ssrLogger } from "../lib/logger.js";
+import { logLoaderWarning } from "../lib/loader-logger.js";
 import { apiMutate } from "../lib/fetch-utils.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
 import { LaunchLanding } from "../components/landing/launch-landing.js";
@@ -47,8 +48,7 @@ const TITLE = "S/NC - Signal to Noise Collective";
 const FULL_DESCRIPTION =
   "A platform cooperative offering media services to creators and connecting artists to fans.";
 
-const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/$/, "");
-const launchOgImageUrl = `${siteUrl}/og/launch.png`;
+const launchOgImageUrl = `${siteUrl()}/og/launch.png`;
 
 /** What the loader returns when the launch landing has nothing to fetch for. */
 const EMPTY_LANDING_DATA: LandingData = {
@@ -68,14 +68,14 @@ const launchHead = () => ({
     { property: "og:title", content: TITLE },
     { property: "og:description", content: LAUNCH_LANDING_COPY.page.description },
     { property: "og:type", content: "website" },
-    { property: "og:url", content: `${siteUrl}/` },
+    { property: "og:url", content: `${siteUrl()}/` },
     { property: "og:image", content: launchOgImageUrl },
     { name: "twitter:card", content: "summary_large_image" },
     { name: "twitter:title", content: TITLE },
     { name: "twitter:description", content: LAUNCH_LANDING_COPY.page.description },
     { name: "twitter:image", content: launchOgImageUrl },
   ],
-  links: [{ rel: "canonical", href: "https://s-nc.org/" }],
+  links: [{ rel: "canonical", href: `${siteUrl()}/` }],
 });
 
 const fullHead = () => ({
@@ -86,7 +86,7 @@ const fullHead = () => ({
     { property: "og:description", content: FULL_DESCRIPTION },
     { property: "og:type", content: "website" },
   ],
-  links: [{ rel: "canonical", href: "https://s-nc.org/" }],
+  links: [{ rel: "canonical", href: `${siteUrl()}/` }],
 });
 
 export const Route = createFileRoute("/")({
@@ -104,7 +104,7 @@ export const Route = createFileRoute("/")({
       )
         .then((r) => r.items)
         .catch((e: unknown) => {
-          ssrLogger.warn({ error: e instanceof Error ? e.message : String(e) }, "Failed to load featured creators");
+          logLoaderWarning({ error: e instanceof Error ? e.message : String(e) }, "Failed to load featured creators");
           return [] as CreatorListResponse["items"];
         }),
       (
@@ -114,7 +114,7 @@ export const Route = createFileRoute("/")({
       )
         .then((r) => r.items)
         .catch((e: unknown) => {
-          ssrLogger.warn({ error: e instanceof Error ? e.message : String(e) }, "Failed to load recent content");
+          logLoaderWarning({ error: e instanceof Error ? e.message : String(e) }, "Failed to load recent content");
           return [] as FeedResponse["items"];
         }),
       isFeatureEnabled("subscription")
@@ -125,7 +125,7 @@ export const Route = createFileRoute("/")({
           )
             .then((r) => r.plans)
             .catch((e: unknown) => {
-              ssrLogger.warn({ error: e instanceof Error ? e.message : String(e) }, "Failed to load pricing plans");
+              logLoaderWarning({ error: e instanceof Error ? e.message : String(e) }, "Failed to load pricing plans");
               return [] as SubscriptionPlan[];
             })
         : ([] as SubscriptionPlan[]),
@@ -137,7 +137,7 @@ export const Route = createFileRoute("/")({
               return parsed.success ? parsed.data : DISABLED_FOUNDER_CONFIG;
             })
             .catch((e: unknown) => {
-              ssrLogger.warn(
+              logLoaderWarning(
                 { error: e instanceof Error ? e.message : String(e) },
                 "Failed to load Founder config",
               );
@@ -147,14 +147,14 @@ export const Route = createFileRoute("/")({
       // Streaming status (no auth needed)
       (fetchApiServer({ data: "/api/streaming/status" }) as Promise<ChannelListResponse>)
         .catch((e: unknown) => {
-          ssrLogger.warn({ error: e instanceof Error ? e.message : String(e) }, "Failed to load streaming status");
+          logLoaderWarning({ error: e instanceof Error ? e.message : String(e) }, "Failed to load streaming status");
           return { channels: [], defaultChannelId: null } as ChannelListResponse;
         }),
       // Upcoming events (no auth needed)
       (fetchApiServer({ data: "/api/events/upcoming?limit=5" }) as Promise<UpcomingEventsResponse>)
         .then((r) => r.items)
         .catch((e: unknown) => {
-          ssrLogger.warn({ error: e instanceof Error ? e.message : String(e) }, "Failed to load upcoming events");
+          logLoaderWarning({ error: e instanceof Error ? e.message : String(e) }, "Failed to load upcoming events");
           return [] as UpcomingEventsResponse["items"];
         }),
     ]);

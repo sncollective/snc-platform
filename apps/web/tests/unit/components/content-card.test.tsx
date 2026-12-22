@@ -147,6 +147,31 @@ describe("ContentCard", () => {
     );
   });
 
+  // The featured card is the landing page's LCP image; an ordinary card is below the fold.
+  it("fetches a featured thumbnail eagerly at high priority, with its 16:9 box declared up front", () => {
+    const item = makeMockFeedItem({ title: "Lead Story", thumbnailUrl: "/api/content/1/thumbnail" });
+
+    render(<ContentCard item={item} featured />);
+
+    const img = screen.getByRole("img", { name: "Lead Story" });
+    expect(img).toHaveAttribute("loading", "eager");
+    expect(img).toHaveAttribute("fetchpriority", "high");
+    expect(img).toHaveAttribute("width", "640");
+    expect(img).toHaveAttribute("height", "360");
+  });
+
+  it("keeps an ordinary card's thumbnail lazy, at no special priority, with its box declared", () => {
+    const item = makeMockFeedItem({ title: "List Entry", thumbnailUrl: "/api/content/2/thumbnail" });
+
+    render(<ContentCard item={item} />);
+
+    const img = screen.getByRole("img", { name: "List Entry" });
+    expect(img).toHaveAttribute("loading", "lazy");
+    expect(img).not.toHaveAttribute("fetchpriority");
+    expect(img).toHaveAttribute("width", "640");
+    expect(img).toHaveAttribute("height", "360");
+  });
+
   it("shows no image for audio items without thumbnailUrl", () => {
     mockFormatRelativeDate.mockReturnValue("1d ago");
     const item = makeMockFeedItem({

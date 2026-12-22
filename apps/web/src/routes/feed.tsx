@@ -11,6 +11,7 @@ import { fetchApiServer } from "../lib/api-server.js";
 import { isMinimalLaunchMode } from "../lib/config.js";
 import { resolveContentItemVoice } from "../lib/showcase-item-voice.js";
 import { useCursorPagination } from "../hooks/use-cursor-pagination.js";
+import { siteUrl } from "../lib/site-url.js";
 import styles from "./feed.module.css";
 import listingStyles from "../styles/listing-page.module.css";
 
@@ -36,7 +37,7 @@ export const Route = createFileRoute("/feed")({
       { property: "og:description", content: "Browse the latest content from S/NC creators." },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/feed" }],
+    links: [{ rel: "canonical", href: `${siteUrl()}/feed` }],
   }),
   component: FeedPage,
 });

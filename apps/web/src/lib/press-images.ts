@@ -1,12 +1,6 @@
-import {
-  isLibraryAssetKey,
-  isOwnedPressKey,
-  libraryRawPath,
-} from "@snc/shared";
-import type {
-  PressImageCrop,
-  PressImageSlotName,
-} from "@snc/shared";
+import { isLibraryAssetKey, libraryRawPath } from "@snc/shared/content-library";
+import { isOwnedPressKey } from "@snc/shared/press";
+import type { PressImageCrop, PressImageSlotName } from "@snc/shared/press";
 
 import { throwIfNotOk } from "./fetch-utils.js";
 

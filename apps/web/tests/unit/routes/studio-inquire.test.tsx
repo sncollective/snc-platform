@@ -35,7 +35,7 @@ vi.mock("../../../src/lib/fetch-utils.js", () => ({
 
 // ── Component Under Test ──
 
-const { component: StudioInquirePage } = extractRoute(
+const { component: StudioInquirePage, route } = extractRoute(
   () => import("../../../src/routes/studio_.inquire.js"),
 );
 
@@ -49,6 +49,23 @@ beforeEach(() => {
 // ── Tests ──
 
 describe("StudioInquirePage", () => {
+  it("preloads the Newsreader latin face it is set in, beside its canonical link", () => {
+    const head = (route.head as unknown as () => { links: readonly Record<string, string>[] })();
+
+    expect(head.links).toEqual(
+      expect.arrayContaining([
+        {
+          rel: "preload",
+          href: expect.stringContaining("newsreader-latin-wght-normal"),
+          as: "font",
+          type: "font/woff2",
+          crossOrigin: "anonymous",
+        },
+        { rel: "canonical", href: "https://s-nc.org/studio/inquire" },
+      ]),
+    );
+  });
+
   it("leads with a back link to the Studio page above the heading", () => {
     render(<StudioInquirePage />);
 

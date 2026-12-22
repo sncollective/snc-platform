@@ -3,6 +3,7 @@ import type React from "react";
 
 import { PRIVACY_POLICY_VERSION } from "@snc/shared";
 
+import { siteUrl } from "../lib/site-url.js";
 import styles from "./privacy.module.css";
 
 const DESCRIPTION =
@@ -17,7 +18,7 @@ export const Route = createFileRoute("/privacy")({
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/privacy" }],
+    links: [{ rel: "canonical", href: `${siteUrl()}/privacy` }],
   }),
   component: PrivacyPage,
 });

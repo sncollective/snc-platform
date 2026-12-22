@@ -4,7 +4,7 @@ import type { CalendarEventsResponse, FeedTokenResponse } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { fetchApiServer } from "../../lib/api-server.js";
-import { ssrLogger } from "../../lib/logger.js";
+import { logLoaderWarning } from "../../lib/loader-logger.js";
 import { EventForm } from "../../components/calendar/event-form.js";
 import { FeedUrlCard } from "../../components/calendar/feed-url-card.js";
 import { ViewToggle } from "../../components/calendar/view-toggle.js";
@@ -40,7 +40,7 @@ export const Route = createFileRoute("/governance/calendar")({
       }) as Promise<CalendarEventsResponse>,
       (fetchApiServer({ data: "/api/calendar/feed-token" }) as Promise<FeedTokenResponse>).catch(
         (e: unknown) => {
-          ssrLogger.warn({ error: e instanceof Error ? e.message : String(e) }, "Failed to load calendar feed token");
+          logLoaderWarning({ error: e instanceof Error ? e.message : String(e) }, "Failed to load calendar feed token");
           return null;
         },
       ),

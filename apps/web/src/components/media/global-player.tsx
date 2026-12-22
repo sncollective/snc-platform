@@ -1,21 +1,16 @@
 import type React from "react";
-import { useEffect, useRef, useState } from "react";
-
-import "@vidstack/react/player/styles/base.css";
-import "@vidstack/react/player/styles/default/theme.css";
-import "@vidstack/react/player/styles/default/layouts/video.css";
-import "@vidstack/react/player/styles/default/layouts/audio.css";
+import { Component, Suspense, lazy, useEffect, useRef, useState } from "react";
+import type { ErrorInfo, ReactNode } from "react";
 
 import { useNavigate } from "@tanstack/react-router";
-import type { PlayerSrc } from "@vidstack/react";
-import type { ChannelListResponse } from "@snc/shared";
+import type { ChannelListResponse } from "@snc/shared/streaming";
 
 import { clsx } from "clsx/lite";
 
 import { useGlobalPlayer } from "../../contexts/global-player-context.js";
-import { useVidstackModules } from "../../hooks/use-vidstack-modules.js";
 import { apiGet } from "../../lib/fetch-utils.js";
 import type { RouteVoiceAttributes } from "../../lib/route-voice/route-voice.js";
+import type { GlobalPlayerInnerProps } from "./global-player-inner.js";
 
 import styles from "./global-player.module.css";
 
@@ -30,10 +25,55 @@ type PlayerStatus = "loading" | "ready" | "error";
 export interface GlobalPlayerProps {
   /**
    * Route identity for a player the root layout seats inside a route's content grid (the live
-    * layout): the route-resolved aliases, the frame radius included, then follow that route's
-    * voice, as the outlet beside it does.
+   * layout): the route-resolved aliases, the frame radius included, then follow that route's
+   * voice, as the outlet beside it does.
    */
   readonly routeVoiceAttributes?: RouteVoiceAttributes;
+}
+
+// ── Private: lazy player chunk ──
+
+type InnerPlayerModule = typeof import("./global-player-inner.js");
+
+/**
+ * `React.lazy` caches a rejected import, so a failed chunk download could never be retried.
+ * Building the lazy component per attempt lets "Try again" re-request the chunk.
+ */
+function lazyInnerPlayer(): React.LazyExoticComponent<InnerPlayerModule["GlobalPlayerInner"]> {
+  return lazy(async () => {
+    const module: InnerPlayerModule = await import("./global-player-inner.js");
+    return { default: module.GlobalPlayerInner };
+  });
+}
+
+/** Remounted per attempt (see the boundary's `key`), so its lazy initializer runs afresh each time. */
+function LazyPlayerSlot(props: GlobalPlayerInnerProps): React.ReactElement {
+  const [Inner] = useState(lazyInnerPlayer);
+  return <Inner {...props} />;
+}
+
+/**
+ * Confines a failed player chunk to the player box. Without it the rejection would climb to the
+ * route's error boundary and replace the whole page; here it feeds the player's own error overlay,
+ * whose "Try again" remounts this boundary and re-requests the chunk.
+ */
+class PlayerChunkBoundary extends Component<
+  Readonly<{ onError: (error: Error) => void; children: ReactNode }>,
+  { failed: boolean }
+> {
+  override state: { failed: boolean } = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: Error, _info: ErrorInfo): void {
+    this.props.onError(error);
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 // ── Public API ──
@@ -42,15 +82,19 @@ export interface GlobalPlayerProps {
  * Single persistent media player rendered in the root layout. CSS controls expanded/collapsed/hidden
  * presentation. The collapsed player's "Go to content" link is a router navigation, so following it
  * keeps the player (and playback) alive instead of reloading the document.
+ *
+ * This guard is free of Vidstack: it renders nothing while no media is loaded, and only then pulls
+ * the player chunk (Vidstack JS plus its four stylesheets) through `React.lazy`. Everything the live
+ * page depends on — the frame, the skeleton and the chrome layer it portals into — renders here,
+ * synchronously, ahead of the chunk arriving.
  */
 export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React.ReactElement | null {
   const { state, presentation, actions, setPlayerChrome } = useGlobalPlayer();
   const navigate = useNavigate();
-  const modules = useVidstackModules();
 
   // PlayerStatus drives the skeleton and error overlays (non-audio only).
   const [status, setStatus] = useState<PlayerStatus>("loading");
-  // Bumping retryKey remounts MediaPlayer without changing the media item.
+  // Bumping retryKey remounts the player chunk without changing the media item.
   const [retryKey, setRetryKey] = useState(0);
 
   // Set mini player height CSS variable for collapsed modes
@@ -109,11 +153,6 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
   const { media } = state;
   const isAudio = media.contentType === "audio";
   const isLive = media.streamType === "live";
-  // A live HLS stream has no timeline to seek. The red LIVE badge is a creator-broadcast
-  // claim the live page withdraws for scheduled playout, so it is dropped on that signal.
-  const liveSlots = isLive
-    ? { timeSlider: null, ...(state.liveBadgeHidden && { liveButton: null }) }
-    : null;
 
   const containerClass = (() => {
     if (presentation === "hidden") return styles.hidden;
@@ -134,35 +173,19 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
       data-presentation={presentation}
       {...routeVoiceAttributes}
     >
-      {modules !== null && (() => {
-        const { MediaPlayer, MediaProvider } = modules.core;
-        const { DefaultVideoLayout, DefaultAudioLayout, defaultLayoutIcons } = modules.layouts;
-        return (
-          <MediaPlayer
-            key={`${media.id}:${retryKey}`}
-            src={media.source as PlayerSrc}
+      {/* No fallback element: while the chunk loads, pendingFrame holds the 16:9 frame and the
+          skeleton below covers it, so the live layout's height never moves. */}
+      <PlayerChunkBoundary key={`${media.id}:${retryKey}`} onError={() => setStatus("error")}>
+        <Suspense fallback={null}>
+          <LazyPlayerSlot
+            media={media}
             autoPlay={state.shouldAutoPlay || isLive}
-            title={media.title}
-            artist={media.artist}
-            crossOrigin=""
-            {...(media.posterUrl !== null && !isAudio ? { poster: media.posterUrl } : {})}
-            {...(isLive ? { streamType: "live" as const, muted: true } : {})}
-            {...(isAudio ? { viewType: "audio" as const } : { aspectRatio: "16/9" })}
+            hideLiveBadge={state.liveBadgeHidden}
             onCanPlay={() => setStatus("ready")}
             onError={() => setStatus("error")}
-          >
-            <MediaProvider />
-            {isAudio ? (
-              <DefaultAudioLayout icons={defaultLayoutIcons} />
-            ) : (
-              <DefaultVideoLayout
-                icons={defaultLayoutIcons}
-                {...(liveSlots !== null ? { slots: liveSlots } : {})}
-              />
-            )}
-          </MediaPlayer>
-        );
-      })()}
+          />
+        </Suspense>
+      </PlayerChunkBoundary>
       {!isAudio && status === "loading" && (
         <div className={styles.playerSkeleton} role="status" aria-label="Loading stream" />
       )}

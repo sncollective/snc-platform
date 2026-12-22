@@ -8,8 +8,11 @@ export interface OptionalImageProps {
   readonly className: string;
   readonly placeholderClassName: string;
   readonly loading?: "lazy" | "eager";
+  /** Intrinsic size: lets the browser reserve the box before the file arrives. CSS decides the rendered size. */
   readonly width?: number;
   readonly height?: number;
+  /** Fetch priority for the page's LCP image; omit it for everything else. */
+  readonly fetchPriority?: "high" | "low" | "auto";
   /** Width-descriptor or DPR-descriptor srcSet string. */
   readonly srcSet?: string | null;
   /** Sizes attribute for width-descriptor srcSet. */
@@ -35,6 +38,7 @@ export function OptionalImage({
   loading,
   width,
   height,
+  fetchPriority,
   srcSet,
   sizes,
   placeholderContent,
@@ -49,6 +53,7 @@ export function OptionalImage({
         decoding="async"
         width={width}
         height={height}
+        {...(fetchPriority !== undefined ? { fetchPriority } : {})}
         {...(srcSet ? { srcSet } : {})}
         {...(sizes ? { sizes } : {})}
       />

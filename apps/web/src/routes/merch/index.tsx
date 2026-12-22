@@ -8,6 +8,7 @@ import { ComingSoon } from "../../components/coming-soon/coming-soon.js";
 import { ProductCard } from "../../components/merch/product-card.js";
 import { useCursorPagination } from "../../hooks/use-cursor-pagination.js";
 import { isFeatureEnabled, isMinimalLaunchMode } from "../../lib/config.js";
+import { siteUrl } from "../../lib/site-url.js";
 import successStyles from "../../styles/success-alert.module.css";
 import styles from "./merch-index.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
@@ -32,7 +33,7 @@ export const Route = createFileRoute("/merch/")({
       { property: "og:description", content: "Browse merch from S/NC creators." },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/merch" }],
+    links: [{ rel: "canonical", href: `${siteUrl()}/merch` }],
   }),
   component: MerchPage,
 });

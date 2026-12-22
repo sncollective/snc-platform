@@ -9,6 +9,8 @@ const mockClear = vi.hoisted(() => vi.fn());
 const mockUseGlobalPlayer = vi.hoisted(() => vi.fn());
 const mockApiGet = vi.hoisted(() => vi.fn());
 const mockNavigate = vi.hoisted(() => vi.fn());
+// When set, the mocked player throws while rendering, standing in for a failed chunk subtree.
+const mockPlayerThrows = vi.hoisted(() => ({ current: false }));
 
 vi.mock("../../../src/contexts/global-player-context.js", () => ({
   useGlobalPlayer: mockUseGlobalPlayer,
@@ -31,13 +33,16 @@ vi.mock("@vidstack/react", () => ({
     children: React.ReactNode;
     onCanPlay?: () => void;
     onError?: () => void;
-  }) => (
-    <div data-testid="media-player">
-      <button data-testid="fire-can-play" onClick={() => onCanPlay?.()} />
-      <button data-testid="fire-error" onClick={() => onError?.()} />
-      {children}
-    </div>
-  ),
+  }) => {
+    if (mockPlayerThrows.current) throw new Error("chunk subtree failed");
+    return (
+      <div data-testid="media-player">
+        <button data-testid="fire-can-play" onClick={() => onCanPlay?.()} />
+        <button data-testid="fire-error" onClick={() => onError?.()} />
+        {children}
+      </div>
+    );
+  },
   MediaProvider: () => <div data-testid="media-provider" />,
 }));
 
@@ -98,6 +103,17 @@ const LIVE_MEDIA: MediaMetadata = {
 
 // ── Helpers ──
 
+/**
+ * Waits for the lazily imported Vidstack chunk to land. `act(async)` cannot wait out a suspended
+ * `React.lazy` (React keeps the act queue open until the thenable settles), so tests that drive
+ * timers or fire player events settle the chunk first; `vi.waitFor` also advances fake timers.
+ */
+async function settlePlayerChunk(): Promise<void> {
+  await vi.waitFor(() => {
+    expect(screen.getByTestId("media-player")).toBeTruthy();
+  });
+}
+
 function makeContext(
   media: MediaMetadata | null,
   presentation: "expanded" | "collapsed" | "hidden",
@@ -123,6 +139,7 @@ describe("GlobalPlayer", () => {
   beforeEach(() => {
     mockNavigate.mockReset();
     mockClear.mockReset();
+    mockPlayerThrows.current = false;
     mockApiGet.mockReset().mockResolvedValue({
       channels: [{ id: LIVE_MEDIA.id, liveState: "live-creator" }],
       defaultChannelId: LIVE_MEDIA.id,
@@ -252,8 +269,8 @@ describe("GlobalPlayer", () => {
     // Skeleton is initially visible
     await screen.findByRole("status", { name: "Loading stream" });
 
-    // Trigger error
-    const fireError = screen.getByTestId("fire-error");
+    // The player arrives with the lazily imported chunk
+    const fireError = await screen.findByTestId("fire-error");
     fireEvent.click(fireError);
 
     // Error overlay present
@@ -295,10 +312,30 @@ describe("GlobalPlayer", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  // ── Chunk failure: confined to the player box, never the page ──
+
+  it("keeps a failed player chunk inside the player's error overlay, and Try again remounts the player", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+    mockPlayerThrows.current = true;
+    const { container } = render(<GlobalPlayer />);
+
+    // The error never escapes to the route's error boundary: the frame stays, the overlay shows.
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
+    expect(container.querySelector('[data-presentation="expanded"]')).not.toBeNull();
+    expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
+
+    mockPlayerThrows.current = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByTestId("media-player")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("does not run a competing offline poller while expanded", async () => {
     vi.useFakeTimers();
     mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
+    await settlePlayerChunk();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
@@ -316,6 +353,7 @@ describe("GlobalPlayer", () => {
     });
     mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed").ctx);
     render(<GlobalPlayer />);
+    await settlePlayerChunk();
 
     for (let miss = 0; miss < 2; miss++) {
       await act(async () => {
@@ -381,6 +419,7 @@ describe("GlobalPlayer", () => {
     vi.useFakeTimers();
     mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "collapsed").ctx);
     render(<GlobalPlayer />);
+    await settlePlayerChunk();
 
     for (const liveState of ["offline", "offline", "live-creator", "offline", "offline"]) {
       mockApiGet.mockResolvedValueOnce({

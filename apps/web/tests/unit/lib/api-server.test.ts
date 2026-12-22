@@ -1,9 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockGetRequestHeader = vi.fn();
+const mockLoggerWarn = vi.hoisted(() => vi.fn());
 
 vi.mock("@tanstack/react-start/server", () => ({
   getRequestHeader: mockGetRequestHeader,
+}));
+
+// The handlers warn through the SSR logger on a failed fetch. It is stubbed rather than built:
+// these tests replace `globalThis.process`, which pino reads when it is first constructed.
+vi.mock("../../../src/lib/logger.js", () => ({
+  getSsrLogger: () => ({ warn: mockLoggerWarn }),
 }));
 
 // createServerFn is a chained builder. fetchApiServer uses
@@ -106,6 +113,11 @@ describe("fetchApiServer", () => {
     await expect(
       capturedHandlers.fetchApiServer!({ data: "/api/content/missing" }),
     ).rejects.toMatchObject({ message: "Not Found", statusCode: 404 });
+
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      { endpoint: "/api/content/missing", statusCode: 404, error: "Not Found" },
+      "SSR API fetch failed",
+    );
   });
 });
 
@@ -218,6 +230,10 @@ describe("fetchAuthStateServer", () => {
       isFounder: false,
       founderSince: null,
     });
+    expect(mockLoggerWarn).toHaveBeenCalledWith(
+      { error: "ECONNREFUSED" },
+      "SSR auth state fetch failed — network error",
+    );
   });
 
   it("returns user and roles when getRequestHeader throws (fetches without cookie)", async () => {

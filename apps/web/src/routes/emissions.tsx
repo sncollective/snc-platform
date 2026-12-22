@@ -3,6 +3,7 @@ import type React from "react";
 
 import { isMinimalLaunchMode } from "../lib/config.js";
 
+import { siteUrl } from "../lib/site-url.js";
 import styles from "./emissions.module.css";
 
 // ── Standing copy page ────────────────────────────────────────────────────────
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/emissions")({
       },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/emissions" }],
+    links: [{ rel: "canonical", href: `${siteUrl()}/emissions` }],
   }),
   component: EmissionsStancePage,
 });

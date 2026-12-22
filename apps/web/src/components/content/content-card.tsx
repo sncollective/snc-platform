@@ -26,6 +26,10 @@ const FEATURED_CTA_LABELS: Record<FeedItem["type"], string> = {
 
 const MAX_EXCERPT_LENGTH = 180;
 
+/** The thumbnail box is 16:9 (`.thumbnailWrapper`); the intrinsic size tells the browser so before the file loads. */
+const THUMBNAIL_WIDTH = 640;
+const THUMBNAIL_HEIGHT = 360;
+
 function extractFeaturedExcerpt(item: FeedItem): string | null {
   const raw = item.description?.trim() || item.body?.trim() || "";
   if (!raw) return null;
@@ -82,7 +86,11 @@ export function ContentCard({ item, itemVoice, featured = false }: ContentCardPr
             alt={item.title}
             className={styles.thumbnail!}
             placeholderClassName={styles.thumbnailPlaceholder!}
-            loading="lazy"
+            width={THUMBNAIL_WIDTH}
+            height={THUMBNAIL_HEIGHT}
+            // The featured card is the page's largest content: fetch it first, never lazily.
+            loading={featured ? "eager" : "lazy"}
+            {...(featured ? { fetchPriority: "high" as const } : {})}
             srcSet={thumbnailSrcSet}
             sizes={thumbnailSizes}
           />

@@ -20,6 +20,7 @@ import { useCursorPagination } from "../../hooks/use-cursor-pagination.js";
 import { fetchAuthState } from "../../lib/auth.js";
 import { clsx } from "clsx/lite";
 
+import { siteUrl } from "../../lib/site-url.js";
 import styles from "./creators.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
 import buttonStyles from "../../styles/button.module.css";
@@ -52,8 +53,7 @@ export const Route = createFileRoute("/creators/")({
     return { ...creators, initialViewMode };
   },
   head: ({ loaderData }) => {
-    const siteUrl = import.meta.env.VITE_SITE_URL ?? "";
-    const itemList = buildCreatorListJsonLd(loaderData?.items ?? [], siteUrl);
+    const itemList = buildCreatorListJsonLd(loaderData?.items ?? [], siteUrl());
     return {
       meta: [
         { title: "Creators — S/NC" },
@@ -62,7 +62,7 @@ export const Route = createFileRoute("/creators/")({
         { property: "og:description", content: "Discover creators on the S/NC platform." },
         { property: "og:type", content: "website" },
       ],
-      links: [{ rel: "canonical", href: "https://s-nc.org/creators" }],
+      links: [{ rel: "canonical", href: `${siteUrl()}/creators` }],
       ...(itemList && {
         scripts: [{ type: "application/ld+json", children: JSON.stringify(itemList) }],
       }),

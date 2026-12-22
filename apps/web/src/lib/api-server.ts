@@ -5,7 +5,7 @@ import type { AuthState } from "./auth.js";
 import { GUEST_AUTH_STATE } from "./auth.js";
 import { ApiServerError } from "./errors.js";
 import { extractErrorMessage } from "./fetch-utils.js";
-import { ssrLogger } from "./logger.js";
+import { getSsrLogger } from "./logger.js";
 
 interface MeResponseBody {
   readonly user: unknown;
@@ -62,7 +62,7 @@ export const fetchApiServer = createServerFn({ method: "GET" })
     });
     if (!res.ok) {
       const message = await extractErrorMessage(res);
-      ssrLogger.warn(
+      getSsrLogger().warn(
         { endpoint, statusCode: res.status, error: message },
         "SSR API fetch failed",
       );
@@ -84,7 +84,7 @@ export const fetchAuthStateServer = createServerFn({ method: "GET" })
         headers: forwardCookies(),
       });
     } catch (e) {
-      ssrLogger.warn(
+      getSsrLogger().warn(
         { error: e instanceof Error ? e.message : String(e) },
         "SSR auth state fetch failed — network error",
       );

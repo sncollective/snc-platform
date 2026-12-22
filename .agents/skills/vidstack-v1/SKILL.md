@@ -145,7 +145,9 @@ function Player({ src }: { readonly src: string }) {
 }
 ```
 
-See `apps/web/src/hooks/use-vidstack-modules.ts` for the centralized dynamic import hook used by all player components (`video-player.tsx`, `audio-player.tsx`, `global-player.tsx`).
+See `apps/web/src/hooks/use-vidstack-modules.ts` for the centralized dynamic import hook used by the inline players (`video-player.tsx`, `audio-player.tsx`).
+
+The persistent root player uses `React.lazy` instead, so nothing downloads until media plays: `components/media/global-player.tsx` is a Vidstack-free guard that renders `null` without media and otherwise the frame, skeleton, error overlay, collapsed actions and the live chrome layer synchronously, then pulls `components/media/global-player-inner.tsx` — the one module that imports `@vidstack/react` **and** the four Vidstack stylesheets — through `<Suspense>` inside a small error boundary. Prefer that split for any player mounted in the root layout: a hook that imports in a mount effect downloads Vidstack on every route, and a static stylesheet import puts its ~90 KB into the root CSS.
 
 ### Source Formats
 

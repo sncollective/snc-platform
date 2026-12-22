@@ -15,6 +15,7 @@ import { ChatPanel } from "../components/chat/chat-panel.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { apiGet } from "../lib/fetch-utils.js";
 import { isMinimalLaunchMode } from "../lib/config.js";
+import { siteUrl } from "../lib/site-url.js";
 import { useRouteVoiceAttributes } from "../lib/route-voice/route-voice.js";
 import { usePolling } from "../hooks/use-polling.js";
 import type { PollingState } from "../hooks/use-polling.js";
@@ -94,8 +95,7 @@ export const Route = createFileRoute("/live")({
       firstHlsUrl !== null
         ? [{ rel: "dns-prefetch", href: new URL(firstHlsUrl).origin }]
         : [];
-    const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/+$/, "");
-    const liveOgImage = `${siteUrl}/og/live.png`;
+    const liveOgImage = `${siteUrl()}/og/live.png`;
     return {
       meta: [
         { title: "Live — S/NC" },
@@ -108,7 +108,7 @@ export const Route = createFileRoute("/live")({
         { name: "twitter:title", content: "Live — S/NC" },
         { name: "twitter:image", content: liveOgImage },
       ],
-      links: [{ rel: "canonical", href: "https://s-nc.org/live" }, ...dnsPrefetchLinks],
+      links: [{ rel: "canonical", href: `${siteUrl()}/live` }, ...dnsPrefetchLinks],
     };
   },
   component: LivePage,

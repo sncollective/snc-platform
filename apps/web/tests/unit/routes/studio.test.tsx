@@ -57,6 +57,23 @@ beforeEach(() => {
 // ── Tests ──
 
 describe("StudioPage", () => {
+  it("preloads the Newsreader latin face it is set in, beside its canonical link", () => {
+    const head = (route.head as unknown as () => { links: readonly Record<string, string>[] })();
+
+    expect(head.links).toEqual(
+      expect.arrayContaining([
+        {
+          rel: "preload",
+          href: expect.stringContaining("newsreader-latin-wght-normal"),
+          as: "font",
+          type: "font/woff2",
+          crossOrigin: "anonymous",
+        },
+        { rel: "canonical", href: "https://s-nc.org/studio" },
+      ]),
+    );
+  });
+
   it("renders the studio hero heading when booking feature is enabled", () => {
     render(<StudioPage />);
 

@@ -11,12 +11,9 @@ import {
 import type React from "react";
 import type { ReactNode } from "react";
 
-import Uppy from "@uppy/core";
-import type { Meta, UppyEventMap } from "@uppy/core";
-import AwsS3 from "@uppy/aws-s3";
-import Tus from "@uppy/tus";
-import type { UploadPurpose } from "@snc/shared";
-import { MULTIPART_THRESHOLD, MULTIPART_CHUNK_SIZE } from "@snc/shared";
+import type { Meta, Uppy, UppyEventMap } from "@uppy/core";
+import type { UploadPurpose } from "@snc/shared/uploads";
+import { MULTIPART_CHUNK_SIZE, MULTIPART_THRESHOLD } from "@snc/shared/uploads";
 
 import {
   presignUpload,
@@ -151,6 +148,211 @@ export function uploadReducer(
   }
 }
 
+// ── Uppy (loaded on first upload) ──
+
+/** The three Uppy modules, resolved together so one download serves both instances. */
+interface UppyModules {
+  readonly core: typeof import("@uppy/core");
+  readonly tus: typeof import("@uppy/tus");
+  readonly awsS3: typeof import("@uppy/aws-s3");
+}
+
+/** Per-upload callbacks, keyed by Uppy file id (or the legacy path's synthetic id). */
+type UploadCallbacks = Map<
+  string,
+  { onComplete?: ((key: string) => void) | undefined; onError?: ((error: Error) => void) | undefined }
+>;
+
+/**
+ * The provider's stable handles, shared with the event handlers that outlive a render. Uppy is
+ * never imported statically: `@uppy/core`, `@uppy/tus` and `@uppy/aws-s3` resolve inside
+ * `startUpload`, so no Uppy code is downloaded — and no instance exists — until an upload starts.
+ * That keeps Uppy out of the root bundle and off the server, where the provider renders but no
+ * upload can ever begin.
+ */
+interface UppyHost {
+  readonly dispatch: React.Dispatch<UploadAction>;
+  /** Latest reducer state, for handlers that run between renders. */
+  readonly stateRef: React.MutableRefObject<UploadState>;
+  readonly callbacksRef: React.MutableRefObject<UploadCallbacks>;
+  readonly tusUppyRef: React.MutableRefObject<Uppy | null>;
+  readonly s3UppyRef: React.MutableRefObject<Uppy | null>;
+}
+
+let uppyModules: Promise<UppyModules> | null = null;
+
+/** Resolves the Uppy modules once per page; a failed download is forgotten so the next upload retries. */
+function loadUppyModules(): Promise<UppyModules> {
+  uppyModules ??= Promise.all([import("@uppy/core"), import("@uppy/tus"), import("@uppy/aws-s3")])
+    .then(([core, tus, awsS3]) => ({ core, tus, awsS3 }))
+    .catch((error: unknown) => {
+      uppyModules = null;
+      throw error;
+    });
+  return uppyModules;
+}
+
+/** Both instances, built on first upload and reused until the provider unmounts. */
+function ensureUppyInstances(modules: UppyModules, host: UppyHost): { tus: Uppy; s3: Uppy } {
+  const existingTus = host.tusUppyRef.current;
+  const existingS3 = host.s3UppyRef.current;
+  if (existingTus !== null && existingS3 !== null) return { tus: existingTus, s3: existingS3 };
+
+  const { core, tus, awsS3 } = modules;
+
+  // Large media files: resumable uploads to tusd (proxied via Caddy at `/uploads/`).
+  const tusUppy = new core.default({ autoProceed: true }).use(tus.default, {
+    endpoint: TUS_ENDPOINT,
+    retryDelays: [100, 1000, 3000, 5000],
+    removeFingerprintOnSuccess: true,
+    allowedMetaFields: ["purpose", "resourceId", "name", "type"],
+    chunkSize: MULTIPART_CHUNK_SIZE,
+    // Cookies are sent automatically by tus-js-client on same-origin requests.
+  });
+
+  // Thumbnails, avatars and banners: S3 multipart via presign.
+  const s3Uppy = new core.default({ autoProceed: true }).use(awsS3.default, {
+    shouldUseMultipart: (file) => (file.size ?? 0) > MULTIPART_THRESHOLD,
+    getChunkSize: () => MULTIPART_CHUNK_SIZE,
+
+    async getUploadParameters(file) {
+      const resp = await presignUpload({
+        purpose: file.meta.purpose as UploadPurpose,
+        resourceId: file.meta.resourceId as string,
+        filename: file.name ?? "upload",
+        contentType: file.type ?? "application/octet-stream",
+        size: file.size ?? 0,
+      });
+      host.s3UppyRef.current?.setFileMeta(file.id, { key: resp.key });
+      return {
+        method: "PUT",
+        url: resp.url,
+        headers: { "Content-Type": file.type ?? "application/octet-stream" },
+      };
+    },
+
+    async createMultipartUpload(file) {
+      const resp = await createMultipartUpload({
+        purpose: file.meta.purpose as UploadPurpose,
+        resourceId: file.meta.resourceId as string,
+        filename: file.name ?? "upload",
+        contentType: file.type ?? "application/octet-stream",
+        size: file.size ?? 0,
+      });
+      host.s3UppyRef.current?.setFileMeta(file.id, { key: resp.key });
+      return resp;
+    },
+
+    async signPart(_file, opts) {
+      const resp = await signPart(opts.uploadId, opts.partNumber, opts.key);
+      return { url: resp.url };
+    },
+
+    async completeMultipartUpload(_file, opts) {
+      const parts = opts.parts
+        .filter((p): p is typeof p & { PartNumber: number; ETag: string } =>
+          p.PartNumber != null && p.ETag != null,
+        );
+      await completeMultipartUpload(opts.uploadId, opts.key, parts);
+      return {};
+    },
+
+    async abortMultipartUpload(_file, opts) {
+      await abortMultipartUpload(opts.uploadId!, opts.key);
+    },
+
+    async listParts(_file, opts) {
+      return listParts(opts.uploadId!, opts.key);
+    },
+  });
+
+  host.tusUppyRef.current = tusUppy;
+  host.s3UppyRef.current = s3Uppy;
+  wireUppyEvents(tusUppy, s3Uppy, host);
+  return { tus: tusUppy, s3: s3Uppy };
+}
+
+/**
+ * Wires both instances to the reducer and the per-upload callbacks. Handler types derive from
+ * `UppyEventMap` to satisfy strict generics; `Record<string, never>` matches Uppy's default Body.
+ */
+function wireUppyEvents(tusUppy: Uppy, s3Uppy: Uppy, host: UppyHost): void {
+  const { dispatch, stateRef, callbacksRef } = host;
+  type EM = UppyEventMap<Meta, Record<string, never>>;
+
+  const onProgress: EM["upload-progress"] = (file, progress) => {
+    if (file?.id && progress.bytesUploaded != null && progress.bytesTotal) {
+      const pct = Math.round((progress.bytesUploaded / progress.bytesTotal) * 100);
+      const current = stateRef.current.activeUploads.find((u) => u.id === file.id);
+      if (!current || pct > current.progress) {
+        dispatch({ type: "UPDATE_PROGRESS", id: file.id, progress: pct });
+      }
+    }
+  };
+
+  // tus success: the hook already wrote the DB record on post-finish.
+  // Mark complete and fire the callback with empty-string key (client doesn't
+  // know the server-side storage key after a tus upload).
+  const onTusSuccess: EM["upload-success"] = (file, _response) => {
+    const fileId = file?.id;
+    if (!fileId) return;
+    dispatch({ type: "SET_STATUS", id: fileId, status: "complete" });
+    callbacksRef.current.get(fileId)?.onComplete?.("");
+    callbacksRef.current.delete(fileId);
+  };
+
+  // S3 success: call completeUpload with retry/backoff, then fire callback.
+  const onS3Success: EM["upload-success"] = (file, response) => {
+    const key =
+      (response.body as Record<string, unknown> | undefined)?.key as string ??
+      (file?.meta?.key as string | undefined) ??
+      "";
+    const fileId = file?.id;
+    if (!fileId) return;
+
+    dispatch({ type: "SET_STATUS", id: fileId, status: "completing" });
+
+    const purpose = file.meta.purpose as UploadPurpose;
+    const resourceId = file.meta.resourceId as string;
+
+    retryWithBackoff(() => completeUpload({ key, purpose, resourceId }), 3)
+      .then(() => {
+        dispatch({ type: "SET_STATUS", id: fileId, status: "complete" });
+        callbacksRef.current.get(fileId)?.onComplete?.(key);
+        callbacksRef.current.delete(fileId);
+      })
+      .catch((err: Error) => {
+        host.s3UppyRef.current?.removeFile(fileId);
+        dispatch({ type: "SET_STATUS", id: fileId, status: "error", error: err.message });
+        callbacksRef.current.get(fileId)?.onError?.(err);
+        callbacksRef.current.delete(fileId);
+      });
+  };
+
+  // upload-error event passes a structured error object, not a raw Error.
+  const onError: EM["upload-error"] = (file, error) => {
+    const fileId = file?.id;
+    if (!fileId) return;
+    // Remove file from whichever instance owns it to clean up stale plugin state
+    // (multipart uploadId/parts for S3; tus fingerprint for tus).
+    if (tusUppy.getFile(fileId)) {
+      tusUppy.removeFile(fileId);
+    } else {
+      s3Uppy.removeFile(fileId);
+    }
+    dispatch({ type: "SET_STATUS", id: fileId, status: "error", error: error.message });
+    callbacksRef.current.get(fileId)?.onError?.(new Error(error.message));
+    callbacksRef.current.delete(fileId);
+  };
+
+  tusUppy.on("upload-progress", onProgress);
+  tusUppy.on("upload-success", onTusSuccess);
+  tusUppy.on("upload-error", onError);
+  s3Uppy.on("upload-progress", onProgress);
+  s3Uppy.on("upload-success", onS3Success);
+  s3Uppy.on("upload-error", onError);
+}
+
 // ── Private Helpers ──
 
 async function probeS3Availability(
@@ -207,13 +409,12 @@ const UploadContext = createContext<UploadContextValue | null>(null);
 // ── Provider ──
 
 /**
- * Manage file uploads via dual Uppy instances with tus resumable uploads for
- * large media files and S3 multipart for thumbnails/avatars/banners.
+ * Manage file uploads via two lazily built Uppy instances: tus resumable uploads for large media
+ * files and S3 multipart for thumbnails/avatars/banners.
  *
  * Routing: `content-media` and `playout-media` go through `@uppy/tus` →
- * tusd (proxied via Caddy at `/uploads/`). All other purposes go through
- * `@uppy/aws-s3` with presign/multipart. Legacy fallback (STORAGE_TYPE=local)
- * used when S3 is unconfigured.
+ * tusd (proxied via Caddy at `/uploads/`). All other purposes go through `@uppy/aws-s3`
+ * with presign/multipart. Legacy fallback (STORAGE_TYPE=local) used when S3 is unconfigured.
  *
  * Tracks per-file progress, completion, and errors. Consume with `useUpload`.
  */
@@ -224,174 +425,12 @@ export function UploadProvider({
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // Null until the first upload: Uppy is imported and instantiated inside `startUpload`, never
+  // at render, so SSR and idle browsing create no instance at all.
   const tusUppyRef = useRef<Uppy | null>(null);
   const s3UppyRef = useRef<Uppy | null>(null);
   const s3AvailableRef = useRef<boolean | null>(null); // null = unknown
-  const callbacksRef = useRef<
-    Map<string, { onComplete?: ((key: string) => void) | undefined; onError?: ((error: Error) => void) | undefined }>
-  >(new Map());
-
-  // Lazy tus Uppy initialization — for content-media and playout-media
-  if (!tusUppyRef.current) {
-    tusUppyRef.current = new Uppy({ autoProceed: true }).use(Tus, {
-      endpoint: TUS_ENDPOINT,
-      retryDelays: [100, 1000, 3000, 5000],
-      removeFingerprintOnSuccess: true,
-      allowedMetaFields: ["purpose", "resourceId", "name", "type"],
-      chunkSize: MULTIPART_CHUNK_SIZE,
-      // Cookies are sent automatically by tus-js-client on same-origin requests.
-    });
-  }
-
-  // Lazy S3 Uppy initialization — for thumbnails, avatars, banners
-  if (!s3UppyRef.current) {
-    s3UppyRef.current = new Uppy({ autoProceed: true }).use(AwsS3, {
-      shouldUseMultipart: (file) => (file.size ?? 0) > MULTIPART_THRESHOLD,
-      getChunkSize: () => MULTIPART_CHUNK_SIZE,
-
-      async getUploadParameters(file) {
-        const resp = await presignUpload({
-          purpose: file.meta.purpose as UploadPurpose,
-          resourceId: file.meta.resourceId as string,
-          filename: file.name ?? "upload",
-          contentType: file.type ?? "application/octet-stream",
-          size: file.size ?? 0,
-        });
-        s3UppyRef.current?.setFileMeta(file.id, { key: resp.key });
-        return {
-          method: "PUT",
-          url: resp.url,
-          headers: { "Content-Type": file.type ?? "application/octet-stream" },
-        };
-      },
-
-      async createMultipartUpload(file) {
-        const resp = await createMultipartUpload({
-          purpose: file.meta.purpose as UploadPurpose,
-          resourceId: file.meta.resourceId as string,
-          filename: file.name ?? "upload",
-          contentType: file.type ?? "application/octet-stream",
-          size: file.size ?? 0,
-        });
-        s3UppyRef.current?.setFileMeta(file.id, { key: resp.key });
-        return resp;
-      },
-
-      async signPart(_file, opts) {
-        const resp = await signPart(opts.uploadId, opts.partNumber, opts.key);
-        return { url: resp.url };
-      },
-
-      async completeMultipartUpload(_file, opts) {
-        const parts = opts.parts
-          .filter((p): p is typeof p & { PartNumber: number; ETag: string } =>
-            p.PartNumber != null && p.ETag != null,
-          );
-        await completeMultipartUpload(opts.uploadId, opts.key, parts);
-        return {};
-      },
-
-      async abortMultipartUpload(_file, opts) {
-        await abortMultipartUpload(opts.uploadId!, opts.key);
-      },
-
-      async listParts(_file, opts) {
-        return listParts(opts.uploadId!, opts.key);
-      },
-    });
-  }
-
-  // Uppy event listeners — wired to both instances.
-  // Handler types are derived from UppyEventMap to satisfy strict generics.
-  // `Record<string, never>` matches Uppy's default Body generic.
-  useEffect(() => {
-    const tusUppy = tusUppyRef.current;
-    const s3Uppy = s3UppyRef.current;
-    if (!tusUppy || !s3Uppy) return;
-
-    type EM = UppyEventMap<Meta, Record<string, never>>;
-
-    const onProgress: EM["upload-progress"] = (file, progress) => {
-      if (file?.id && progress.bytesUploaded != null && progress.bytesTotal) {
-        const pct = Math.round((progress.bytesUploaded / progress.bytesTotal) * 100);
-        const current = stateRef.current.activeUploads.find((u) => u.id === file.id);
-        if (!current || pct > current.progress) {
-          dispatch({ type: "UPDATE_PROGRESS", id: file.id, progress: pct });
-        }
-      }
-    };
-
-    // tus success: the hook already wrote the DB record on post-finish.
-    // Mark complete and fire the callback with empty-string key (client doesn't
-    // know the server-side storage key after a tus upload).
-    const onTusSuccess: EM["upload-success"] = (file, _response) => {
-      const fileId = file?.id;
-      if (!fileId) return;
-      dispatch({ type: "SET_STATUS", id: fileId, status: "complete" });
-      callbacksRef.current.get(fileId)?.onComplete?.("");
-      callbacksRef.current.delete(fileId);
-    };
-
-    // S3 success: call completeUpload with retry/backoff, then fire callback.
-    const onS3Success: EM["upload-success"] = (file, response) => {
-      const key =
-        (response.body as Record<string, unknown> | undefined)?.key as string ??
-        (file?.meta?.key as string | undefined) ??
-        "";
-      const fileId = file?.id;
-      if (!fileId) return;
-
-      dispatch({ type: "SET_STATUS", id: fileId, status: "completing" });
-
-      const purpose = file.meta.purpose as UploadPurpose;
-      const resourceId = file.meta.resourceId as string;
-
-      retryWithBackoff(() => completeUpload({ key, purpose, resourceId }), 3)
-        .then(() => {
-          dispatch({ type: "SET_STATUS", id: fileId, status: "complete" });
-          callbacksRef.current.get(fileId)?.onComplete?.(key);
-          callbacksRef.current.delete(fileId);
-        })
-        .catch((err: Error) => {
-          s3UppyRef.current?.removeFile(fileId);
-          dispatch({ type: "SET_STATUS", id: fileId, status: "error", error: err.message });
-          callbacksRef.current.get(fileId)?.onError?.(err);
-          callbacksRef.current.delete(fileId);
-        });
-    };
-
-    // upload-error event passes a structured error object, not a raw Error.
-    const onError: EM["upload-error"] = (file, error) => {
-      const fileId = file?.id;
-      if (!fileId) return;
-      // Remove file from whichever instance owns it to clean up stale plugin state
-      // (multipart uploadId/parts for S3; tus fingerprint for tus).
-      if (tusUppy.getFile(fileId)) {
-        tusUppy.removeFile(fileId);
-      } else {
-        s3Uppy.removeFile(fileId);
-      }
-      dispatch({ type: "SET_STATUS", id: fileId, status: "error", error: error.message });
-      callbacksRef.current.get(fileId)?.onError?.(new Error(error.message));
-      callbacksRef.current.delete(fileId);
-    };
-
-    tusUppy.on("upload-progress", onProgress);
-    tusUppy.on("upload-success", onTusSuccess);
-    tusUppy.on("upload-error", onError);
-    s3Uppy.on("upload-progress", onProgress);
-    s3Uppy.on("upload-success", onS3Success);
-    s3Uppy.on("upload-error", onError);
-
-    return () => {
-      tusUppy.off("upload-progress", onProgress);
-      tusUppy.off("upload-success", onTusSuccess);
-      tusUppy.off("upload-error", onError);
-      s3Uppy.off("upload-progress", onProgress);
-      s3Uppy.off("upload-success", onS3Success);
-      s3Uppy.off("upload-error", onError);
-    };
-  }, []);
+  const callbacksRef = useRef<UploadCallbacks>(new Map());
 
   // beforeunload guard
   useEffect(() => {
@@ -431,8 +470,15 @@ export function UploadProvider({
 
         if (s3) {
           // Route to the correct Uppy instance based on purpose
-          const uppy = TUS_UPLOAD_PURPOSES.has(purpose) ? tusUppyRef.current : s3UppyRef.current;
-          if (!uppy) return;
+          const modules = await loadUppyModules();
+          const { tus, s3: s3Uppy } = ensureUppyInstances(modules, {
+            dispatch,
+            stateRef,
+            callbacksRef,
+            tusUppyRef,
+            s3UppyRef,
+          });
+          const uppy = TUS_UPLOAD_PURPOSES.has(purpose) ? tus : s3Uppy;
           const fileId = uppy.addFile({
             name: file.name,
             type: file.type,

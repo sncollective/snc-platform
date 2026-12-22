@@ -1,5 +1,5 @@
-import { parseLaunchMode } from "@snc/shared";
-import type { FeatureFlag, FeatureFlags, LaunchMode } from "@snc/shared";
+import { parseLaunchMode } from "@snc/shared/features";
+import type { FeatureFlag, FeatureFlags, LaunchMode } from "@snc/shared/features";
 
 // ── Helpers ──
 

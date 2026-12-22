@@ -1,5 +1,6 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import type React from "react";
+import newsreaderWoff2 from "@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?url";
 
 import type { StudioConfigResponse } from "@snc/shared";
 
@@ -16,6 +17,7 @@ import { StudioSessionSteps } from "../components/studio/studio-session-steps.js
 import { StudioTeam } from "../components/studio/studio-team.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
+import { siteUrl } from "../lib/site-url.js";
 import styles from "./studio.module.css";
 
 export const Route = createFileRoute("/studio")({
@@ -31,9 +33,8 @@ export const Route = createFileRoute("/studio")({
     }
   },
   head: () => {
-    const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/+$/, "");
-    const studioOgImage = `${siteUrl}/og/studio.png`;
-    const canonicalUrl = `${siteUrl}/studio`;
+    const studioOgImage = `${siteUrl()}/og/studio.png`;
+    const canonicalUrl = `${siteUrl()}/studio`;
     return {
       meta: [
         { title: "Studio - S/NC" },
@@ -47,7 +48,12 @@ export const Route = createFileRoute("/studio")({
         { name: "twitter:title", content: "S/NC Studio" },
         { name: "twitter:image", content: studioOgImage },
       ],
-      links: [{ rel: "canonical", href: canonicalUrl }],
+      // The Studio page is set in Newsreader from its first line: preloading the latin face avoids a
+      // flash of fallback type while the stylesheet's @font-face is still being fetched.
+      links: [
+        { rel: "preload", href: newsreaderWoff2, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+        { rel: "canonical", href: canonicalUrl },
+      ],
     };
   },
   component: StudioPage,

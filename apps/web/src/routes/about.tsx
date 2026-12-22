@@ -12,6 +12,7 @@ import {
 } from "../components/ui/collapsible.js";
 import { isMinimalLaunchMode } from "../lib/config.js";
 
+import { siteUrl } from "../lib/site-url.js";
 import styles from "./about.module.css";
 
 // ── Standing copy page ────────────────────────────────────────────────────────
@@ -118,7 +119,7 @@ export const Route = createFileRoute("/about")({
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/about" }],
+    links: [{ rel: "canonical", href: `${siteUrl()}/about` }],
   }),
   component: AboutPage,
 });

@@ -22,6 +22,7 @@ import { DISABLED_FOUNDER_CONFIG } from "../lib/founder.js";
 import { useCheckout } from "../hooks/use-checkout.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
 import { useSubscriptions } from "../hooks/use-subscriptions.js";
+import { siteUrl } from "../lib/site-url.js";
 import errorStyles from "../styles/error-alert.module.css";
 import styles from "./pricing.module.css";
 
@@ -90,7 +91,7 @@ export const Route = createFileRoute("/pricing")({
       { property: "og:description", content: DESCRIPTION },
       { property: "og:type", content: "website" },
     ],
-    links: [{ rel: "canonical", href: "https://s-nc.org/pricing" }],
+    links: [{ rel: "canonical", href: `${siteUrl()}/pricing` }],
   }),
   component: PricingPage,
 });

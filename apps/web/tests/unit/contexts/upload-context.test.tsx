@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import type { ReactNode } from "react";
 
 // ── Hoisted Mocks ──
@@ -14,6 +15,8 @@ const {
   mockUppyDestroy,
   mockUppySetFileMeta,
   mockUppyUse,
+  mockUppyCtor,
+  mockUppyInstances,
 } = vi.hoisted(() => ({
   mockUppyOn: vi.fn(),
   mockUppyOff: vi.fn(),
@@ -24,10 +27,15 @@ const {
   mockUppyDestroy: vi.fn(),
   mockUppySetFileMeta: vi.fn(),
   mockUppyUse: vi.fn(),
+  /** Every constructed instance, in creation order (tus first, then S3). */
+  mockUppyInstances: [] as unknown[],
+  mockUppyCtor: vi.fn(),
 }));
 
 vi.mock("@uppy/core", () => {
   function MockUppy(this: any) {
+    mockUppyCtor(this);
+    mockUppyInstances.push(this);
     this.on = mockUppyOn;
     this.off = mockUppyOff;
     this.cancelAll = mockUppyCancelAll;
@@ -72,8 +80,11 @@ import {
   useUpload,
 } from "../../../src/contexts/upload-context.js";
 import type { UploadState } from "../../../src/contexts/upload-context.js";
-import { presignUpload } from "../../../src/lib/uploads.js";
+import { presignUpload, completeUpload } from "../../../src/lib/uploads.js";
 import { ApiServerError } from "../../../src/lib/errors.js";
+// The mocked plugin constructors, to tell the tus and S3 registrations apart.
+import Tus from "@uppy/tus";
+import AwsS3 from "@uppy/aws-s3";
 
 // ── Wrapper ──
 
@@ -486,5 +497,302 @@ describe("useUpload", () => {
     }
 
     addEventListenerSpy.mockRestore();
+  });
+});
+
+// ── Lazily loaded Uppy ──
+// Uppy is imported and instantiated inside `startUpload`, never at render: the root bundle
+// carries none of it, and neither SSR nor idle browsing creates an instance.
+
+describe("UploadProvider — lazily loaded Uppy", () => {
+  const FILE = () => new File(["data"], "cover.png", { type: "image/png" });
+
+  /** The presign probe succeeds, so uploads take the Uppy path rather than the legacy fallback. */
+  function s3Available(): void {
+    vi.mocked(presignUpload).mockResolvedValue({
+      url: "https://s3.example/cover.png",
+      key: "uploads/cover.png",
+      method: "PUT",
+    });
+  }
+
+  /** Starts an upload and waits until Uppy has registered the file in provider state. */
+  async function startUpload(
+    result: { current: ReturnType<typeof useUpload> },
+    overrides: Partial<Parameters<typeof result.current.actions.startUpload>[0]> = {},
+  ): Promise<void> {
+    const file = FILE();
+    await act(async () => {
+      result.current.actions.startUpload({
+        file,
+        purpose: "content-thumbnail",
+        resourceId: "content-1",
+        ...overrides,
+      });
+    });
+    await waitFor(() => expect(result.current.state.activeUploads[0]?.id).toBe("uppy-file-id"));
+  }
+
+  /** The handler an instance registered for an event. */
+  function handlerFor(instance: unknown, event: string): (...args: unknown[]) => void {
+    const index = mockUppyOn.mock.calls.findIndex(
+      ([registered], i) => registered === event && mockUppyOn.mock.contexts[i] === instance,
+    );
+    expect(index).toBeGreaterThanOrEqual(0);
+    return mockUppyOn.mock.calls[index]![1] as (...args: unknown[]) => void;
+  }
+
+  function tusInstance(): unknown {
+    return mockUppyInstances[0];
+  }
+
+  function s3Instance(): unknown {
+    return mockUppyInstances[1];
+  }
+
+  beforeEach(() => {
+    mockUppyOn.mockReset();
+    mockUppyOff.mockReset();
+    mockUppyCancelAll.mockReset();
+    mockUppyAddFile.mockReset().mockReturnValue("uppy-file-id");
+    mockUppyRemoveFile.mockReset();
+    mockUppyGetFile.mockReset().mockReturnValue(undefined);
+    mockUppyDestroy.mockReset();
+    mockUppyUse.mockReset();
+    mockUppyCtor.mockReset();
+    mockUppyInstances.length = 0;
+    vi.mocked(presignUpload).mockReset();
+    vi.mocked(completeUpload).mockReset().mockResolvedValue(undefined);
+    s3Available();
+  });
+
+  it("creates no Uppy instance on the server, while browsing, or on a non-upload action", () => {
+    const html = renderToString(
+      <UploadProvider>
+        <div>shell</div>
+      </UploadProvider>,
+    );
+    expect(html).toContain("shell");
+
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    act(() => {
+      result.current.actions.toggleExpanded();
+      result.current.actions.cancelAll();
+      result.current.actions.dismissCompleted();
+    });
+
+    expect(result.current.state.isExpanded).toBe(true);
+    expect(mockUppyCtor).not.toHaveBeenCalled();
+  });
+
+  it("loads Uppy on the first upload, registering tus and S3 plugins on two instances", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result);
+
+    expect(mockUppyCtor).toHaveBeenCalledTimes(2);
+    const tus = tusInstance();
+    const s3 = s3Instance();
+    expect(mockUppyUse.mock.calls[0]![0]).toBe(Tus);
+    expect(mockUppyUse.mock.calls[0]![1]).toMatchObject({ endpoint: "/uploads/" });
+    expect(mockUppyUse.mock.calls[1]![0]).toBe(AwsS3);
+    // Thumbnails, avatars and banners go to S3, not tus.
+    expect(mockUppyAddFile.mock.contexts[0]).toBe(s3);
+    expect(mockUppyAddFile).toHaveBeenCalledWith({
+      name: "cover.png",
+      type: "image/png",
+      data: expect.any(File),
+      meta: { purpose: "content-thumbnail", resourceId: "content-1" },
+    });
+  });
+
+  it("routes large media through the tus instance", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result, { purpose: "content-media" });
+
+    expect(mockUppyAddFile.mock.contexts[0]).toBe(tusInstance());
+    expect(mockUppyAddFile.mock.calls[0]![0].meta.purpose).toBe("content-media");
+  });
+
+  it("builds the two instances once and reuses them across uploads", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result);
+    mockUppyAddFile.mockReturnValueOnce("uppy-file-id-2");
+    await act(async () => {
+      result.current.actions.startUpload({
+        file: FILE(),
+        purpose: "creator-avatar",
+        resourceId: "creator-1",
+      });
+    });
+    await waitFor(() => expect(result.current.state.activeUploads).toHaveLength(2));
+
+    expect(mockUppyCtor).toHaveBeenCalledTimes(2);
+    expect(mockUppyAddFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("tracks upload-progress for a registered file", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result);
+
+    const onProgress = handlerFor(s3Instance(), "upload-progress");
+    act(() => {
+      onProgress({ id: "uppy-file-id" }, { bytesUploaded: 50, bytesTotal: 100 });
+    });
+
+    expect(result.current.state.activeUploads[0]?.progress).toBe(50);
+  });
+
+  it("completes a tus upload with the empty key, since the client never learns the storage key", async () => {
+    const onComplete = vi.fn();
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result, { purpose: "content-media", onComplete });
+
+    act(() => {
+      handlerFor(tusInstance(), "upload-success")({ id: "uppy-file-id" }, {}, {});
+    });
+
+    expect(result.current.state.activeUploads[0]).toMatchObject({ status: "complete" });
+    expect(onComplete).toHaveBeenCalledWith("");
+  });
+
+  it("completes an S3 upload through completeUpload with the presigned key", async () => {
+    const onComplete = vi.fn();
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result, { onComplete });
+
+    await act(async () => {
+      handlerFor(s3Instance(), "upload-success")(
+        // The file carries the meta addFile recorded, plus the key presign wrote back.
+        {
+          id: "uppy-file-id",
+          meta: { key: "uploads/cover.png", purpose: "content-thumbnail", resourceId: "content-1" },
+        },
+        { body: {} },
+      );
+    });
+
+    expect(completeUpload).toHaveBeenCalledWith({
+      key: "uploads/cover.png",
+      purpose: "content-thumbnail",
+      resourceId: "content-1",
+    });
+    expect(result.current.state.activeUploads[0]).toMatchObject({ status: "complete" });
+    expect(onComplete).toHaveBeenCalledWith("uploads/cover.png");
+  });
+
+  it("fails the upload and drops the callback when completeUpload rejects", async () => {
+    vi.mocked(completeUpload).mockRejectedValue(new Error("Completion rejected"));
+    const onComplete = vi.fn();
+    const onError = vi.fn();
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result, { onComplete, onError });
+
+    await act(async () => {
+      handlerFor(s3Instance(), "upload-success")(
+        { id: "uppy-file-id", meta: { key: "uploads/cover.png" } },
+        { body: {} },
+      );
+    });
+
+    expect(result.current.state.activeUploads[0]).toMatchObject({
+      status: "error",
+      error: "Completion rejected",
+    });
+    expect(onError).toHaveBeenCalledWith(new Error("Completion rejected"));
+    expect(onComplete).not.toHaveBeenCalled();
+    expect(mockUppyRemoveFile.mock.contexts[0]).toBe(s3Instance());
+  });
+
+  it("marks an upload failed and removes the file from its owning instance on upload-error", async () => {
+    const onError = vi.fn();
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result, { onError });
+
+    // Neither instance reports the file as tus's, so the S3 instance owns it.
+    act(() => {
+      handlerFor(s3Instance(), "upload-error")(
+        { id: "uppy-file-id" },
+        { message: "Signature expired" },
+      );
+    });
+
+    expect(result.current.state.activeUploads[0]).toMatchObject({
+      status: "error",
+      error: "Signature expired",
+    });
+    expect(onError).toHaveBeenCalledWith(new Error("Signature expired"));
+    expect(mockUppyRemoveFile).toHaveBeenCalledWith("uppy-file-id");
+    expect(mockUppyRemoveFile.mock.contexts[0]).toBe(s3Instance());
+  });
+
+  it("cancelUpload removes the file from whichever instance owns it", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result, { purpose: "content-media" });
+    mockUppyGetFile.mockReturnValue({ id: "uppy-file-id" } as never);
+
+    act(() => {
+      result.current.actions.cancelUpload("uppy-file-id");
+    });
+
+    expect(mockUppyGetFile.mock.contexts[0]).toBe(tusInstance());
+    expect(mockUppyRemoveFile).toHaveBeenCalledWith("uppy-file-id");
+    expect(mockUppyRemoveFile.mock.contexts[0]).toBe(tusInstance());
+    expect(result.current.state.activeUploads).toHaveLength(0);
+  });
+
+  it("cancelAll cancels both instances and clears every upload", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result);
+
+    act(() => {
+      result.current.actions.cancelAll();
+    });
+
+    expect(mockUppyCancelAll.mock.contexts).toEqual([tusInstance(), s3Instance()]);
+    expect(result.current.state.activeUploads).toHaveLength(0);
+    expect(result.current.state.isUploading).toBe(false);
+  });
+
+  it("destroys both instances on unmount", async () => {
+    const { result, unmount } = renderHook(() => useUpload(), { wrapper });
+    await startUpload(result);
+
+    unmount();
+
+    expect(mockUppyDestroy.mock.contexts).toEqual([tusInstance(), s3Instance()]);
+  });
+
+  it("reports a failed Uppy download to the upload's onError and leaves no upload behind", async () => {
+    // A rejected plugin module: the shared loader forgets the failure so the next upload retries.
+    vi.doMock("@uppy/aws-s3", () => {
+      throw new Error("Failed to fetch dynamically imported module");
+    });
+    vi.resetModules();
+    try {
+      const { UploadProvider: FreshProvider, useUpload: useFreshUpload } = await import(
+        "../../../src/contexts/upload-context.js"
+      );
+      const onError = vi.fn();
+      const { result } = renderHook(() => useFreshUpload(), {
+        wrapper: ({ children }: Readonly<{ children: ReactNode }>) => (
+          <FreshProvider>{children}</FreshProvider>
+        ),
+      });
+      await act(async () => {
+        result.current.actions.startUpload({
+          file: FILE(),
+          purpose: "content-thumbnail",
+          resourceId: "content-1",
+          onError,
+        });
+      });
+
+      await waitFor(() => expect(onError).toHaveBeenCalled());
+      expect(result.current.state.activeUploads).toHaveLength(0);
+      expect(mockUppyCtor).not.toHaveBeenCalled();
+    } finally {
+      vi.doUnmock("@uppy/aws-s3");
+      vi.resetModules();
+    }
   });
 });

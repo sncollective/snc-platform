@@ -1,11 +1,11 @@
 import { z, maxLength, safeParse } from "zod/mini";
 
-import type { FounderCadence, FounderConfigResponse, FounderPreference } from "@snc/shared";
+import type { FounderCadence, FounderConfigResponse, FounderPreference } from "@snc/shared/founder";
 import {
   FOUNDER_CADENCES,
   FOUNDER_PREFERENCE_KEYS,
   FOUNDER_PREFERENCE_OTHER_MAX_LENGTH,
-} from "@snc/shared";
+} from "@snc/shared/founder";
 
 // ── Public Constants ──
 

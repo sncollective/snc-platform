@@ -30,17 +30,17 @@ import { GlobalPlayer } from "../components/media/global-player.js";
 import { MiniUploadIndicator } from "../components/upload/mini-upload-indicator.js";
 import { BottomTabBar } from "../components/layout/bottom-tab-bar.js";
 import { DEMO_MODE, isMinimalLaunchMode } from "../lib/config.js";
+import { siteUrl } from "../lib/site-url.js";
 import { fetchAuthStateServer } from "../lib/api-server.js";
 import { ToastProvider } from "../components/ui/toast.js";
 import globalCss from "../styles/global.css?url";
 import sourceSansRomanUrl from "@fontsource-variable/source-sans-3/files/source-sans-3-latin-wght-normal.woff2?url";
 import styles from "./__root.module.css";
 
-const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/$/, "");
 // The minimal launch surface shares a card that makes no claim about the cooperative entity.
 const defaultOgImageUrl = isMinimalLaunchMode()
-  ? `${siteUrl}/og/launch.png`
-  : `${siteUrl}/og/default.png`;
+  ? `${siteUrl()}/og/launch.png`
+  : `${siteUrl()}/og/default.png`;
 
 export const Route = createRootRoute({
   // Resolved here, ahead of every child guard and loader, so they read `context.authState` instead

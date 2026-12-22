@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import type React from "react";
+import newsreaderWoff2 from "@fontsource-variable/newsreader/files/newsreader-latin-wght-normal.woff2?url";
 
 import type { StudioConfigResponse } from "@snc/shared";
 
@@ -7,6 +8,7 @@ import { StudioInquiryForm } from "../components/studio/studio-inquiry-form.js";
 import { STUDIO_INQUIRY_COPY as COPY } from "../components/studio/studio-inquiry-copy.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { isMinimalLaunchMode } from "../lib/config.js";
+import { siteUrl } from "../lib/site-url.js";
 import styles from "./studio-inquire.module.css";
 
 export const Route = createFileRoute("/studio_/inquire")({
@@ -18,9 +20,8 @@ export const Route = createFileRoute("/studio_/inquire")({
     }
   },
   head: () => {
-    const siteUrl = (import.meta.env.VITE_SITE_URL ?? "https://s-nc.org").replace(/\/+$/, "");
-    const canonicalUrl = `${siteUrl}/studio/inquire`;
-    const studioOgImage = `${siteUrl}/og/studio.png`;
+    const canonicalUrl = `${siteUrl()}/studio/inquire`;
+    const studioOgImage = `${siteUrl()}/og/studio.png`;
     return {
       meta: [
         { title: COPY.page.title },
@@ -35,7 +36,12 @@ export const Route = createFileRoute("/studio_/inquire")({
         { name: "twitter:description", content: COPY.page.description },
         { name: "twitter:image", content: studioOgImage },
       ],
-      links: [{ rel: "canonical", href: canonicalUrl }],
+      // Set in Newsreader throughout, like the Studio page it belongs to; the preload avoids a
+      // flash of fallback type before the stylesheet's @font-face arrives.
+      links: [
+        { rel: "preload", href: newsreaderWoff2, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
+        { rel: "canonical", href: canonicalUrl },
+      ],
     };
   },
   component: StudioInquirePage,
