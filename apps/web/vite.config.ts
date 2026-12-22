@@ -156,12 +156,21 @@ export default defineConfig({
     hmr: {
       clientPort: 3001,
     },
+    // WebSocket upgrades never reach nitro's devProxy (it serves HTTP requests
+    // only), so the chat socket rides Vite's own proxy: same VITE_API_URL guard
+    // and no-op conditions as the devProxy below. Locally Caddy carries it.
+    ...(process.env["VITE_API_URL"] && {
+      proxy: {
+        "/api/chat/ws": { target: process.env["VITE_API_URL"], ws: true, changeOrigin: true },
+      },
+    }),
   },
   nitro: {
     preset: "node-server",
     // When VITE_API_URL is set (e.g., in CI's e2e setup), proxy /api/** +
-    // /uploads/** to the API. Nitro owns the dev server via nitro/vite, so
-    // Vite's server.proxy is ignored — devProxy is the correct hook.
+    // /uploads/** to the API. Nitro owns the dev server via nitro/vite, so for
+    // requests Vite's server.proxy is ignored — devProxy is the correct hook
+    // (WebSocket upgrades are the exception; see server.proxy above).
     // Locally Caddy on :3080/:3082 does the same routing; VITE_API_URL stays
     // unset so this block is a no-op.
     ...(process.env["VITE_API_URL"] && {

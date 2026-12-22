@@ -58,6 +58,61 @@ const MINIMAL_LAUNCH_BASE_URL = `http://localhost:${MINIMAL_LAUNCH_PORT}`;
 const API_URL = IS_CI ? "http://localhost:3100" : "http://localhost:3000";
 
 /**
+ * The Founder Supporter journeys need the subscription flag on at runtime and at build time,
+ * which neither the staging stack nor CI's flag-off servers provide. `chromium-founder` gets a
+ * pair of its own, started here in every environment: an API with Founder mode on and its
+ * background workers off, and a Vite dev server with `VITE_FEATURE_SUBSCRIPTION=true`. The
+ * API skips pg-boss and Liquidsoap startup (`E2E_DISABLE_WORKERS`, honoured only under the e2e
+ * test-control profile) so the auxiliary instance never consumes the shared queues or writes
+ * the shared playout config while it runs beside the primary API against the same database.
+ */
+const FOUNDER_SUPPORTER_SPEC = "**/founder-supporter.spec.ts";
+const FOUNDER_API_PORT = IS_CI ? 3104 : 3005;
+const FOUNDER_WEB_PORT = IS_CI ? 3105 : 3006;
+const FOUNDER_API_URL = `http://localhost:${FOUNDER_API_PORT}`;
+const FOUNDER_WEB_URL = `http://localhost:${FOUNDER_WEB_PORT}`;
+
+/**
+ * The browser reaches the paired API through the web server's `/api` proxy, so, as for CI's
+ * main API, Better Auth's base URL and the CORS whitelist both name the web origin.
+ */
+const FOUNDER_API_SERVER_ENV = {
+  FEATURE_SUBSCRIPTION: "true",
+  FOUNDER_SUBSCRIPTION_ENABLED: "true",
+  E2E_DISABLE_WORKERS: "true",
+  PORT: String(FOUNDER_API_PORT),
+  CORS_ORIGIN: FOUNDER_WEB_URL,
+  BETTER_AUTH_URL: FOUNDER_WEB_URL,
+  FRONTEND_URL: FOUNDER_WEB_URL,
+  AUTH_RATE_LIMIT_PROFILE: "e2e",
+  TEST_CONTROL_PROFILE: "e2e",
+  TEST_CONTROL_SECRET,
+  SRS_CALLBACK_SECRET,
+};
+
+/** Every other gated domain stays off, as on the other e2e servers; only subscriptions open. */
+const FOUNDER_WEB_SERVER_ENV = {
+  ...VITE_FLAGS,
+  VITE_FEATURE_SUBSCRIPTION: "true",
+  VITE_LAUNCH_MODE: "full",
+  VITE_API_URL: FOUNDER_API_URL,
+  API_INTERNAL_URL: FOUNDER_API_URL,
+  VITE_SITE_URL: FOUNDER_WEB_URL,
+  VITE_CACHE_DIR: "node_modules/.vite-founder",
+};
+
+/**
+ * The two catch-all browser projects run every spec that is not claimed by a project of its
+ * own: the playout-restart specs, the minimal launch surface and the Founder journeys.
+ */
+const SHARED_BROWSER_TEST_IGNORE = [
+  "**/helpers/*.test.ts",
+  ...PLAYOUT_RESTART_SPECS,
+  MINIMAL_LAUNCH_SPEC,
+  FOUNDER_SUPPORTER_SPEC,
+];
+
+/**
  * Environment of the minimal-launch server: the staging flag posture, the mode, the API
  * (for the browser's `/api` proxy and for the server's own fetches) and its own Vite cache,
  * since the staging process (or CI's web server) runs from the same root and keeps the
@@ -112,13 +167,13 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
-      testIgnore: ["**/helpers/*.test.ts", ...PLAYOUT_RESTART_SPECS, MINIMAL_LAUNCH_SPEC],
+      testIgnore: SHARED_BROWSER_TEST_IGNORE,
       dependencies: ["setup"],
     },
     {
       name: "mobile",
       use: { ...devices["Pixel 7"] },
-      testIgnore: ["**/helpers/*.test.ts", ...PLAYOUT_RESTART_SPECS, MINIMAL_LAUNCH_SPEC],
+      testIgnore: SHARED_BROWSER_TEST_IGNORE,
       dependencies: ["setup"],
     },
     {
@@ -140,6 +195,16 @@ export default defineConfig({
       // the desktop and mobile suites keeps the suite's page loads within it instead of
       // stacking a fifth browser onto their peak.
       dependencies: ["setup", "chromium", "mobile"],
+    },
+    {
+      name: "chromium-founder",
+      use: { ...devices["Desktop Chrome"], baseURL: FOUNDER_WEB_URL },
+      testMatch: [FOUNDER_SUPPORTER_SPEC],
+      // One browser at a time against the one paired API and web server. It runs last so its
+      // pages never add a browser to the other suites' peak load on the shared auth bucket.
+      workers: 1,
+      fullyParallel: false,
+      dependencies: ["setup", "chromium", "mobile", "chromium-playout"],
     },
   ],
 
@@ -180,6 +245,21 @@ export default defineConfig({
       // Locally a server an interrupted run left on the port is reused; CI always starts fresh.
       reuseExistingServer: !IS_CI,
       env: MINIMAL_LAUNCH_SERVER_ENV,
+      cwd: "../..",
+    },
+    // The Founder Supporter pair: same conventions as the minimal-launch server above.
+    {
+      command: "bun run --filter @snc/api dev",
+      port: FOUNDER_API_PORT,
+      reuseExistingServer: !IS_CI,
+      env: FOUNDER_API_SERVER_ENV,
+      cwd: "../..",
+    },
+    {
+      command: `cd apps/web && bun run vite -- --port ${FOUNDER_WEB_PORT} --strictPort`,
+      port: FOUNDER_WEB_PORT,
+      reuseExistingServer: !IS_CI,
+      env: FOUNDER_WEB_SERVER_ENV,
       cwd: "../..",
     },
   ],
