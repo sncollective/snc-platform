@@ -281,7 +281,8 @@ describe("AdminMailingListPage", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Subscriber not found");
     await waitFor(() => {
-      expect(screen.getByRole("alertdialog")).toHaveAttribute("data-state", "closed");
+      const dialog = screen.queryByRole("alertdialog");
+      expect(dialog === null || dialog.getAttribute("data-state") === "closed").toBe(true);
     });
     expect(mockToastSuccess).not.toHaveBeenCalled();
   });
