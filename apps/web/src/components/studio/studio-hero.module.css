@@ -1,37 +1,101 @@
+/* ── Studio Hero ── */
+
 .hero {
-  background: linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg-elevated) 100%);
-  padding: var(--space-xl) var(--space-md);
-  text-align: center;
-  animation: fadeIn 0.3s ease-out both;
-  border-radius: var(--radius-lg);
+  padding: var(--space-2xl) 0 var(--space-xl);
 }
 
 .inner {
-  max-width: 640px;
-  margin: 0 auto;
+  max-width: 720px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
 }
 
 .heading {
-  font-family: var(--font-display);
+  font-family: var(--font-display-showcase, var(--font-display));
   font-size: var(--font-size-3xl-fluid);
-  line-height: 1.2;
-  margin: 0 0 var(--space-md);
-}
-
-.subheading {
-  font-family: var(--font-body);
-  font-size: var(--font-size-base);
+  line-height: var(--line-height-tight);
   color: var(--color-text);
   margin: 0;
-  line-height: 1.65;
+}
+
+.lede {
+  font-family: var(--font-body);
+  font-size: var(--font-size-lg-fluid, var(--font-size-lg));
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-muted);
+  max-width: 65ch;
+  margin: 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-top: var(--space-xs);
+}
+
+.primaryCta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-family: var(--font-body);
+  font-size: var(--font-size-base);
+  font-weight: var(--font-weight-semibold);
+  line-height: var(--line-height-normal);
+  text-decoration: none;
+  transition: background var(--duration-fast) var(--ease-default);
+}
+
+.primaryCta:hover {
+  background: var(--color-accent-hover);
+  color: var(--color-on-accent);
+}
+
+.primaryCta:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* A quiet aside, not an alert: soft accent field, small label, one sentence. */
+.demoNote {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  max-width: 520px;
+  margin: var(--space-sm) 0 0;
+  padding: var(--space-sm) var(--space-md);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-bg);
+}
+
+.demoNoteLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+
+.demoNoteText {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text);
 }
 
 @media (min-width: 768px) {
   .hero {
-    padding: var(--space-2xl) var(--space-md);
+    padding: var(--space-2xl) 0;
   }
 
-  .subheading {
-    font-size: var(--font-size-lg);
+  .inner {
+    gap: var(--space-lg);
   }
 }

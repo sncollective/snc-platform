@@ -56,7 +56,9 @@ test.describe("Creator profile", () => {
     } else {
       await page.goto("/studio", { waitUntil: "networkidle" });
     }
-    const inquiryCta = page.getByRole("link", { name: "Submit a Studio inquiry" });
+    // The full Studio page offers the inquiry link at both the top and the bottom of the page;
+    // either one leads to the inquiry form.
+    const inquiryCta = page.getByRole("link", { name: "Submit a Studio inquiry" }).first();
     await expect(inquiryCta).toBeVisible();
     await inquiryCta.click();
     await expect(page).toHaveURL(/\/studio\/inquire/);

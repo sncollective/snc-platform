@@ -1,65 +1,143 @@
+/* ── Studio Services ── */
+
 .section {
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
 }
 
-.heading {
-  font-family: var(--font-display);
-  font-size: var(--font-size-xl);
-  margin: 0 0 var(--space-sm);
-}
-
-.description {
-  color: var(--color-text);
-  font-size: var(--font-size-base);
-  line-height: 1.65;
-  margin: 0 0 var(--space-md);
-}
-
-.features {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 var(--space-md);
-  display: grid;
-  grid-template-columns: 1fr;
+.header {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-sm);
 }
 
-@media (min-width: 768px) {
-  .section {
-    padding: var(--space-xl);
-  }
-
-  .description,
-  .features {
-    margin-bottom: var(--space-lg);
-  }
-
-  .features {
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  }
-}
-
-.feature {
+.heading {
+  font-family: var(--font-display-showcase, var(--font-display));
+  font-size: var(--font-size-2xl-fluid, var(--font-size-2xl));
+  line-height: var(--line-height-tight);
   color: var(--color-text);
-  font-size: var(--font-size-base);
-  line-height: 1.55;
-  padding-left: var(--space-lg);
-  position: relative;
+  margin: 0;
 }
 
-.feature::before {
-  content: "— ";
+.intro {
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-muted);
+  max-width: 65ch;
+  margin: 0;
+}
+
+.cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--space-md);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  scroll-margin-top: var(--space-xl);
+}
+
+.iconWrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+  margin-bottom: var(--space-xs);
+}
+
+.cardHeading {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl-fluid, var(--font-size-xl));
+  font-weight: var(--font-weight-medium);
+  line-height: var(--line-height-tight);
+  color: var(--color-text);
+  margin: 0;
+}
+
+.summary {
+  margin: 0;
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text);
+}
+
+.highlights {
+  list-style: none;
+  margin: var(--space-xs) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.highlight {
+  position: relative;
+  padding-left: var(--space-md);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-muted);
+}
+
+/* A small accent marker instead of a typographic bullet. */
+.highlight::before {
+  content: "";
   position: absolute;
   left: 0;
-  color: var(--color-accent);
+  top: 0.62em;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--color-accent);
 }
 
-.rate {
-  font-size: var(--font-size-lg);
-  font-weight: 600;
+/* ── Pricing approach ── */
+
+.pricing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+
+.pricingLabel {
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
   color: var(--color-accent);
   margin: 0;
+}
+
+.pricingText {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text);
+  max-width: 65ch;
+}
+
+@media (min-width: 768px) {
+  .cards {
+    grid-template-columns: repeat(2, 1fr);
+    gap: var(--space-lg);
+  }
 }

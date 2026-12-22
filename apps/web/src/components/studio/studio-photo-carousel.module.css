@@ -1,0 +1,197 @@
+/* ── Studio Photo Carousel ── */
+
+.carousel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.frame {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+/* Only transform animates the slide change; duration tokens collapse under reduced motion. */
+.track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  height: 100%;
+  transition: transform var(--duration-moderate) var(--ease-out);
+}
+
+.slide {
+  min-width: 0;
+  height: 100%;
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ── Placeholder frame (no photo yet) ── */
+
+.placeholder {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  padding: var(--space-lg);
+  background: linear-gradient(180deg, var(--color-bg-elevated) 0%, var(--color-bg) 100%);
+}
+
+/* Architectural motif: a faint structural grid, a window, and a floor line, all in tokens. */
+.placeholderMotif {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(90deg, var(--color-border) 0 1px, transparent 1px 72px),
+    repeating-linear-gradient(0deg, var(--color-border) 0 1px, transparent 1px 72px);
+}
+
+.placeholderMotif::before {
+  content: "";
+  position: absolute;
+  inset: 14% 14% 36% 14%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+}
+
+.placeholderMotif::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, var(--color-bg-elevated) 0%, transparent 30%),
+    linear-gradient(0deg, var(--color-bg-elevated) 0%, transparent 45%),
+    linear-gradient(180deg, transparent 0%, transparent calc(64% - 1px), var(--color-border) calc(64% - 1px), var(--color-border) 64%, transparent 64%);
+}
+
+.placeholderIcon,
+.placeholderTitle,
+.placeholderBadge {
+  position: relative;
+  z-index: var(--z-raised);
+}
+
+.placeholderIcon {
+  color: var(--color-accent);
+}
+
+.placeholderTitle {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl-fluid, var(--font-size-xl));
+  line-height: var(--line-height-tight);
+  color: var(--color-text);
+  margin: 0;
+  text-align: center;
+}
+
+.placeholderBadge {
+  padding: var(--space-2xs) var(--space-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-wide);
+  text-transform: uppercase;
+}
+
+/* ── Caption and controls ── */
+
+.caption {
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-muted);
+  max-width: 65ch;
+}
+
+.controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-default);
+}
+
+.arrow:hover {
+  background: var(--color-hover-bg);
+}
+
+.arrow:focus-visible,
+.dot:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.dots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin-left: auto;
+}
+
+.dot {
+  width: 28px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-border);
+  cursor: pointer;
+  transition:
+    width var(--duration-fast) var(--ease-default),
+    background var(--duration-fast) var(--ease-default);
+}
+
+.dot:hover {
+  background: var(--color-text-muted);
+}
+
+.dot[aria-current="true"] {
+  width: 44px;
+  background: var(--color-accent);
+}
+
+.counter {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+  margin: 0;
+  min-width: 3.5ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}

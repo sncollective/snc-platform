@@ -1,34 +1,23 @@
+/* ── Studio Landing Page ── */
+
 .studioPage {
   max-width: var(--content-max-width);
   margin: 0 auto;
-  padding: var(--space-lg) var(--space-md);
-  animation: fadeIn 0.3s ease-out both;
-}
-
-.heroFrame {
-  position: relative;
+  padding: var(--space-lg) var(--space-md) var(--space-section-fluid);
+  animation: fadeIn var(--duration-moderate) var(--ease-out) both;
 }
 
 .sections {
   display: flex;
   flex-direction: column;
-  gap: var(--space-lg);
-  margin-top: var(--space-xl);
+  gap: var(--space-section-fluid);
+  margin-top: var(--space-section-fluid);
 }
 
-@media (min-width: 768px) {
-  .studioPage {
-    padding: var(--space-xl) var(--space-md);
-  }
-
-  .sections {
-    gap: var(--space-2xl);
-    margin-top: var(--space-2xl);
-  }
-}
+/* ── Bottom inquiry call to action ── */
 
 .inquiryCta {
-  margin-top: var(--space-2xl);
+  margin-top: var(--space-section-fluid);
   padding: var(--space-xl) var(--space-lg);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
@@ -42,7 +31,8 @@
 
 .inquiryHeading {
   font-family: var(--font-display);
-  font-size: var(--font-size-2xl);
+  font-size: var(--font-size-2xl-fluid, var(--font-size-2xl));
+  line-height: var(--line-height-tight);
   color: var(--color-text);
   margin: 0;
 }
@@ -53,22 +43,23 @@
   color: var(--color-text-muted);
   max-width: 560px;
   margin: 0;
-  line-height: 1.6;
+  line-height: var(--line-height-relaxed);
 }
 
 .inquiryLink {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
+  min-height: 48px;
   padding: var(--space-sm) var(--space-lg);
   border-radius: var(--radius-md);
   background: var(--color-accent);
   color: var(--color-on-accent);
   font-size: var(--font-size-base);
-  font-weight: 600;
+  font-weight: var(--font-weight-semibold);
   text-decoration: none;
   margin-top: var(--space-xs);
+  transition: background var(--duration-fast) var(--ease-default);
 }
 
 .inquiryLink:hover {
@@ -79,4 +70,10 @@
 .inquiryLink:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .studioPage {
+    padding: var(--space-xl) var(--space-md) var(--space-section-fluid);
+  }
 }
