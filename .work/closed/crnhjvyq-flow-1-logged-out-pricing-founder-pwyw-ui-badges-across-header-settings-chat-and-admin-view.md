@@ -2,9 +2,9 @@
 id: "crnhjvyq-flow-1-logged-out-pricing-founder-pwyw-ui-badges-across-header-settings-chat-and-admin-view"
 title: "Flow 1 logged-out pricing, Founder PWYW UI, badges across header/settings/chat, and admin view"
 created: "2026-12-21T23:13:52Z"
-updated: "2026-12-21T23:13:56Z"
+updated: "2026-12-22T02:24:57Z"
 surfaces: ["ui","docs"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "2rs0h9sz"
 kind: "story"
