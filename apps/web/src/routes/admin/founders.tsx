@@ -139,8 +139,9 @@ function AdminFoundersPage(): React.ReactElement {
       )}
 
       {/* Until the first page arrives there is no total to show: an empty summary here would read
-          as "0 Founders" to someone who does have supporters. */}
-      {!list.isLoading && (
+          as "0 Founders" to someone who does have supporters, and after a failed load it would
+          stand next to the error saying the same thing. */}
+      {!list.isLoading && list.error === null && (
         <section className={styles.summary} aria-labelledby="founder-preferences-heading">
           <h2 id="founder-preferences-heading" className={styles.summaryHeading}>
             <Sparkles size={16} aria-hidden="true" />

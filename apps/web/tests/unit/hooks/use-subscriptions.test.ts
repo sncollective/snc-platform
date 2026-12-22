@@ -107,6 +107,48 @@ describe("useSubscriptions", () => {
     expect(mockFetchMySubscriptions).toHaveBeenCalledTimes(1);
   });
 
+  it("clears the previous user's subscriptions at once when the session switches straight to another user", async () => {
+    const mine = makeMockUserSubscription({ id: "sub_mine", userId: "user_test123" });
+    const theirs = makeMockUserSubscription({ id: "sub_theirs", userId: "user_other" });
+    mockFetchMySubscriptions.mockResolvedValueOnce([mine]);
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    const { result, rerender } = renderHook(() => useSubscriptions());
+    await waitFor(() => expect(result.current).toEqual([mine]));
+
+    // The next user's request is still in flight: nothing of the previous user's is on screen.
+    let resolve: (subs: ReturnType<typeof makeMockUserSubscription>[]) => void = () => {};
+    mockFetchMySubscriptions.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult({ id: "user_other" }));
+    rerender();
+
+    expect(result.current).toEqual([]);
+
+    resolve([theirs]);
+
+    await waitFor(() => expect(result.current).toEqual([theirs]));
+  });
+
+  it("leaves the list empty when the previous user's list was cleared and the new user's fetch fails", async () => {
+    const mine = makeMockUserSubscription({ id: "sub_mine", userId: "user_test123" });
+    mockFetchMySubscriptions.mockResolvedValueOnce([mine]);
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    const { result, rerender } = renderHook(() => useSubscriptions());
+    await waitFor(() => expect(result.current).toEqual([mine]));
+
+    mockFetchMySubscriptions.mockRejectedValue(new Error("Forbidden"));
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult({ id: "user_other" }));
+    rerender();
+
+    await waitFor(() => expect(mockFetchMySubscriptions).toHaveBeenCalledTimes(2));
+    expect(result.current).toEqual([]);
+  });
+
   it("shares one request between every consumer mounted for the same user", async () => {
     const sub = makeMockUserSubscription();
     let resolve: (subs: ReturnType<typeof makeMockUserSubscription>[]) => void = () => {};

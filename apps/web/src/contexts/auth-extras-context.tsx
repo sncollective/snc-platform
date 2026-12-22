@@ -79,12 +79,13 @@ function useResolvedAuthExtras(
     if (settled?.userId === userId || inFlightRef.current.has(userId)) return;
 
     inFlightRef.current.add(userId);
-    void fetchAuthState().then((state) => {
+    void (async () => {
+      const state = await fetchAuthState();
       inFlightRef.current.delete(userId);
       // A response for someone who is no longer the signed-in user must not surface.
       if (activeUserRef.current !== userId) return;
       setSettled({ userId, extras: extrasOf(state) });
-    });
+    })();
   }, [enabled, userId, settled]);
 
   if (settled !== null && settled.userId === userId) return settled.extras;

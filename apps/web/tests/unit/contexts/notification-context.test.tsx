@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
+import { memo } from "react";
 import type { ReactNode } from "react";
 
 import { createAuthMock } from "../../helpers/auth-mock.js";
+import { createRouterMock } from "../../helpers/router-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockUseSession } = vi.hoisted(() => ({ mockUseSession: vi.fn() }));
+const { mockUseSession, mockRouter } = vi.hoisted(() => ({
+  mockUseSession: vi.fn(),
+  mockRouter: { invalidate: vi.fn() },
+}));
 
 vi.mock("../../../src/lib/auth.js", () => createAuthMock({ useSession: mockUseSession }));
+vi.mock("@tanstack/react-router", () => createRouterMock({ useRouter: () => mockRouter }));
 
 // ── Imports (after mocks) ──
 
@@ -59,11 +65,10 @@ const signedIn = (id: string) => ({
   error: null,
 });
 
-/** A consumer that records every distinct context value it is handed. */
-function Probe({ onValue }: { readonly onValue: (value: unknown) => void }) {
-  onValue(useNotificationCount());
-  return null;
-}
+/** The provider wrapping `children`, as the root route mounts it. */
+const mount = (serverUserId: string | null, children: ReactNode) => (
+  <NotificationProvider serverUserId={serverUserId}>{children}</NotificationProvider>
+);
 
 // ── Lifecycle ──
 
@@ -72,6 +77,7 @@ beforeEach(() => {
   vi.stubGlobal("WebSocket", FakeWebSocket);
   mockUseSession.mockReset();
   mockUseSession.mockReturnValue(signedOut);
+  mockRouter.invalidate.mockReset();
 });
 
 afterEach(() => {
@@ -187,28 +193,114 @@ describe("NotificationProvider", () => {
     expect(FakeWebSocket.instances[0]?.closed).toBe(true);
   });
 
-  it("hands consumers the same value object until the count changes", () => {
+  it("hands consumers one value object until the count changes, so a memoized child skips re-renders", () => {
     mockUseSession.mockReturnValue(signedIn("user_live"));
-    const seen: unknown[] = [];
+    const renders = vi.fn();
 
-    const { rerender } = render(
-      <NotificationProvider serverUserId="user_live">
-        <Probe onValue={(value) => seen.push(value)} />
-      </NotificationProvider>,
-    );
-    rerender(
-      <NotificationProvider serverUserId="user_live">
-        <Probe onValue={(value) => seen.push(value)} />
-      </NotificationProvider>,
-    );
+    // Reads the context, so only a new context value can get past memo and render it again.
+    const MemoConsumer = memo(function MemoConsumer() {
+      renders(useNotificationCount());
+      return null;
+    });
+    const children = <MemoConsumer />;
 
-    expect(seen.length).toBeGreaterThanOrEqual(2);
-    expect(seen.every((value) => value === seen[0])).toBe(true);
+    const { rerender } = render(mount("user_live", children));
+    expect(renders).toHaveBeenCalledTimes(1);
+
+    // The provider re-renders with the same children: a parent render, then an unrelated prop
+    // change. No new count, so the value is the same object and the consumer is skipped.
+    rerender(mount("user_live", children));
+    rerender(mount("user_other", children));
+    expect(renders).toHaveBeenCalledTimes(1);
+
+    // A real count arrives: a new value, so the consumer renders again with it.
+    act(() => FakeWebSocket.latest().reportCount(3));
+    expect(renders.mock.calls).toEqual([[null], [3]]);
   });
 
   it("reads as no live count outside the provider", () => {
     const { result } = renderHook(() => useNotificationCount());
 
     expect(result.current).toBeNull();
+  });
+});
+
+describe("NotificationProvider router invalidation", () => {
+  it("does not invalidate when hydration confirms the server's guest", () => {
+    mockUseSession.mockReturnValue(pending);
+    const { rerender } = render(mount(null, <div>content</div>));
+
+    mockUseSession.mockReturnValue(signedOut);
+    rerender(mount(null, <div>content</div>));
+
+    expect(mockRouter.invalidate).not.toHaveBeenCalled();
+  });
+
+  it("does not invalidate when hydration confirms the server's user", () => {
+    mockUseSession.mockReturnValue(pending);
+    const { rerender } = render(mount("user-1", <div>content</div>));
+
+    mockUseSession.mockReturnValue(signedIn("user-1"));
+    rerender(mount("user-1", <div>content</div>));
+
+    expect(mockRouter.invalidate).not.toHaveBeenCalled();
+  });
+
+  it("does not invalidate when the session refetches for the same user", () => {
+    mockUseSession.mockReturnValue(signedIn("user-1"));
+    const { rerender } = render(mount("user-1", <div>content</div>));
+
+    // Each refetch hands back a new session object for the same user, as a window-focus refetch does.
+    for (let refetch = 0; refetch < 2; refetch += 1) {
+      mockUseSession.mockReturnValue(signedIn("user-1"));
+      rerender(mount("user-1", <div>content</div>));
+    }
+
+    expect(mockRouter.invalidate).not.toHaveBeenCalled();
+  });
+
+  it("invalidates once per real user change: a sign-in, a switch and a sign-out", () => {
+    mockUseSession.mockReturnValue(signedOut);
+    const { rerender } = render(mount(null, <div>content</div>));
+    expect(mockRouter.invalidate).not.toHaveBeenCalled();
+
+    // Signed out -> signed in: the loaders ran for a guest and must run again for the user.
+    mockUseSession.mockReturnValue(signedIn("user-1"));
+    rerender(mount(null, <div>content</div>));
+    expect(mockRouter.invalidate).toHaveBeenCalledTimes(1);
+
+    // A refetch for that same user is not a change.
+    mockUseSession.mockReturnValue(signedIn("user-1"));
+    rerender(mount(null, <div>content</div>));
+    expect(mockRouter.invalidate).toHaveBeenCalledTimes(1);
+
+    // Signed in -> signed out: the guards must see the guest now.
+    mockUseSession.mockReturnValue(signedOut);
+    rerender(mount(null, <div>content</div>));
+    expect(mockRouter.invalidate).toHaveBeenCalledTimes(2);
+  });
+
+  it("invalidates when the live session contradicts the user the server rendered for", () => {
+    // The server rendered for this user, but the client session says they are signed out: the
+    // loaders ran for the wrong user, so they are re-run even though this is the first settle.
+    mockUseSession.mockReturnValue(pending);
+    const { rerender } = render(mount("user_server", <div>content</div>));
+    expect(mockRouter.invalidate).not.toHaveBeenCalled();
+
+    mockUseSession.mockReturnValue(signedOut);
+    rerender(mount("user_server", <div>content</div>));
+
+    expect(mockRouter.invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("invalidates when the live session names a different signed-in user", () => {
+    mockUseSession.mockReturnValue(signedIn("user-1"));
+    const { rerender } = render(mount("user-1", <div>content</div>));
+
+    mockUseSession.mockReturnValue(signedIn("user-2"));
+    rerender(mount("user-1", <div>content</div>));
+
+    expect(mockRouter.invalidate).toHaveBeenCalledTimes(1);
+    expect(FakeWebSocket.instances).toHaveLength(2);
   });
 });

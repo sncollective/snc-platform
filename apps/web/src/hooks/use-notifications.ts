@@ -17,6 +17,12 @@ export interface UseNotificationsResult {
   readonly markAllRead: () => Promise<void>;
 }
 
+// ── Private Helpers ──
+
+/** Whether a notification's `actionUrl` stays inside the app: a path, never a protocol-relative URL. */
+const isInAppPath = (actionUrl: string): boolean =>
+  actionUrl.startsWith("/") && !actionUrl.startsWith("//");
+
 // ── Public API ──
 
 /**
@@ -68,8 +74,9 @@ export function useNotifications(): UseNotificationsResult {
       }
     }
     // An in-app path is followed with a router navigation, which keeps the shell (and anything
-    // playing in it) mounted; only the app's own relative paths are honoured.
-    if (notification.actionUrl && notification.actionUrl.startsWith("/")) {
+    // playing in it) mounted; only the app's own relative paths are honoured. A protocol-relative
+    // URL (`//host/path`) starts with a slash but leaves the site, so it is not an in-app path.
+    if (notification.actionUrl && isInAppPath(notification.actionUrl)) {
       void navigate({ href: notification.actionUrl });
     }
   }, [navigate]);

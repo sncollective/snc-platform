@@ -233,13 +233,16 @@ describe("/admin/founders", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
-  it("shows the API error and no table when the list fails to load", async () => {
+  it("shows the API error and no table when the list fails to load, and no summary reading '0 Founders' beside it", async () => {
     mockApiGet.mockRejectedValue(new Error("Forbidden"));
 
     render(<AdminFoundersPage />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Forbidden");
     expect(screen.queryByRole("table", { name: "Founder Supporters" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: /Founders?$/ })).toBeNull();
+    expect(screen.queryByText("0 Founders")).toBeNull();
+    expect(screen.queryByLabelText("Preference breakdown")).toBeNull();
   });
 
   it("renders the server-loaded page at once, with no client fetch and no summary to wait for", async () => {

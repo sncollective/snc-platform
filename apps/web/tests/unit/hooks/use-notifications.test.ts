@@ -198,6 +198,20 @@ describe("useNotifications", () => {
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
+  it("markRead ignores a protocol-relative actionUrl, which starts with a slash but leaves the site", async () => {
+    const notif = makeNotification({ id: "notif-6", read: false, actionUrl: "//evil.example/content/some-slug" });
+    mockApiMutate.mockResolvedValueOnce(undefined);
+
+    const { result } = renderHook(() => useNotifications());
+    await act(async () => {});
+
+    await act(async () => {
+      await result.current.markRead(notif);
+    });
+
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
   it("markAllRead POSTs to read-all, marks all notifications read, resets initialCount", async () => {
     const notif1 = makeNotification({ id: "n1", read: false });
     const notif2 = makeNotification({ id: "n2", read: false });

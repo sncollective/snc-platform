@@ -4,6 +4,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type React from "react";
 import type { ReactNode } from "react";
 
+import { useRouter } from "@tanstack/react-router";
+
 import { useSession } from "../lib/auth.js";
 
 // ── Public Types ──
@@ -37,17 +39,27 @@ export interface NotificationProviderProps {
  * Opens a WebSocket to `/api/chat/ws` to receive `notification_count` events
  * independent of the chat feature, so the notification bell updates on every
  * page (not just `/live`). Does nothing while no user is signed in.
+ *
+ * Also the one place that notices the signed-in user changing after hydration. The route loaders
+ * ran for `serverUserId`, so once the live session settles on a different user (a client sign-in,
+ * sign-out or switch) the router is invalidated to re-run them and the guards against the live
+ * session. Hydration itself and a refetch for the same user never invalidate.
  */
 export function NotificationProvider({
   children,
   serverUserId,
 }: NotificationProviderProps): React.ReactElement {
   const session = useSession();
+  const router = useRouter();
   const userId = session.isPending ? serverUserId : session.data?.user.id ?? null;
   const [wsCount, setWsCount] = useState<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reconnectAttemptsRef = useRef(0);
+  // The user the loaders last ran for: the server's until the live session settles, then the last
+  // settled user. Compared by id, so a refetch that hands back a new object for the same user is
+  // not a change.
+  const prevUserIdRef = useRef<string | null>(serverUserId);
 
   useEffect(() => {
     // A previous user's count must not linger while the next socket connects.
@@ -98,6 +110,14 @@ export function NotificationProvider({
       wsRef.current = null;
     };
   }, [userId]);
+
+  useEffect(() => {
+    // While pending the socket follows the server's user; only a settled session can differ.
+    if (session.isPending) return;
+    if (userId === prevUserIdRef.current) return;
+    prevUserIdRef.current = userId;
+    void router.invalidate();
+  }, [session.isPending, userId, router]);
 
   const value = useMemo<NotificationContextValue>(() => ({ wsCount }), [wsCount]);
 

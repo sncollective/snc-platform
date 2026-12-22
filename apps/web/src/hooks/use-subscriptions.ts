@@ -23,7 +23,7 @@ interface InFlightRequest {
  */
 const inFlight = new Map<string, InFlightRequest>();
 
-function acquireMySubscriptions(userId: string): Promise<UserSubscriptionWithPlan[]> {
+async function acquireMySubscriptions(userId: string): Promise<UserSubscriptionWithPlan[]> {
   const existing = inFlight.get(userId);
   if (existing !== undefined) {
     existing.subscribers += 1;
@@ -31,19 +31,14 @@ function acquireMySubscriptions(userId: string): Promise<UserSubscriptionWithPla
   }
 
   const controller = new AbortController();
-  const promise = fetchMySubscriptions(controller.signal);
-  const request: InFlightRequest = { promise, controller, subscribers: 1 };
+  const request: InFlightRequest = { promise: fetchMySubscriptions(controller.signal), controller, subscribers: 1 };
   inFlight.set(userId, request);
   // Forget the entry on settle so a later mount starts a fresh request rather than reusing a result.
-  void promise.then(
-    () => {
-      if (inFlight.get(userId) === request) inFlight.delete(userId);
-    },
-    () => {
-      if (inFlight.get(userId) === request) inFlight.delete(userId);
-    },
-  );
-  return promise;
+  try {
+    return await request.promise;
+  } finally {
+    if (inFlight.get(userId) === request) inFlight.delete(userId);
+  }
 }
 
 function releaseMySubscriptions(userId: string): void {
@@ -64,7 +59,9 @@ function releaseMySubscriptions(userId: string): void {
  *
  * The request is keyed by user id and shared: every consumer mounted for the same user at the same
  * time (a page and the sections inside it) join one `GET /api/subscriptions/mine`, and a session
- * refetch that hands back a new object for the same user does not refetch.
+ * refetch that hands back a new object for the same user does not refetch. A switch straight from
+ * one user to another clears the list at once, so the previous user's subscriptions never show
+ * while the next request is in flight (or if it fails).
  */
 export function useSubscriptions(): readonly UserSubscriptionWithPlan[] {
   const session = useSession();
@@ -76,15 +73,17 @@ export function useSubscriptions(): readonly UserSubscriptionWithPlan[] {
       setSubscriptions([]);
       return;
     }
+    // A different signed-in user from the one whose list is on screen: nothing of theirs lingers.
+    setSubscriptions([]);
     let cancelled = false;
-    void acquireMySubscriptions(userId).then(
-      (result) => {
+    void (async () => {
+      try {
+        const result = await acquireMySubscriptions(userId);
         if (!cancelled) setSubscriptions(result);
-      },
-      () => {
+      } catch {
         // Aborted on release, or the fetch failed — subscription status is supplementary
-      },
-    );
+      }
+    })();
     return () => {
       cancelled = true;
       releaseMySubscriptions(userId);
