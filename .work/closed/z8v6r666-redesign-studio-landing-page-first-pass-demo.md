@@ -2,9 +2,9 @@
 id: "z8v6r666-redesign-studio-landing-page-first-pass-demo"
 title: "Redesign Studio landing page first-pass demo"
 created: "2026-12-22T18:24:44Z"
-updated: "2026-12-22T18:25:44Z"
+updated: "2026-12-22T18:56:09Z"
 surfaces: ["ui"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["studio"]
