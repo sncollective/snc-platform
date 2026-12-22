@@ -4,10 +4,11 @@ import type React from "react";
 import { Sparkles } from "lucide-react";
 import { clsx } from "clsx/lite";
 
-import type { AdminFounderItem, FounderPreferenceRead } from "@snc/shared";
+import type { AdminFounderItem, AdminFoundersResponse, FounderPreferenceRead } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
 import { Button } from "../../components/ui/button.js";
+import { fetchApiServer } from "../../lib/api-server.js";
 import { EmptyState } from "../../components/ui/empty-state.js";
 import { ResponsiveTable } from "../../components/ui/responsive-table.js";
 import type { ResponsiveTableColumn } from "../../components/ui/responsive-table.js";
@@ -75,9 +76,26 @@ const buildColumns = (labelByKey: LabelByKey): readonly ResponsiveTableColumn<Ad
   },
 ];
 
+// ── Types ──
+
+export interface AdminFoundersLoaderData {
+  /** The first page, loaded on the server so the summary never reads "0 Founders" while fetching; `null` when it failed. */
+  readonly initialData: AdminFoundersResponse | null;
+}
+
 // ── Route ──
 
 export const Route = createFileRoute("/admin/founders")({
+  // The aggregates (total, breakdown, write-ins) come with the first page, so loading it here lets
+  // the whole summary render with the page instead of flashing an empty one after hydration.
+  loader: async (): Promise<AdminFoundersLoaderData> => {
+    try {
+      const initialData = (await fetchApiServer({ data: "/api/admin/founders?limit=50" })) as AdminFoundersResponse;
+      return { initialData };
+    } catch {
+      return { initialData: null };
+    }
+  },
   head: () => ({
     meta: [
       { title: "Founders — Admin — S/NC" },
@@ -98,7 +116,8 @@ export const Route = createFileRoute("/admin/founders")({
  * the role guard.
  */
 function AdminFoundersPage(): React.ReactElement {
-  const list = useAdminFounders();
+  const { initialData } = Route.useLoaderData();
+  const list = useAdminFounders(initialData);
   const labelByKey: LabelByKey = Object.fromEntries(
     list.preferenceCounts.map((entry) => [entry.key, entry.label]),
   );
@@ -119,33 +138,37 @@ function AdminFoundersPage(): React.ReactElement {
         </p>
       )}
 
-      <section className={styles.summary} aria-labelledby="founder-preferences-heading">
-        <h2 id="founder-preferences-heading" className={styles.summaryHeading}>
-          <Sparkles size={16} aria-hidden="true" />
-          {list.totalFounders} Founder{list.totalFounders === 1 ? "" : "s"}
-        </h2>
-        <dl className={styles.preferenceBreakdown} aria-label="Preference breakdown">
-          {list.preferenceCounts.map((entry) => (
-            <div key={entry.key} className={styles.preferenceCount}>
-              <dt className={styles.preferenceLabel}>{entry.label}</dt>
-              <dd className={styles.preferenceValue}>{entry.count}</dd>
+      {/* Until the first page arrives there is no total to show: an empty summary here would read
+          as "0 Founders" to someone who does have supporters. */}
+      {!list.isLoading && (
+        <section className={styles.summary} aria-labelledby="founder-preferences-heading">
+          <h2 id="founder-preferences-heading" className={styles.summaryHeading}>
+            <Sparkles size={16} aria-hidden="true" />
+            {list.totalFounders} Founder{list.totalFounders === 1 ? "" : "s"}
+          </h2>
+          <dl className={styles.preferenceBreakdown} aria-label="Preference breakdown">
+            {list.preferenceCounts.map((entry) => (
+              <div key={entry.key} className={styles.preferenceCount}>
+                <dt className={styles.preferenceLabel}>{entry.label}</dt>
+                <dd className={styles.preferenceValue}>{entry.count}</dd>
+              </div>
+            ))}
+          </dl>
+          {list.otherWriteIns.length > 0 && (
+            <div className={styles.writeIns}>
+              <h3 className={styles.subHeading}>Recent &ldquo;Other&rdquo; write-ins</h3>
+              <ul className={styles.writeInList}>
+                {list.otherWriteIns.map((writeIn, index) => (
+                  <li key={`${writeIn.userId ?? "anonymous"}-${writeIn.updatedAt}-${index}`} className={styles.writeIn}>
+                    <span className={styles.writeInAuthor}>{writeIn.name ?? "Unknown supporter"}</span>
+                    <span>&ldquo;{writeIn.otherText}&rdquo;</span>
+                  </li>
+                ))}
+              </ul>
             </div>
-          ))}
-        </dl>
-        {list.otherWriteIns.length > 0 && (
-          <div className={styles.writeIns}>
-            <h3 className={styles.subHeading}>Recent &ldquo;Other&rdquo; write-ins</h3>
-            <ul className={styles.writeInList}>
-              {list.otherWriteIns.map((writeIn, index) => (
-                <li key={`${writeIn.userId ?? "anonymous"}-${writeIn.updatedAt}-${index}`} className={styles.writeIn}>
-                  <span className={styles.writeInAuthor}>{writeIn.name ?? "Unknown supporter"}</span>
-                  <span>&ldquo;{writeIn.otherText}&rdquo;</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       {list.isLoading ? (
         <p className={styles.status} role="status">Loading…</p>

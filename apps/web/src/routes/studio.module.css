@@ -4,7 +4,6 @@
   max-width: var(--content-max-width);
   margin: 0 auto;
   padding: var(--space-lg) var(--space-md) var(--space-section-fluid);
-  animation: fadeIn var(--duration-moderate) var(--ease-out) both;
 }
 
 .sections {

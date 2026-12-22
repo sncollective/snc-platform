@@ -1,23 +1,27 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
-import { fetchAuthStateServer } from "../../lib/api-server.js";
 import { buildLoginRedirect } from "../../lib/return-to.js";
+import { resolveRouteAuthState } from "../../lib/route-auth.js";
 import { ChangePasswordForm } from "../../components/auth/change-password-form.js";
 import { SetPasswordBanner } from "../../components/auth/set-password-banner.js";
 import { AppearanceSettings } from "../../components/settings/appearance-settings.js";
 import { ProfileSettingsForm } from "../../components/settings/profile-settings-form.js";
 import { FounderSummary } from "../../components/subscription/founder-supporter-card.js";
-import { useAuthExtras, useSession } from "../../lib/auth.js";
+import { useSession } from "../../lib/auth.js";
+import { useAuthExtras } from "../../contexts/auth-extras-context.js";
 import settingsStyles from "../../styles/settings-page.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
 
 export const Route = createFileRoute("/settings/")({
-  beforeLoad: async ({ location }) => {
-    const { user } = await fetchAuthStateServer();
-    if (!user) {
+  beforeLoad: async ({ context, location }) => {
+    const authState = await resolveRouteAuthState(context);
+    if (!authState.user) {
       throw redirect(buildLoginRedirect(location.pathname));
     }
+    // Handed to the component: the profile form and the password banner render from it on the
+    // server instead of waiting for the client session.
+    return { authState };
   },
   errorComponent: RouteErrorBoundary,
   head: () => ({ meta: [{ title: "Settings — S/NC" }] }),
@@ -26,9 +30,12 @@ export const Route = createFileRoute("/settings/")({
 
 function SettingsPage() {
   const session = useSession();
+  const { authState } = Route.useRouteContext();
   const { isFounder, founderSince } = useAuthExtras();
-  const userEmail = session.data?.user?.email;
-  const userName = session.data?.user?.name;
+  // The server-rendered user stands in until the live session resolves, so nothing here starts blank.
+  const user = session.isPending ? authState.user : session.data?.user ?? null;
+  const userEmail = user?.email;
+  const userName = user?.name;
 
   return (
     <div className={settingsStyles.page}>
@@ -37,7 +44,7 @@ function SettingsPage() {
       <ProfileSettingsForm
         email={userEmail ?? ""}
         initialName={userName ?? ""}
-        isPending={session.isPending === true}
+        isPending={session.isPending === true && user === null}
       />
       {isFounder && <FounderSummary founderSince={founderSince} />}
       <AppearanceSettings />

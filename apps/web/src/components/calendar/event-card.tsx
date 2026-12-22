@@ -1,9 +1,11 @@
 import type React from "react";
 import { DEFAULT_EVENT_TYPE_LABELS } from "@snc/shared";
 import type { CalendarEvent } from "@snc/shared";
+import { formatInTimeZone } from "date-fns-tz";
 
 import { clsx } from "clsx/lite";
 
+import { useTimeZone } from "../../hooks/use-time-zone.js";
 import styles from "./event-card.module.css";
 
 // ── Private Helpers ──
@@ -24,22 +26,24 @@ export interface EventCardProps {
 
 // ── Public API ──
 
-/** Render a single calendar event with time, type badge, title, optional location/description, and edit/delete/complete actions. Tasks display a completion checkbox. */
+/**
+ * Render a single calendar event with time, type badge, title, optional location/description, and
+ * edit/delete/complete actions. Tasks display a completion checkbox. The start time is shown in
+ * the timezone `useTimeZone` resolves, so server and hydrated markup agree.
+ */
 export function EventCard({
   event,
   onEdit,
   onDelete,
   onToggleComplete,
 }: EventCardProps): React.ReactElement {
+  const timeZone = useTimeZone();
   const isTask = event.eventType === "task";
   const isCompleted = event.completedAt !== null;
 
   const timeDisplay = event.allDay
     ? "All day"
-    : new Date(event.startAt).toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-      });
+    : formatInTimeZone(event.startAt, timeZone, "h:mm a");
 
   return (
     <div className={clsx(styles.card, isCompleted && styles.taskCompleted)}>

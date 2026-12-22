@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { createRouterMock } from "../../helpers/router-mock.js";
+
+vi.mock("@tanstack/react-router", () => createRouterMock());
+
 // ── Hoisted Mocks ──
 
 const { mockApiGet, mockSendVerificationOtp } = vi.hoisted(() => ({
@@ -135,8 +139,10 @@ describe("SetPasswordBanner", () => {
       expect(screen.getByText(/Check your email/)).toBeInTheDocument();
     });
 
+    // An in-app router link: following it keeps the signed-in shell mounted instead of reloading.
     const link = screen.getByRole("link", { name: "forgot password page" });
     expect(link).toHaveAttribute("href", "/forgot-password");
+    expect(link).not.toHaveAttribute("target");
   });
 
   it("shows error message on API failure", async () => {

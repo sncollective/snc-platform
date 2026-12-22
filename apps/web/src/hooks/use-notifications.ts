@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import { useNavigate } from "@tanstack/react-router";
 
 import type { InboxNotification, InboxNotificationsResponse, UnreadCountResponse } from "@snc/shared";
 
@@ -11,6 +12,7 @@ export interface UseNotificationsResult {
   readonly isLoading: boolean;
   readonly initialCount: number;
   readonly fetchNotifications: () => Promise<void>;
+  /** Marks the notification read, then follows an in-app `actionUrl` through the router. */
   readonly markRead: (notification: InboxNotification) => Promise<void>;
   readonly markAllRead: () => Promise<void>;
 }
@@ -24,6 +26,7 @@ export interface UseNotificationsResult {
  * Exposes fetch/mark-read/mark-all-read actions — caller owns open/close UI.
  */
 export function useNotifications(): UseNotificationsResult {
+  const navigate = useNavigate();
   const [notifications, setNotifications] = useState<InboxNotification[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [initialCount, setInitialCount] = useState(0);
@@ -64,10 +67,12 @@ export function useNotifications(): UseNotificationsResult {
         // Non-critical
       }
     }
+    // An in-app path is followed with a router navigation, which keeps the shell (and anything
+    // playing in it) mounted; only the app's own relative paths are honoured.
     if (notification.actionUrl && notification.actionUrl.startsWith("/")) {
-      window.location.href = notification.actionUrl;
+      void navigate({ href: notification.actionUrl });
     }
-  }, []);
+  }, [navigate]);
 
   const markAllRead = useCallback(async () => {
     try {

@@ -1,36 +1,28 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
-import { useNavigate } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 
 import { useSession } from "../lib/auth.js";
-import { parseReturnToTarget } from "../lib/return-to.js";
 
 // ── Public API ──
 
 /**
- * Returns true if the page should render (user is not authenticated).
- * Returns false (and triggers redirect) if user is already authenticated.
+ * Keeps a guest page mounted and re-runs its route guards once a live session appears.
  *
- * `returnTo` is the validated path an authenticated visitor is sent to. It defaults to `/feed`
- * and is parsed with `parseReturnToTarget`, so a value carrying a query string keeps it.
- *
- * Once confirmed as guest, stays true even during session refetch flickers
- * (e.g. window focus) to prevent unmounting page content.
+ * The route's `beforeLoad` sends an already-signed-in visitor on, on the server and on every
+ * navigation. This covers the remaining case, a session that appears while the page is open (a
+ * sign-in in another tab): `router.invalidate()` re-runs the guards, which now see the session and
+ * redirect. Keyed on the user id, so a session refetch that hands back a new object for the same
+ * user does not re-run them. Nothing is ever hidden, so the server HTML paints at once and a
+ * background session refetch cannot unmount a half-filled form.
  */
-export function useGuestRedirect(returnTo?: string | undefined): boolean {
+export function useGuestRedirect(): void {
   const session = useSession();
-  const navigate = useNavigate();
-  const confirmedGuest = useRef(false);
+  const router = useRouter();
+  const userId = session.data?.user.id ?? null;
 
   useEffect(() => {
-    if (session.data) {
-      void navigate(parseReturnToTarget(returnTo));
-    }
-  }, [session.data, navigate, returnTo]);
-
-  if (!session.isPending && !session.data) {
-    confirmedGuest.current = true;
-  }
-
-  return confirmedGuest.current;
+    if (userId === null) return;
+    void router.invalidate();
+  }, [userId, router]);
 }

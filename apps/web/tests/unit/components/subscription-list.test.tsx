@@ -87,6 +87,33 @@ describe("SubscriptionList", () => {
     ).toBeDisabled();
   });
 
+  it("disables only the subscription whose cancellation is in flight, with pending text", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(
+      <SubscriptionList
+        subscriptions={[
+          makeMockUserSubscription({ id: "sub-canceling", plan: { ...makeMockUserSubscription().plan, name: "Platform" } }),
+          makeMockUserSubscription({ id: "sub-other", plan: { ...makeMockUserSubscription().plan, name: "Creator" } }),
+        ]}
+        onCancel={onCancel}
+        cancelingId="sub-canceling"
+      />,
+    );
+
+    const pending = screen.getByRole("button", { name: "Canceling…" });
+    expect(pending).toBeDisabled();
+    expect(pending).toHaveAttribute("aria-busy", "true");
+    await user.click(pending);
+    expect(onCancel).not.toHaveBeenCalled();
+
+    const other = screen.getByRole("button", { name: "Cancel Subscription" });
+    expect(other).toBeEnabled();
+    await user.click(other);
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledWith("sub-other");
+  });
+
   it("renders multiple subscriptions", () => {
     const subs = [
       makeMockUserSubscription({ id: "sub-1" }),

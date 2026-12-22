@@ -2,13 +2,13 @@ import { useState } from "react";
 import type React from "react";
 import type { FormEvent } from "react";
 
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link, useRouter } from "@tanstack/react-router";
 import { z, email as zodEmail, minLength, safeParse } from "zod/mini";
 
 import { authClient } from "../../lib/auth-client.js";
 import { extractFieldErrors } from "../../lib/form-utils.js";
-import { getValidReturnTo, parseReturnToTarget } from "../../lib/return-to.js";
-import { navigateExternal } from "../../lib/url.js";
+import { getValidReturnTo } from "../../lib/return-to.js";
+import { getOidcAuthorizeUrl, navigateExternal } from "../../lib/url.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./auth-form.module.css";
 import { FormField } from "./form-field.js";
@@ -29,17 +29,19 @@ type FieldErrors = Partial<Record<"email" | "password", string>>;
 // ── Public Types ──
 
 export interface LoginFormProps {
-  readonly oidcAuthorizeUrl?: string | null;
   readonly returnTo?: string | undefined;
 }
 
 // ── Public API ──
 
-export function LoginForm({
-  oidcAuthorizeUrl,
-  returnTo,
-}: LoginFormProps): React.ReactElement {
-  const navigate = useNavigate();
+/**
+ * Email sign-in. On success the route's guard takes over: `router.invalidate()` re-runs it against
+ * the fresh session, which sends the signed-in visitor to `returnTo` and refreshes the shell's
+ * server-rendered auth state on the way. In an OIDC flow the browser is sent to the authorize
+ * endpoint instead, read from the URL at submit time rather than during render.
+ */
+export function LoginForm({ returnTo }: LoginFormProps): React.ReactElement {
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showMastodonDialog, setShowMastodonDialog] = useState(false);
@@ -81,19 +83,15 @@ export function LoginForm({
         return;
       }
 
-      if (oidcAuthorizeUrl) {
-        navigateExternal(oidcAuthorizeUrl);
-      } else {
-        void navigate(parseReturnToTarget(returnTo));
-      }
+      const authorizeUrl = getOidcAuthorizeUrl();
+      if (authorizeUrl !== null) navigateExternal(authorizeUrl);
+      else void router.invalidate();
     } catch {
       // In OIDC flow, the after-hook 302 redirect causes a fetch error,
       // but the session was created successfully. Redirect to authorize.
-      if (oidcAuthorizeUrl) {
-        navigateExternal(oidcAuthorizeUrl);
-      } else {
-        setServerError("Invalid email or password");
-      }
+      const authorizeUrl = getOidcAuthorizeUrl();
+      if (authorizeUrl !== null) navigateExternal(authorizeUrl);
+      else setServerError("Invalid email or password");
     } finally {
       setIsSubmitting(false);
     }

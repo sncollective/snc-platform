@@ -32,9 +32,9 @@ const OVERFLOW_PATHS = ["/studio", "/merch", "/about", "/emissions", "/privacy"]
 
 /** Fixed bottom tab bar for mobile navigation. Hidden on desktop (≥768px). */
 export function BottomTabBar(): React.ReactElement {
-  const routerState = useRouterState();
-  const currentPath = routerState.location.pathname;
-  const unreadCount = useNotificationCount();
+  // Only the pathname is read, so a search or hash change alone does not re-render the bar.
+  const currentPath = useRouterState({ select: (state) => state.location.pathname });
+  const unreadCount = useNotificationCount() ?? 0;
   const [overflowOpen, setOverflowOpen] = useState(false);
 
   const isOverflowActive = OVERFLOW_PATHS.some(

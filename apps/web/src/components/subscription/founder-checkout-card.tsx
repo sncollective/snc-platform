@@ -39,6 +39,11 @@ export interface FounderCheckoutCardProps {
   readonly config: FounderConfigResponse;
   readonly isAuthenticated: boolean;
   /**
+   * The signed-in visitor is a Founder Supporter, which is whose stored preference can be
+   * prefilled. Anyone else never asks for `/api/me/founder`.
+   */
+  readonly isFounder: boolean;
+  /**
    * The user holds an active or pending platform subscription. The API refuses a monthly
    * Founder checkout with `409 ALREADY_SUBSCRIBED`, so Monthly is switched off up front.
    */
@@ -135,6 +140,7 @@ const selectionForAmount = (
 export function FounderCheckoutCard({
   config,
   isAuthenticated,
+  isFounder,
   monthlyBlocked,
 }: FounderCheckoutCardProps): React.ReactElement {
   const navigate = useNavigate();
@@ -175,7 +181,7 @@ export function FounderCheckoutCard({
       return;
     }
 
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || !isFounder) return;
 
     const controller = new AbortController();
     void (async () => {
@@ -189,7 +195,7 @@ export function FounderCheckoutCard({
       }
     })();
     return () => controller.abort();
-  }, [config, isAuthenticated]);
+  }, [config, isAuthenticated, isFounder]);
 
   // A blocking platform subscription takes Monthly off the table, and the visitor keeps their
   // amount: on the one-time preset when it has one, otherwise on Custom with the same dollars.

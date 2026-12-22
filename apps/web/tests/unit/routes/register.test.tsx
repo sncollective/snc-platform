@@ -8,13 +8,22 @@ import { extractRoute, extractRouteComponent } from "../../helpers/route-test-ut
 
 // ── Hoisted Mocks ──
 
-const { mockUseSearch, mockUseGuestRedirect, mockRegisterFormProps } = vi.hoisted(() => ({
-  mockUseSearch: vi.fn(),
-  mockUseGuestRedirect: vi.fn(),
-  mockRegisterFormProps: vi.fn(),
-}));
+const { mockUseSearch, mockUseGuestRedirect, mockRegisterFormProps, mockRedirect, mockFetchAuthStateServer } =
+  vi.hoisted(() => ({
+    mockUseSearch: vi.fn(),
+    mockUseGuestRedirect: vi.fn(),
+    mockRegisterFormProps: vi.fn(),
+    mockRedirect: vi.fn(),
+    mockFetchAuthStateServer: vi.fn(),
+  }));
 
-vi.mock("@tanstack/react-router", () => createRouterMock({ useSearch: mockUseSearch }));
+vi.mock("@tanstack/react-router", () =>
+  createRouterMock({ useSearch: mockUseSearch, redirect: mockRedirect }),
+);
+
+vi.mock("../../../src/lib/api-server.js", () => ({
+  fetchAuthStateServer: mockFetchAuthStateServer,
+}));
 
 vi.mock("../../../src/hooks/use-guest-redirect.js", () => ({
   useGuestRedirect: mockUseGuestRedirect,
@@ -34,8 +43,8 @@ const { route } = extractRoute(() => import("../../../src/routes/register.js"));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mockRedirect.mockImplementation((options: unknown) => ({ isRedirect: true, options }));
   mockUseSearch.mockReturnValue({});
-  mockUseGuestRedirect.mockReturnValue(true);
 });
 
 describe("RegisterPage", () => {
@@ -50,12 +59,11 @@ describe("RegisterPage", () => {
     expect(safeParse(schema, { returnTo: 42 })).toMatchObject({ success: false });
   });
 
-  it("passes returnTo to useGuestRedirect so an authenticated visitor lands there", () => {
-    mockUseSearch.mockReturnValue({ returnTo: "/pricing" });
-
+  it("re-runs the route guards when a session appears on the page, and never hides the form itself", () => {
     render(<RegisterPage />);
 
-    expect(mockUseGuestRedirect).toHaveBeenCalledWith("/pricing");
+    expect(mockUseGuestRedirect).toHaveBeenCalledWith();
+    expect(screen.getByRole("heading", { level: 1, name: "Create your S/NC account" })).toBeInTheDocument();
   });
 
   it("passes returnTo to the form for the email signup and the OAuth callbackURL", () => {
@@ -83,11 +91,36 @@ describe("RegisterPage", () => {
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
   });
 
-  it("renders nothing while the guest redirect has not confirmed the visitor is signed out", () => {
-    mockUseGuestRedirect.mockReturnValue(false);
+  it("sends a signed-in visitor on to returnTo on the server, before any form renders", async () => {
+    let thrown: unknown;
+    try {
+      thrown = await (
+        route.beforeLoad as unknown as (ctx: unknown) => Promise<unknown>
+      )({
+        context: { authState: { user: { id: "u1" }, roles: [], isPatron: false, isFounder: false, founderSince: null } },
+        location: { pathname: "/register", searchStr: "?returnTo=%2Fpricing" },
+        search: { returnTo: "/pricing" },
+      });
+    } catch (error) {
+      thrown = error;
+    }
 
-    const { container } = render(<RegisterPage />);
+    expect(thrown).toMatchObject({ isRedirect: true });
+    expect(mockRedirect).toHaveBeenCalledWith({ to: "/pricing" });
+    expect(mockFetchAuthStateServer).not.toHaveBeenCalled();
+  });
 
-    expect(container).toBeEmptyDOMElement();
+  it("lets a guest through to the form", async () => {
+    let thrown: unknown;
+    try {
+      thrown = await (
+        route.beforeLoad as unknown as (ctx: unknown) => Promise<unknown>
+      )({ context: { authState: { user: null } }, location: { pathname: "/register", searchStr: "" }, search: {} });
+    } catch (error) {
+      thrown = error;
+    }
+
+    expect(thrown).toBeUndefined();
+    expect(mockRedirect).not.toHaveBeenCalled();
   });
 });

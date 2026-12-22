@@ -18,10 +18,17 @@ export interface AuthMenuItem {
 
 /**
  * Returns the ordered list of authenticated user-action menu items for the given roles.
- * Covers: Admin, Co-op, Files, Settings, Notifications, Subscriptions.
+ * Covers: Admin, Co-op, Files, Studio Inquiries, Settings, Notifications, Subscriptions.
  * Used in both the desktop UserMenu dropdown and the mobile AuthenticatedNav section.
+ *
+ * Subscriptions is offered while the feature flag is on, and to a Founder Supporter regardless:
+ * their preference editor and history stay reachable on `/settings/subscriptions` even when
+ * recurring subscriptions are closed.
  */
-export function getAuthMenuItems(effectiveRoles: readonly Role[]): readonly AuthMenuItem[] {
+export function getAuthMenuItems(
+  effectiveRoles: readonly Role[],
+  isFounder: boolean = false,
+): readonly AuthMenuItem[] {
   const items: AuthMenuItem[] = [];
 
   if (hasRole(effectiveRoles, "admin")) {
@@ -40,7 +47,7 @@ export function getAuthMenuItems(effectiveRoles: readonly Role[]): readonly Auth
   items.push({ key: "settings", to: "/settings", label: "Settings", icon: Settings });
   items.push({ key: "notifications", to: "/settings/notifications", label: "Notifications", icon: Bell });
 
-  if (isFeatureEnabled("subscription")) {
+  if (isFeatureEnabled("subscription") || isFounder) {
     items.push({ key: "subscriptions", to: "/settings/subscriptions", label: "Subscriptions", icon: CreditCard });
   }
 

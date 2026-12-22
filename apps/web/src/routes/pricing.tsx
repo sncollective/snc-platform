@@ -6,6 +6,7 @@ import type { FounderConfigResponse, SubscriptionPlan, SubscriptionStatus } from
 import { FounderConfigResponseSchema } from "@snc/shared";
 
 import { ComingSoon } from "../components/coming-soon/coming-soon.js";
+import { useAuthExtras } from "../contexts/auth-extras-context.js";
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { MailingListSignupForm } from "../components/landing/mailing-list-signup-form.js";
 import {
@@ -135,8 +136,10 @@ function PricingFlagOffView(): React.ReactElement {
 function PricingActiveView(): React.ReactElement {
   const { plans, founderConfig } = Route.useLoaderData();
   const navigate = useNavigate();
+  // Both hooks read subscriptions; the shared request behind the hook keeps that to one fetch.
   const { isAuthenticated, isSubscribed: isSubscribedToPlatform } = usePlatformAuth();
   const subscriptions = useSubscriptions();
+  const { isFounder } = useAuthExtras();
   const [error, setError] = useState<string | null>(null);
 
   const { checkoutLoading, handleCheckout } = useCheckout({
@@ -168,6 +171,7 @@ function PricingActiveView(): React.ReactElement {
           <FounderCheckoutCard
             config={founderConfig}
             isAuthenticated={isAuthenticated}
+            isFounder={isFounder}
             monthlyBlocked={monthlyBlocked}
           />
         </>

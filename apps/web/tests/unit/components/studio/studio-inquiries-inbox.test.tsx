@@ -56,6 +56,45 @@ beforeEach(() => {
 });
 
 describe("StudioInquiriesInbox", () => {
+  it("renders every date in a fixed timezone and locale, so server and browser markup match", () => {
+    const read = (): { list: string | null; submitted: string | null; notified: string | null } => {
+      const { container, unmount } = renderInbox();
+      const text = container.textContent ?? "";
+      const submitted = /Submitted(\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2} [AP]M)/.exec(text)?.[1] ?? null;
+      const notified = /Studio notified (.+?)\./.exec(text)?.[1] ?? null;
+      const list = container.querySelector("li button > span:last-child")?.textContent ?? null;
+      unmount();
+      return { list, submitted, notified };
+    };
+
+    const originalTz = process.env.TZ;
+    try {
+      process.env.TZ = "UTC";
+      const utc = read();
+      process.env.TZ = "America/Denver";
+      const denver = read();
+      process.env.TZ = "Australia/Brisbane";
+      const brisbane = read();
+
+      expect(utc).toEqual(denver);
+      expect(utc).toEqual(brisbane);
+      // Midnight UTC on the 17th is the evening of the 16th in Colorado: shown as the studio's wall clock.
+      expect(utc.submitted).toBe("Dec 16, 2026, 5:00 PM");
+      expect(utc.list).toBe("Dec 17, 2026");
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
+
+  it("shows when the studio notification was marked sent, in the studio's wall-clock time", () => {
+    renderInbox({
+      initialSelected: { ...inquiry, notifiedAt: "2026-12-17T15:30:00.000Z" },
+    });
+
+    expect(screen.getByText(/Studio notified Dec 17, 2026, 8:30 AM\./)).toBeInTheDocument();
+  });
+
   it("filters by triage status", async () => {
     const onFilter = vi.fn();
     const user = userEvent.setup();

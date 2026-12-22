@@ -18,6 +18,15 @@ const MAILING_LIST_BULLET =
   "Mailing list: Your name, email address, and a timestamped record of your consent and unsubscribe history when you sign up for S/NC updates.";
 
 describe("PrivacyPage", () => {
+  it("is an article inside the root layout's <main>, never a second main landmark", () => {
+    const { container } = render(<PrivacyPage />);
+
+    expect(container.querySelector("main")).toBeNull();
+    const article = container.querySelector("article");
+    expect(article).not.toBeNull();
+    expect(screen.getByRole("heading", { level: 1 })).toBe(article?.querySelector("h1") ?? null);
+  });
+
   it("discloses the mailing-list sign-up data under What we collect", () => {
     render(<PrivacyPage />);
 

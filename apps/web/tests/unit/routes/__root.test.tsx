@@ -7,16 +7,20 @@ import { renderToString } from "react-dom/server";
 import { hydrateRoot } from "react-dom/client";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 
+import { createAuthMock } from "../../helpers/auth-mock.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { logClientError } from "../../../src/lib/client-logger.js";
 import type { GlobalPlayerState } from "../../../src/contexts/global-player-context.js";
 
 // ── Hoisted Mocks ──
 
+const { mockUseRouteContext } = vi.hoisted(() => ({ mockUseRouteContext: vi.fn() }));
+
 vi.mock("@tanstack/react-router", () =>
   createRouterMock({
     rootRoute: true,
     outlet: true,
+    useRouteContext: mockUseRouteContext,
     extras: {
       HeadContent: () => null,
       Scripts: () => null,
@@ -102,6 +106,33 @@ vi.mock("../../../src/lib/api-server.js", () => ({
   fetchAuthStateServer: vi.fn().mockResolvedValue({ user: null, roles: [] }),
 }));
 
+const { mockUseSession, mockAuthProviderProps, mockNotificationProps } = vi.hoisted(() => ({
+  mockUseSession: vi.fn(),
+  mockAuthProviderProps: vi.fn(),
+  mockNotificationProps: vi.fn(),
+}));
+
+// The shell's providers read the live session; the tests drive it as a signed-out visitor.
+vi.mock("../../../src/lib/auth.js", () =>
+  createAuthMock({ useSession: mockUseSession }),
+);
+
+vi.mock("../../../src/contexts/auth-extras-context.js", () => ({
+  AuthExtrasProvider: (props: { children?: React.ReactNode; serverAuth?: unknown }) => {
+    mockAuthProviderProps(props);
+    return props.children;
+  },
+  useAuthExtras: () => ({ roles: [], isPatron: false, isFounder: false, founderSince: null }),
+}));
+
+vi.mock("../../../src/contexts/notification-context.js", () => ({
+  NotificationProvider: (props: { children?: React.ReactNode; serverUserId: string | null }) => {
+    mockNotificationProps(props);
+    return props.children;
+  },
+  useNotificationCount: () => null,
+}));
+
 vi.mock("../../../src/lib/client-logger.js", () => ({
   logClientError: vi.fn(),
 }));
@@ -144,7 +175,13 @@ beforeAll(async () => {
 
 // ── Tests ──
 
+const SERVER_AUTH = { user: { id: "user_1", name: "Server User" }, roles: [], isPatron: false, isFounder: false, founderSince: null };
+
 beforeEach(() => {
+  mockUseSession.mockReturnValue({ data: null, isPending: true, error: null });
+  mockUseRouteContext.mockReturnValue({ authState: SERVER_AUTH });
+  mockAuthProviderProps.mockReset();
+  mockNotificationProps.mockReset();
   mockUseGlobalPlayer.mockReset();
   mockUseGlobalPlayer.mockReturnValue({
     state: playerState(),
@@ -165,6 +202,15 @@ beforeEach(() => {
 });
 
 describe("RootLayout", () => {
+  it("seeds the shell's auth providers with the auth state the root route resolved", () => {
+    render(<RootLayout />);
+
+    // The root resolves `GET /api/me` in beforeLoad and reads it back as route context.
+    expect(mockUseRouteContext).toHaveBeenCalled();
+    expect(mockAuthProviderProps).toHaveBeenCalledWith(expect.objectContaining({ serverAuth: SERVER_AUTH }));
+    expect(mockNotificationProps).toHaveBeenCalledWith(expect.objectContaining({ serverUserId: "user_1" }));
+  });
+
   describe("skip-to-content link", () => {
     it("renders a skip-to-content link in the DOM", () => {
       render(<RootLayout />);

@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { makeMockFounderMe } from "../../helpers/founder-fixtures.js";
 import { makeMockUserSubscription } from "../../helpers/subscription-fixtures.js";
+import { createAuthExtrasMock } from "../../helpers/auth-mock.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRoute, extractRouteComponent } from "../../helpers/route-test-utils.js";
 
@@ -18,6 +19,8 @@ const {
   mockUpdateMyFounderPreference,
   mockIsFeatureEnabled,
   mockFetchAuthStateServer,
+  mockFetchApiServer,
+  mockUseLoaderData,
   mockRedirect,
 } = vi.hoisted(() => ({
   mockFetchMySubscriptions: vi.fn(),
@@ -28,20 +31,23 @@ const {
   mockUpdateMyFounderPreference: vi.fn(),
   mockIsFeatureEnabled: vi.fn(),
   mockFetchAuthStateServer: vi.fn(),
+  mockFetchApiServer: vi.fn(),
+  mockUseLoaderData: vi.fn(),
   mockRedirect: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ redirect: mockRedirect }),
+  createRouterMock({ redirect: mockRedirect, useLoaderData: mockUseLoaderData }),
 );
 
 vi.mock("../../../src/lib/api-server.js", () => ({
   fetchAuthStateServer: mockFetchAuthStateServer,
+  fetchApiServer: mockFetchApiServer,
 }));
 
-vi.mock("../../../src/lib/auth.js", () => ({
-  useAuthExtras: mockUseAuthExtras,
-}));
+vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
+);
 
 vi.mock("../../../src/lib/config.js", () => ({
   DEMO_MODE: false,
@@ -69,9 +75,13 @@ const { route } = extractRoute(() => import("../../../src/routes/settings/subscr
 
 // ── Test Lifecycle ──
 
+/** What the loader returns when the server could load nothing: the client fetches instead. */
+const NOTHING_LOADED = { founderMe: null, subscriptions: null };
+
 beforeEach(() => {
   vi.clearAllMocks();
   mockIsFeatureEnabled.mockReturnValue(true);
+  mockUseLoaderData.mockReturnValue(NOTHING_LOADED);
   mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
   mockFetchMyFounder.mockResolvedValue(makeMockFounderMe());
   mockUpdateMyFounderPreference.mockResolvedValue({
@@ -273,6 +283,104 @@ describe("SubscriptionManagementPage", () => {
     expect(mockFetchMyFounder).not.toHaveBeenCalled();
     expect(screen.queryByText("Founder Supporter")).toBeNull();
   });
+
+  it("renders the server-loaded list at once, with nothing left to fetch or show a loading state for", () => {
+    const sub = makeMockUserSubscription({ id: "sub-1", status: "active" });
+    mockUseLoaderData.mockReturnValue({ founderMe: null, subscriptions: [sub] });
+
+    render(<SubscriptionManagementPage />);
+
+    expect(screen.getByText("S/NC All Access")).toBeInTheDocument();
+    expect(screen.queryByText("Loading subscriptions...")).toBeNull();
+    expect(mockFetchMySubscriptions).not.toHaveBeenCalled();
+  });
+
+  it("disables Cancel with pending text while that subscription's cancellation is in flight", async () => {
+    const user = userEvent.setup();
+    mockConfirm.mockReturnValue(true);
+    let finishCancellation: (sub: ReturnType<typeof makeMockUserSubscription>) => void = () => {};
+    mockCancelSubscription.mockReturnValue(
+      new Promise((resolve) => {
+        finishCancellation = resolve;
+      }),
+    );
+
+    render(<SubscriptionManagementPage />);
+    await waitFor(() => expect(screen.getByText("S/NC All Access")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: /cancel subscription/i }));
+    await waitFor(() => expect(mockCancelSubscription).toHaveBeenCalledWith("sub-1"));
+
+    const pending = screen.getByRole("button", { name: "Canceling…" });
+    expect(pending).toBeDisabled();
+    expect(pending).toHaveAttribute("aria-busy", "true");
+    // A second click on the disabled control does nothing: the API is called exactly once.
+    await user.click(pending);
+    expect(mockCancelSubscription).toHaveBeenCalledTimes(1);
+
+    finishCancellation(makeMockUserSubscription({ id: "sub-1", status: "active", cancelAtPeriodEnd: true }));
+
+    await waitFor(() => expect(screen.getByText("Canceling")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /cancel subscription/i })).toBeDisabled();
+  });
+});
+
+describe("/settings/subscriptions loader", () => {
+  const load = async (context?: unknown): Promise<unknown> =>
+    (route.loader as unknown as (args: { context: unknown }) => Promise<unknown>)({ context });
+
+  it("loads the Founder status and the subscriptions on the server for a signed-in user", async () => {
+    const me = makeMockFounderMe();
+    const subs = [makeMockUserSubscription()];
+    mockFetchApiServer.mockImplementation(async ({ data }: { data: string }) =>
+      data === "/api/me/founder" ? me : { subscriptions: subs },
+    );
+
+    const data = await load({ authState: { user: { id: "u1" }, isFounder: true } });
+
+    expect(data).toEqual({ founderMe: me, subscriptions: subs });
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/me/founder" });
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/subscriptions/mine" });
+    expect(mockFetchAuthStateServer).not.toHaveBeenCalled();
+  });
+
+  it("never asks for the Founder status of a user who is not a Founder", async () => {
+    mockFetchApiServer.mockResolvedValue({ subscriptions: [] });
+
+    const data = await load({ authState: { user: { id: "u1" }, isFounder: false } });
+
+    expect(data).toEqual({ founderMe: null, subscriptions: [] });
+    expect(mockFetchApiServer).not.toHaveBeenCalledWith({ data: "/api/me/founder" });
+  });
+
+  it("skips the subscriptions request while the feature is off, keeping the Founder card loadable", async () => {
+    mockIsFeatureEnabled.mockReturnValue(false);
+    const me = makeMockFounderMe();
+    mockFetchApiServer.mockResolvedValue(me);
+
+    const data = await load({ authState: { user: { id: "u1" }, isFounder: true } });
+
+    expect(data).toEqual({ founderMe: me, subscriptions: null });
+    expect(mockFetchApiServer).toHaveBeenCalledTimes(1);
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/me/founder" });
+  });
+
+  it("hands back null for a source that fails, so the client can retry it", async () => {
+    mockFetchApiServer.mockRejectedValue(new Error("503"));
+
+    const data = await load({ authState: { user: { id: "u1" }, isFounder: true } });
+
+    expect(data).toEqual({ founderMe: null, subscriptions: null });
+  });
+
+  it("falls back to its own server fetch of the auth state when no root context reaches it", async () => {
+    mockFetchAuthStateServer.mockResolvedValue({ user: { id: "u1" }, isFounder: false });
+    mockFetchApiServer.mockResolvedValue({ subscriptions: [] });
+
+    await load(undefined);
+
+    expect(mockFetchAuthStateServer).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("SubscriptionManagementPage Founder Supporter card", () => {
@@ -407,6 +515,26 @@ describe("/settings/subscriptions access", () => {
     expect(mockRedirect).not.toHaveBeenCalledWith(
       expect.objectContaining({ search: expect.anything() }),
     );
+  });
+
+  it("reads the root route's shared auth state instead of fetching it a second time", async () => {
+    mockIsFeatureEnabled.mockReturnValue(true);
+    mockFetchAuthStateServer.mockClear();
+
+    const thrown = await (
+      route.beforeLoad as unknown as (args: {
+        context: { authState: unknown };
+        location: { pathname: string };
+      }) => Promise<unknown>
+    )({
+      context: { authState: { user: { id: "u1" }, roles: [], isPatron: false, isFounder: false, founderSince: null } },
+      location: { pathname: "/settings/subscriptions" },
+    });
+
+    // The resolved state is passed on to the loader as this route's own context.
+    expect(thrown).toEqual({ authState: { user: { id: "u1" }, roles: [], isPatron: false, isFounder: false, founderSince: null } });
+    expect(mockFetchAuthStateServer).not.toHaveBeenCalled();
+    expect(mockRedirect).not.toHaveBeenCalled();
   });
 
   it("sends a signed-out visitor to login with a return path when the feature is on", async () => {

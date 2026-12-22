@@ -5,10 +5,11 @@ import type React from "react";
 import type { ValidateInviteResponse } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
-import { fetchApiServer, fetchAuthStateServer } from "../../lib/api-server.js";
+import { fetchApiServer } from "../../lib/api-server.js";
 import { isApiServerError } from "../../lib/errors.js";
 import { apiMutate } from "../../lib/fetch-utils.js";
 import { buildLoginRedirect } from "../../lib/return-to.js";
+import { resolveRouteAuthState } from "../../lib/route-auth.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./invite.module.css";
 
@@ -18,9 +19,9 @@ const DESCRIPTION =
 // ── Route ──
 
 export const Route = createFileRoute("/invite/$token")({
-  beforeLoad: async ({ location }) => {
-    const { user } = await fetchAuthStateServer();
-    if (!user) {
+  beforeLoad: async ({ context, location }) => {
+    const authState = await resolveRouteAuthState(context);
+    if (!authState.user) {
       throw redirect(buildLoginRedirect(location.pathname));
     }
   },

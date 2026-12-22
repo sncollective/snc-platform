@@ -39,21 +39,18 @@ export function navigateExternal(url: string): void {
 }
 
 /**
- * Detect OIDC context from the authorize params that Better Auth puts in
- * the login page URL. Returns the authorize endpoint URL to redirect to
- * after login. Returns `null` when not in an OIDC flow or during SSR.
+ * Build the authorize-endpoint URL an OIDC login resumes to, from the login page's query string.
+ * Returns `null` when the query does not describe an OIDC flow.
  *
- * Only the authorization-request parameters are forwarded, one value each:
- * the first occurrence of a known name, when non-empty and within the length
- * bound. A required parameter (`client_id`, `redirect_uri`) that is missing,
- * empty or too long means there is no flow to resume.
+ * Only the authorization-request parameters are forwarded, one value each: the first occurrence of a
+ * known name, when non-empty and within the length bound. A required parameter (`client_id`,
+ * `redirect_uri`) that is missing, empty or too long means there is no flow to resume.
  *
- * Rejected: mirroring the login URL's whole query string, which let any
- * parameter, a repeated key or an unbounded value ride on the authorize request.
+ * Rejected: mirroring the login URL's whole query string, which let any parameter, a repeated key
+ * or an unbounded value ride on the authorize request.
  */
-export function getOidcAuthorizeUrl(): string | null {
-  if (typeof window === "undefined") return null;
-  const params = new URLSearchParams(window.location.search);
+export function buildOidcAuthorizeUrl(search: string | URLSearchParams): string | null {
+  const params = typeof search === "string" ? new URLSearchParams(search) : search;
   const forwarded = new URLSearchParams();
   for (const name of OIDC_AUTHORIZE_PARAMS) {
     const value = params.get(name);
@@ -63,4 +60,14 @@ export function getOidcAuthorizeUrl(): string | null {
   }
   if (!forwarded.has("client_id") || !forwarded.has("redirect_uri")) return null;
   return `/api/auth/oauth2/authorize?${forwarded.toString()}`;
+}
+
+/**
+ * The authorize-endpoint URL for an OIDC flow the current browser URL describes, or `null` outside
+ * a flow and during server rendering. Reads the browser URL when called, so it belongs in an event
+ * handler or an effect, never in render.
+ */
+export function getOidcAuthorizeUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  return buildOidcAuthorizeUrl(window.location.search);
 }

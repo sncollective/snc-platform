@@ -1,8 +1,9 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
 
-import { useSession, useAuthExtras } from "../../lib/auth.js";
+import { useSession } from "../../lib/auth.js";
 import type { AuthState } from "../../lib/auth.js";
+import { useAuthExtras } from "../../contexts/auth-extras-context.js";
 import { NAV_LINKS } from "../../config/navigation.js";
 import { isMinimalLaunchMode } from "../../lib/config.js";
 import { resolveRouteVoice } from "../../lib/route-voice/route-voice.js";
@@ -20,8 +21,8 @@ import styles from "./nav-bar.module.css";
  * bar that otherwise carries navigation on small screens is not rendered.
  */
 export function NavBar({ serverAuth }: { readonly serverAuth?: AuthState }) {
-  const routerState = useRouterState();
-  const currentPath = routerState.location.pathname;
+  // Only the pathname is read, so a search or hash change alone does not re-render the header.
+  const currentPath = useRouterState({ select: (state) => state.location.pathname });
   const activeRouteVoice = resolveRouteVoice(currentPath);
   const session = useSession();
   const { roles } = useAuthExtras();

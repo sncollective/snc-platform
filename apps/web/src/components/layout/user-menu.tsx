@@ -2,8 +2,9 @@ import { useNavigate, Link } from "@tanstack/react-router";
 import { LogOut } from "lucide-react";
 
 import { authClient } from "../../lib/auth-client.js";
-import { useSession, useAuthExtras } from "../../lib/auth.js";
+import { useSession } from "../../lib/auth.js";
 import type { AuthState } from "../../lib/auth.js";
+import { useAuthExtras } from "../../contexts/auth-extras-context.js";
 import { getAuthMenuItems } from "../../config/auth-menu-items.js";
 import { clearFounderDraft } from "../../lib/founder-draft.js";
 import { clsx } from "clsx/lite";
@@ -28,6 +29,10 @@ import styles from "./user-menu.module.css";
  * and keeps the route itself open. A Founder Supporter sees a ring on the avatar and the
  * Founder badge beside their name in the dropdown header. Logging out also drops any pending
  * Founder checkout draft, which belongs to the session that is ending.
+ *
+ * The dropdown is lazy-mounted and unmounted on close: a portalled menu renders inline during
+ * SSR, so its items would otherwise sit in the server markup inside the header, visible to
+ * crawlers and to the accessibility tree before hydration.
  */
 export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const session = useSession();
@@ -82,7 +87,7 @@ export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const initials = getInitials(user.name);
 
   return (
-    <MenuRoot>
+    <MenuRoot lazyMount unmountOnExit>
       <MenuTrigger asChild>
         <button
           className={styles.avatarButton}
@@ -118,7 +123,7 @@ export function UserMenu({ serverAuth }: { readonly serverAuth?: AuthState }) {
 
         <MenuSeparator />
 
-        {getAuthMenuItems(effectiveRoles).map((item) =>
+        {getAuthMenuItems(effectiveRoles, effectiveIsFounder).map((item) =>
           item.external ? (
             <MenuItem key={item.key} value={item.key} asChild>
               <a

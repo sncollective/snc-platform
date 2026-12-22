@@ -6,11 +6,11 @@ import type { FounderContribution, UserSubscriptionWithPlan } from "@snc/shared"
 import { z } from "zod/mini";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
-import { fetchAuthStateServer } from "../../lib/api-server.js";
 import { isFeatureEnabled } from "../../lib/config.js";
 import { formatPrice } from "../../lib/format.js";
 import { fetchMyFounder } from "../../lib/founder.js";
 import { buildLoginRedirect } from "../../lib/return-to.js";
+import { resolveRouteAuthState } from "../../lib/route-auth.js";
 import { fetchMySubscriptions } from "../../lib/subscription.js";
 import buttonStyles from "../../styles/button.module.css";
 import pageHeadingStyles from "../../styles/page-heading.module.css";
@@ -36,11 +36,11 @@ export const Route = createFileRoute("/checkout/success")({
     cadence: z.optional(z.string()),
     session_id: z.optional(z.string()),
   }),
-  beforeLoad: async ({ location }) => {
+  beforeLoad: async ({ context, location }) => {
     // A Founder return stays open whatever the subscription flag says, and a Founder always
     // has a page to come back to.
     const founderReturn = isFounderCheckout(location.searchStr);
-    const authState = await fetchAuthStateServer();
+    const authState = await resolveRouteAuthState(context);
     if (!isFeatureEnabled("subscription") && !authState.isFounder && !founderReturn) {
       throw redirect({ to: "/" });
     }
@@ -62,6 +62,9 @@ export const Route = createFileRoute("/checkout/success")({
   }),
   component: CheckoutSuccessPage,
 });
+
+/** Whether the search names a Stripe session to correlate the return against. */
+const hasSessionId = (sessionId: string | undefined): boolean => sessionId !== undefined && sessionId !== "";
 
 /** The search decides which confirmation renders; each owns its own polling. */
 function CheckoutSuccessPage(): React.ReactElement {
@@ -89,14 +92,13 @@ function FounderCheckoutSuccess({
   readonly cadence: string | undefined;
 }): React.ReactElement {
   const [contribution, setContribution] = useState<FounderContribution | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Nothing to correlate means nothing to wait for: the calm fallback renders from the first frame
+  // instead of a spinner that the effect below immediately replaces.
+  const [isLoading, setIsLoading] = useState(hasSessionId(sessionId));
   const pollCountRef = useRef(0);
 
   useEffect(() => {
-    if (sessionId === undefined || sessionId === "") {
-      setIsLoading(false);
-      return;
-    }
+    if (!hasSessionId(sessionId)) return;
     let cancelled = false;
     let timeoutId: ReturnType<typeof setTimeout> | null = null;
 

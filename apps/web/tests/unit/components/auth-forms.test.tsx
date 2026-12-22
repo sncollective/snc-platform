@@ -6,18 +6,19 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockNavigate, mockSignInEmail, mockSignUpEmail, mockNavigateExternal, mockSocialProps } =
+const { mockRouter, mockSignInEmail, mockSignUpEmail, mockNavigateExternal, mockSocialProps } =
   vi.hoisted(() => ({
-    mockNavigate: vi.fn(),
+    // One router instance for the whole test, as `useRouter()` returns in the app.
+    mockRouter: { invalidate: vi.fn() },
     mockSignInEmail: vi.fn(),
     mockSignUpEmail: vi.fn(),
     mockNavigateExternal: vi.fn(),
     mockSocialProps: vi.fn(),
   }));
+const mockInvalidate = mockRouter.invalidate;
 
-vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ useNavigate: () => mockNavigate }),
-);
+// After a successful sign-in the forms hand over to the route guard through `router.invalidate()`.
+vi.mock("@tanstack/react-router", () => createRouterMock({ useRouter: () => mockRouter }));
 
 vi.mock("../../../src/lib/auth-client.js", () => ({
   authClient: {
@@ -27,9 +28,10 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
   },
 }));
 
-vi.mock("../../../src/lib/url.js", () => ({
-  navigateExternal: mockNavigateExternal,
-}));
+vi.mock("../../../src/lib/url.js", async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return { ...actual, navigateExternal: mockNavigateExternal };
+});
 
 // The social buttons record the callbackURL each form hands them.
 vi.mock("../../../src/components/auth/social-login-buttons.js", () => ({
@@ -49,10 +51,18 @@ import { RegisterForm } from "../../../src/components/auth/register-form.js";
 beforeEach(() => {
   mockSignInEmail.mockReset();
   mockSignUpEmail.mockReset();
-  mockNavigate.mockReset();
+  mockInvalidate.mockReset();
   mockNavigateExternal.mockReset();
   mockSocialProps.mockReset();
+  window.history.replaceState(null, "", "/");
 });
+
+/** Put an OIDC authorize request on the browser URL, as the provider's redirect to /login would. */
+const setOidcLoginUrl = (): string => {
+  window.history.replaceState(null, "", "/login?client_id=seafile&redirect_uri=http://localhost/callback");
+  // Only the known authorize parameters are forwarded, re-encoded.
+  return "/api/auth/oauth2/authorize?client_id=seafile&redirect_uri=http%3A%2F%2Flocalhost%2Fcallback";
+};
 
 // ── Shared completion helper ──
 
@@ -69,7 +79,7 @@ const lastCallbackURL = (): string | undefined =>
 // ── Tests ──
 
 describe("LoginForm", () => {
-  it("navigates to a plain returnTo path after a successful login", async () => {
+  it("hands a successful login to the route guard by re-running it, exactly once", async () => {
     const user = userEvent.setup();
     mockSignInEmail.mockResolvedValue({ data: {}, error: null });
 
@@ -78,28 +88,27 @@ describe("LoginForm", () => {
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.click(screen.getByRole("button", { name: /^log in$/i }));
 
+    // The guard reads returnTo from the URL and sends the signed-in visitor there; it also refreshes
+    // the shell's server-rendered auth state.
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({ to: "/pricing" });
+      expect(mockInvalidate).toHaveBeenCalledTimes(1);
     });
+    expect(mockNavigateExternal).not.toHaveBeenCalled();
   });
 
-  it("keeps a returnTo query string across the login redirect", async () => {
+  it("does not re-run the guard when the server refuses the credentials", async () => {
     const user = userEvent.setup();
-    mockSignInEmail.mockResolvedValue({ data: {}, error: null });
+    mockSignInEmail.mockResolvedValue({ data: null, error: { message: "Invalid email or password" } });
 
-    render(
-      <LoginForm returnTo="/checkout/success?kind=founder&cadence=monthly&session_id=cs_1" />,
-    );
+    render(<LoginForm />);
     await user.type(screen.getByLabelText("Email"), "jane@example.com");
-    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.type(screen.getByLabelText("Password"), "wrong");
     await user.click(screen.getByRole("button", { name: /^log in$/i }));
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/checkout/success",
-        search: { kind: "founder", cadence: "monthly", session_id: "cs_1" },
-      });
+      expect(screen.getByRole("alert")).toHaveTextContent("Invalid email or password");
     });
+    expect(mockInvalidate).not.toHaveBeenCalled();
   });
 
   it("hands the validated returnTo string to the OAuth callbackURL", () => {
@@ -152,7 +161,7 @@ describe("LoginForm", () => {
         password: "password123",
       });
     });
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
+    await waitFor(() => expect(mockInvalidate).toHaveBeenCalledTimes(1));
   });
 
   it("shows server error on failed login", async () => {
@@ -189,11 +198,11 @@ describe("LoginForm", () => {
     });
   });
 
-  it("redirects to OIDC authorize URL on successful login", async () => {
+  it("redirects to the OIDC authorize URL read from the browser URL on a successful login", async () => {
     const user = userEvent.setup();
-    const oidcUrl = "/api/auth/oauth2/authorize?client_id=seafile&redirect_uri=http://localhost/callback";
+    const oidcUrl = setOidcLoginUrl();
     mockSignInEmail.mockResolvedValue({ data: {}, error: null });
-    render(<LoginForm oidcAuthorizeUrl={oidcUrl} />);
+    render(<LoginForm />);
 
     await user.type(screen.getByLabelText("Email"), "user@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
@@ -202,7 +211,7 @@ describe("LoginForm", () => {
     await waitFor(() => {
       expect(mockNavigateExternal).toHaveBeenCalledWith(oidcUrl);
     });
-    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockInvalidate).not.toHaveBeenCalled();
   });
 
   it("renders forgot password link", () => {
@@ -214,9 +223,9 @@ describe("LoginForm", () => {
 
   it("redirects to OIDC authorize URL when sign-in throws (after-hook 302)", async () => {
     const user = userEvent.setup();
-    const oidcUrl = "/api/auth/oauth2/authorize?client_id=seafile&redirect_uri=http://localhost/callback";
+    const oidcUrl = setOidcLoginUrl();
     mockSignInEmail.mockRejectedValue(new Error("fetch failed"));
-    render(<LoginForm oidcAuthorizeUrl={oidcUrl} />);
+    render(<LoginForm />);
 
     await user.type(screen.getByLabelText("Email"), "user@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
@@ -269,10 +278,10 @@ describe("RegisterForm", () => {
     );
   });
 
-  it("calls signUp.email on valid submit and lands on /feed by default", async () => {
+  it("calls signUp.email on valid submit and hands over to the route guard, which lands on returnTo", async () => {
     const user = userEvent.setup();
     mockSignUpEmail.mockResolvedValue({ data: {}, error: null });
-    render(<RegisterForm />);
+    render(<RegisterForm returnTo="/pricing" />);
 
     await fillRegisterForm(user);
 
@@ -283,34 +292,22 @@ describe("RegisterForm", () => {
         password: "password123",
       });
     });
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
+    // The guard then sends the new account to returnTo (/feed by default) and refreshes the shell.
+    await waitFor(() => expect(mockInvalidate).toHaveBeenCalledTimes(1));
+    expect(mockNavigateExternal).not.toHaveBeenCalled();
   });
 
-  it("returns a new account to the returnTo path (Flow 1: /pricing)", async () => {
+  it("does not re-run the guard when the server refuses the sign-up", async () => {
     const user = userEvent.setup();
-    mockSignUpEmail.mockResolvedValue({ data: {}, error: null });
+    mockSignUpEmail.mockResolvedValue({ data: null, error: { message: "Email already in use" } });
 
-    render(<RegisterForm returnTo="/pricing" />);
+    render(<RegisterForm />);
     await fillRegisterForm(user);
 
     await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({ to: "/pricing" });
+      expect(screen.getByRole("alert")).toHaveTextContent("Email already in use");
     });
-  });
-
-  it("keeps a returnTo query string after an email signup", async () => {
-    const user = userEvent.setup();
-    mockSignUpEmail.mockResolvedValue({ data: {}, error: null });
-
-    render(<RegisterForm returnTo="/checkout/success?kind=founder&session_id=cs_2" />);
-    await fillRegisterForm(user);
-
-    await waitFor(() => {
-      expect(mockNavigate).toHaveBeenCalledWith({
-        to: "/checkout/success",
-        search: { kind: "founder", session_id: "cs_2" },
-      });
-    });
+    expect(mockInvalidate).not.toHaveBeenCalled();
   });
 
   it("hands the validated returnTo string to the OAuth callbackURL", () => {

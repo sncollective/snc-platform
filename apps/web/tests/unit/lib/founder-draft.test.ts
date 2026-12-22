@@ -197,6 +197,27 @@ describe("founder draft", () => {
 
       expect(() => clearFounderDraft(broken)).not.toThrow();
     });
+
+    it("treats a browser that forbids sessionStorage access as having no storage at all", () => {
+      // A sandboxed frame or a strict privacy setting: reading the property itself throws a
+      // SecurityError, before any method is reached.
+      const descriptor = Object.getOwnPropertyDescriptor(window, "sessionStorage");
+      Object.defineProperty(window, "sessionStorage", {
+        configurable: true,
+        get: () => {
+          throw new DOMException("Access is denied for this document", "SecurityError");
+        },
+      });
+
+      try {
+        expect(() => readFounderDraft(CONFIG)).not.toThrow();
+        expect(readFounderDraft(CONFIG)).toBeNull();
+        expect(() => writeFounderDraft(INPUT)).not.toThrow();
+        expect(() => clearFounderDraft()).not.toThrow();
+      } finally {
+        if (descriptor !== undefined) Object.defineProperty(window, "sessionStorage", descriptor);
+      }
+    });
   });
 
   describe("clear", () => {

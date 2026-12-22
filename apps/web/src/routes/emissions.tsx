@@ -36,7 +36,7 @@ export const Route = createFileRoute("/emissions")({
 
 function EmissionsStancePage(): React.ReactElement {
   return (
-    <main className={styles.stancePage}>
+    <article className={styles.stancePage}>
       <header className={styles.stanceHeader}>
         <h1 className={styles.stanceHeading}>Emissions</h1>
         <p className={styles.stanceLede}>
@@ -94,6 +94,6 @@ function EmissionsStancePage(): React.ReactElement {
           </p>
         </section>
       </div>
-    </main>
+    </article>
   );
 }

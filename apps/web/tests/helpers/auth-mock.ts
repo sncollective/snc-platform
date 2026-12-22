@@ -11,13 +11,16 @@
  *     createAuthMock({ useSession: mockUseSession }),
  *   );
  *
- * Usage (useSession + useAuthExtras + hasRole — nav-bar, user-menu):
+ * Usage (useSession + the hasRole helper the auth menu needs — nav-bar, user-menu):
  *   const { mockUseSession, mockUseAuthExtras } = vi.hoisted(() => ({
  *     mockUseSession: vi.fn(),
  *     mockUseAuthExtras: vi.fn(),
  *   }));
  *   vi.mock("../../../src/lib/auth.js", () =>
- *     createAuthMock({ useSession: mockUseSession, useAuthExtras: mockUseAuthExtras }),
+ *     createAuthMock({ useSession: mockUseSession, hasRole: true }),
+ *   );
+ *   vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+ *     createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
  *   );
  *
  * Usage (fetchAuthState only — route guards):
@@ -29,15 +32,15 @@
  *   );
  */
 
+const standardHasRole = (roles: string[], role: string): boolean => roles.includes(role);
+
 // ── Factory options ──
 
 interface AuthMockOptions {
   /** Mock for useSession hook. */
   useSession?: unknown;
-  /** Mock for useRoles hook (legacy — kept for backward compat). */
-  useRoles?: unknown;
-  /** Mock for useAuthExtras hook (replaces useRoles). */
-  useAuthExtras?: unknown;
+  /** Includes `hasRole` with the standard implementation (the auth menu reads it). */
+  hasRole?: boolean;
   /** Mock for fetchAuthState (used in route beforeLoad guards). */
   fetchAuthState?: unknown;
   /** Additional top-level exports to include. */
@@ -46,9 +49,6 @@ interface AuthMockOptions {
 
 /**
  * Creates a mock module object for `lib/auth.js`.
- *
- * When `useRoles` or `useAuthExtras` is provided, `hasRole` is automatically
- * included with the standard implementation: `(roles, role) => roles.includes(role)`.
  *
  * Can be used as the factory argument to `vi.mock()`:
  * ```ts
@@ -62,14 +62,8 @@ export function createAuthMock(options: AuthMockOptions = {}): Record<string, un
     mock.useSession = options.useSession;
   }
 
-  if (options.useRoles !== undefined) {
-    mock.useRoles = options.useRoles;
-    mock.hasRole = (roles: string[], role: string) => roles.includes(role);
-  }
-
-  if (options.useAuthExtras !== undefined) {
-    mock.useAuthExtras = options.useAuthExtras;
-    mock.hasRole = (roles: string[], role: string) => roles.includes(role);
+  if (options.hasRole === true) {
+    mock.hasRole = standardHasRole;
   }
 
   if (options.fetchAuthState !== undefined) {
@@ -81,4 +75,17 @@ export function createAuthMock(options: AuthMockOptions = {}): Record<string, un
   }
 
   return mock;
+}
+
+/**
+ * Creates a mock module for `contexts/auth-extras-context.js`, which owns `useAuthExtras`.
+ *
+ * ```ts
+ * vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+ *   createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
+ * );
+ * ```
+ */
+export function createAuthExtrasMock(options: { useAuthExtras: unknown }): Record<string, unknown> {
+  return { useAuthExtras: options.useAuthExtras };
 }

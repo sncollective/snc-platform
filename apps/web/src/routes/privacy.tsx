@@ -24,7 +24,7 @@ export const Route = createFileRoute("/privacy")({
 
 function PrivacyPage(): React.ReactElement {
   return (
-    <main className={styles.page}>
+    <article className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.heading}>Privacy Policy</h1>
         <div className={styles.statement}>
@@ -121,6 +121,6 @@ function PrivacyPage(): React.ReactElement {
       </div>
 
       <p className={styles.versionNote}>Policy version: {PRIVACY_POLICY_VERSION}</p>
-    </main>
+    </article>
   );
 }

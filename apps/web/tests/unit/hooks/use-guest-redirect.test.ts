@@ -1,23 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { renderHook, waitFor } from "@testing-library/react";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { createAuthMock } from "../../helpers/auth-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockUseSession, mockNavigate } = vi.hoisted(() => ({
+const { mockUseSession, mockRouter } = vi.hoisted(() => ({
   mockUseSession: vi.fn(),
-  mockNavigate: vi.fn(),
+  // One router instance for the whole test, as `useRouter()` returns in the app.
+  mockRouter: { invalidate: vi.fn() },
 }));
+const mockInvalidate = mockRouter.invalidate;
 
 vi.mock("../../../src/lib/auth.js", () =>
   createAuthMock({ useSession: mockUseSession }),
 );
 
-vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ useNavigate: () => mockNavigate }),
-);
+vi.mock("@tanstack/react-router", () => createRouterMock({ useRouter: () => mockRouter }));
 
 // ── Import hook under test (after mocks) ──
 
@@ -32,81 +32,61 @@ import {
 describe("useGuestRedirect", () => {
   beforeEach(() => {
     mockUseSession.mockReturnValue(makeMockSessionResult());
-    mockNavigate.mockReset();
+    mockInvalidate.mockReset();
   });
 
-  it("returns false when session is pending (initial load)", () => {
+  it("leaves the page alone while the session is pending (initial load)", () => {
     mockUseSession.mockReturnValue(
       makeMockSessionResult({ isPending: true, data: null }),
     );
 
     const { result } = renderHook(() => useGuestRedirect());
 
-    expect(result.current).toBe(false);
+    expect(result.current).toBeUndefined();
+    expect(mockInvalidate).not.toHaveBeenCalled();
   });
 
-  it("returns true when session has no data (unauthenticated)", () => {
+  it("leaves the page alone for a guest", () => {
     mockUseSession.mockReturnValue(
       makeMockSessionResult({ isPending: false, data: null }),
     );
 
-    const { result } = renderHook(() => useGuestRedirect());
+    renderHook(() => useGuestRedirect());
 
-    expect(result.current).toBe(true);
+    expect(mockInvalidate).not.toHaveBeenCalled();
   });
 
-  it("returns false and calls navigate when session.data is set (authenticated)", () => {
-    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
-
-    const { result } = renderHook(() => useGuestRedirect());
-
-    expect(result.current).toBe(false);
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
-  });
-
-  it("calls navigate with the /feed path", () => {
+  it("re-runs the route guards once a live session appears, so the guard redirects", async () => {
     mockUseSession.mockReturnValue(makeLoggedInSessionResult());
 
     renderHook(() => useGuestRedirect());
 
-    expect(mockNavigate).toHaveBeenCalledTimes(1);
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
+    await waitFor(() => expect(mockInvalidate).toHaveBeenCalledTimes(1));
   });
 
-  it("navigates an authenticated visitor to the returnTo path, keeping its query string", () => {
-    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
-
-    renderHook(() => useGuestRedirect("/checkout/success?kind=founder&session_id=cs_1"));
-
-    expect(mockNavigate).toHaveBeenCalledWith({
-      to: "/checkout/success",
-      search: { kind: "founder", session_id: "cs_1" },
-    });
-  });
-
-  it("falls back to /feed for an unsafe returnTo", () => {
-    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
-
-    renderHook(() => useGuestRedirect("//evil.com"));
-
-    expect(mockNavigate).toHaveBeenCalledWith({ to: "/feed" });
-  });
-
-  it("stays true during subsequent isPending flickers after guest confirmed", () => {
-    // First render: confirmed as guest (not pending, no data)
+  it("re-runs the guards when the session flips from guest to signed-in after mount", async () => {
     mockUseSession.mockReturnValue(
       makeMockSessionResult({ isPending: false, data: null }),
     );
 
-    const { result, rerender } = renderHook(() => useGuestRedirect());
-    expect(result.current).toBe(true);
+    const { rerender } = renderHook(() => useGuestRedirect());
+    expect(mockInvalidate).not.toHaveBeenCalled();
 
-    // Second render: session refetch causes isPending flicker
-    mockUseSession.mockReturnValue(
-      makeMockSessionResult({ isPending: true, data: null }),
-    );
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
     rerender();
 
-    expect(result.current).toBe(true);
+    await waitFor(() => expect(mockInvalidate).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not re-run the guards for a session refetch that hands back a new object for the same user", async () => {
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    const { rerender } = renderHook(() => useGuestRedirect());
+    await waitFor(() => expect(mockInvalidate).toHaveBeenCalledTimes(1));
+
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+    rerender();
+
+    expect(mockInvalidate).toHaveBeenCalledTimes(1);
   });
 });

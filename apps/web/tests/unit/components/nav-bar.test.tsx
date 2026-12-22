@@ -7,7 +7,7 @@ import {
   makeLoggedInSessionResult,
 } from "../../helpers/auth-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { createAuthMock } from "../../helpers/auth-mock.js";
+import { createAuthExtrasMock, createAuthMock } from "../../helpers/auth-mock.js";
 
 // ── Hoisted Mocks ──
 
@@ -33,7 +33,11 @@ vi.mock("@tanstack/react-router", () =>
 );
 
 vi.mock("../../../src/lib/auth.js", () =>
-  createAuthMock({ useSession: mockUseSession, useAuthExtras: mockUseAuthExtras }),
+  createAuthMock({ useSession: mockUseSession, hasRole: true }),
+);
+
+vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
 );
 
 vi.mock("../../../src/lib/auth-client.js", () => ({
@@ -46,10 +50,12 @@ import { NavBar } from "../../../src/components/layout/nav-bar.js";
 
 // ── Test Lifecycle ──
 
+/** The header selects the pathname only; hand back what that selection would. */
+const selectPathname = (options?: { select?: (state: { location: { pathname: string } }) => unknown }): unknown =>
+  options?.select ? options.select({ location: { pathname: "/" } }) : { location: { pathname: "/" } };
+
 beforeEach(() => {
-  mockUseRouterState.mockReturnValue({
-    location: { pathname: "/" },
-  });
+  mockUseRouterState.mockImplementation(selectPathname);
   mockUseSession.mockReturnValue(makeMockSessionResult());
   mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false });
 });
@@ -138,4 +144,13 @@ describe("NavBar", () => {
     expect(screen.queryByRole("menuitem", { name: /Co-op/ })).toBeNull();
   });
 
+  it("reads only the pathname from the router state, so a search change alone cannot re-render it", () => {
+    render(<NavBar />);
+
+    expect(mockUseRouterState).toHaveBeenCalledWith(
+      expect.objectContaining({ select: expect.any(Function) }),
+    );
+    const select = mockUseRouterState.mock.calls[0]?.[0]?.select as (state: unknown) => unknown;
+    expect(select({ location: { pathname: "/pricing", search: { returnTo: "/x" } } })).toBe("/pricing");
+  });
 });

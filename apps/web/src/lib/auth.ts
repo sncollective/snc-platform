@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-
 import type { Role, User, Session, AuthSession } from "@snc/shared";
 
 import { authClient } from "./auth-client.js";
@@ -67,41 +65,4 @@ export async function fetchAuthState(): Promise<AuthState> {
 /** Check whether the given roles array includes a specific role. */
 export function hasRole(roles: readonly Role[], role: Role): boolean {
   return roles.includes(role);
-}
-
-// ── Public API: useAuthExtras Hook ──
-
-interface AuthExtras {
-  readonly roles: Role[];
-  readonly isPatron: boolean;
-  readonly isFounder: boolean;
-  readonly founderSince: string | null;
-}
-
-const NO_EXTRAS: AuthExtras = { roles: [], isPatron: false, isFounder: false, founderSince: null };
-
-/** Manage the current user's roles and patron status, re-fetching when the session changes. */
-export function useAuthExtras(): AuthExtras {
-  const session = useSession();
-  const [extras, setExtras] = useState<AuthExtras>(NO_EXTRAS);
-
-  useEffect(() => {
-    const fetchExtras = async () => {
-      if (!session.data) {
-        setExtras(NO_EXTRAS);
-        return;
-      }
-      const state = await fetchAuthState();
-      setExtras({
-        roles: state.roles,
-        isPatron: state.isPatron,
-        isFounder: state.isFounder,
-        founderSince: state.founderSince,
-      });
-    };
-
-    void fetchExtras();
-  }, [session.data]);
-
-  return extras;
 }

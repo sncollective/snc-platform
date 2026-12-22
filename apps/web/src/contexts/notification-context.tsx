@@ -1,13 +1,19 @@
 "use no memo";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type React from "react";
 import type { ReactNode } from "react";
+
+import { useSession } from "../lib/auth.js";
 
 // ── Public Types ──
 
 export interface NotificationContextValue {
-  readonly wsCount: number;
+  /**
+   * The live unread count from the chat WebSocket: `null` until a socket reports one, so a
+   * consumer can tell "no live count yet" from a real `0`.
+   */
+  readonly wsCount: number | null;
 }
 
 // ── Context ──
@@ -18,8 +24,11 @@ const NotificationContext = createContext<NotificationContextValue | null>(null)
 
 export interface NotificationProviderProps {
   readonly children: ReactNode;
-  /** Current user id. WebSocket connects only when authenticated. */
-  readonly userId: string | null;
+  /**
+   * The user the server rendered for, used only until the live session resolves. The socket follows
+   * the live session from then on, so a client sign-in opens it and a sign-out closes it.
+   */
+  readonly serverUserId: string | null;
 }
 
 /**
@@ -27,22 +36,23 @@ export interface NotificationProviderProps {
  *
  * Opens a WebSocket to `/api/chat/ws` to receive `notification_count` events
  * independent of the chat feature, so the notification bell updates on every
- * page (not just `/live`). Does nothing when `userId` is null.
+ * page (not just `/live`). Does nothing while no user is signed in.
  */
 export function NotificationProvider({
   children,
-  userId,
+  serverUserId,
 }: NotificationProviderProps): React.ReactElement {
-  const [wsCount, setWsCount] = useState(0);
+  const session = useSession();
+  const userId = session.isPending ? serverUserId : session.data?.user.id ?? null;
+  const [wsCount, setWsCount] = useState<number | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const reconnectAttemptsRef = useRef(0);
 
   useEffect(() => {
-    if (!userId) {
-      setWsCount(0);
-      return;
-    }
+    // A previous user's count must not linger while the next socket connects.
+    setWsCount(null);
+    if (userId === null) return;
 
     let closed = false;
 
@@ -89,8 +99,10 @@ export function NotificationProvider({
     };
   }, [userId]);
 
+  const value = useMemo<NotificationContextValue>(() => ({ wsCount }), [wsCount]);
+
   return (
-    <NotificationContext.Provider value={{ wsCount }}>
+    <NotificationContext.Provider value={value}>
       {children}
     </NotificationContext.Provider>
   );
@@ -98,7 +110,10 @@ export function NotificationProvider({
 
 // ── Consumer Hook ──
 
-/** Access the live unread notification count. Returns 0 outside NotificationProvider. */
-export function useNotificationCount(): number {
-  return useContext(NotificationContext)?.wsCount ?? 0;
+/**
+ * The live unread notification count, or `null` when no socket has reported one yet (and outside
+ * `NotificationProvider`); the caller decides what to show meanwhile.
+ */
+export function useNotificationCount(): number | null {
+  return useContext(NotificationContext)?.wsCount ?? null;
 }

@@ -25,13 +25,19 @@ export interface SpanBar {
 
 // ── Public Helpers ──
 
-/** Group calendar events by their local date key (YYYY-MM-DD). */
+/**
+ * Group calendar events by the date key (YYYY-MM-DD) of their start in `timeZone`.
+ *
+ * Every function here that reads a date takes the timezone explicitly: a UTC server and a US
+ * browser would otherwise place an evening event on different days, and hydration would move it.
+ */
 export function groupEventsByDate(
   events: readonly CalendarEvent[],
+  timeZone: string,
 ): Map<string, CalendarEvent[]> {
   const groups = new Map<string, CalendarEvent[]>();
   for (const event of events) {
-    const dateKey = toLocalDateKey(event.startAt);
+    const dateKey = toLocalDateKey(event.startAt, timeZone);
     const existing = groups.get(dateKey);
     if (existing) {
       existing.push(event);
@@ -42,7 +48,11 @@ export function groupEventsByDate(
   return groups;
 }
 
-/** Format a Date to a YYYY-MM-DD string in local time. */
+/**
+ * Format a Date built from calendar parts (`new Date(year, month, day)`) to a YYYY-MM-DD string.
+ * Reading its local parts is timezone-independent for such a date; an instant read in a
+ * particular zone goes through `toLocalDateKey` instead.
+ */
 export function formatCellDate(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
@@ -90,14 +100,14 @@ export function buildWeekRows(cells: GridCell[]): WeekRow[] {
   return rows;
 }
 
-/** Check if event spans multiple local days. */
-export function isMultiDay(event: CalendarEvent): boolean {
+/** Check if event spans multiple days in `timeZone`. */
+export function isMultiDay(event: CalendarEvent, timeZone: string): boolean {
   if (!event.endAt) return false;
-  return toLocalDateKey(event.startAt) !== toLocalDateKey(event.endAt);
+  return toLocalDateKey(event.startAt, timeZone) !== toLocalDateKey(event.endAt, timeZone);
 }
 
-/** Get all YYYY-MM-DD keys between two ISO dates (inclusive), in local timezone. */
-export function getDateRange(startIso: string, endIso: string): string[] {
+/** Get all YYYY-MM-DD keys between two ISO dates (inclusive), in `timeZone`. */
+export function getDateRange(startIso: string, endIso: string, timeZone: string): string[] {
   const keys: string[] = [];
   const start = new Date(startIso);
   const end = new Date(endIso);
@@ -106,7 +116,7 @@ export function getDateRange(startIso: string, endIso: string): string[] {
   const MAX_DAYS = 366;
   let count = 0;
   while (current <= end && count < MAX_DAYS) {
-    keys.push(toLocalDateKey(current.toISOString()));
+    keys.push(toLocalDateKey(current.toISOString(), timeZone));
     current.setDate(current.getDate() + 1);
     count++;
   }
@@ -120,6 +130,7 @@ export function getDateRange(startIso: string, endIso: string): string[] {
 export function buildSpanBars(
   events: readonly CalendarEvent[],
   weekRows: WeekRow[],
+  timeZone: string,
 ): SpanBar[] {
   const dateToPosition = new Map<string, { weekIndex: number; col: number }>();
   for (const row of weekRows) {
@@ -128,11 +139,11 @@ export function buildSpanBars(
     }
   }
 
-  const multiDayEvents = events.filter(isMultiDay);
+  const multiDayEvents = events.filter((event) => isMultiDay(event, timeZone));
   const bars: SpanBar[] = [];
 
   for (const event of multiDayEvents) {
-    const dateKeys = getDateRange(event.startAt, event.endAt!);
+    const dateKeys = getDateRange(event.startAt, event.endAt!, timeZone);
     let currentWeek = -1;
     let startCol = 0;
     let spanCols = 0;

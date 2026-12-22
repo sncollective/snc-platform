@@ -2,12 +2,12 @@ import { useState } from "react";
 import type React from "react";
 import type { FormEvent } from "react";
 
-import { useNavigate } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { z, email as zodEmail, minLength, safeParse } from "zod/mini";
 
 import { authClient } from "../../lib/auth-client.js";
 import { extractFieldErrors } from "../../lib/form-utils.js";
-import { getValidReturnTo, parseReturnToTarget } from "../../lib/return-to.js";
+import { getValidReturnTo } from "../../lib/return-to.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./auth-form.module.css";
 import { FormField } from "./form-field.js";
@@ -40,8 +40,13 @@ export interface RegisterFormProps {
 
 // ── Public API ──
 
+/**
+ * Email sign-up. On success the route's guard takes over: `router.invalidate()` re-runs it against
+ * the fresh session, which sends the new account to `returnTo` and refreshes the shell's
+ * server-rendered auth state on the way.
+ */
 export function RegisterForm({ returnTo }: RegisterFormProps): React.ReactElement {
-  const navigate = useNavigate();
+  const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [showMastodonDialog, setShowMastodonDialog] = useState(false);
@@ -87,7 +92,7 @@ export function RegisterForm({ returnTo }: RegisterFormProps): React.ReactElemen
         return;
       }
 
-      void navigate(parseReturnToTarget(returnTo));
+      void router.invalidate();
     } catch {
       setServerError("Registration failed. Please try again.");
     } finally {

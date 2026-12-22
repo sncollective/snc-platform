@@ -65,9 +65,10 @@ export function useGlobalPlayer(): GlobalPlayerContextValue {
 ```
 
 ### Example 2: Provider placement in root layout
-**File**: `apps/web/src/routes/__root.tsx:88-92,99-123`
+**File**: `apps/web/src/routes/__root.tsx:128-150`
 ```typescript
-<NotificationProvider userId={authState?.user?.id ?? null}>
+// `serverUserId` is the SSR fallback; the provider follows the live `useSession()` from then on.
+<NotificationProvider serverUserId={authState?.user?.id ?? null}>
   <GlobalPlayerProvider>
     <UploadProvider>
       <AppShell serverAuth={authState} />
@@ -79,16 +80,45 @@ function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const { state: playerState, chatPortalRef } = useGlobalPlayer();
   // ...
   return (
-    <main id="main-content" className={clsx(/* layout classes */)}>
-      <GlobalPlayer />
-      <div className={clsx(isLiveLayout && styles.outletColumn)}>
-        <Outlet />
-      </div>
-      <div ref={chatPortalRef} />
-    </main>
+    // Seeded with the SSR auth state, the provider resolves roles and supporter status once for
+    // the header and every route below it; see auth-extras-context.tsx.
+    <AuthExtrasProvider {...(serverAuth !== undefined && { serverAuth })}>
+      <NavBar {...(serverAuth !== undefined && { serverAuth })} />
+      <main id="main-content" className={clsx(/* layout classes */)}>
+        <GlobalPlayer />
+        <div className={clsx(isLiveLayout && styles.outletColumn)}>
+          <Outlet />
+        </div>
+        <div ref={chatPortalRef} />
+      </main>
+    </AuthExtrasProvider>
   );
 }
 ```
+
+### Example 2b: Seeded provider with a once-per-user fetch
+**File**: `apps/web/src/contexts/auth-extras-context.tsx`
+```typescript
+export function AuthExtrasProvider({ children, serverAuth }: AuthExtrasProviderProps): ReactElement {
+  const session = useSession();
+  const extras = useResolvedAuthExtras(session, serverAuth, true);
+  return <AuthExtrasContext.Provider value={extras}>{children}</AuthExtrasContext.Provider>;
+}
+
+// The consumer hook falls back to its own resolution outside the provider, so isolated component
+// tests still work; under the provider the fallback is disabled and never fetches.
+export function useAuthExtras(): AuthExtras {
+  const provided = useContext(AuthExtrasContext);
+  const session = useSession();
+  const local = useResolvedAuthExtras(session, undefined, provided === null);
+  return provided ?? local;
+}
+```
+
+Rules the provider keeps: track the user by **id**, never by the session object (a refetch hands
+back a new object for the same user); fetch at most once per user-id transition; keep showing the
+seed until the fetch for the *current* user settles; drop a response for a user who has since been
+replaced or signed out. The React Compiler memoizes the context value — no `useMemo` ceremony.
 
 ### Example 3: Consumer using context hook
 **File**: `apps/web/src/components/media/global-player.tsx:28-29`

@@ -1,8 +1,11 @@
 import { useState, useMemo, useEffect } from "react";
 import type React from "react";
 import type { CalendarEvent } from "@snc/shared";
+import { formatInTimeZone } from "date-fns-tz";
 import { clsx } from "clsx/lite";
 
+import { useTimeZone } from "../../hooks/use-time-zone.js";
+import { toLocalDateKey } from "../../lib/format.js";
 import {
   groupEventsByDate,
   buildGridCells,
@@ -10,7 +13,6 @@ import {
   buildSpanBars,
   isMultiDay,
   getDateRange,
-  formatCellDate,
 } from "./calendar-utils.js";
 import type { SpanBar } from "./calendar-utils.js";
 
@@ -43,12 +45,11 @@ function formatMobileDayAriaLabel(dateKey: string, eventCount: number): string {
   return `${dateLabel}, ${eventCount} ${eventCount === 1 ? "event" : "events"}`;
 }
 
-function formatMobileEventMeta(event: CalendarEvent): string | null {
-  if (isMultiDay(event)) return "Multi-day";
+function formatMobileEventMeta(event: CalendarEvent, timeZone: string): string | null {
+  if (isMultiDay(event, timeZone)) return "Multi-day";
   if (event.allDay) return "All day";
-  const date = new Date(event.startAt);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (Number.isNaN(new Date(event.startAt).getTime())) return null;
+  return formatInTimeZone(event.startAt, timeZone, "h:mm a");
 }
 
 // ── Public Types ──
@@ -62,13 +63,20 @@ export interface CalendarGridProps {
 
 // ── Public API ──
 
-/** Render a month-view calendar grid with weekday headers, day cells, multi-day span bars, and a mobile tap-to-view day agenda. */
+/**
+ * Render a month-view calendar grid with weekday headers, day cells, multi-day span bars, and a
+ * mobile tap-to-view day agenda.
+ *
+ * Events are grouped and "today" is found in the timezone `useTimeZone` resolves, so the server's
+ * markup and the first client render agree; the browser's own zone applies after mount.
+ */
 export function CalendarGrid({
   events,
   year,
   month,
   onEventClick,
 }: CalendarGridProps): React.ReactElement {
+  const timeZone = useTimeZone();
   const [expandedDayKey, setExpandedDayKey] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<{
     readonly monthKey: string;
@@ -92,11 +100,11 @@ export function CalendarGrid({
   }, []);
 
   const { eventsByDate, allEventsByDate, weekRows, spanBarsByWeek, defaultMobileDayKey } = useMemo(() => {
-    const singleDayEvents = events.filter((e) => !isMultiDay(e));
-    const evByDate = groupEventsByDate(singleDayEvents);
+    const singleDayEvents = events.filter((e) => !isMultiDay(e, timeZone));
+    const evByDate = groupEventsByDate(singleDayEvents, timeZone);
     const cells = buildGridCells(year, month);
     const rows = buildWeekRows(cells);
-    const bars = buildSpanBars(events, rows);
+    const bars = buildSpanBars(events, rows, timeZone);
 
     const byWeek = new Map<number, SpanBar[]>();
     for (const bar of bars) {
@@ -110,8 +118,8 @@ export function CalendarGrid({
       allByDate.set(dateKey, [...dayList]);
     }
     for (const event of events) {
-      if (!isMultiDay(event) || !event.endAt) continue;
-      for (const dateKey of getDateRange(event.startAt, event.endAt)) {
+      if (!isMultiDay(event, timeZone) || !event.endAt) continue;
+      for (const dateKey of getDateRange(event.startAt, event.endAt, timeZone)) {
         const existing = allByDate.get(dateKey) ?? [];
         if (!existing.some((e) => e.id === event.id)) {
           existing.push(event);
@@ -120,7 +128,7 @@ export function CalendarGrid({
       }
     }
 
-    const todayKey = formatCellDate(new Date());
+    const todayKey = toLocalDateKey(new Date().toISOString(), timeZone);
     const currentMonthCells = cells.filter((c) => c.isCurrentMonth);
     const todayInMonthWithEvents = currentMonthCells.find(
       (c) => c.dateKey === todayKey && (allByDate.get(c.dateKey)?.length ?? 0) > 0,
@@ -136,7 +144,7 @@ export function CalendarGrid({
       spanBarsByWeek: byWeek,
       defaultMobileDayKey: todayInMonthWithEvents?.dateKey ?? firstDayWithEvents?.dateKey ?? null,
     };
-  }, [events, year, month]);
+  }, [events, year, month, timeZone]);
 
   const monthKey = `${year}-${month}`;
   const activeMobileDayKey =
@@ -221,7 +229,7 @@ export function CalendarGrid({
                           {allDayEvents.slice(0, MAX_MOBILE_DOTS).map((ev) => (
                             <span
                               key={ev.id}
-                              className={clsx(styles.eventDot, isMultiDay(ev) && styles.eventDotSpan)}
+                              className={clsx(styles.eventDot, isMultiDay(ev, timeZone) && styles.eventDotSpan)}
                             />
                           ))}
                           {allDayEvents.length > MAX_MOBILE_DOTS && (
@@ -291,14 +299,14 @@ export function CalendarGrid({
             {activeMobileEvents.length > 0 ? (
               <ul className={styles.mobileAgendaList}>
                 {activeMobileEvents.map((ev) => {
-                  const meta = formatMobileEventMeta(ev);
+                  const meta = formatMobileEventMeta(ev, timeZone);
                   return (
                     <li key={ev.id} className={styles.mobileAgendaListItem}>
                       <button
                         type="button"
                         className={clsx(
                           styles.mobileAgendaItem,
-                          isMultiDay(ev) && styles.mobileAgendaItemSpan,
+                          isMultiDay(ev, timeZone) && styles.mobileAgendaItemSpan,
                         )}
                         onClick={() => onEventClick?.(ev.id)}
                       >

@@ -6,6 +6,7 @@ import "@vidstack/react/player/styles/default/theme.css";
 import "@vidstack/react/player/styles/default/layouts/video.css";
 import "@vidstack/react/player/styles/default/layouts/audio.css";
 
+import { useNavigate } from "@tanstack/react-router";
 import type { PlayerSrc } from "@vidstack/react";
 import type { ChannelListResponse } from "@snc/shared";
 
@@ -25,9 +26,14 @@ type PlayerStatus = "loading" | "ready" | "error";
 
 // ── Public API ──
 
-/** Single persistent media player rendered in the root layout. CSS controls expanded/collapsed/hidden presentation. */
+/**
+ * Single persistent media player rendered in the root layout. CSS controls expanded/collapsed/hidden
+ * presentation. The collapsed player's "Go to content" link is a router navigation, so following it
+ * keeps the player (and playback) alive instead of reloading the document.
+ */
 export function GlobalPlayer(): React.ReactElement | null {
   const { state, presentation, actions, setPlayerChrome } = useGlobalPlayer();
+  const navigate = useNavigate();
   const modules = useVidstackModules();
 
   // PlayerStatus drives the skeleton and error overlays (non-audio only).
@@ -171,6 +177,12 @@ export function GlobalPlayer(): React.ReactElement | null {
             className={styles.expandButton}
             aria-label="Go to content"
             title="Go to content"
+            onClick={(event) => {
+              // A plain left click stays in-app; a modified click or a new tab keeps the native link.
+              if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              void navigate({ href: media.contentUrl });
+            }}
           >
             {"↗"}
           </a>

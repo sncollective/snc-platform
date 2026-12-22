@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 
 import type { Role } from "@snc/shared";
@@ -10,7 +11,7 @@ import {
   makeLoggedInSessionResult,
 } from "../../helpers/auth-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { createAuthMock } from "../../helpers/auth-mock.js";
+import { createAuthExtrasMock, createAuthMock } from "../../helpers/auth-mock.js";
 
 // ── Hoisted Mocks ──
 
@@ -33,7 +34,11 @@ vi.mock("@tanstack/react-router", () =>
 );
 
 vi.mock("../../../src/lib/auth.js", () =>
-  createAuthMock({ useSession: mockUseSession, useAuthExtras: mockUseAuthExtras }),
+  createAuthMock({ useSession: mockUseSession, hasRole: true }),
+);
+
+vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
 );
 
 vi.mock("../../../src/lib/auth-client.js", () => ({
@@ -97,11 +102,12 @@ describe("UserMenu", () => {
       makeLoggedInSessionResult({ name: "Jane Doe" }),
     );
 
-    render(<UserMenu />);
+    const { container } = render(<UserMenu />);
 
-    // The menu content is in the Portal from the start — verify it's initially closed
-    const menuContent = document.querySelector("[data-scope='menu'][data-part='content']");
-    expect(menuContent).not.toHaveAttribute("data-state", "open");
+    // Lazy-mounted: nothing of the menu is in the document until it is first opened, so the
+    // server markup never carries the items inline inside the header.
+    expect(document.querySelector("[data-scope='menu'][data-part='content']")).toBeNull();
+    expect(container).not.toHaveTextContent("Log out");
 
     await user.click(screen.getByLabelText("User menu"));
 
@@ -109,6 +115,28 @@ describe("UserMenu", () => {
       const openMenu = document.querySelector("[data-scope='menu'][data-part='content']");
       expect(openMenu).toHaveAttribute("data-state", "open");
     });
+    expect(screen.getByRole("menuitem", { name: /Log out/ })).toBeInTheDocument();
+  });
+
+  it("renders no menu items in the server markup for a signed-in user", () => {
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult({ name: "Jane Doe" }));
+
+    const markup = renderToString(
+      <UserMenu
+        serverAuth={{
+          user: makeMockUser({ name: "Server User" }),
+          roles: [],
+          isPatron: false,
+          isFounder: false,
+          founderSince: null,
+        }}
+      />,
+    );
+
+    expect(markup).toContain("User menu");
+    for (const label of ["Log out", "Settings", "Notifications", "Subscriptions", "Files", "Studio Inquiries"]) {
+      expect(markup).not.toContain(label);
+    }
   });
 
   it("does not show 'Creator Settings' link", async () => {
@@ -206,6 +234,7 @@ describe("UserMenu", () => {
     mockUseSession.mockReturnValue(
       makeLoggedInSessionResult({ name: "Jane Doe" }),
     );
+    mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
 
     render(<UserMenu />);
 

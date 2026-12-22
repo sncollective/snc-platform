@@ -84,7 +84,8 @@ function buildCellRenderers(
       </span>
     ),
     date: (item) => (
-      <time dateTime={item.publishedAt ?? item.createdAt}>
+      // The relative branch depends on "now", which differs between server and browser.
+      <time dateTime={item.publishedAt ?? item.createdAt} suppressHydrationWarning>
         {formatRelativeDate(item.publishedAt ?? item.createdAt)}
       </time>
     ),

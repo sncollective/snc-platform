@@ -7,6 +7,7 @@ import {
   makeMockFounderMe,
 } from "../../helpers/founder-fixtures.js";
 import { makeMockPlan, makeMockUserSubscription } from "../../helpers/subscription-fixtures.js";
+import { createAuthExtrasMock } from "../../helpers/auth-mock.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRoute } from "../../helpers/route-test-utils.js";
 
@@ -23,6 +24,7 @@ const {
   mockFetchMyFounder,
   mockNavigateExternal,
   mockFetchApiServer,
+  mockUseAuthExtras,
 } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
   mockUseLoaderData: vi.fn(),
@@ -34,6 +36,7 @@ const {
   mockFetchMyFounder: vi.fn(),
   mockNavigateExternal: vi.fn(),
   mockFetchApiServer: vi.fn(),
+  mockUseAuthExtras: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
@@ -46,6 +49,10 @@ vi.mock("@tanstack/react-router", () =>
 vi.mock("../../../src/lib/api-server.js", () => ({
   fetchApiServer: mockFetchApiServer,
 }));
+
+vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
+);
 
 vi.mock("../../../src/hooks/use-platform-auth.js", () => ({
   usePlatformAuth: mockUsePlatformAuth,
@@ -114,6 +121,7 @@ beforeEach(() => {
   mockIsFeatureEnabled.mockReturnValue(true);
   mockUsePlatformAuth.mockReturnValue({ isAuthenticated: false, isSubscribed: false });
   mockUseSubscriptions.mockReturnValue([]);
+  mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
   mockUseLoaderData.mockReturnValue({ plans: PLANS, founderConfig: FOUNDER_OFF });
   mockHandleCheckout.mockResolvedValue(undefined);
   mockCreateFounderCheckout.mockResolvedValue("https://checkout.stripe.com/test");
@@ -476,7 +484,20 @@ describe("PricingPage (Founder mode)", () => {
       });
     });
 
+    it("never asks for the Founder status of a signed-in visitor who is not a Founder", async () => {
+      renderFounderMode();
+
+      // The mount effect has run by now: a Founder would have been asked for their preference here.
+      expect(mockFetchMyFounder).not.toHaveBeenCalled();
+    });
+
     it("prefills the stored preference for a returning Founder", async () => {
+      mockUseAuthExtras.mockReturnValue({
+        roles: [],
+        isPatron: true,
+        isFounder: true,
+        founderSince: "2026-12-01T12:00:00.000Z",
+      });
       mockFetchMyFounder.mockResolvedValue(
         makeMockFounderMe({
           preference: { option: "artists_repertoire", otherText: null, isListed: true },
@@ -499,6 +520,12 @@ describe("PricingPage (Founder mode)", () => {
           savedAt: Date.now(),
         }),
       );
+      mockUseAuthExtras.mockReturnValue({
+        roles: [],
+        isPatron: true,
+        isFounder: true,
+        founderSince: "2026-12-01T12:00:00.000Z",
+      });
       mockFetchMyFounder.mockResolvedValue(
         makeMockFounderMe({
           preference: { option: "artists_repertoire", otherText: null, isListed: true },
@@ -560,6 +587,12 @@ describe("PricingPage (Founder mode)", () => {
         }),
       );
       // The stored preference differs from the draft's, so a prefill would be visible in the picker.
+      mockUseAuthExtras.mockReturnValue({
+        roles: [],
+        isPatron: true,
+        isFounder: true,
+        founderSince: "2026-12-01T12:00:00.000Z",
+      });
       mockFetchMyFounder.mockResolvedValue(
         makeMockFounderMe({
           preference: { option: "artists_repertoire", otherText: null, isListed: true },

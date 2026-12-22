@@ -9,9 +9,10 @@ import type {
 } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../components/error/route-error-boundary.js";
-import { fetchAuthStateServer, fetchApiServer } from "../../lib/api-server.js";
+import { fetchApiServer } from "../../lib/api-server.js";
 import { apiMutate } from "../../lib/fetch-utils.js";
 import { buildLoginRedirect } from "../../lib/return-to.js";
+import { resolveRouteAuthState } from "../../lib/route-auth.js";
 import settingsStyles from "../../styles/settings-page.module.css";
 import listingStyles from "../../styles/listing-page.module.css";
 import styles from "./notifications.module.css";
@@ -31,9 +32,9 @@ const CHANNEL_LABELS: Record<NotificationChannel, string> = {
 // ── Route ──
 
 export const Route = createFileRoute("/settings/notifications")({
-  beforeLoad: async ({ location }) => {
-    const { user } = await fetchAuthStateServer();
-    if (!user) throw redirect(buildLoginRedirect(location.pathname));
+  beforeLoad: async ({ context, location }) => {
+    const authState = await resolveRouteAuthState(context);
+    if (!authState.user) throw redirect(buildLoginRedirect(location.pathname));
   },
   errorComponent: RouteErrorBoundary,
   head: () => ({ meta: [{ title: "Notification Preferences — S/NC" }] }),

@@ -25,8 +25,12 @@ const EMPTY_PAGE: AdminFoundersResponse = {
  * breakdown, recent "Other" write-ins), then further pages appended by keyset cursor. The
  * aggregates describe the whole supporter base and come with the first page, so loading more
  * only grows the list. `reload` starts again from the first page.
+ *
+ * `initialData` is the first page the route loaded on the server: it renders at once with nothing
+ * to load, so the summary never reads "0 Founders" while the real page is still on its way. Without
+ * it the first page is fetched on mount and `isLoading` is true until it arrives.
  */
-export function useAdminFounders(): {
+export function useAdminFounders(initialData?: AdminFoundersResponse | null): {
   readonly items: readonly AdminFounderItem[];
   readonly totalFounders: number;
   readonly preferenceCounts: AdminFoundersResponse["preferenceCounts"];
@@ -38,15 +42,18 @@ export function useAdminFounders(): {
   readonly loadMore: () => void;
   readonly reload: () => void;
 } {
-  const [firstPage, setFirstPage] = useState<AdminFoundersResponse>(EMPTY_PAGE);
+  const hasInitialData = initialData !== undefined && initialData !== null;
+  const [firstPage, setFirstPage] = useState<AdminFoundersResponse>(initialData ?? EMPTY_PAGE);
   const [laterItems, setLaterItems] = useState<readonly AdminFounderItem[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [nextCursor, setNextCursor] = useState<string | null>(initialData?.nextCursor ?? null);
+  const [isLoading, setIsLoading] = useState(!hasInitialData);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  // Reload key 0 is the mount-time fetch, which the server's page stands in for; `reload()` moves past it.
   useEffect(() => {
+    if (hasInitialData && reloadKey === 0) return;
     const controller = new AbortController();
     const load = async (): Promise<void> => {
       setIsLoading(true);
@@ -70,7 +77,7 @@ export function useAdminFounders(): {
     };
     void load();
     return () => controller.abort();
-  }, [reloadKey]);
+  }, [reloadKey, hasInitialData]);
 
   const loadMore = (): void => {
     if (nextCursor === null || isLoadingMore) return;

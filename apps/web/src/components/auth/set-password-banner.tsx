@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import type React from "react";
 
+import { Link } from "@tanstack/react-router";
+
 import { apiGet } from "../../lib/fetch-utils.js";
 import { authClient } from "../../lib/auth-client.js";
 import styles from "./set-password-banner.module.css";
@@ -109,7 +111,7 @@ export function SetPasswordBanner({
             {success ? (
               <p className={styles.successMessage}>
                 Check your email for a password reset code. Use it on the{" "}
-                <a href="/forgot-password">forgot password page</a> to set your
+                <Link to="/forgot-password">forgot password page</Link> to set your
                 password.
               </p>
             ) : (

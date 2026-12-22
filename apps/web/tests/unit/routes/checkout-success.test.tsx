@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, act } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import type { ZodMiniObject } from "zod/mini";
 import { safeParse } from "zod/mini";
 
@@ -282,6 +283,26 @@ describe("CheckoutSuccessPage (Founder)", () => {
     expect(mockFetchMyFounder).not.toHaveBeenCalled();
   });
 
+  it("renders the calm fallback in the very first frame when there is no session_id, never a spinner", () => {
+    returnFromFounder(undefined);
+
+    // Server markup runs no effects, so it shows what the first frame holds.
+    const markup = renderToString(<CheckoutSuccessPage />);
+
+    expect(markup).toContain("Thank you for your support!");
+    expect(markup).not.toContain("Processing your contribution");
+    expect(markup).not.toContain("aria-label=\"Loading\"");
+  });
+
+  it("holds the processing state in the first frame while a session_id is being correlated", () => {
+    returnFromFounder("cs_1");
+
+    const markup = renderToString(<CheckoutSuccessPage />);
+
+    expect(markup).toContain("Processing your contribution");
+    expect(markup).not.toContain("Thank you for your support!");
+  });
+
   it("skips polling when session_id is empty rather than asking the API for it", async () => {
     returnFromFounder("");
 
@@ -340,6 +361,25 @@ describe("/checkout/success access", () => {
 
     await beforeLoad("");
 
+    expect(mockRedirect).not.toHaveBeenCalled();
+  });
+
+  it("reads the root route's shared auth state instead of fetching it a second time", async () => {
+    mockIsFeatureEnabled.mockReturnValue(true);
+    mockFetchAuthStateServer.mockClear();
+
+    const result = await (
+      route.beforeLoad as unknown as (args: {
+        context: { authState: unknown };
+        location: { pathname: string; searchStr: string };
+      }) => Promise<unknown>
+    )({
+      context: { authState: { user: { id: "u1" }, roles: [], isPatron: false, isFounder: false, founderSince: null } },
+      location: { pathname: "/checkout/success", searchStr: "" },
+    });
+
+    expect(result).toBeUndefined();
+    expect(mockFetchAuthStateServer).not.toHaveBeenCalled();
     expect(mockRedirect).not.toHaveBeenCalled();
   });
 

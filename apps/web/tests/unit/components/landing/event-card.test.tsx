@@ -157,6 +157,39 @@ describe("EventCard", () => {
     }
   });
 
+  it("reads a calendar event's badge in the platform's timezone, so a UTC server and a US browser agree", () => {
+    // 2026-06-16T03:30:00Z is 9:30 PM on June 15 in Colorado: an evening show that crosses midnight
+    // in UTC. The badge must say JUN / 15 wherever it is rendered, not JUL / 16 on a UTC server.
+    const originalTz = process.env.TZ;
+    try {
+      process.env.TZ = "UTC";
+      const { unmount } = render(
+        <EventCard event={makeMockUpcomingEvent({ source: "calendar", localDatetime: null, startAt: "2026-06-16T03:30:00.000Z" })} reminded={false} />,
+      );
+      expect(screen.getByText("JUN")).toBeInTheDocument();
+      expect(screen.getByText("15")).toBeInTheDocument();
+      unmount();
+
+      process.env.TZ = "America/Denver";
+      const second = render(
+        <EventCard event={makeMockUpcomingEvent({ source: "calendar", localDatetime: null, startAt: "2026-06-16T03:30:00.000Z" })} reminded={false} />,
+      );
+      expect(screen.getByText("JUN")).toBeInTheDocument();
+      expect(screen.getByText("15")).toBeInTheDocument();
+      second.unmount();
+
+      process.env.TZ = "Australia/Brisbane";
+      render(
+        <EventCard event={makeMockUpcomingEvent({ source: "calendar", localDatetime: null, startAt: "2026-06-16T03:30:00.000Z" })} reminded={false} />,
+      );
+      expect(screen.getByText("JUN")).toBeInTheDocument();
+      expect(screen.getByText("15")).toBeInTheDocument();
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
+
   it("keeps reading a calendar event's badge from its instant", () => {
     render(<EventCard event={makeMockUpcomingEvent({ source: "calendar", localDatetime: null })} reminded={false} />);
 

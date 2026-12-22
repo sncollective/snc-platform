@@ -31,7 +31,7 @@ Available patterns:
 - [route-private-helpers.md](route-private-helpers.md) — Unexported helpers and ERROR_4xx constants eliminate handler duplication within a route file
 
 ### Frontend / Auth UI
-- [tanstack-file-route.md](tanstack-file-route.md) — Every route exports Route = createFileRoute(path)(options); beforeLoad uses fetchAuthStateServer() + buildLoginRedirect() + AccessDeniedError for auth; errorComponent: RouteErrorBoundary; loader uses fetchApiServer() for SSR data
+- [tanstack-file-route.md](tanstack-file-route.md) — Every route exports Route = createFileRoute(path)(options); beforeLoad uses resolveRouteAuthState(context) + buildLoginRedirect() + AccessDeniedError for auth; guest pages guard in beforeLoad and render unconditionally; errorComponent: RouteErrorBoundary; loader uses fetchApiServer() for SSR data
 - [zod-mini-form-validation.md](zod-mini-form-validation.md) — Module-level zod/mini schema + useState per field + validate() + extractFieldErrors() + isSubmitting gate
 - [vi-hoisted-module-mock.md](vi-hoisted-module-mock.md) — vi.hoisted() lifts mock fns before vi.mock() factories; component imported after mocks; beforeEach sets defaults
 

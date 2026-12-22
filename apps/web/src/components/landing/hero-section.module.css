@@ -3,7 +3,6 @@
   background: linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg-elevated) 100%);
   padding: var(--space-xl) var(--space-md);
   text-align: center;
-  animation: fadeIn 0.3s ease-out both;
 }
 
 @media (min-width: 768px) {

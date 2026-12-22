@@ -31,8 +31,19 @@ type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 // ── Private Helpers ──
 
-const defaultStorage = (): StorageLike | null =>
-  typeof window === "undefined" ? null : window.sessionStorage;
+/**
+ * The browser's `sessionStorage`, or `null` where there is none to use: during server rendering,
+ * and in a browser that blocks storage access for the context (strict privacy settings, a sandboxed
+ * frame), where merely reading the property throws.
+ */
+const defaultStorage = (): StorageLike | null => {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * The draft schema, bound to the live config's amount bounds and option keys, so a draft

@@ -1,9 +1,13 @@
-import { formatDistanceToNow, format, parseISO } from "date-fns";
+import { formatDistanceToNow, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 
 // ── Constants ──
 
-const DEFAULT_TIMEZONE = "America/Denver";
+/**
+ * The timezone dates are read in until the browser's own is known: during server rendering and the
+ * first client render, so the two agree. The collective is in Colorado.
+ */
+export const DEFAULT_TIMEZONE = "America/Denver";
 
 // ── Public API ──
 
@@ -13,7 +17,10 @@ const DEFAULT_TIMEZONE = "America/Denver";
  * Rules (evaluated in order):
  *   < 60 seconds  → "just now"
  *   < 30 days     → natural language relative ("5 minutes ago", "3 days ago")
- *   >= 30 days    → formatted date (e.g. "Feb 26, 2026")
+ *   >= 30 days    → formatted date (e.g. "Feb 26, 2026"), read in UTC
+ *
+ * The absolute branch is read in UTC so a UTC server and a US browser render the same day; callers
+ * that render it into server HTML still suppress hydration warnings for the relative branch.
  */
 export function formatRelativeDate(isoDateString: string): string {
   const date = parseISO(isoDateString);
@@ -30,13 +37,22 @@ export function formatRelativeDate(isoDateString: string): string {
   }
 
   // 30+ days: absolute date
-  return format(date, "MMM d, yyyy");
+  return formatInTimeZone(date, "UTC", "MMM d, yyyy");
 }
 
 /** Format an ISO date string as "Mon d, yyyy" in UTC (safe for date-only strings). */
 export function formatDate(isoDateString: string): string {
   // Date-only strings (YYYY-MM-DD) need UTC to avoid timezone shift
   return formatInTimeZone(parseISO(isoDateString), "UTC", "MMM d, yyyy");
+}
+
+/**
+ * Format an ISO date string as "Mon d, yyyy, h:mm AM/PM" in the given timezone (the platform
+ * default, a Colorado wall-clock time, unless a caller names one). A fixed timezone keeps server
+ * and browser markup identical; the locale is pinned for the same reason.
+ */
+export function formatDateTime(isoDateString: string, timeZone: string = DEFAULT_TIMEZONE): string {
+  return formatInTimeZone(parseISO(isoDateString), timeZone, "MMM d, yyyy, h:mm a");
 }
 
 /** Format a duration in seconds as "m:ss". */
@@ -120,12 +136,15 @@ export function getUserTimezone(): string {
   }
 }
 
-/** Extract a YYYY-MM-DD date key from an ISO string in the user's local timezone. */
-export function toLocalDateKey(isoString: string): string {
-  return formatInTimeZone(parseISO(isoString), getUserTimezone(), "yyyy-MM-dd");
+/**
+ * Extract a YYYY-MM-DD date key from an ISO string. Read in the given timezone, else the browser's:
+ * a caller that renders on the server passes one so the key matches the hydrated markup.
+ */
+export function toLocalDateKey(isoString: string, timeZone: string = getUserTimezone()): string {
+  return formatInTimeZone(parseISO(isoString), timeZone, "yyyy-MM-dd");
 }
 
-/** Format a YYYY-MM-DD date key in the user's local timezone. */
-export function formatLocalDate(dateKey: string): string {
-  return formatInTimeZone(parseISO(dateKey + "T12:00:00"), getUserTimezone(), "MMM d, yyyy");
+/** Format a YYYY-MM-DD date key as a long date, read at noon that day in the given timezone. */
+export function formatLocalDate(dateKey: string, timeZone: string = getUserTimezone()): string {
+  return formatInTimeZone(parseISO(dateKey + "T12:00:00"), timeZone, "MMM d, yyyy");
 }

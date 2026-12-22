@@ -1,16 +1,24 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
-import { extractRouteComponent } from "../../helpers/route-test-utils.js";
+import { extractRoute, extractRouteComponent } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
 
-const { mockUseGuestRedirect } = vi.hoisted(() => ({
+const { mockUseGuestRedirect, mockRedirect, mockFetchAuthStateServer } = vi.hoisted(() => ({
   mockUseGuestRedirect: vi.fn(),
+  mockRedirect: vi.fn(),
+  mockFetchAuthStateServer: vi.fn(),
 }));
 
-vi.mock("@tanstack/react-router", () => createRouterMock());
+vi.mock("@tanstack/react-router", () =>
+  createRouterMock({ redirect: mockRedirect }),
+);
+
+vi.mock("../../../src/lib/api-server.js", () => ({
+  fetchAuthStateServer: mockFetchAuthStateServer,
+}));
 
 vi.mock("../../../src/hooks/use-guest-redirect.js", () => ({
   useGuestRedirect: mockUseGuestRedirect,
@@ -27,12 +35,18 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
 const Page = extractRouteComponent(
   () => import("../../../src/routes/forgot-password.js"),
 );
+const { route } = extractRoute(() => import("../../../src/routes/forgot-password.js"));
 
 // ── Tests ──
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  // A guard redirects by returning `redirect()`'s value from `beforeLoad`.
+  mockRedirect.mockImplementation((options: unknown) => ({ isRedirect: true, options }));
+});
+
 describe("ForgotPasswordPage", () => {
-  it("renders heading and form when guest", () => {
-    mockUseGuestRedirect.mockReturnValue(true);
+  it("renders heading and form for every session state, pending included", () => {
     render(<Page />);
 
     expect(
@@ -42,7 +56,6 @@ describe("ForgotPasswordPage", () => {
   });
 
   it("renders login link", () => {
-    mockUseGuestRedirect.mockReturnValue(true);
     render(<Page />);
 
     expect(screen.getByRole("link", { name: /log in/i })).toHaveAttribute(
@@ -51,10 +64,17 @@ describe("ForgotPasswordPage", () => {
     );
   });
 
-  it("renders nothing when authenticated (guest redirect)", () => {
-    mockUseGuestRedirect.mockReturnValue(false);
-    const { container } = render(<Page />);
+  it("sends a signed-in visitor away on the server rather than hiding the page client-side", async () => {
+    let thrown: unknown;
+    try {
+      thrown = await (
+        route.beforeLoad as unknown as (ctx: unknown) => Promise<unknown>
+      )({ context: { authState: { user: { id: "u1" } } } });
+    } catch (error) {
+      thrown = error;
+    }
 
-    expect(container.innerHTML).toBe("");
+    expect(thrown).toMatchObject({ isRedirect: true });
+    expect(mockRedirect).toHaveBeenCalledWith({ to: "/feed" });
   });
 });

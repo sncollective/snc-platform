@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import {
+  DEFAULT_TIMEZONE,
   formatRelativeDate,
   formatDate,
+  formatDateTime,
   formatTime,
   formatPrice,
   formatInterval,
@@ -90,6 +92,25 @@ describe("formatRelativeDate", () => {
     const tenSecondsFromNow = new Date(NOW.getTime() + 10 * 1000).toISOString();
     expect(formatRelativeDate(tenSecondsFromNow)).toBe("just now");
   });
+
+  it("reads the absolute date in UTC, so the runtime's timezone cannot move it a day", () => {
+    vi.setSystemTime(new Date("2026-03-01T00:30:00.000Z"));
+    // 00:30 UTC on Jan 16 is still the evening of Jan 15 in Colorado.
+    const fortyFourDaysAgo = "2026-01-16T00:30:00.000Z";
+
+    const originalTz = process.env.TZ;
+    try {
+      process.env.TZ = "UTC";
+      expect(formatRelativeDate(fortyFourDaysAgo)).toBe("Jan 16, 2026");
+      process.env.TZ = "America/Denver";
+      expect(formatRelativeDate(fortyFourDaysAgo)).toBe("Jan 16, 2026");
+      process.env.TZ = "Pacific/Kiritimati";
+      expect(formatRelativeDate(fortyFourDaysAgo)).toBe("Jan 16, 2026");
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
+  });
 });
 
 describe("formatDate", () => {
@@ -99,6 +120,30 @@ describe("formatDate", () => {
 
   it("formats a different date correctly", () => {
     expect(formatDate("2025-12-25T12:00:00.000Z")).toBe("Dec 25, 2025");
+  });
+});
+
+describe("formatDateTime", () => {
+  it("formats an instant as a Colorado wall-clock time in the platform's timezone", () => {
+    expect(DEFAULT_TIMEZONE).toBe("America/Denver");
+    expect(formatDateTime("2026-12-18T00:00:00.000Z")).toBe("Dec 17, 2026, 5:00 PM");
+  });
+
+  it("reads in an explicit timezone when the caller names one", () => {
+    expect(formatDateTime("2026-12-18T00:00:00.000Z", "UTC")).toBe("Dec 18, 2026, 12:00 AM");
+  });
+
+  it("renders the same text wherever it runs", () => {
+    const originalTz = process.env.TZ;
+    try {
+      process.env.TZ = "UTC";
+      const utc = formatDateTime("2026-12-18T00:00:00.000Z");
+      process.env.TZ = "Australia/Brisbane";
+      expect(formatDateTime("2026-12-18T00:00:00.000Z")).toBe(utc);
+    } finally {
+      if (originalTz === undefined) delete process.env.TZ;
+      else process.env.TZ = originalTz;
+    }
   });
 });
 
@@ -233,6 +278,12 @@ describe("toLocalDateKey", () => {
     const key2 = toLocalDateKey("2026-06-15T00:00:00.000Z");
     expect(key1).not.toBe(key2);
   });
+
+  it("reads in the timezone the caller names, so server and browser agree", () => {
+    // 03:30 UTC on June 16 is 21:30 on June 15 in Colorado.
+    expect(toLocalDateKey("2026-06-16T03:30:00.000Z", "America/Denver")).toBe("2026-06-15");
+    expect(toLocalDateKey("2026-06-16T03:30:00.000Z", "UTC")).toBe("2026-06-16");
+  });
 });
 
 describe("formatLocalDate", () => {
@@ -245,5 +296,11 @@ describe("formatLocalDate", () => {
   it("includes the correct year", () => {
     const result = formatLocalDate("2026-07-04");
     expect(result).toContain("2026");
+  });
+
+  it("reads the key's noon in the timezone the caller names", () => {
+    expect(formatLocalDate("2026-03-20", "America/Denver")).toBe("Mar 20, 2026");
+    // Noon UTC is already the next day at UTC+14.
+    expect(formatLocalDate("2026-03-20", "Pacific/Kiritimati")).toBe("Mar 21, 2026");
   });
 });

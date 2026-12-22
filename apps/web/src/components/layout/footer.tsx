@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
 
 import { isMinimalLaunchMode } from "../../lib/config.js";
@@ -9,7 +10,8 @@ import styles from "./footer.module.css";
 /**
  * Site footer: tagline, standing-page links and the license lines. The minimal launch surface
  * links Privacy only (it has no About or Emissions page) and keeps no clearance for the
- * bottom tab bar, because that bar is not rendered there.
+ * bottom tab bar, because that bar is not rendered there. The standing pages are router links,
+ * so following one keeps the app (and anything playing in it) alive instead of reloading.
  */
 export function Footer() {
   const isMinimal = isMinimalLaunchMode();
@@ -22,14 +24,14 @@ export function Footer() {
       </div>
       <div className={styles.links}>
         {isMinimal ? (
-          <a href="/privacy">Privacy</a>
+          <Link to="/privacy">Privacy</Link>
         ) : (
           <>
-            <a href="/about">About</a>
+            <Link to="/about">About</Link>
             {" · "}
-            <a href="/emissions">Emissions</a>
+            <Link to="/emissions">Emissions</Link>
             {" · "}
-            <a href="/privacy">Privacy</a>
+            <Link to="/privacy">Privacy</Link>
           </>
         )}
       </div>

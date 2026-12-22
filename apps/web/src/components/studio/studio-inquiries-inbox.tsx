@@ -17,6 +17,7 @@ import type {
   StudioInquiryStatus,
 } from "@snc/shared";
 
+import { formatDate, formatDateTime } from "../../lib/format.js";
 import { apiGet, apiMutate } from "../../lib/fetch-utils.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./studio-inquiries-inbox.module.css";
@@ -121,7 +122,7 @@ export function StudioInquiriesInbox({
                       <span className={styles.statusBadge}>{STUDIO_INQUIRY_STATUS_LABELS[item.status]}</span>
                     </span>
                     <span>{item.bandOrProjectName ?? item.email}</span>
-                    <span className={styles.date}>{new Date(item.createdAt).toLocaleDateString()}</span>
+                    <span className={styles.date}>{formatDate(item.createdAt)}</span>
                   </button>
                 </li>
               ))}
@@ -147,7 +148,7 @@ export function StudioInquiriesInbox({
               <p className={selected.notifiedAt === null ? styles.warning : styles.notice}>
                 {selected.notifiedAt === null
                   ? "Studio notification email has not been marked as sent."
-                  : `Studio notified ${new Date(selected.notifiedAt).toLocaleString()}.`}
+                  : `Studio notified ${formatDateTime(selected.notifiedAt)}.`}
               </p>
 
               <dl className={styles.details}>
@@ -178,7 +179,7 @@ export function StudioInquiriesInbox({
                     ? `Yes — ${selected.newsletterConsentTextVersion ?? "version unavailable"}`
                     : "No"}
                 />
-                <Detail label="Submitted" value={new Date(selected.createdAt).toLocaleString()} />
+                <Detail label="Submitted" value={formatDateTime(selected.createdAt)} />
               </dl>
 
               <InquiryTriageForm key={selected.id} inquiry={selected} onSaved={handleSaved} />

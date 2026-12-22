@@ -21,6 +21,7 @@ import { UNEXPECTED_ERROR_DESCRIPTION } from "../components/error/route-error-bo
 import { NavBar } from "../components/layout/nav-bar.js";
 import { Footer } from "../components/layout/footer.js";
 import { DemoBanner } from "../components/layout/demo-banner.js";
+import { AuthExtrasProvider } from "../contexts/auth-extras-context.js";
 import { GlobalPlayerProvider, useGlobalPlayer } from "../contexts/global-player-context.js";
 import { NotificationProvider } from "../contexts/notification-context.js";
 import { UploadProvider } from "../contexts/upload-context.js";
@@ -41,7 +42,9 @@ const defaultOgImageUrl = isMinimalLaunchMode()
   : `${siteUrl}/og/default.png`;
 
 export const Route = createRootRoute({
-  loader: async () => {
+  // Resolved here, ahead of every child guard and loader, so they read `context.authState` instead
+  // of each fetching `GET /api/me` again for the same server render.
+  beforeLoad: async (): Promise<{ authState: AuthState }> => {
     const authState = await fetchAuthStateServer();
     return { authState };
   },
@@ -134,7 +137,7 @@ function RootComponent() {
 
 export function RootLayout(): ReactElement {
   useRouteAnnouncer();
-  const { authState } = Route.useLoaderData();
+  const { authState } = Route.useRouteContext();
 
   // Custom properties set on this wrapper override their token defaults for the whole shell.
   const shellVariables = {
@@ -149,7 +152,7 @@ export function RootLayout(): ReactElement {
       <a href="#main-content" className="skip-link">
         Skip to main content
       </a>
-      <NotificationProvider userId={authState?.user?.id ?? null}>
+      <NotificationProvider serverUserId={authState?.user?.id ?? null}>
         <GlobalPlayerProvider>
           <UploadProvider>
             <AppShell serverAuth={authState} />
@@ -161,7 +164,11 @@ export function RootLayout(): ReactElement {
   );
 }
 
-/** Inner shell that consumes GlobalPlayerContext for layout signals. */
+/**
+ * Inner shell that consumes GlobalPlayerContext for layout signals. The root route's SSR auth
+ * state seeds one `AuthExtrasProvider` around the header and the outlet, so every reader in the
+ * shell shares a single resolution of roles and supporter status.
+ */
 function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const { state: playerState, chatPortalRef } = useGlobalPlayer();
 
@@ -171,7 +178,7 @@ function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const isMobileChatOpen = playerState.liveMobileChatOpen;
 
   return (
-    <>
+    <AuthExtrasProvider {...(serverAuth !== undefined && { serverAuth })}>
       {!isTheater && <NavBar {...(serverAuth !== undefined && { serverAuth })} />}
       <main
         id="main-content"
@@ -205,7 +212,7 @@ function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
       <MiniUploadIndicator />
       {!isTheater && !isMinimalLaunchMode() && <BottomTabBar />}
       {!isLiveLayout && !isTheater && <Footer />}
-    </>
+    </AuthExtrasProvider>
   );
 }
 

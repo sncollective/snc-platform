@@ -1,10 +1,12 @@
 import type React from "react";
 import { Bell, BellRing, ExternalLink, MapPin } from "lucide-react";
+import { formatInTimeZone } from "date-fns-tz";
 import { clsx } from "clsx/lite";
 import type { UpcomingEvent } from "@snc/shared";
 import { DEFAULT_EVENT_TYPE_LABELS, extractLocalDateParts } from "@snc/shared";
 import type { DEFAULT_EVENT_TYPES } from "@snc/shared";
 
+import { DEFAULT_TIMEZONE } from "../../lib/format.js";
 import { itemUnitStyle, resolveEventItemVoice } from "../../lib/showcase-item-voice.js";
 import styles from "./event-card.module.css";
 
@@ -19,16 +21,20 @@ export interface EventCardProps {
 
 /**
  * The month and day for the date badge. A Bandsintown show is read from its venue-local
- * string, so the badge shows the date on the ticket in every browser timezone; a calendar
- * event keeps reading its instant, which is how the existing cards already behaved.
+ * string, so the badge shows the date on the ticket in every browser timezone. A calendar event
+ * is read from its instant in the platform's own timezone, fixed rather than the runtime's: an
+ * evening Colorado show crosses midnight in UTC, so a UTC server and a US browser would otherwise
+ * render different days and the hydration would replace one with the other.
  */
 const badgeParts = (event: UpcomingEvent): { month: string; day: number } => {
   if (event.localDatetime) {
     const { monthShort, day } = extractLocalDateParts(event.localDatetime);
     return { month: monthShort.toUpperCase(), day };
   }
-  const startDate = new Date(event.startAt);
-  return { month: startDate.toLocaleString("en-US", { month: "short" }).toUpperCase(), day: startDate.getDate() };
+  return {
+    month: formatInTimeZone(event.startAt, DEFAULT_TIMEZONE, "MMM").toUpperCase(),
+    day: Number(formatInTimeZone(event.startAt, DEFAULT_TIMEZONE, "d")),
+  };
 };
 
 /** Where a Bandsintown show's action link goes and what it is called; null when there is no safe link. */

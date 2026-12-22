@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import { makeLoggedInSessionResult, makeMockSessionResult } from "../../../helpers/auth-fixtures.js";
-import { createAuthMock } from "../../../helpers/auth-mock.js";
+import { createAuthExtrasMock, createAuthMock } from "../../../helpers/auth-mock.js";
 import { createRouterMock } from "../../../helpers/router-mock.js";
 
 // ── Hoisted Mocks ──
@@ -22,7 +22,11 @@ vi.mock("@tanstack/react-router", () =>
 );
 
 vi.mock("../../../../src/lib/auth.js", () =>
-  createAuthMock({ useSession: mockUseSession, useAuthExtras: mockUseAuthExtras }),
+  createAuthMock({ useSession: mockUseSession, hasRole: true }),
+);
+
+vi.mock("../../../../src/contexts/auth-extras-context.js", () =>
+  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
 );
 
 vi.mock("../../../../src/lib/auth-client.js", () => ({
@@ -73,8 +77,15 @@ import { UserMenu } from "../../../../src/components/layout/user-menu.js";
 
 // ── Test Lifecycle ──
 
+/** The header selects the pathname only; answer with what that selection returns. */
+const atPath = (pathname: string): void => {
+  mockUseRouterState.mockImplementation((options?: { select?: (state: unknown) => unknown }) =>
+    options?.select ? options.select({ location: { pathname } }) : { location: { pathname } },
+  );
+};
+
 beforeEach(() => {
-  mockUseRouterState.mockReturnValue({ location: { pathname: "/" } });
+  atPath("/");
   mockUseSession.mockReturnValue(makeMockSessionResult());
   mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false });
 });
@@ -110,13 +121,13 @@ describe("minimal launch surface chrome", () => {
     });
 
     it("marks the Studio inquiry link active on the inquiry form and inactive elsewhere", () => {
-      mockUseRouterState.mockReturnValue({ location: { pathname: "/studio/inquire" } });
+      atPath("/studio/inquire");
       const { unmount } = render(<NavBar />);
 
       expect(screen.getByRole("link", { name: "Studio Inquiry" })).toHaveClass("nav-link-active");
 
       unmount();
-      mockUseRouterState.mockReturnValue({ location: { pathname: "/" } });
+      atPath("/");
       render(<NavBar />);
 
       expect(screen.getByRole("link", { name: "Studio Inquiry" })).not.toHaveClass("nav-link-active");

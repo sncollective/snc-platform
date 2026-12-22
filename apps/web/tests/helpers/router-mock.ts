@@ -20,6 +20,11 @@
  *   vi.mock("@tanstack/react-router", () =>
  *     createRouterMock({ rootRoute: true, outlet: true }),
  *   );
+ *
+ * Usage (route context — a route whose beforeLoad returns data the component reads):
+ *   vi.mock("@tanstack/react-router", () =>
+ *     createRouterMock({ useRouteContext: mockUseRouteContext }),
+ *   );
  */
 
 import { createElement, type ReactNode, type MouseEventHandler } from "react";
@@ -96,6 +101,10 @@ interface RouterMockOptions {
   useLoaderData?: unknown;
   /** Mock for useSearch — attached to createFileRoute return value. */
   useSearch?: unknown;
+  /** Mock for useRouteContext — attached to the createFileRoute / createRootRoute return value. */
+  useRouteContext?: unknown;
+  /** Mock for useRouter — e.g. `() => mockRouter`; same as `useRouter` above, named for the router object. */
+
   /** Mock for redirect — pass `vi.fn()` or a hoisted fn. */
   redirect?: unknown;
   /** If true, mock createRootRoute instead of createFileRoute (for __root.test). */
@@ -133,6 +142,9 @@ export function createRouterMock(options: RouterMockOptions = {}): Record<string
       if (options.useSearch) {
         result.useSearch = options.useSearch;
       }
+      if (options.useRouteContext) {
+        result.useRouteContext = options.useRouteContext;
+      }
       return result;
     };
   }
@@ -143,6 +155,8 @@ export function createRouterMock(options: RouterMockOptions = {}): Record<string
   } else if (options.rootRoute) {
     mock.createRootRoute = (routeOptions: Record<string, unknown>) => ({
       ...routeOptions,
+      // The root resolves `authState` in beforeLoad and the shell reads it back as route context.
+      useRouteContext: options.useRouteContext ?? (() => ({ authState: { user: null, roles: [] } })),
       useLoaderData: options.useLoaderData ?? (() => ({ authState: { user: null, roles: [] } })),
     });
   }

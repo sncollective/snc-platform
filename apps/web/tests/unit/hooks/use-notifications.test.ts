@@ -3,17 +3,24 @@ import { renderHook, act } from "@testing-library/react";
 
 import type { InboxNotification } from "@snc/shared";
 
+import { createRouterMock } from "../../helpers/router-mock.js";
+
 // ── Hoisted Mocks ──
 
-const { mockApiGet, mockApiMutate } = vi.hoisted(() => ({
+const { mockApiGet, mockApiMutate, mockNavigate } = vi.hoisted(() => ({
   mockApiGet: vi.fn(),
   mockApiMutate: vi.fn(),
+  mockNavigate: vi.fn(),
 }));
 
 vi.mock("../../../src/lib/fetch-utils.js", () => ({
   apiGet: mockApiGet,
   apiMutate: mockApiMutate,
 }));
+
+vi.mock("@tanstack/react-router", () =>
+  createRouterMock({ useNavigate: () => mockNavigate }),
+);
 
 // ── Import hook under test (after mocks) ──
 
@@ -155,23 +162,12 @@ describe("useNotifications", () => {
     expect(mockApiMutate).not.toHaveBeenCalled();
   });
 
-  it("markRead navigates to actionUrl when present", async () => {
-    const originalHref = window.location.href;
-    const notif = makeNotification({ id: "notif-4", read: false, actionUrl: "/content/some-slug" });
+  it("markRead follows an in-app actionUrl through the router, which keeps the app mounted", async () => {
+    const notif = makeNotification({ id: "notif-4", read: false, actionUrl: "/content/some-slug?tab=comments" });
     mockApiGet
       .mockResolvedValueOnce({ count: 0 })
       .mockResolvedValueOnce({ notifications: [notif], hasMore: false });
     mockApiMutate.mockResolvedValueOnce(undefined);
-
-    // Spy on window.location.href setter
-    const locationSpy = vi.spyOn(window, "location", "get").mockReturnValue({
-      ...window.location,
-      href: originalHref,
-    } as Location);
-    Object.defineProperty(window, "location", {
-      value: { href: "" },
-      writable: true,
-    });
 
     const { result } = renderHook(() => useNotifications());
     await act(async () => {});
@@ -184,9 +180,22 @@ describe("useNotifications", () => {
       await result.current.markRead(notif);
     });
 
-    expect(window.location.href).toBe("/content/some-slug");
+    expect(mockNavigate).toHaveBeenCalledWith({ href: "/content/some-slug?tab=comments" });
+    expect(window.location.href).not.toContain("/content/some-slug");
+  });
 
-    locationSpy.mockRestore();
+  it("markRead ignores an actionUrl that is not an in-app path", async () => {
+    const notif = makeNotification({ id: "notif-5", read: false, actionUrl: "https://evil.example/" });
+    mockApiMutate.mockResolvedValueOnce(undefined);
+
+    const { result } = renderHook(() => useNotifications());
+    await act(async () => {});
+
+    await act(async () => {
+      await result.current.markRead(notif);
+    });
+
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   it("markAllRead POSTs to read-all, marks all notifications read, resets initialCount", async () => {

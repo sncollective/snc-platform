@@ -15,6 +15,8 @@ import styles from "./subscription-list.module.css";
 export interface SubscriptionListProps {
   readonly subscriptions: readonly UserSubscriptionWithPlan[];
   readonly onCancel: (subscriptionId: string) => void;
+  /** The subscription whose cancellation is in flight, so its Cancel control waits instead of firing again. */
+  readonly cancelingId?: string | null | undefined;
 }
 
 // ── Private Helpers ──
@@ -54,6 +56,7 @@ function getStatusClass(
 export function SubscriptionList({
   subscriptions,
   onCancel,
+  cancelingId = null,
 }: SubscriptionListProps): React.ReactElement {
   if (subscriptions.length === 0) {
     return (
@@ -71,7 +74,8 @@ export function SubscriptionList({
       {subscriptions.map((sub) => {
         const isCanceling = sub.cancelAtPeriodEnd && sub.status === "active";
         const isActive = sub.status === "active";
-        const isCancelDisabled = sub.cancelAtPeriodEnd || sub.status !== "active";
+        const isCancelPending = cancelingId === sub.id;
+        const isCancelDisabled = sub.cancelAtPeriodEnd || sub.status !== "active" || isCancelPending;
         const planTypeLabel = PLAN_TYPE_LABELS[sub.plan.type];
 
         return (
@@ -102,9 +106,10 @@ export function SubscriptionList({
               type="button"
               className={styles.cancelButton}
               disabled={isCancelDisabled}
+              aria-busy={isCancelPending || undefined}
               onClick={() => onCancel(sub.id)}
             >
-              Cancel Subscription
+              {isCancelPending ? "Canceling…" : "Cancel Subscription"}
             </button>
           </div>
         );

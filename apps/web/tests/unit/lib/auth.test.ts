@@ -1,7 +1,4 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
-
-import { makeMockUser, makeMockSession } from "../../helpers/auth-fixtures.js";
 import { setupFetchMock } from "../../helpers/fetch-mock.js";
 
 // ── Hoisted Mocks ──
@@ -24,7 +21,6 @@ vi.mock("better-auth/react", () => ({
 import { createAuthClient } from "better-auth/react";
 import {
   GUEST_AUTH_STATE,
-  useAuthExtras,
   fetchAuthState,
   hasRole,
 } from "../../../src/lib/auth.js";
@@ -48,107 +44,6 @@ describe("auth client configuration", () => {
     expect(createAuthClient).toHaveBeenCalledWith(
       expect.objectContaining({ plugins: expect.any(Array) }),
     );
-  });
-});
-
-describe("useAuthExtras", () => {
-  it("returns empty roles and isPatron false when no session exists", async () => {
-    mockUseSession.mockReturnValue({ data: null, isPending: false, error: null });
-
-    const { result } = renderHook(() => useAuthExtras());
-
-    await waitFor(() => {
-      expect(result.current).toEqual({
-        roles: [],
-        isPatron: false,
-        isFounder: false,
-        founderSince: null,
-      });
-    });
-  });
-
-  it("returns roles, isPatron and Founder status from the API when a session exists", async () => {
-    const user = makeMockUser();
-    const session = makeMockSession({ userId: user.id });
-    mockUseSession.mockReturnValue({
-      data: { user, session },
-      isPending: false,
-      error: null,
-    });
-
-    getMockFetch().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          user,
-          roles: ["stakeholder"],
-          isPatron: true,
-          isFounder: true,
-          founderSince: "2026-12-01T12:00:00.000Z",
-        }),
-        { status: 200 },
-      ),
-    );
-
-    const { result } = renderHook(() => useAuthExtras());
-
-    await waitFor(() => {
-      expect(result.current).toEqual({
-        roles: ["stakeholder"],
-        isPatron: true,
-        isFounder: true,
-        founderSince: "2026-12-01T12:00:00.000Z",
-      });
-    });
-
-    expect(getMockFetch()).toHaveBeenCalledWith("/api/me", {
-      credentials: "include",
-    });
-  });
-
-  it("returns empty roles and isPatron false when API fetch fails", async () => {
-    const user = makeMockUser();
-    const session = makeMockSession({ userId: user.id });
-    mockUseSession.mockReturnValue({
-      data: { user, session },
-      isPending: false,
-      error: null,
-    });
-
-    getMockFetch().mockRejectedValue(new Error("Network error"));
-
-    const { result } = renderHook(() => useAuthExtras());
-
-    await waitFor(() => {
-      expect(result.current).toEqual({
-        roles: [],
-        isPatron: false,
-        isFounder: false,
-        founderSince: null,
-      });
-    });
-  });
-
-  it("returns empty roles and isPatron false when API returns non-ok", async () => {
-    const user = makeMockUser();
-    const session = makeMockSession({ userId: user.id });
-    mockUseSession.mockReturnValue({
-      data: { user, session },
-      isPending: false,
-      error: null,
-    });
-
-    getMockFetch().mockResolvedValue(new Response(null, { status: 500 }));
-
-    const { result } = renderHook(() => useAuthExtras());
-
-    await waitFor(() => {
-      expect(result.current).toEqual({
-        roles: [],
-        isPatron: false,
-        isFounder: false,
-        founderSince: null,
-      });
-    });
   });
 });
 

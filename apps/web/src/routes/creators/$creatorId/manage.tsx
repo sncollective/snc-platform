@@ -8,9 +8,10 @@ import { RouteErrorBoundary } from "../../../components/error/route-error-bounda
 import { ContextShell } from "../../../components/layout/context-shell.js";
 import { CreatorSwitcher } from "../../../components/layout/creator-switcher.js";
 import type { ContextNavConfig, ContextNavItem } from "../../../config/context-nav.js";
-import { fetchApiServer, fetchAuthStateServer } from "../../../lib/api-server.js";
+import { fetchApiServer } from "../../../lib/api-server.js";
 import { AccessDeniedError, isApiServerError } from "../../../lib/errors.js";
 import { buildLoginRedirect } from "../../../lib/return-to.js";
+import { resolveRouteAuthState } from "../../../lib/route-auth.js";
 
 // ── Types ──
 
@@ -40,8 +41,8 @@ const MANAGE_ITEMS: readonly ContextNavItem[] = [
 // ── Route ──
 
 export const Route = createFileRoute("/creators/$creatorId/manage")({
-  beforeLoad: async ({ location, params }) => {
-    const { user, roles } = await fetchAuthStateServer();
+  beforeLoad: async ({ context, location, params }) => {
+    const { user, roles } = await resolveRouteAuthState(context);
     if (!user) throw redirect(buildLoginRedirect(location.pathname));
 
     if (!roles.includes("admin")) {

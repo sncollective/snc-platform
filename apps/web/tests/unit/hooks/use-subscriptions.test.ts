@@ -107,6 +107,67 @@ describe("useSubscriptions", () => {
     expect(mockFetchMySubscriptions).toHaveBeenCalledTimes(1);
   });
 
+  it("shares one request between every consumer mounted for the same user", async () => {
+    const sub = makeMockUserSubscription();
+    let resolve: (subs: ReturnType<typeof makeMockUserSubscription>[]) => void = () => {};
+    mockFetchMySubscriptions.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    // A page and two sections inside it all read subscriptions in the same commit.
+    const page = renderHook(() => useSubscriptions());
+    const hero = renderHook(() => useSubscriptions());
+    const pricing = renderHook(() => useSubscriptions());
+
+    expect(mockFetchMySubscriptions).toHaveBeenCalledTimes(1);
+
+    resolve([sub]);
+
+    await waitFor(() => {
+      expect(page.result.current).toEqual([sub]);
+      expect(hero.result.current).toEqual([sub]);
+      expect(pricing.result.current).toEqual([sub]);
+    });
+    expect(mockFetchMySubscriptions).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not abort a shared request while another consumer still waits on it", async () => {
+    mockFetchMySubscriptions.mockReturnValue(new Promise(() => {}));
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    const first = renderHook(() => useSubscriptions());
+    const second = renderHook(() => useSubscriptions());
+    expect(mockFetchMySubscriptions).toHaveBeenCalledTimes(1);
+
+    // One consumer goes away; the other still needs the answer.
+    second.unmount();
+
+    expect(mockFetchMySubscriptions.mock.calls[0]?.[0]?.aborted).toBe(false);
+
+    first.unmount();
+    // The last consumer leaving releases the request.
+    expect(mockFetchMySubscriptions.mock.calls[0]?.[0]?.aborted).toBe(true);
+  });
+
+  it("fetches afresh for a consumer that mounts after the shared request settled", async () => {
+    const sub = makeMockUserSubscription();
+    mockFetchMySubscriptions.mockResolvedValue([sub]);
+    mockUseSession.mockReturnValue(makeLoggedInSessionResult());
+
+    const first = renderHook(() => useSubscriptions());
+    await waitFor(() => expect(first.result.current).toEqual([sub]));
+    first.unmount();
+
+    // Navigating to another page that reads subscriptions: the result is not cached across mounts.
+    const next = renderHook(() => useSubscriptions());
+
+    await waitFor(() => expect(next.result.current).toEqual([sub]));
+    expect(mockFetchMySubscriptions).toHaveBeenCalledTimes(2);
+  });
+
   it("calls AbortController.abort() on cleanup when session changes", async () => {
     const abortSpy = vi.fn();
     const originalAbortController = globalThis.AbortController;

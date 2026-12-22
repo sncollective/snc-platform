@@ -4,19 +4,21 @@ import userEvent from "@testing-library/user-event";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRouteComponent } from "../../helpers/route-test-utils.js";
-import { createAuthMock } from "../../helpers/auth-mock.js";
+import { createAuthExtrasMock, createAuthMock } from "../../helpers/auth-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockUseSession, mockUseAuthExtras, mockUpdateUser, mockApiGet } = vi.hoisted(() => ({
-  mockUseSession: vi.fn(),
-  mockUseAuthExtras: vi.fn(),
-  mockUpdateUser: vi.fn(),
-  mockApiGet: vi.fn(),
-}));
+const { mockUseSession, mockUseAuthExtras, mockUpdateUser, mockApiGet, mockUseRouteContext } =
+  vi.hoisted(() => ({
+    mockUseSession: vi.fn(),
+    mockUseAuthExtras: vi.fn(),
+    mockUpdateUser: vi.fn(),
+    mockApiGet: vi.fn(),
+    mockUseRouteContext: vi.fn(),
+  }));
 
 vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ redirect: vi.fn() }),
+  createRouterMock({ redirect: vi.fn(), useRouteContext: mockUseRouteContext }),
 );
 
 vi.mock("../../../src/lib/api-server.js", () => ({
@@ -27,7 +29,11 @@ vi.mock("../../../src/lib/api-server.js", () => ({
 }));
 
 vi.mock("../../../src/lib/auth.js", () =>
-  createAuthMock({ useSession: mockUseSession, useAuthExtras: mockUseAuthExtras }),
+  createAuthMock({ useSession: mockUseSession }),
+);
+
+vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
 );
 
 vi.mock("../../../src/lib/auth-client.js", () => ({
@@ -50,8 +56,11 @@ const SettingsPage = extractRouteComponent(
 
 // ── Lifecycle ──
 
+const SERVER_USER = { id: "user_1", name: "Alice Rivera", email: "alice@example.com" };
+
 beforeEach(() => {
   vi.clearAllMocks();
+  mockUseRouteContext.mockReturnValue({ authState: { user: null, roles: [], isPatron: false, isFounder: false, founderSince: null } });
   mockUseAuthExtras.mockReturnValue({ roles: [], isPatron: false, isFounder: false, founderSince: null });
   mockUseSession.mockReturnValue({
     data: {
@@ -113,25 +122,47 @@ describe("SettingsPage profile section", () => {
     expect(nameInput).not.toHaveAttribute("readonly");
   });
 
-  it("populates initial display name when session resolves after initial pending render", () => {
-    mockUseSession.mockReturnValueOnce({
-      data: null,
-      isPending: true,
+  it("renders from the server-rendered user while the client session is still pending", async () => {
+    mockUseSession.mockReturnValue({ data: null, isPending: true });
+    mockUseRouteContext.mockReturnValue({
+      authState: { user: SERVER_USER, roles: [], isPatron: false, isFounder: true, founderSince: "2026-12-01T12:00:00.000Z" },
     });
+    mockApiGet.mockResolvedValue({ hasPassword: false });
+    // The shell's AuthExtras context is seeded from the same server auth state while the session is pending.
+    mockUseAuthExtras.mockReturnValue({
+      roles: [],
+      isPatron: false,
+      isFounder: true,
+      founderSince: "2026-12-01T12:00:00.000Z",
+    });
+
+    render(<SettingsPage />);
+
+    // Nothing starts blank: the profile, the password banner and the Founder summary all render
+    // from the root route's auth state, and the form can be saved without waiting for the session.
+    expect(screen.getByLabelText("Email")).toHaveValue("alice@example.com");
+    expect(screen.getByLabelText("Display name")).toHaveValue("Alice Rivera");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    expect(screen.getByText("Founder")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Set password" })).toBeInTheDocument();
+  });
+
+  it("keeps the form disabled while pending and no server user is known", () => {
+    mockUseSession.mockReturnValue({ data: null, isPending: true });
+
+    render(<SettingsPage />);
+
+    expect(screen.getByLabelText("Email")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
+  it("populates the display name when the session resolves after a pending render", () => {
+    mockUseSession.mockReturnValue({ data: null, isPending: true });
 
     const { rerender } = render(<SettingsPage />);
     expect(screen.getByRole("button", { name: "Save changes" })).toBeDisabled();
 
-    mockUseSession.mockReturnValue({
-      data: {
-        user: {
-          id: "user_1",
-          name: "Alice Rivera",
-          email: "alice@example.com",
-        },
-      },
-      isPending: false,
-    });
+    mockUseSession.mockReturnValue({ data: { user: SERVER_USER }, isPending: false });
 
     rerender(<SettingsPage />);
     expect(screen.getByLabelText("Email")).toHaveValue("alice@example.com");

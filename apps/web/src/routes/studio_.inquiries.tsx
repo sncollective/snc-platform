@@ -11,10 +11,11 @@ import type {
 
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { StudioInquiriesInbox } from "../components/studio/studio-inquiries-inbox.js";
-import { fetchApiServer, fetchAuthStateServer } from "../lib/api-server.js";
+import { fetchApiServer } from "../lib/api-server.js";
 import { isApiServerError } from "../lib/errors.js";
 import { AccessDeniedError } from "../lib/errors.js";
 import { buildLoginRedirect } from "../lib/return-to.js";
+import { resolveRouteAuthState } from "../lib/route-auth.js";
 import styles from "./studio-inquiries.module.css";
 
 interface SelectedInquiryResult {
@@ -27,8 +28,8 @@ export const Route = createFileRoute("/studio_/inquiries")({
     selected: z.optional(z.uuid()),
     status: z.optional(z.enum(STUDIO_INQUIRY_STATUSES)),
   }),
-  beforeLoad: async ({ location }) => {
-    const { user, roles } = await fetchAuthStateServer();
+  beforeLoad: async ({ context, location }) => {
+    const { user, roles } = await resolveRouteAuthState(context);
     if (!user) throw redirect(buildLoginRedirect(`${location.pathname}${location.searchStr ?? ""}`));
     if (!roles.includes("stakeholder") && !roles.includes("admin")) throw new AccessDeniedError();
   },

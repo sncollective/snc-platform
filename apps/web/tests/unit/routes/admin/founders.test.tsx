@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -11,9 +12,19 @@ import { extractRoute, extractRouteComponent } from "../../../helpers/route-test
 
 // ── Hoisted Mocks ──
 
-const { mockApiGet } = vi.hoisted(() => ({ mockApiGet: vi.fn() }));
+const { mockApiGet, mockUseLoaderData, mockFetchApiServer } = vi.hoisted(() => ({
+  mockApiGet: vi.fn(),
+  mockUseLoaderData: vi.fn(),
+  mockFetchApiServer: vi.fn(),
+}));
 
-vi.mock("@tanstack/react-router", () => createRouterMock());
+vi.mock("@tanstack/react-router", () =>
+  createRouterMock({ useLoaderData: mockUseLoaderData }),
+);
+
+vi.mock("../../../../src/lib/api-server.js", () => ({
+  fetchApiServer: mockFetchApiServer,
+}));
 
 // `throwIfNotOk` is not involved (the hook uses apiGet), but keep the module partial so
 // nothing else in fetch-utils is replaced.
@@ -76,9 +87,15 @@ const table = (): HTMLTableElement => screen.getByRole("table", { name: "Founder
 
 const rowFor = (email: string): HTMLElement => within(table()).getByRole("row", { name: new RegExp(email) });
 
+/** What the loader returns when the server could not load the page: the client fetches instead. */
+const NOTHING_LOADED = { initialData: null };
+
 beforeEach(() => {
   mockApiGet.mockReset();
   mockApiGet.mockResolvedValue(defaultResponse());
+  mockFetchApiServer.mockReset();
+  mockUseLoaderData.mockReset();
+  mockUseLoaderData.mockReturnValue(NOTHING_LOADED);
 });
 
 describe("/admin/founders", () => {
@@ -102,6 +119,18 @@ describe("/admin/founders", () => {
 
     await waitFor(() => expect(screen.getByRole("table", { name: "Founder Supporters" })).toBeInTheDocument());
     expect(mockApiGet).toHaveBeenCalledWith("/api/admin/founders", { limit: 50 }, expect.any(AbortSignal));
+  });
+
+  it("does not render a summary while the first page is still loading, so it never reads '0 Founders'", () => {
+    mockApiGet.mockReturnValue(new Promise(() => {}));
+
+    render(<AdminFoundersPage />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Founders" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2, name: /Founders?$/ })).toBeNull();
+    expect(screen.queryByText("0 Founders")).toBeNull();
+    expect(screen.queryByLabelText("Preference breakdown")).toBeNull();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading…");
   });
 
   it("shows the heading, the total and the preference breakdown including unset and unlisted", async () => {
@@ -211,5 +240,61 @@ describe("/admin/founders", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Forbidden");
     expect(screen.queryByRole("table", { name: "Founder Supporters" })).toBeNull();
+  });
+
+  it("renders the server-loaded page at once, with no client fetch and no summary to wait for", async () => {
+    const page = defaultResponse();
+    mockUseLoaderData.mockReturnValue({ initialData: page });
+
+    render(<AdminFoundersPage />);
+
+    expect(screen.getByRole("heading", { level: 2, name: "4 Founders" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Preference breakdown")).toBeInTheDocument();
+    expect(screen.getByRole("table", { name: "Founder Supporters" })).toBeInTheDocument();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    // Let any mount effect run: the server's page stands in for the first-page fetch.
+    await Promise.resolve();
+    expect(mockApiGet).not.toHaveBeenCalled();
+  });
+
+  it("server-renders the server-loaded page in full", () => {
+    mockUseLoaderData.mockReturnValue({ initialData: defaultResponse() });
+
+    // React's SSR markup separates adjacent text nodes with comment markers; drop them to read prose.
+    const markup = renderToString(<AdminFoundersPage />).replace(/<!-- -->/g, "");
+
+    expect(markup).toContain("4 Founders");
+    expect(markup).toContain("Preference breakdown");
+    expect(markup).toContain("ada@example.com");
+    expect(markup).not.toContain("Loading");
+  });
+
+  it("still fetches on the client when the server could not load the page", async () => {
+    mockUseLoaderData.mockReturnValue(NOTHING_LOADED);
+
+    render(<AdminFoundersPage />);
+
+    await screen.findByRole("table", { name: "Founder Supporters" });
+    expect(mockApiGet).toHaveBeenCalledWith("/api/admin/founders", { limit: 50 }, expect.any(AbortSignal));
+  });
+});
+
+describe("/admin/founders loader", () => {
+  const load = (): Promise<unknown> =>
+    (route.loader as unknown as () => Promise<unknown>)();
+
+  it("loads the first page of Founder Supporters on the server", async () => {
+    const page = defaultResponse();
+    mockFetchApiServer.mockResolvedValue(page);
+
+    expect(await load()).toEqual({ initialData: page });
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/admin/founders?limit=50" });
+  });
+
+  it("hands back null when the page cannot be loaded, so the client can retry", async () => {
+    mockFetchApiServer.mockRejectedValue(new Error("503"));
+
+    expect(await load()).toEqual({ initialData: null });
   });
 });

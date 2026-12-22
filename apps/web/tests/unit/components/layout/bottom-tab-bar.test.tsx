@@ -19,8 +19,15 @@ import { BottomTabBar } from "../../../../src/components/layout/bottom-tab-bar.j
 
 // ── Test Lifecycle ──
 
+/** The bar selects the pathname only; answer with what that selection returns. */
+const atPath = (pathname: string): void => {
+  mockUseRouterState.mockImplementation((options?: { select?: (state: unknown) => unknown }) =>
+    options?.select ? options.select({ location: { pathname } }) : { location: { pathname } },
+  );
+};
+
 beforeEach(() => {
-  mockUseRouterState.mockReturnValue({ location: { pathname: "/" } });
+  atPath("/");
 });
 
 // ── Tests ──
@@ -51,7 +58,7 @@ describe("BottomTabBar", () => {
   });
 
   it("Home tab is active on /", () => {
-    mockUseRouterState.mockReturnValue({ location: { pathname: "/" } });
+    atPath("/");
 
     render(<BottomTabBar />);
 
@@ -62,7 +69,7 @@ describe("BottomTabBar", () => {
   });
 
   it("Feed tab is active on /feed", () => {
-    mockUseRouterState.mockReturnValue({ location: { pathname: "/feed" } });
+    atPath("/feed");
 
     render(<BottomTabBar />);
 
@@ -71,7 +78,7 @@ describe("BottomTabBar", () => {
   });
 
   it("Feed tab is active on sub-path /feed/something", () => {
-    mockUseRouterState.mockReturnValue({ location: { pathname: "/feed/something" } });
+    atPath("/feed/something");
 
     render(<BottomTabBar />);
 
@@ -79,7 +86,7 @@ describe("BottomTabBar", () => {
   });
 
   it("Creators tab is active on /creators/some-id", () => {
-    mockUseRouterState.mockReturnValue({ location: { pathname: "/creators/some-id" } });
+    atPath("/creators/some-id");
 
     render(<BottomTabBar />);
 
@@ -88,7 +95,7 @@ describe("BottomTabBar", () => {
   });
 
   it("Home tab is not active on /feed (exact match required)", () => {
-    mockUseRouterState.mockReturnValue({ location: { pathname: "/feed" } });
+    atPath("/feed");
 
     render(<BottomTabBar />);
 
@@ -96,7 +103,7 @@ describe("BottomTabBar", () => {
   });
 
   it("no tab is active on an unmatched path like /settings", () => {
-    mockUseRouterState.mockReturnValue({ location: { pathname: "/settings" } });
+    atPath("/settings");
 
     render(<BottomTabBar />);
 
@@ -117,7 +124,7 @@ describe("BottomTabBar", () => {
 
   it("More tab becomes active on overflow and linked policy paths", () => {
     for (const path of ["/studio", "/merch", "/about", "/emissions", "/privacy"]) {
-      mockUseRouterState.mockReturnValue({ location: { pathname: path } });
+      atPath(path);
       const { unmount } = render(<BottomTabBar />);
 
       const moreTab = screen.getByRole("button", { name: "More navigation" });

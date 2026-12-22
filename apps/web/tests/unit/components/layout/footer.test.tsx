@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+
+import { createRouterMock } from "../../../helpers/router-mock.js";
+
+vi.mock("@tanstack/react-router", () => createRouterMock());
 
 import { Footer } from "../../../../src/components/layout/footer.js";
 
@@ -22,11 +26,16 @@ describe("Footer", () => {
     );
   });
 
-  it("renders About, Emissions, and Privacy links", () => {
+  it("renders About, Emissions, and Privacy as in-app links with no reload attributes", () => {
     render(<Footer />);
-    expect(screen.getByRole("link", { name: "About" })).toHaveAttribute("href", "/about");
-    expect(screen.getByRole("link", { name: "Emissions" })).toHaveAttribute("href", "/emissions");
-    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    for (const [name, href] of [["About", "/about"], ["Emissions", "/emissions"], ["Privacy", "/privacy"]] as const) {
+      const link = screen.getByRole("link", { name });
+      expect(link).toHaveAttribute("href", href);
+      // Router links keep the app (and anything playing in it) mounted; only the external
+      // license links open a new context.
+      expect(link).not.toHaveAttribute("target");
+      expect(link).not.toHaveAttribute("rel");
+    }
   });
 
   it("renders copyright year", () => {

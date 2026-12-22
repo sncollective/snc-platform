@@ -4,9 +4,10 @@ import type { FeedItem, SubscriptionPlan } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../../../components/error/route-error-boundary.js";
 import { ContentDetail } from "../../../components/content/content-detail.js";
-import { fetchApiServer, fetchAuthStateServer } from "../../../lib/api-server.js";
+import { fetchApiServer } from "../../../lib/api-server.js";
 import { fetchLockedContentPlans, resolveCanManage } from "../../../lib/content-loader.js";
 import { isApiServerError } from "../../../lib/errors.js";
+import { resolveRouteAuthState } from "../../../lib/route-auth.js";
 import { buildContentJsonLd } from "../../../lib/json-ld.js";
 
 // ── Route Types ──
@@ -21,7 +22,7 @@ export interface SlugContentDetailLoaderData {
 
 export const Route = createFileRoute("/content/$creatorSlug/$contentSlug")({
   errorComponent: RouteErrorBoundary,
-  loader: async ({ params }): Promise<SlugContentDetailLoaderData> => {
+  loader: async ({ params, context }): Promise<SlugContentDetailLoaderData> => {
     let item: FeedItem;
     try {
       item = (await fetchApiServer({
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/content/$creatorSlug/$contentSlug")({
 
     const [plans, authState] = await Promise.all([
       fetchLockedContentPlans(item),
-      fetchAuthStateServer(),
+      resolveRouteAuthState(context),
     ]);
     const canManage = await resolveCanManage(item.creatorId, authState);
 

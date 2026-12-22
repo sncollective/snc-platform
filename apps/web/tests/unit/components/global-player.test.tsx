@@ -1,15 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
 
+import { createRouterMock } from "../../helpers/router-mock.js";
+
 // ── Hoisted mocks ──
 
 const mockClear = vi.hoisted(() => vi.fn());
 const mockUseGlobalPlayer = vi.hoisted(() => vi.fn());
 const mockApiGet = vi.hoisted(() => vi.fn());
+const mockNavigate = vi.hoisted(() => vi.fn());
 
 vi.mock("../../../src/contexts/global-player-context.js", () => ({
   useGlobalPlayer: mockUseGlobalPlayer,
 }));
+
+vi.mock("@tanstack/react-router", () =>
+  createRouterMock({ useNavigate: () => mockNavigate }),
+);
 
 vi.mock("../../../src/lib/fetch-utils.js", () => ({
   apiGet: mockApiGet,
@@ -114,6 +121,7 @@ function makeContext(
 
 describe("GlobalPlayer", () => {
   beforeEach(() => {
+    mockNavigate.mockReset();
     mockClear.mockReset();
     mockApiGet.mockReset().mockResolvedValue({
       channels: [{ id: LIVE_MEDIA.id, liveState: "live-creator" }],
@@ -179,6 +187,31 @@ describe("GlobalPlayer", () => {
     mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded").ctx);
     render(<GlobalPlayer />);
     expect(screen.queryByRole("button", { name: "Close player" })).toBeNull();
+  });
+
+  it("'Go to content' stays a real link but follows an internal path through the router, not a reload", () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed").ctx);
+    render(<GlobalPlayer />);
+
+    const link = screen.getByRole("link", { name: "Go to content" });
+    expect(link).toHaveAttribute("href", "/content/track-1");
+
+    const leftClick = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 });
+    fireEvent(link, leftClick);
+
+    expect(leftClick.defaultPrevented).toBe(true);
+    expect(mockNavigate).toHaveBeenCalledWith({ href: "/content/track-1" });
+  });
+
+  it("leaves a modified click on 'Go to content' to the browser", () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed").ctx);
+    render(<GlobalPlayer />);
+
+    const cmdClick = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, metaKey: true });
+    fireEvent(screen.getByRole("link", { name: "Go to content" }), cmdClick);
+
+    expect(cmdClick.defaultPrevented).toBe(false);
+    expect(mockNavigate).not.toHaveBeenCalled();
   });
 
   // ── Skeleton and error overlay tests ──

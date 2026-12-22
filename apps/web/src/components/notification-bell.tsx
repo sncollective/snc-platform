@@ -26,9 +26,10 @@ export function NotificationBell(): React.ReactElement {
   const { notifications, isLoading, initialCount, fetchNotifications, markRead, markAllRead } =
     useNotifications();
 
-  // Prefer live WS count from app-level NotificationProvider; fall back to REST-seeded initialCount
+  // A live count from the app-level NotificationProvider wins once the socket has reported one,
+  // including a real 0; until then the badge shows the REST-seeded count.
   const wsCount = useNotificationCount();
-  const displayCount = wsCount > 0 ? wsCount : initialCount;
+  const displayCount = wsCount ?? initialCount;
 
   return (
     <div className={styles.bell}>
