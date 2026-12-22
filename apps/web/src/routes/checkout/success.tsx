@@ -77,7 +77,9 @@ function CheckoutSuccessPage(): React.ReactElement {
 /**
  * Confirms the exact Founder contribution this return came from: `GET /api/me/founder?sessionId=`
  * is polled until the webhook has recorded the payment (or the attempts run out), so both a
- * first-time and a repeat monthly or one-time completion name the right amount.
+ * first-time and a repeat monthly or one-time completion name the right amount. A missing or
+ * empty `session_id` has nothing to correlate, so the page skips the poll and shows the calm
+ * fallback instead of asking the API for a session it cannot identify.
  */
 function FounderCheckoutSuccess({
   sessionId,
@@ -91,7 +93,7 @@ function FounderCheckoutSuccess({
   const pollCountRef = useRef(0);
 
   useEffect(() => {
-    if (sessionId === undefined) {
+    if (sessionId === undefined || sessionId === "") {
       setIsLoading(false);
       return;
     }

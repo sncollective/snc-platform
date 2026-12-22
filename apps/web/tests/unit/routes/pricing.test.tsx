@@ -547,6 +547,107 @@ describe("PricingPage (Founder mode)", () => {
       expect(screen.getByRole("radio", { name: "Monthly" })).not.toBeDisabled();
     });
   });
+
+  describe("prop transitions after mount", () => {
+    it("keeps a restored draft once the session flips to signed in, without fetching the stored preference", async () => {
+      window.sessionStorage.setItem(
+        "snc:pending-founder-checkout",
+        JSON.stringify({
+          cadence: "monthly",
+          amountCents: 2500,
+          preference: { option: "artist_services", otherText: null },
+          savedAt: Date.now(),
+        }),
+      );
+      // The stored preference differs from the draft's, so a prefill would be visible in the picker.
+      mockFetchMyFounder.mockResolvedValue(
+        makeMockFounderMe({
+          preference: { option: "live_sessions", otherText: null, isListed: true },
+        }),
+      );
+      mockUsePlatformAuth.mockReturnValue({ isAuthenticated: false, isSubscribed: false });
+      const { rerender } = renderFounderMode();
+
+      await waitFor(() => {
+        expect(screen.getByText(/We restored the support you chose earlier/)).toBeInTheDocument();
+      });
+      expect(screen.getByRole("radio", { name: /Artist recording, release/ })).toBeChecked();
+
+      // SSR hydration or an OAuth return: the same page learns the visitor is signed in.
+      mockUsePlatformAuth.mockReturnValue({ isAuthenticated: true, isSubscribed: false });
+      rerender(<PricingPage />);
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Welcome back! Your earlier choices were restored/),
+        ).toBeInTheDocument();
+      });
+      expect(mockFetchMyFounder).not.toHaveBeenCalled();
+      expect(screen.getByRole("radio", { name: "Monthly" })).toBeChecked();
+      expect(screen.getByRole("radio", { name: "$25.00" })).toBeChecked();
+      expect(screen.getByRole("radio", { name: /Artist recording, release/ })).toBeChecked();
+      expect(
+        screen.getByRole("radio", { name: /Live sessions and studio performances/ }),
+      ).not.toBeChecked();
+    });
+
+    it("carries a $5.00 monthly choice onto Custom when Monthly becomes blocked, and submits $5.00 as one-time", async () => {
+      const user = userEvent.setup();
+      mockUsePlatformAuth.mockReturnValue({ isAuthenticated: true, isSubscribed: false });
+      mockUseSubscriptions.mockReturnValue([]);
+      const { rerender } = renderFounderMode();
+
+      await user.click(screen.getByRole("radio", { name: "$5.00" }));
+      expect(screen.getByRole("radio", { name: "$5.00" })).toBeChecked();
+
+      // The subscriptions query resolves after mount: an active platform subscription blocks Monthly.
+      mockUseSubscriptions.mockReturnValue([makeMockUserSubscription({ status: "active" })]);
+      rerender(<PricingPage />);
+
+      expect(screen.getByRole("radio", { name: "One-time" })).toBeChecked();
+      expect(screen.queryByRole("radio", { name: "$5.00" })).toBeNull();
+      expect(screen.getByRole("radio", { name: "Custom" })).toBeChecked();
+      expect(screen.getByLabelText("Amount in dollars")).toHaveValue("5.00");
+
+      await user.click(screen.getByRole("button", { name: "Continue to Stripe Checkout" }));
+
+      await waitFor(() => {
+        expect(mockCreateFounderCheckout).toHaveBeenCalledWith({
+          cadence: "one_time",
+          amountCents: 500,
+          preference: null,
+        });
+      });
+    });
+
+    it("keeps a $10.00 monthly choice on the $10.00 one-time preset when Monthly becomes blocked", async () => {
+      const user = userEvent.setup();
+      mockUsePlatformAuth.mockReturnValue({ isAuthenticated: true, isSubscribed: false });
+      mockUseSubscriptions.mockReturnValue([]);
+      const { rerender } = renderFounderMode();
+
+      // $10.00 is the suggested monthly preset and is also a one-time preset.
+      expect(screen.getByRole("radio", { name: "$10.00" })).toBeChecked();
+
+      mockUseSubscriptions.mockReturnValue([makeMockUserSubscription({ status: "active" })]);
+      rerender(<PricingPage />);
+
+      expect(screen.getByRole("radio", { name: "One-time" })).toBeChecked();
+      expect(screen.getByRole("radio", { name: "$10.00" })).toBeChecked();
+      expect(screen.getByRole("radio", { name: "Custom" })).not.toBeChecked();
+      expect(screen.queryByLabelText("Amount in dollars")).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Continue to Stripe Checkout" }));
+
+      await waitFor(() => {
+        expect(mockCreateFounderCheckout).toHaveBeenCalledWith({
+          cadence: "one_time",
+          amountCents: 1000,
+          preference: null,
+        });
+      });
+    });
+  });
 });
 
 describe("PricingPage when the subscription feature is disabled", () => {

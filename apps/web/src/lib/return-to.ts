@@ -19,6 +19,9 @@ export interface ReturnToTarget {
   readonly hash?: string;
 }
 
+/** Where an invalid or missing `returnTo` lands instead of the requested path. */
+const DEFAULT_RETURN_TO = "/feed";
+
 /** Build a login redirect object, attaching a returnTo param unless the current path is trivial. */
 export function buildLoginRedirect(currentPath: string): {
   to: string;
@@ -40,7 +43,7 @@ export function buildLoginRedirect(currentPath: string): {
  * the host is parsed, so `/\t/evil.com` becomes `//evil.com`).
  */
 export function getValidReturnTo(returnTo: unknown): string {
-  if (typeof returnTo !== "string" || returnTo.length === 0) return "/feed";
+  if (typeof returnTo !== "string" || returnTo.length === 0) return DEFAULT_RETURN_TO;
 
   if (
     !returnTo.startsWith("/") ||
@@ -49,7 +52,7 @@ export function getValidReturnTo(returnTo: unknown): string {
     returnTo.includes("\\") ||
     ASCII_CONTROL_CHARS.test(returnTo)
   ) {
-    return "/feed";
+    return DEFAULT_RETURN_TO;
   }
 
   return returnTo;
@@ -63,6 +66,10 @@ export function getValidReturnTo(returnTo: unknown): string {
  */
 export function parseReturnToTarget(returnTo: unknown): ReturnToTarget {
   const url = new URL(getValidReturnTo(returnTo), PLACEHOLDER_ORIGIN);
+  // Dot segments are resolved before the path is read, so `/.//evil.com` arrives here as the
+  // protocol-relative `//evil.com` even though it passed the raw-string checks. Refuse it.
+  if (url.pathname.startsWith("//")) return { to: DEFAULT_RETURN_TO };
+
   const search: Record<string, string> = {};
   url.searchParams.forEach((value, key) => {
     search[key] = value;

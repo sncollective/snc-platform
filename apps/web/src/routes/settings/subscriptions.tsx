@@ -55,13 +55,16 @@ function SubscriptionManagementPage(): React.ReactElement {
     if (!isFounder) return;
     const controller = new AbortController();
 
-    fetchMyFounder(undefined, controller.signal)
-      .then((me) => {
+    async function load(): Promise<void> {
+      try {
+        const me = await fetchMyFounder(undefined, controller.signal);
         if (!controller.signal.aborted) setFounderMe(me);
-      })
-      .catch(() => {
+      } catch {
         if (!controller.signal.aborted) setFounderError("Failed to load your Founder status");
-      });
+      }
+    }
+
+    void load();
 
     return () => controller.abort();
   }, [isFounder]);

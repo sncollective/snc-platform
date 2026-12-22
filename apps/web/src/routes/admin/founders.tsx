@@ -24,8 +24,6 @@ const DESCRIPTION =
 
 // ── Columns (shared by the table and card views) ──
 
-// ── Columns (shared by the table and card views) ──
-
 type LabelByKey = Readonly<Record<string, string>>;
 
 /** One supporter's preference: the offered label, "Unlisted" for a retired key, "Unset" for none. */

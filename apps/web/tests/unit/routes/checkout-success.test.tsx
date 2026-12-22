@@ -282,6 +282,15 @@ describe("CheckoutSuccessPage (Founder)", () => {
     expect(mockFetchMyFounder).not.toHaveBeenCalled();
   });
 
+  it("skips polling when session_id is empty rather than asking the API for it", async () => {
+    returnFromFounder("");
+
+    render(<CheckoutSuccessPage />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Thank you for your support!" })).toBeInTheDocument();
+    expect(mockFetchMyFounder).not.toHaveBeenCalled();
+  });
+
   it("falls back calmly when the Founder endpoint fails", async () => {
     mockFetchMyFounder.mockRejectedValue(new Error("Network error"));
     returnFromFounder("cs_1");

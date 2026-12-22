@@ -117,6 +117,12 @@ describe("parseReturnToTarget", () => {
     expect(parseReturnToTarget("/\\evil.com")).toEqual({ to: "/feed" });
   });
 
+  it("refuses a dot-segment path that the URL parser normalises into a protocol-relative host", () => {
+    // `/.//evil.com` passes the raw-string checks but resolves to the pathname `//evil.com`.
+    expect(parseReturnToTarget("/.//evil.com")).toEqual({ to: "/feed" });
+    expect(parseReturnToTarget("/a/..//evil.com?x=1")).toEqual({ to: "/feed" });
+  });
+
   it("normalises dot segments rather than passing them through", () => {
     expect(parseReturnToTarget("/a/../pricing?x=1")).toEqual({
       to: "/pricing",

@@ -155,46 +155,55 @@ export function FounderCheckoutCard({
   const presets = presetsFor(config, cadence);
   const amountCents = selection === "custom" ? dollarsToCents(customAmount) : selection;
 
-  // Restore exactly once, in an effect: a pending draft first, else a signed-in Founder's
-  // stored preference. Session state flips from pending to known, so the ref keeps the
-  // second run from treating a restored draft as "no draft".
+  // Restore at most once, in an effect: a pending draft first, else a signed-in Founder's
+  // stored preference. Once a draft has been restored the ref short-circuits every later run,
+  // so a session that flips from pending to known (SSR hydration, an OAuth return, a StrictMode
+  // replay) never fetches the stored preference over the restored choice.
   useEffect(() => {
-    if (!restoredDraftRef.current) {
-      const draft = readFounderDraft(config);
-      if (draft !== null) {
-        restoredDraftRef.current = true;
-        setCadence(draft.cadence);
-        const restored = selectionForAmount(
-          draft.amountCents,
-          presetsFor(config, draft.cadence),
-        );
-        setSelection(restored.selection);
-        setCustomAmount(restored.customAmount);
-        setPreference(draft.preference);
-        setRestoredFromDraft(true);
-        clearFounderDraft();
-        return;
-      }
+    if (restoredDraftRef.current) return;
+
+    const draft = readFounderDraft(config);
+    if (draft !== null) {
+      restoredDraftRef.current = true;
+      setCadence(draft.cadence);
+      const restored = selectionForAmount(draft.amountCents, presetsFor(config, draft.cadence));
+      setSelection(restored.selection);
+      setCustomAmount(restored.customAmount);
+      setPreference(draft.preference);
+      setRestoredFromDraft(true);
+      clearFounderDraft();
+      return;
     }
+
     if (!isAuthenticated) return;
 
     const controller = new AbortController();
-    fetchMyFounder(undefined, controller.signal)
-      .then((me) => {
+    void (async () => {
+      try {
+        const me = await fetchMyFounder(undefined, controller.signal);
         if (controller.signal.aborted || me.preference === null || !me.preference.isListed) return;
         if (!isFounderPreferenceKey(me.preference.option)) return;
         setPreference({ option: me.preference.option, otherText: me.preference.otherText });
-      })
-      .catch(() => {
+      } catch {
         // The prefill is a convenience; checkout works without it.
-      });
+      }
+    })();
     return () => controller.abort();
   }, [config, isAuthenticated]);
 
-  // A blocking platform subscription takes Monthly off the table; keep the visitor on One-time.
+  // A blocking platform subscription takes Monthly off the table, and the visitor keeps their
+  // amount: on the one-time preset when it has one, otherwise on Custom with the same dollars.
+  // Reconciling through the same helper as the draft restore keeps the checked radio identical
+  // to what Continue submits. An unparseable custom amount has nothing to carry, so Custom simply
+  // stays on what was typed.
   useEffect(() => {
-    if (monthlyBlocked && cadence === "monthly") setCadence("one_time");
-  }, [monthlyBlocked, cadence]);
+    if (!monthlyBlocked || cadence !== "monthly") return;
+    setCadence("one_time");
+    if (amountCents === null) return;
+    const carried = selectionForAmount(amountCents, presetsFor(config, "one_time"));
+    setSelection(carried.selection);
+    setCustomAmount(carried.customAmount);
+  }, [monthlyBlocked, cadence, amountCents, config]);
 
   const changeCadence = (next: FounderCadence): void => {
     setCadence(next);
