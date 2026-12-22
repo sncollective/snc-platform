@@ -2,10 +2,10 @@
 id: "qtxm3ky8-founder-schema-webhook-transaction-refactor-join-active-plan-fix-and-founder-apis"
 title: "Founder schema, webhook transaction refactor, join active-plan fix, and Founder APIs"
 created: "2026-12-21T23:13:22Z"
-updated: "2026-12-21T23:13:22Z"
+updated: "2026-12-22T01:43:23Z"
 tags: ["security","integration"]
 surfaces: ["schema","api","docs"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "2rs0h9sz"
 kind: "story"
