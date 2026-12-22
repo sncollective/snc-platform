@@ -17,6 +17,8 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { eq, inArray } from "drizzle-orm";
 
+import { AdminFoundersResponseSchema, FounderMeResponseSchema } from "@snc/shared";
+
 import type { Config } from "../../src/config.js";
 
 // ── Constants ──
@@ -500,6 +502,18 @@ describe("GET /api/me/founder", () => {
     expect(body.preference).toStrictEqual({ option: "legacy_removed_key", otherText: null, isListed: false });
   });
 
+  it("reports a null preference for a Founder who never set one, never an empty-keyed object", async () => {
+    signIn(main, IDS.unset);
+    const res = await main.app.request("/api/me/founder");
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.isFounder).toBe(true);
+    expect(body.founderSince).toBe("2026-12-04T00:00:00.000Z");
+    expect(body.preference).toBeNull();
+    expect(FounderMeResponseSchema.safeParse(body).success).toBe(true);
+  });
+
   it("stays mounted when the subscription feature is off", async () => {
     signIn(flagOff, IDS.founder);
     const res = await flagOff.app.request("/api/me/founder");
@@ -603,6 +617,15 @@ describe("GET /api/admin/founders", () => {
       hasActiveMonthly: false,
       preference: { option: "other", otherText: "More live jazz", isListed: true },
     });
+    // A supporter who never set a preference is listed with an explicit null.
+    expect(ours.find((item: { userId: string }) => item.userId === IDS.unset)).toMatchObject({
+      preference: null,
+      preferenceUpdatedAt: null,
+      totalContributedCents: 0,
+      contributionCount: 0,
+      hasActiveMonthly: false,
+    });
+    expect(AdminFoundersResponseSchema.safeParse(body).success).toBe(true);
     // Newest founder_since first, user id breaking ties.
     const positions = ours.map((item: { userId: string }) => item.userId);
     expect(positions.indexOf(IDS.unset)).toBeLessThan(positions.indexOf(IDS.legacy));

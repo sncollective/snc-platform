@@ -315,6 +315,9 @@ describe("atomic transaction", () => {
 describe("monthly Founder checkout", () => {
   it("records the contribution, the supporter and the subscription from the live Stripe state, once across completed and async events", async () => {
     const periodEnd = new Date(nowSeconds() * 1000 + 30 * 24 * 60 * 60 * 1000);
+    // A legitimate Founder payment is dispatched to the Founder handler alone: the fixed-plan
+    // handler, which would log a missing-metadata error for a session without planId, never runs.
+    const error = vi.spyOn(rootLogger, "error").mockImplementation(() => undefined);
     mockRetrieveSubscription.mockResolvedValue({
       ok: true,
       value: { status: "active", currentPeriodEnd: periodEnd, unitAmountCents: 1500, currency: "usd" },
@@ -360,6 +363,7 @@ describe("monthly Founder checkout", () => {
     expect(await contributionsOf(USER_IDS.monthly)).toHaveLength(1);
     expect(await subscriptionsOf(USER_IDS.monthly)).toHaveLength(1);
     expect(await supporterOf(USER_IDS.monthly)).toHaveLength(1);
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("fails with 502 and writes nothing, not even the dedupe row, when the live subscription cannot be read", async () => {
@@ -425,7 +429,10 @@ describe("monthly Founder checkout", () => {
 describe("renewals and status sync", () => {
   const subscriptionId = `sub_it_renewal_${RUN}`;
 
-  beforeEach(async () => {
+  // Seeded once: a fresh checkout per test would add a redundant ledger row for the same subscription.
+  beforeAll(async () => {
+    mockRecordFounderCheckoutCompleted.mockImplementation(actualRecordFounderCheckoutCompleted);
+    mockRetrieveSubscription.mockResolvedValue({ ok: true, value: liveActive(1500) });
     const session = monthlySession(USER_IDS.renewal, { subscription: subscriptionId });
     expect((await deliver(checkoutEvent(session))).status).toBe(200);
   });
@@ -484,9 +491,11 @@ describe("renewals and status sync", () => {
 
 describe("one-time Founder checkout", () => {
   it("records the contribution and the supporter with no subscription row, and reuses the stored customer", async () => {
+    const error = vi.spyOn(rootLogger, "error").mockImplementation(() => undefined);
     const session = founderSession(USER_IDS.oneTime);
     expect((await deliver(checkoutEvent(session))).status).toBe(200);
     expect(mockRetrieveSubscription).not.toHaveBeenCalled();
+    expect(error).not.toHaveBeenCalled();
 
     const [contribution] = await contributionsOf(USER_IDS.oneTime);
     expect(contribution).toMatchObject({ stripeCheckoutSessionId: session.id, cadence: "one_time", amountCents: 1500, status: "completed" });

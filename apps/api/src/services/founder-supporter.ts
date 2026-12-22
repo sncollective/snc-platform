@@ -141,8 +141,9 @@ const preferenceFromMetadata = (metadata: Stripe.Metadata | null | undefined): F
 
 /**
  * Resolve the monthly facts from the live subscription fetched before the transaction.
- * A paid monthly checkout without a retrievable subscription is a 502: the webhook must
- * fail so Stripe retries, never record a guessed status.
+ * A paid monthly checkout without a retrievable subscription, or whose recurring amount is
+ * neither a valid Stripe price nor a valid metadata copy, is a 502: the webhook must fail so
+ * Stripe retries, never recording a guessed status or a price the ledger constraint refuses.
  */
 const resolveMonthlyCheckoutFacts = (
   session: Stripe.Checkout.Session,
@@ -163,14 +164,19 @@ const resolveMonthlyCheckoutFacts = (
     return err(new AppError("STRIPE_ERROR", "Monthly Founder checkout is missing its subscription reference", 502));
   }
 
-  // The recurring amount Stripe will charge is authoritative; the metadata copy backs it up.
-  const customPriceCents = liveSub.unitAmountCents ?? metadataAmountCents;
+  // The recurring amount Stripe will charge is authoritative, but only when it can satisfy
+  // the `custom_price_cents >= FOUNDER_MIN_AMOUNT_CENTS` constraint; the metadata copy backs it up.
+  const liveAmountCents =
+    liveSub.unitAmountCents !== null && liveSub.unitAmountCents >= FOUNDER_MIN_AMOUNT_CENTS
+      ? liveSub.unitAmountCents
+      : null;
+  const customPriceCents = liveAmountCents ?? metadataAmountCents;
   if (customPriceCents === null) {
-    return err(new AppError("STRIPE_ERROR", "Monthly Founder checkout has no recurring amount", 502));
+    return err(new AppError("STRIPE_ERROR", "Monthly Founder checkout has no recurring amount at or above the minimum", 502));
   }
-  if (liveSub.unitAmountCents !== null && metadataAmountCents !== null && liveSub.unitAmountCents !== metadataAmountCents) {
+  if (liveAmountCents !== null && metadataAmountCents !== null && liveAmountCents !== metadataAmountCents) {
     rootLogger.warn(
-      { event: "founder_checkout_amount_mismatch", sessionId: session.id, metadataAmountCents, unitAmountCents: liveSub.unitAmountCents },
+      { event: "founder_checkout_amount_mismatch", sessionId: session.id, metadataAmountCents, unitAmountCents: liveAmountCents },
       "Founder checkout amount metadata differs from the Stripe subscription price; Stripe's price was recorded",
     );
   }
@@ -194,12 +200,16 @@ const toContribution = (row: Pick<typeof founderContributions.$inferSelect, keyo
   createdAt: row.createdAt.toISOString(),
 });
 
-/** A stored preference as the read shape reports it: the key as stored, plus whether it is still offered. */
-const toPreferenceRead = (option: string | null, otherText: string | null): FounderPreferenceRead => ({
-  option: option ?? "",
+/** A stored preference in read shape: the key as stored, plus whether it is still offered. */
+const storedPreferenceRead = (option: string, otherText: string | null): FounderPreferenceRead => ({
+  option,
   otherText,
-  isListed: option !== null && (FOUNDER_PREFERENCE_KEYS as readonly string[]).includes(option),
+  isListed: (FOUNDER_PREFERENCE_KEYS as readonly string[]).includes(option),
 });
+
+/** A supporter's preference in read shape, or `null` when none was ever stored. */
+const toPreferenceRead = (option: string | null, otherText: string | null): FounderPreferenceRead | null =>
+  option === null ? null : storedPreferenceRead(option, otherText);
 
 const isFounderCheckoutEnabled = (): boolean => features.subscription && config.FOUNDER_SUBSCRIPTION_ENABLED;
 
@@ -343,8 +353,10 @@ export const founderCheckoutCadence = (session: Stripe.Checkout.Session): Founde
  * subscription id). A second platform subscription for the same user is logged for admin
  * remediation while the paid row is still recorded.
  *
- * For a monthly cadence `liveSub` is required: without it the handler returns
- * `STRIPE_ERROR` (502) so the webhook fails and Stripe retries; it never assumes a status.
+ * For a monthly cadence `liveSub` is required, and its recurring price is accepted only at or
+ * above `FOUNDER_MIN_AMOUNT_CENTS` (falling back to the session metadata amount): without
+ * either the handler returns `STRIPE_ERROR` (502) so the webhook fails and Stripe retries; it
+ * never assumes a status or records a price the ledger constraint refuses.
  *
  * @returns `ok(undefined)` once recorded or acknowledged, or the error the webhook should
  *   fail with. Nothing is written when an error is returned.
@@ -637,16 +649,14 @@ export const updateMyFounderPreference = async (
       updatedAt: now,
     })
     .where(eq(founderSupporters.userId, userId))
-    .returning({
-      preferenceOption: founderSupporters.preferenceOption,
-      preferenceOther: founderSupporters.preferenceOther,
-    });
+    .returning({ userId: founderSupporters.userId });
 
   const [row] = updated;
   if (!row) {
     return err(new AppError("NOT_A_FOUNDER", "Only Founder supporters can update this preference", 403));
   }
-  return ok(toPreferenceRead(row.preferenceOption, row.preferenceOther));
+  // The statement stored exactly `preference`, so its normalized values are the read shape.
+  return ok(storedPreferenceRead(preference.option, preference.otherText));
 };
 
 /**

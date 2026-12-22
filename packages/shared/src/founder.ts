@@ -116,7 +116,8 @@ export const FounderPreferenceWriteSchema = z
 
 /**
  * Read-time preference shape. `option` is an open string and `isListed` says whether it is
- * still a configured key, so a renamed or removed option never breaks a read.
+ * still a configured key, so a renamed or removed option never breaks a read. A supporter
+ * who never stored a preference is reported as `null`, never as an empty-keyed object.
  */
 export const FounderPreferenceReadSchema = z.object({
   option: z.string(),
@@ -178,14 +179,17 @@ export const AdminFoundersQuerySchema = z.object({
   cursor: z.string().optional(),
 });
 
-/** One Founder Supporter row in the admin list; `name` and `email` come from the joined user. */
+/**
+ * One Founder Supporter row in the admin list; `name` and `email` come from the joined
+ * user, and `preference` is `null` when the supporter has not set one.
+ */
 export const AdminFounderItemSchema = z.object({
   userId: z.string(),
   name: z.string(),
   email: z.string(),
   stripeCustomerId: z.string().nullable(),
   founderSince: z.string().datetime(),
-  preference: FounderPreferenceReadSchema,
+  preference: FounderPreferenceReadSchema.nullable(),
   preferenceUpdatedAt: z.string().datetime().nullable(),
   totalContributedCents: z.number().int().nonnegative(),
   contributionCount: z.number().int().nonnegative(),

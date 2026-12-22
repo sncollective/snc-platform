@@ -200,7 +200,8 @@ describe("GET /api/admin/founders", () => {
   it("answers 400 for a malformed cursor or an out-of-range limit", async () => {
     const { ValidationError } = await import("@snc/shared");
     ctx.auth.roles = ["admin"];
-    mockListAdminFounders.mockResolvedValue({ ok: false, error: new ValidationError("Invalid cursor") });
+    // The service throws ValidationError from the cursor decoder rather than returning it.
+    mockListAdminFounders.mockRejectedValue(new ValidationError("Invalid cursor"));
 
     const badCursor = await ctx.app.request("/api/admin/founders?cursor=nope");
     expect(badCursor.status).toBe(400);

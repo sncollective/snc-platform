@@ -365,6 +365,36 @@ describe("webhook routes", () => {
       });
     });
 
+    describe("Founder checkout dispatch", () => {
+      it("routes a monthly Founder checkout to the Founder handler alone: no fixed-plan insert, no error log", async () => {
+        const liveSub = { status: "active", currentPeriodEnd: new Date(1_800_000_000_000), unitAmountCents: 1500, currency: "usd" };
+        mockRetrieveSubscription.mockResolvedValue({ ok: true, value: liveSub });
+
+        const res = await postEvent({ id: "evt_founder_monthly", type: "checkout.session.completed", data: { object: founderSession() } });
+
+        expect(res.status).toBe(200);
+        expect(mockRecordFounderCheckoutCompleted).toHaveBeenCalledWith(mockTx, expect.objectContaining({ id: "cs_founder" }), liveSub);
+        // Only the dedupe row was inserted: the fixed-plan handler, which would write user_subscriptions
+        // and log a missing-metadata error for a session without planId, never ran.
+        expect(mockInsert).toHaveBeenCalledTimes(1);
+        expect(mockLogger.error).not.toHaveBeenCalled();
+      });
+
+      it("routes a one-time Founder checkout to the Founder handler alone: no fixed-plan insert, no error log", async () => {
+        const res = await postEvent({
+          id: "evt_founder_one_time",
+          type: "checkout.session.completed",
+          data: { object: founderSession({ mode: "payment", subscription: null }) },
+        });
+
+        expect(res.status).toBe(200);
+        expect(mockRetrieveSubscription).not.toHaveBeenCalled();
+        expect(mockRecordFounderCheckoutCompleted).toHaveBeenCalledWith(mockTx, expect.objectContaining({ id: "cs_founder", mode: "payment" }), null);
+        expect(mockInsert).toHaveBeenCalledTimes(1);
+        expect(mockLogger.error).not.toHaveBeenCalled();
+      });
+    });
+
     describe("checkout.session.completed (fixed plan)", () => {
       it("creates user_subscriptions row with status active, idempotent on the Stripe subscription id", async () => {
         const event = makeCheckoutSessionCompletedEvent();
@@ -384,6 +414,8 @@ describe("webhook routes", () => {
           status: "active",
         });
         expect(mockOnConflictDoNothing).toHaveBeenCalledTimes(2);
+        // A fixed-plan session never reaches the Founder handler.
+        expect(mockRecordFounderCheckoutCompleted).not.toHaveBeenCalled();
       });
 
       it("extracts userId and planId from session metadata", async () => {
@@ -436,6 +468,8 @@ describe("webhook routes", () => {
           },
           "checkout.session.completed missing required fields",
         );
+        // A session without the Founder marker never reaches the Founder handler either.
+        expect(mockRecordFounderCheckoutCompleted).not.toHaveBeenCalled();
       });
     });
 

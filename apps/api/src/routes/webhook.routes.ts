@@ -43,9 +43,10 @@ const SECONDS_TO_MS = 1000;
  * Extracts `userId` and `planId` from session metadata (set by
  * `createCheckoutSession` in sub-phase 7.3). The Stripe subscription ID
  * and customer ID come from the checkout session object itself. Founder
- * checkouts carry no `planId` and are skipped here; `recordFounderCheckoutCompleted`
- * records them. Idempotent on the Stripe subscription id, so a redelivered or
- * paired async event cannot create a second row.
+ * checkouts never reach this handler: `dispatchEvent` routes them to
+ * `recordFounderCheckoutCompleted` instead. Idempotent on the Stripe
+ * subscription id, so a redelivered or paired async event cannot create a
+ * second row.
  */
 const handleCheckoutCompleted = async (
   tx: DbTransaction,
@@ -210,8 +211,9 @@ const resolveLiveSubscription = async (
 
 /**
  * Dispatch a first-seen event to its handlers, all inside the webhook transaction.
- * Fixed-plan and Founder handlers share the event types and each ignores the other's
- * subscriptions; any throw rolls back `payment_events` so Stripe's retry reprocesses it.
+ * A checkout session goes to exactly one handler by its kind: a Founder checkout to
+ * `recordFounderCheckoutCompleted`, any other to the fixed-plan handler. Any throw rolls
+ * back `payment_events` so Stripe's retry reprocesses it.
  */
 const dispatchEvent = async (
   tx: DbTransaction,
@@ -222,9 +224,12 @@ const dispatchEvent = async (
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded": {
       const session = event.data.object;
-      await handleCheckoutCompleted(tx, session);
-      const founderResult = await recordFounderCheckoutCompleted(tx, session, liveSub);
-      if (!founderResult.ok) throw founderResult.error;
+      if (founderCheckoutCadence(session) !== null) {
+        const founderResult = await recordFounderCheckoutCompleted(tx, session, liveSub);
+        if (!founderResult.ok) throw founderResult.error;
+      } else {
+        await handleCheckoutCompleted(tx, session);
+      }
       break;
     }
     case "checkout.session.async_payment_failed":

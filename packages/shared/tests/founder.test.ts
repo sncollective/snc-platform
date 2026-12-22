@@ -13,6 +13,7 @@ import {
   FOUNDER_PREFERENCE_OPTIONS,
   FOUNDER_PREFERENCE_OTHER_MAX_LENGTH,
   AdminFoundersQuerySchema,
+  AdminFounderItemSchema,
   AdminFoundersResponseSchema,
   FounderCadenceSchema,
   FounderCheckoutRequestSchema,
@@ -207,6 +208,36 @@ describe("founder response schemas", () => {
 
   it("accepts a renewal contribution without a checkout session", () => {
     expect(FounderContributionSchema.safeParse({ ...CONTRIBUTION, stripeCheckoutSessionId: null }).success).toBe(true);
+  });
+
+  it("reads an unset preference as null on an admin item and on the me response, and still requires the field", () => {
+    const item = {
+      userId: "u1",
+      name: "Ada",
+      email: "ada@example.test",
+      stripeCustomerId: null,
+      founderSince: "2026-12-21T00:00:00.000Z",
+      preference: null,
+      preferenceUpdatedAt: null,
+      totalContributedCents: 0,
+      contributionCount: 0,
+      hasActiveMonthly: false,
+    };
+    expect(AdminFounderItemSchema.safeParse(item).success).toBe(true);
+    expect(
+      AdminFounderItemSchema.safeParse({ ...item, preference: { option: "other", otherText: "Jazz", isListed: true } }).success,
+    ).toBe(true);
+    // The field is required: an unset preference is an explicit null, never absent.
+    expect(AdminFounderItemSchema.safeParse({ ...item, preference: undefined }).success).toBe(false);
+    expect(
+      FounderMeResponseSchema.safeParse({
+        isFounder: true,
+        founderSince: "2026-12-21T00:00:00.000Z",
+        preference: null,
+        contributions: [],
+        matchedContribution: null,
+      }).success,
+    ).toBe(true);
   });
 
   it("validates the admin founders response and coerces its query", () => {

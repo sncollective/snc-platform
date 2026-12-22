@@ -398,6 +398,33 @@ describe("recordFounderCheckoutCompleted", () => {
     expect(subscription.customPriceCents).toBe(2000);
   });
 
+  it("falls back to the metadata amount when Stripe's recurring price is below the minimum", async () => {
+    const { recordFounderCheckoutCompleted } = await setupService();
+
+    const result = await recordFounderCheckoutCompleted(mockTx, monthlySession(), { ...liveActive, unitAmountCents: 50 });
+
+    expect(result.ok).toBe(true);
+    const [subscription] = mockTxInsertValues.mock.calls[2] as unknown as [Record<string, unknown>];
+    expect(subscription.customPriceCents).toBe(1500);
+  });
+
+  it.each([0, 50])("refuses a monthly checkout whose recurring price is %s with 502 when no valid amount backs it up", async (unitAmountCents) => {
+    const { recordFounderCheckoutCompleted } = await setupService();
+
+    const result = await recordFounderCheckoutCompleted(
+      mockTx,
+      monthlySession({ metadata: { checkoutKind: "founder", userId: "user_1", cadence: "monthly", amountCents: String(unitAmountCents) } }),
+      { ...liveActive, unitAmountCents },
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("STRIPE_ERROR");
+      expect(result.error.statusCode).toBe(502);
+    }
+    expect(mockTxInsert).not.toHaveBeenCalled();
+  });
+
   it("ignores a malformed preference in the metadata", async () => {
     const { recordFounderCheckoutCompleted } = await setupService();
 
@@ -560,6 +587,22 @@ describe("getFounderIdentity and getMyFounderStatus", () => {
       },
     });
   });
+
+  it("reports a null preference for a Founder who never set one", async () => {
+    const since = new Date("2026-12-21T00:00:00.000Z");
+    mockDbSelect
+      .mockImplementationOnce(() => universalChain(() => [{ founderSince: since, preferenceOption: null, preferenceOther: null }]))
+      .mockImplementationOnce(() => universalChain(() => []))
+      .mockImplementationOnce(() => universalChain(() => []));
+    const { getMyFounderStatus } = await setupService();
+
+    const result = await getMyFounderStatus("user_1", "cs_1");
+
+    expect(result).toEqual({
+      ok: true,
+      value: { isFounder: true, founderSince: since.toISOString(), preference: null, contributions: [], matchedContribution: null },
+    });
+  });
 });
 
 describe("listAdminFounders", () => {
@@ -630,6 +673,37 @@ describe("listAdminFounders", () => {
     expect(result.value.preferenceCounts.map((entry) => entry.key)).not.toContain("unlisted");
     expect(result.value.preferenceCounts.map((entry) => entry.key)).not.toContain("unset");
     expect(result.value.preferenceCounts.every((entry) => entry.count === 0)).toBe(true);
+  });
+
+  it("serializes a supporter who never set a preference with preference null, never an empty-keyed object", async () => {
+    const since = new Date("2026-12-21T00:00:00.000Z");
+    mockDbSelect
+      // page
+      .mockImplementationOnce(() =>
+        universalChain(() => [
+          { userId: "user_2", stripeCustomerId: null, founderSince: since, preferenceOption: null, preferenceOther: null, preferenceUpdatedAt: null, name: "Bo", email: "bo@example.test" },
+        ]),
+      )
+      // total
+      .mockImplementationOnce(() => universalChain(() => [{ total: 1 }]))
+      // grouped preferences
+      .mockImplementationOnce(() => universalChain(() => [{ option: null, count: 1 }]))
+      // other write-ins, totals, active monthly
+      .mockImplementationOnce(() => universalChain(() => []))
+      .mockImplementationOnce(() => universalChain(() => []))
+      .mockImplementationOnce(() => universalChain(() => []));
+    const { listAdminFounders } = await setupService();
+
+    const result = await listAdminFounders({ limit: 50 });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.items[0]).toMatchObject({ userId: "user_2", preference: null, preferenceUpdatedAt: null });
+    expect(result.value.preferenceCounts.find((entry) => entry.key === "unset")).toEqual({
+      key: "unset",
+      label: "No preference yet",
+      count: 1,
+    });
   });
 
   it("throws ValidationError for a malformed cursor, which the route answers with 400", async () => {
