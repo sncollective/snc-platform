@@ -2,10 +2,10 @@
 id: "k90ezwxc-optimize-root-bundle-lazy-load-vidstack-and-uppy-and-preload-studio-fonts"
 title: "Optimize root bundle, lazy-load Vidstack and Uppy, and preload Studio fonts"
 created: "2026-12-22T19:44:46Z"
-updated: "2026-12-22T19:45:01Z"
+updated: "2026-12-22T22:25:47Z"
 tags: ["review"]
 surfaces: ["ui","code"]
-stage: "backlog"
+stage: "implementing"
 release: "0.5.0"
 kind: "story"
 domain: ["ops","design-system"]

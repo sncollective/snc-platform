@@ -43,7 +43,7 @@
   })();
 </script>
 </head>
-<body id="top" class="flair-1-spine flair-3-imprint flair-3-restrained flair-6-brass flair-8-footer-seal flair-9-tube-amp">
+<body id="top" class="flair-1-spine flair-3-imprint flair-4-sleeve flair-5-broadcast flair-6-brass flair-9-tube-amp">
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
   <symbol id="snc-mark" viewBox="0 0 1080 1080" fill="currentColor">
     <path d="M1007.862,536.312c-13.919-6.618-27.654-13.913-42.361-17.996c-37.419-11.17-82.768,2.264-103.06,36.825c-39.202,68.014,17.836,144.841,94.268,129.792c32.729-5.368,56.6-35.569,87.258-44.176c32.514-8.992,46.427,17.483,27.42,43.025c-20.838,29.74-56.865,46.503-92.106,52.627c-75.165,13.089-166.302-10.799-198.841-84.432c-16.129-36.605-13.537-80.4,6.622-114.975c44.611-76.269,153.472-92.213,230.77-61.636c22.531,8.481,54.581,31.607,56.632,52.848c1.715,13.869-10.343,22.359-27.559,20.858c-13.361-1.119-26.076-6.696-38.191-12.358L1007.862,536.312z"/>
@@ -60,14 +60,15 @@
     <div class="mockup-badge-group">
       <span class="mockup-pill">S/NC HUB</span>
       <span class="mockup-title">Flair &amp; Color Candidates</span>
-      <span class="mockup-active-flairs" id="activeCountLabel">5 of 9 active</span>
+      <span class="mockup-active-flairs" id="activeCountLabel">6 of 12 active</span>
     </div>
     <div class="mockup-nav">
-      <a href="index.html" class="is-current" aria-current="page">Hub &amp; Playground</a>
+      <a href="index.html" class="is-current" aria-current="page">Hub</a>
       <a href="baseline.html">Baseline</a>
-      <a href="direction-a-print-zine.html">Dir A: Print Zine</a>
-      <a href="direction-b-four-room.html">Dir B: Four-Room</a>
-      <a href="direction-c-analog-console.html">Dir C: Analog</a>
+      <a href="selected-combo.html">Your Combo</a>
+      <a href="direction-a-print-zine.html">Dir A</a>
+      <a href="direction-b-four-room.html">Dir B</a>
+      <a href="direction-c-analog-console.html">Dir C</a>
       <button type="button" id="themeToggleBtn" class="mockup-theme-btn" onclick="toggleSncTheme()">Switch to Light</button>
     </div>
   </div>
@@ -92,6 +93,18 @@
   </div>
 
   <div class="direction-cards-grid">
+    <article class="dir-card dir-card-featured is-selected" id="card-selected">
+      <div class="dir-card-featured-body">
+        <span class="dir-card-kicker">YOUR SELECTED COMBO · #1 · #3 SOLID · #4 NO WASH · #5 SINGLE-COLOR · #6 · #9</span>
+        <h2 class="dir-card-title">Your Selected Combo</h2>
+        <p class="dir-card-desc">Settled picks loaded by default: Spine Stripe (#1), Solid Four-Voice Imprint Tabs (#3), Creator Sleeve Accent without background wash (#4), Single-Color TV Broadcast Monitor (#5), Studio Brass (#6), and Tube-Amp Depth (#9). Toggle #7a-#7d individually below or open Side-by-Side Compare against Baseline.</p>
+      </div>
+      <div class="dir-card-actions">
+        <button type="button" class="btn-action-primary" onclick="applyPreset('selected')">Load in Playground</button>
+        <a href="selected-combo.html">Open Standalone</a>
+      </div>
+    </article>
+
     <article class="dir-card" id="card-baseline">
       <span class="dir-card-kicker">CONTROL GROUP</span>
       <h2 class="dir-card-title">Baseline Clean</h2>
@@ -103,9 +116,9 @@
     </article>
 
     <article class="dir-card" id="card-dir-a">
-      <span class="dir-card-kicker">DIRECTION A · #1 #2 #7 #8</span>
+      <span class="dir-card-kicker">DIRECTION A · #1 #2 #7a-d #8</span>
       <h2 class="dir-card-title">Press Proof &amp; Print Zine</h2>
-      <p class="dir-card-desc">Tactile paper grain wash, OG-card left Spine Stripes, Fragment Mono catalog eyebrows with accent slash, and Footer Mark Seal.</p>
+      <p class="dir-card-desc">Tactile paper grain wash, OG-card left Spine Stripes, full #7a-#7d catalog index &amp; double rules, and Footer Mark Seal.</p>
       <div class="dir-card-actions">
         <button type="button" onclick="applyPreset('dir-a')">Load in Playground</button>
         <a href="direction-a-print-zine.html">Open Standalone</a>
@@ -115,14 +128,14 @@
     <article class="dir-card" id="card-dir-b">
       <span class="dir-card-kicker">DIRECTION B · #3 #4 #5 #6</span>
       <h2 class="dir-card-title">Four-Room Federation</h2>
-      <p class="dir-card-desc">Expressive Four-Voice Imprint Tabs, Maya Chen sleeve wash, sharp 2px Broadcast Monitor + SMPTE bar, and Studio brass stamps.</p>
+      <p class="dir-card-desc">Solid Four-Voice Imprint Tabs, Maya Chen sleeve bar + halo (no wash), sharp 2px Broadcast Monitor + single-color TV bar, and Studio brass stamps.</p>
       <div class="dir-card-actions">
         <button type="button" onclick="applyPreset('dir-b')">Load in Playground</button>
         <a href="direction-b-four-room.html">Open Standalone</a>
       </div>
     </article>
 
-    <article class="dir-card is-selected" id="card-dir-c">
+    <article class="dir-card" id="card-dir-c">
       <span class="dir-card-kicker">DIRECTION C · #1 #3 #6 #8 #9</span>
       <h2 class="dir-card-title">Warm Analog Console</h2>
       <p class="dir-card-desc">Balanced hybrid: Tube-Amp dark top sheen, Spine Stripes on Hero and Login, restrained 4-voice edge tabs, Studio brass, and Footer Seal.</p>
@@ -137,13 +150,14 @@
     <div class="playground-panel-head">
       <div class="playground-panel-title">
         <span>Live Flair Candidate Toggles</span>
-        <span class="mockup-pill" id="presetBadge">DIRECTION C (#1 #3 #6 #8 #9)</span>
+        <span class="mockup-pill" id="presetBadge">YOUR SELECTED COMBO (#1 #3 SOLID #4 #5 #6 #9)</span>
       </div>
       <div class="playground-presets">
+        <button type="button" class="preset-chip is-accent" onclick="applyPreset('selected')">Your Combo</button>
         <button type="button" class="preset-chip" onclick="applyPreset('dir-a')">Dir A: Print Zine</button>
         <button type="button" class="preset-chip" onclick="applyPreset('dir-b')">Dir B: Four-Room</button>
         <button type="button" class="preset-chip" onclick="applyPreset('dir-c')">Dir C: Analog</button>
-        <button type="button" class="preset-chip" onclick="applyPreset('all')">All 9 On</button>
+        <button type="button" class="preset-chip" onclick="applyPreset('all')">All 12 On</button>
         <button type="button" class="preset-chip" onclick="applyPreset('baseline')">Clear All</button>
       </div>
     </div>
@@ -174,25 +188,25 @@
           </span>
         </label>
         <label class="flair-sub-toggle" id="flair3RestrainedLabel">
-          <input type="checkbox" id="flair3RestrainedToggle" checked>
+          <input type="checkbox" id="flair3RestrainedToggle">
           <span>Restrained dark pills</span>
           <span class="flair-sub-hint">(off = solid color pills)</span>
         </label>
       </div>
 
       <label class="flair-toggle">
-        <input type="checkbox" data-flair="flair-4-sleeve">
+        <input type="checkbox" data-flair="flair-4-sleeve" checked>
         <span class="flair-toggle-text">
-          <span class="flair-toggle-name">#4 Creator Sleeve Liner</span>
-          <span class="flair-toggle-sub">Curated brand wash, avatar ring &amp; CTA tint on Maya Chen</span>
+          <span class="flair-toggle-name">#4 Creator Sleeve Accent</span>
+          <span class="flair-toggle-sub">Top sleeve bar + avatar halo (no background wash)</span>
         </span>
       </label>
 
       <label class="flair-toggle">
-        <input type="checkbox" data-flair="flair-5-broadcast">
+        <input type="checkbox" data-flair="flair-5-broadcast" checked>
         <span class="flair-toggle-text">
           <span class="flair-toggle-name">#5 Broadcast Monitor</span>
-          <span class="flair-toggle-sub">Sharp 2px /live frame, 4-voice SMPTE bar &amp; mono telemetry</span>
+          <span class="flair-toggle-sub">Monitor bezel, single-color TV bar &amp; telemetry HUD</span>
         </span>
       </label>
 
@@ -205,15 +219,7 @@
       </label>
 
       <label class="flair-toggle">
-        <input type="checkbox" data-flair="flair-7-catalog">
-        <span class="flair-toggle-text">
-          <span class="flair-toggle-name">#7 Catalog Micro-Type</span>
-          <span class="flair-toggle-sub">Fragment Mono 01 / eyebrows + tabular figures for prices</span>
-        </span>
-      </label>
-
-      <label class="flair-toggle">
-        <input type="checkbox" data-flair="flair-8-footer-seal" checked>
+        <input type="checkbox" data-flair="flair-8-footer-seal">
         <span class="flair-toggle-text">
           <span class="flair-toggle-name">#8 Footer Mark Seal</span>
           <span class="flair-toggle-sub">Single-color brush mark + 4-voice printer's registration dashes</span>
@@ -228,6 +234,53 @@
         </span>
       </label>
     </div>
+
+    <div class="flair-7-group" aria-label="#7 Catalog Micro-Type Sub-Toggles">
+      <div class="flair-7-group-head">
+        <div class="flair-7-group-title">
+          <span>#7 Catalog Micro-Type Sub-Pieces</span>
+          <span class="flair-7-group-sub">Test each print-catalog detail independently on top of your combo</span>
+        </div>
+        <div class="playground-presets">
+          <button type="button" class="preset-chip" onclick="toggleAllFlair7(true)">All #7 On</button>
+          <button type="button" class="preset-chip" onclick="toggleAllFlair7(false)">Clear #7</button>
+        </div>
+      </div>
+
+      <div class="flair-7-grid">
+        <label class="flair-toggle">
+          <input type="checkbox" data-flair="flair-7a-numbers">
+          <span class="flair-toggle-text">
+            <span class="flair-toggle-name">#7a Section Numbers</span>
+            <span class="flair-toggle-sub">01 / to 06 / mono eyebrows, accent slash &amp; mono hero kicker</span>
+          </span>
+        </label>
+
+        <label class="flair-toggle">
+          <input type="checkbox" data-flair="flair-7b-rules">
+          <span class="flair-toggle-text">
+            <span class="flair-toggle-name">#7b Double-Rule Dividers</span>
+            <span class="flair-toggle-sub">Hairline double-rule headers &amp; 3px double card/section borders</span>
+          </span>
+        </label>
+
+        <label class="flair-toggle">
+          <input type="checkbox" data-flair="flair-7c-cards">
+          <span class="flair-toggle-text">
+            <span class="flair-toggle-name">#7c Card Catalog Headers</span>
+            <span class="flair-toggle-sub">Fresh Drops code underline + square 2px mono type badges</span>
+          </span>
+        </label>
+
+        <label class="flair-toggle">
+          <input type="checkbox" data-flair="flair-7d-tabular">
+          <span class="flair-toggle-text">
+            <span class="flair-toggle-name">#7d Mono Tabular Figures</span>
+            <span class="flair-toggle-sub">Fragment Mono tabular-nums on prices, rates, codes &amp; stats</span>
+          </span>
+        </label>
+      </div>
+    </div>
   </div>
 </section>
 
@@ -238,6 +291,7 @@
       <label for="leftSelect">Left pane:</label>
       <select id="leftSelect" onchange="updateCompareFrames()">
         <option value="baseline.html" selected>Baseline (Clean Control)</option>
+        <option value="selected-combo.html">Your Selected Combo (#1 #3 Solid #4 #5 #6 #9)</option>
         <option value="direction-a-print-zine.html">Direction A: Press Proof &amp; Print Zine</option>
         <option value="direction-b-four-room.html">Direction B: Four-Room Federation</option>
         <option value="direction-c-analog-console.html">Direction C: Warm Analog Console</option>
@@ -247,9 +301,10 @@
       <label for="rightSelect">Right pane:</label>
       <select id="rightSelect" onchange="updateCompareFrames()">
         <option value="baseline.html">Baseline (Clean Control)</option>
+        <option value="selected-combo.html" selected>Your Selected Combo (#1 #3 Solid #4 #5 #6 #9)</option>
         <option value="direction-a-print-zine.html">Direction A: Press Proof &amp; Print Zine</option>
         <option value="direction-b-four-room.html">Direction B: Four-Room Federation</option>
-        <option value="direction-c-analog-console.html" selected>Direction C: Warm Analog Console</option>
+        <option value="direction-c-analog-console.html">Direction C: Warm Analog Console</option>
       </select>
     </div>
   </div>
@@ -260,8 +315,8 @@
       <iframe id="leftFrame" data-sync-theme="1" title="Left comparison view" src="baseline.html?embed=1"></iframe>
     </div>
     <div class="compare-frame-box">
-      <div class="compare-frame-head"><span id="rightLabel">Direction C: Warm Analog Console</span><span>Synchronized theme</span></div>
-      <iframe id="rightFrame" data-sync-theme="1" title="Right comparison view" src="direction-c-analog-console.html?embed=1"></iframe>
+      <div class="compare-frame-head"><span id="rightLabel">Your Selected Combo (#1 #3 Solid #4 #5 #6 #9)</span><span>Synchronized theme</span></div>
+      <iframe id="rightFrame" data-sync-theme="1" title="Right comparison view" src="selected-combo.html?embed=1"></iframe>
     </div>
   </div>
 </section>
@@ -769,6 +824,13 @@
 
 <script>
   (function () {
+    const FLAIR_7_CLASSES = [
+      "flair-7a-numbers",
+      "flair-7b-rules",
+      "flair-7c-cards",
+      "flair-7d-tabular"
+    ];
+
     const ALL_FLAIRS = [
       "flair-1-spine",
       "flair-2-grain",
@@ -776,17 +838,45 @@
       "flair-4-sleeve",
       "flair-5-broadcast",
       "flair-6-brass",
-      "flair-7-catalog",
+      ...FLAIR_7_CLASSES,
       "flair-8-footer-seal",
       "flair-9-tube-amp"
     ];
 
     const PRESETS = {
-      baseline: { label: "BASELINE (0 OF 9)", card: "card-baseline", flairs: [], restrained: false },
-      "dir-a": { label: "DIRECTION A (#1 #2 #7 #8)", card: "card-dir-a", flairs: ["flair-1-spine", "flair-2-grain", "flair-7-catalog", "flair-8-footer-seal"], restrained: false },
-      "dir-b": { label: "DIRECTION B (#3 #4 #5 #6)", card: "card-dir-b", flairs: ["flair-3-imprint", "flair-4-sleeve", "flair-5-broadcast", "flair-6-brass"], restrained: false },
-      "dir-c": { label: "DIRECTION C (#1 #3 #6 #8 #9)", card: "card-dir-c", flairs: ["flair-1-spine", "flair-3-imprint", "flair-6-brass", "flair-8-footer-seal", "flair-9-tube-amp"], restrained: true },
-      all: { label: "ALL 9 CANDIDATES ACTIVE", card: null, flairs: [...ALL_FLAIRS], restrained: false }
+      selected: {
+        label: "YOUR SELECTED COMBO (#1 #3 SOLID #4 #5 #6 #9)",
+        card: "card-selected",
+        flairs: [
+          "flair-1-spine",
+          "flair-3-imprint",
+          "flair-4-sleeve",
+          "flair-5-broadcast",
+          "flair-6-brass",
+          "flair-9-tube-amp"
+        ],
+        restrained: false
+      },
+      baseline: { label: "BASELINE (0 OF 12)", card: "card-baseline", flairs: [], restrained: false },
+      "dir-a": {
+        label: "DIRECTION A (#1 #2 #7a-d #8)",
+        card: "card-dir-a",
+        flairs: ["flair-1-spine", "flair-2-grain", ...FLAIR_7_CLASSES, "flair-8-footer-seal"],
+        restrained: false
+      },
+      "dir-b": {
+        label: "DIRECTION B (#3 #4 #5 #6)",
+        card: "card-dir-b",
+        flairs: ["flair-3-imprint", "flair-4-sleeve", "flair-5-broadcast", "flair-6-brass"],
+        restrained: false
+      },
+      "dir-c": {
+        label: "DIRECTION C (#1 #3 #6 #8 #9)",
+        card: "card-dir-c",
+        flairs: ["flair-1-spine", "flair-3-imprint", "flair-6-brass", "flair-8-footer-seal", "flair-9-tube-amp"],
+        restrained: true
+      },
+      all: { label: "ALL 12 TOGGLES ACTIVE", card: null, flairs: [...ALL_FLAIRS], restrained: false }
     };
 
     const checkboxes = Array.from(document.querySelectorAll("input[data-flair]"));
@@ -811,9 +901,9 @@
       document.body.classList.toggle("flair-3-restrained", imprintOn && Boolean(restrainedToggle && restrainedToggle.checked));
       document.body.classList.toggle("is-baseline-control", activeCount === 0);
       const countEl = document.getElementById("activeCountLabel");
-      if (countEl) countEl.textContent = activeCount + " of 9 active";
+      if (countEl) countEl.textContent = activeCount + " of " + checkboxes.length + " active";
       const badgeEl = document.getElementById("presetBadge");
-      if (badgeEl) badgeEl.textContent = customLabel || ("CUSTOM MIX (" + activeCount + " OF 9)");
+      if (badgeEl) badgeEl.textContent = customLabel || ("CUSTOM MIX (" + activeCount + " OF " + checkboxes.length + ")");
       document.querySelectorAll(".dir-card").forEach((c) => {
         c.classList.toggle("is-selected", selectedCardId ? c.id === selectedCardId : false);
       });
@@ -826,6 +916,15 @@
     if (restrainedToggle) {
       restrainedToggle.addEventListener("change", () => syncFromCheckboxes(null, null));
     }
+
+    window.toggleAllFlair7 = function (on) {
+      checkboxes.forEach((cb) => {
+        if (FLAIR_7_CLASSES.includes(cb.getAttribute("data-flair"))) {
+          cb.checked = Boolean(on);
+        }
+      });
+      syncFromCheckboxes(null, null);
+    };
 
     window.applyPreset = function (key) {
       const p = PRESETS[key];
@@ -864,7 +963,7 @@
       document.getElementById("rightFrame").src = rightSel.value + "?embed=1&theme=" + theme;
     };
 
-    syncFromCheckboxes(PRESETS["dir-c"].label, PRESETS["dir-c"].card);
+    syncFromCheckboxes(PRESETS.selected.label, PRESETS.selected.card);
   })();
 </script>
 </body>

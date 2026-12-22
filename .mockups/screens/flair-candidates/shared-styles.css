@@ -335,7 +335,7 @@ body.is-embedded .mockup-chrome {
 }
 
 .mockup-chrome-inner {
-  max-width: 1120px;
+  max-width: 1160px;
   margin: 0 auto;
   display: flex;
   flex-wrap: nowrap;
@@ -1406,18 +1406,17 @@ body.is-embedded .mockup-chrome {
   box-shadow: var(--shadow-xs);
 }
 
-/* 4-voice SMPTE station-ID bar (2px tall, revealed by #5) */
+/* Single-color TV broadcast rule (3px tall, revealed by #5) */
 .smpte-bar {
   display: none;
-  height: 2px;
+  height: 3px;
   width: 100%;
-  grid-template-columns: repeat(4, 1fr);
+  background: var(--voice-tv-accent);
 }
 
-.smpte-bar span:nth-child(1) { background: var(--voice-parent-accent); }
-.smpte-bar span:nth-child(2) { background: var(--voice-studio-accent); }
-.smpte-bar span:nth-child(3) { background: var(--voice-tv-accent); }
-.smpte-bar span:nth-child(4) { background: var(--voice-records-accent); }
+.smpte-bar span {
+  display: none;
+}
 
 .channel-bar-inner {
   padding: 12px 14px;
@@ -1914,7 +1913,7 @@ html[data-theme="light"] .flair-3-imprint .channel-card .status-pill.is-tv-accen
   border: 1px solid rgba(245, 166, 35, 0.55);
 }
 
-/* ── #4: Creator "Sleeve Liner" Brand Wash ── */
+/* ── #4: Creator Sleeve Accent (Top bar + avatar halo + Follow accent, no card wash) ── */
 .flair-4-sleeve .creator-card::before {
   content: "";
   position: absolute;
@@ -1930,12 +1929,6 @@ html[data-theme="light"] .flair-3-imprint .channel-card .status-pill.is-tv-accen
 .flair-4-sleeve .creator-card {
   --creator-brand: var(--maya-curated-brand);
   --color-on-creator-brand: var(--color-on-curated-creator-brand);
-  background-image: linear-gradient(
-    115deg,
-    color-mix(in srgb, var(--maya-sleeve-accent) 18%, transparent) 0%,
-    color-mix(in srgb, var(--maya-sleeve-accent) 7%, transparent) 44%,
-    transparent 76%
-  );
 }
 
 .flair-4-sleeve .creator-avatar {
@@ -1943,8 +1936,7 @@ html[data-theme="light"] .flair-3-imprint .channel-card .status-pill.is-tv-accen
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--maya-sleeve-accent) 26%, transparent);
 }
 
-html[data-theme="light"] .flair-4-sleeve .creator-follow-btn,
-[data-theme="light"] .flair-4-sleeve .creator-follow-btn {
+.flair-4-sleeve .creator-follow-btn {
   border-color: var(--maya-sleeve-accent);
 }
 
@@ -1956,14 +1948,14 @@ html[data-theme="light"] .flair-4-sleeve .creator-follow-btn,
   border-color: var(--maya-sleeve-accent);
 }
 
-/* ── #5: S/NC TV Broadcast Monitor & Tally-Light Craft ── */
+/* ── #5: S/NC TV Broadcast Monitor & Single-Color TV Rule ── */
 .flair-5-broadcast .broadcast-player {
   border-radius: var(--voice-tv-radius);
   border-color: color-mix(in srgb, var(--voice-tv-accent) 42%, var(--color-border));
 }
 
 .flair-5-broadcast .smpte-bar {
-  display: grid;
+  display: block;
 }
 
 .flair-5-broadcast .broadcast-telemetry {
@@ -2009,35 +2001,35 @@ html[data-theme="light"] .flair-4-sleeve .creator-follow-btn,
   border-color: color-mix(in srgb, var(--voice-studio-accent2) 50%, var(--color-border));
 }
 
-/* ── #7: Indie-Label "Catalog Index" Micro-Typography & Print Zine Rules ── */
-.flair-7-catalog .section-eyebrow {
+/* ── #7a: Numbered Section Eyebrows (01 / - 06 /) ── */
+.flair-7a-numbers .section-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 5px;
 }
 
-.flair-7-catalog .catalog-index-prefix {
+.flair-7a-numbers .catalog-index-prefix {
   display: inline;
 }
 
-.flair-7-catalog .catalog-slash {
+.flair-7a-numbers .catalog-slash {
   color: var(--color-accent);
   font-weight: 700;
 }
 
-.flair-7-catalog .hero-eyebrow {
+.flair-7a-numbers .hero-eyebrow {
   font-family: var(--font-mono);
   font-size: 11px;
 }
 
-/* Hairline double-rule editorial section dividers */
-.flair-7-catalog .section-header {
+/* ── #7b: Hairline Double-Rule Editorial Dividers ── */
+.flair-7b-rules .section-header {
   position: relative;
   border-top: 1px solid color-mix(in srgb, var(--color-text) 28%, var(--color-border));
   padding-top: 12px;
 }
 
-.flair-7-catalog .section-header::before {
+.flair-7b-rules .section-header::before {
   content: "";
   position: absolute;
   top: 3px;
@@ -2048,52 +2040,53 @@ html[data-theme="light"] .flair-4-sleeve .creator-follow-btn,
   pointer-events: none;
 }
 
-/* Editorial catalog plates & hairlines on Fresh Drops, Creator, Studio & Footer */
-.flair-7-catalog .drop-card,
-.flair-7-catalog .channel-card {
+.flair-7b-rules .drop-card,
+.flair-7b-rules .channel-card {
   border-color: color-mix(in srgb, var(--color-text) 18%, var(--color-border));
 }
 
-.flair-7-catalog .drop-cat {
+.flair-7b-rules .creator-card {
+  border-top: 3px double color-mix(in srgb, var(--color-text) 30%, var(--color-border));
+}
+
+.flair-7b-rules .creator-stats-strip {
+  border-top: 3px double var(--color-border);
+}
+
+.flair-7b-rules .studio-subgrid {
+  border-top: 3px double var(--color-border);
+  padding-top: 20px;
+}
+
+.flair-7b-rules .footer-preview-wrap {
+  border-top: 3px double color-mix(in srgb, var(--color-text) 28%, var(--color-border));
+}
+
+/* ── #7c: Catalog-Index Fresh Drops Headers & Square 2px Mono Type Badges ── */
+.flair-7c-cards .drop-cat {
   padding-bottom: 6px;
   margin-bottom: 2px;
   border-bottom: 1px solid var(--color-border);
   letter-spacing: 0.05em;
 }
 
-.flair-7-catalog .drop-cat span:first-child {
+.flair-7c-cards .drop-cat span:first-child {
   color: var(--color-accent);
   font-weight: 600;
 }
 
-.flair-7-catalog .drop-type-badge {
+.flair-7c-cards .drop-type-badge {
   border-radius: 2px;
   font-family: var(--font-mono);
   letter-spacing: 0.09em;
 }
 
-.flair-7-catalog .creator-card {
-  border-top: 3px double color-mix(in srgb, var(--color-text) 30%, var(--color-border));
-}
-
-.flair-7-catalog .creator-stats-strip {
-  border-top: 3px double var(--color-border);
-}
-
-.flair-7-catalog .studio-subgrid {
-  border-top: 3px double var(--color-border);
-  padding-top: 20px;
-}
-
-.flair-7-catalog .footer-preview-wrap {
-  border-top: 3px double color-mix(in srgb, var(--color-text) 28%, var(--color-border));
-}
-
-.flair-7-catalog .price-chip,
-.flair-7-catalog .drop-price,
-.flair-7-catalog .drop-cat,
-.flair-7-catalog .studio-rate,
-.flair-7-catalog .creator-stats-list strong {
+/* ── #7d: Monospace Tabular Figures (Prices, Rates, Catalog & Stats) ── */
+.flair-7d-tabular .price-chip,
+.flair-7d-tabular .drop-price,
+.flair-7d-tabular .drop-cat,
+.flair-7d-tabular .studio-rate,
+.flair-7d-tabular .creator-stats-list strong {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
 }
@@ -2144,15 +2137,19 @@ html[data-theme="dark"] body.flair-9-tube-amp .footer-preview-wrap {
     0 12px 28px rgba(5, 7, 15, 0.58);
 }
 
-/* Suppress dark top inset sheen beneath colored top voice/brass bars (zero double-edge seam) */
+/* Suppress dark top inset sheen beneath colored top voice/brass/broadcast bars (zero double-edge seam) */
 [data-theme="dark"] .flair-9-tube-amp.flair-3-imprint .channel-card,
 [data-theme="dark"] .flair-9-tube-amp.flair-3-imprint .drop-card,
 [data-theme="dark"] .flair-9-tube-amp.flair-6-brass .studio-service-card,
 [data-theme="dark"] .flair-9-tube-amp.flair-4-sleeve .creator-card,
+[data-theme="dark"] .flair-9-tube-amp.flair-5-broadcast .channel-bar,
+[data-theme="dark"] .flair-9-tube-amp.flair-5-broadcast .live-chat,
 html[data-theme="dark"] body.flair-9-tube-amp.flair-3-imprint .channel-card,
 html[data-theme="dark"] body.flair-9-tube-amp.flair-3-imprint .drop-card,
 html[data-theme="dark"] body.flair-9-tube-amp.flair-6-brass .studio-service-card,
-html[data-theme="dark"] body.flair-9-tube-amp.flair-4-sleeve .creator-card {
+html[data-theme="dark"] body.flair-9-tube-amp.flair-4-sleeve .creator-card,
+html[data-theme="dark"] body.flair-9-tube-amp.flair-5-broadcast .channel-bar,
+html[data-theme="dark"] body.flair-9-tube-amp.flair-5-broadcast .live-chat {
   box-shadow:
     inset 0 20px 32px -24px rgba(239, 233, 216, 0.08),
     0 12px 28px rgba(5, 7, 15, 0.58);
@@ -2221,10 +2218,14 @@ html[data-theme="light"] body.flair-9-tube-amp .footer-preview-wrap {
 [data-theme="light"] .flair-9-tube-amp.flair-3-imprint .drop-card,
 [data-theme="light"] .flair-9-tube-amp.flair-6-brass .studio-service-card,
 [data-theme="light"] .flair-9-tube-amp.flair-4-sleeve .creator-card,
+[data-theme="light"] .flair-9-tube-amp.flair-5-broadcast .channel-bar,
+[data-theme="light"] .flair-9-tube-amp.flair-5-broadcast .live-chat,
 html[data-theme="light"] body.flair-9-tube-amp.flair-3-imprint .channel-card,
 html[data-theme="light"] body.flair-9-tube-amp.flair-3-imprint .drop-card,
 html[data-theme="light"] body.flair-9-tube-amp.flair-6-brass .studio-service-card,
-html[data-theme="light"] body.flair-9-tube-amp.flair-4-sleeve .creator-card {
+html[data-theme="light"] body.flair-9-tube-amp.flair-4-sleeve .creator-card,
+html[data-theme="light"] body.flair-9-tube-amp.flair-5-broadcast .channel-bar,
+html[data-theme="light"] body.flair-9-tube-amp.flair-5-broadcast .live-chat {
   box-shadow:
     0 2px 8px rgba(62, 42, 22, 0.08),
     0 1px 2px rgba(62, 42, 22, 0.05);
@@ -2338,6 +2339,46 @@ html[data-theme="light"] body.flair-9-tube-amp.flair-6-brass .studio-service-car
   box-shadow: 0 0 0 1px var(--color-accent-subtle);
 }
 
+.dir-card-featured {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 15px 18px;
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg-elevated));
+}
+
+.dir-card-featured-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.dir-card-featured .dir-card-actions {
+  margin-top: 0;
+  flex-shrink: 0;
+}
+
+.dir-card-featured .dir-card-actions button,
+.dir-card-featured .dir-card-actions a {
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.dir-card-featured .dir-card-actions .btn-action-primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border-color: var(--color-accent);
+}
+
+.dir-card-featured .dir-card-actions .btn-action-primary:hover {
+  background: var(--color-accent-hover);
+  color: var(--color-on-accent);
+  border-color: var(--color-accent-hover);
+}
+
 .dir-card-kicker {
   font-family: var(--font-mono);
   font-size: 11px;
@@ -2433,9 +2474,61 @@ html[data-theme="light"] body.flair-9-tube-amp.flair-6-brass .studio-service-car
   color: var(--color-accent);
 }
 
+.preset-chip.is-accent {
+  border-color: var(--color-accent);
+  background: var(--color-accent-bg);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
 .flair-toggle-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.flair-7-group {
+  border: 1px dashed var(--color-control-border);
+  border-radius: 8px;
+  padding: 10px 12px 12px;
+  background: color-mix(in srgb, var(--color-surface) 60%, var(--color-bg-elevated));
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.flair-7-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.flair-7-group-title {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.flair-7-group-sub {
+  font-family: var(--font-body-parent);
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-text-muted);
+}
+
+.flair-7-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -2490,7 +2583,8 @@ html[data-theme="dark"] .flair-toggle:has(input[data-flair]:checked) {
 .flair-sub-toggle {
   display: flex;
   align-items: center;
-  gap: 7px;
+  flex-wrap: wrap;
+  gap: 5px 7px;
   margin-left: 21px;
   padding-top: 6px;
   border-top: 1px dashed var(--color-border);
@@ -2644,7 +2738,8 @@ html[data-theme="dark"] .flair-toggle:has(input[data-flair]:checked) {
   .direction-cards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .flair-toggle-grid {
+  .flair-toggle-grid,
+  .flair-7-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .compare-frames {
@@ -2715,8 +2810,13 @@ html[data-theme="dark"] .flair-toggle:has(input[data-flair]:checked) {
   .studio-hero-row,
   .studio-subgrid,
   .direction-cards-grid,
-  .flair-toggle-grid {
+  .flair-toggle-grid,
+  .flair-7-grid {
     grid-template-columns: 1fr;
+  }
+  .dir-card-featured {
+    flex-direction: column;
+    align-items: stretch;
   }
   .creator-card {
     padding: 18px;
