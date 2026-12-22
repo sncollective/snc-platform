@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Baseline (Post-Wave-2 Clean) | S/NC Flair Candidates</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&family=Fragment+Mono&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&family=Saira:wght@400;500;600;700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shared-styles.css">
+  <script>
+  (function () {
+    const params = new URLSearchParams(window.location.search);
+    const paramTheme = params.get("theme");
+    const savedTheme = paramTheme || localStorage.getItem("snc-flair-theme") || "dark";
+    document.documentElement.setAttribute("data-theme", savedTheme === "light" ? "light" : "dark");
+    if (params.get("embed") === "1") {
+      document.addEventListener("DOMContentLoaded", () => document.body.classList.add("is-embedded"));
+    }
+    window.addEventListener("message", (ev) => {
+      if (ev.data && ev.data.type === "snc-set-theme") {
+        document.documentElement.setAttribute("data-theme", ev.data.theme === "light" ? "light" : "dark");
+        updateThemeBtn();
+      }
+    });
+    function updateThemeBtn() {
+      const btn = document.getElementById("themeToggleBtn");
+      if (!btn) return;
+      const cur = document.documentElement.getAttribute("data-theme");
+      btn.textContent = cur === "dark" ? "Switch to Light" : "Switch to Dark";
+    }
+    window.toggleSncTheme = function () {
+      const cur = document.documentElement.getAttribute("data-theme");
+      const next = cur === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      localStorage.setItem("snc-flair-theme", next);
+      updateThemeBtn();
+      document.querySelectorAll("iframe[data-sync-theme]").forEach((f) => {
+        try { f.contentWindow.postMessage({ type: "snc-set-theme", theme: next }, "*"); } catch (_) {}
+      });
+    };
+    document.addEventListener("DOMContentLoaded", updateThemeBtn);
+  })();
+</script>
+</head>
+<body id="top" class="is-baseline-control">
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
+  <symbol id="snc-mark" viewBox="0 0 1080 1080" fill="currentColor">
+    <path d="M1007.862,536.312c-13.919-6.618-27.654-13.913-42.361-17.996c-37.419-11.17-82.768,2.264-103.06,36.825c-39.202,68.014,17.836,144.841,94.268,129.792c32.729-5.368,56.6-35.569,87.258-44.176c32.514-8.992,46.427,17.483,27.42,43.025c-20.838,29.74-56.865,46.503-92.106,52.627c-75.165,13.089-166.302-10.799-198.841-84.432c-16.129-36.605-13.537-80.4,6.622-114.975c44.611-76.269,153.472-92.213,230.77-61.636c22.531,8.481,54.581,31.607,56.632,52.848c1.715,13.869-10.343,22.359-27.559,20.858c-13.361-1.119-26.076-6.696-38.191-12.358L1007.862,536.312z"/>
+    <path d="M286.099,751.074c-45.212,61.163-90.884,122.677-145.252,175.994c-18.573,17.968-38.499,35.307-61.786,47.34c-29.854,16.298-64.143,16.819-68.211-19.372c-3.267-38.169,12.485-73.666,33.275-105.752c5.133-7.416,22.557-35.908,29.349-40.911c1.553-0.983,3.248-1.542,4.88-0.818c6.438,4.408-9.324,34.89,3.944,49.05c29.733,31.73,86.794-31.798,107.429-51.169c75.062-77.285,133.598-166.361,197.453-252.209c91.333-123.642,209.203-246.614,331.191-341.296c84.732-65.765,175.101-126.059,261.151-115.852c116.551,30.437,6.088,256.167-48.175,310.83c-22.494,21.139-24.324-5.518-23.664-34.519c5.369-105.574-55.65-127.986-147.599-99.019C544.37,362.525,419.805,572.785,286.099,751.074z"/>
+    <path d="M119.688,688.672c-32.987-5.336-59.554-31.345-93.251-33.264c-45.976,1.237-23.305,45.257,2.761,59.022c37.287,22.211,105.989,33.913,161.08,21.283c23.96-5.493,45.301-19.044,60.831-38.098c6.829-8.378,6.829-8.378,20.197-25.241c18.609-23.474,1.571-51.71-19.281-67.154c-36.94-26.518-82.804-27.683-124.416-42.089c-14.399-5.397-30.282-15.283-31.07-26.611c0.046-14.772,19.121-22.911,31.954-23.863c30.075-2.761,56.919,13.77,85.024,21.529c18.24,6.736,52.785,2.001,42.534-24.706c-8.419-19.204-31.404-31.263-51.058-38.083c-71.872-25.398-225.789-7.388-196.429,89.054c11.062,25.973,34.864,38.181,61.544,47.156c36.254,13.258,77.547,13.167,108.97,36.87c13.732,10.876,12.327,28.292-2.864,36.932c-15.477,9.116-37.598,10.627-55.609,7.434L119.688,688.672z"/>
+    <path d="M679.363,526.813c0.26-21.528-7.517-52.113-33.883-52.394c-40.956,4.159-33.613,53.709-34.284,87.756c-1.032,38.483,5.397,98.592-40.733,37.951c-18.419-23.425-36.804-49.817-54.954-73.705c-2.928-3.664-6.75-8.242-11.514-8.279c-4.573-0.211-9.672,5.546-12.858,9.67c-28.318,35.818-55.401,72.821-82.027,109.757c-3.545,4.978-6.731,10.343-8.533,16.133c-4.868,22.351-4.225,65.29,16.949,78.695c20.931,13.21,43.399-6.947,46.388-28.296c4.271-24.083,2.26-41.281,2.812-68.404c0.548-26.892,8.368-50.052,27.919-29.599c37.447,39.176,63.476,84.39,103.857,117.912c19.918,16.216,56.453,24.055,72.197-1.578c12.437-21.524,7.888-48.354,8.947-72.258c-0.074-40.476,0.38-82.153-0.25-122.46L679.363,526.813z"/>
+    <path d="M912.365,767.806c-3.464,1.629-6.406,4.802-8.945,7.888c-29.693,37.148-69.871,63.915-116.069,73.856c-157.574,22.634-318.241,25.136-477.138,16.779c-19.793-1.32-39.587-3.129-59.346-5.281c-7.444-1.299-19.191,2.164-20.056,9.348c-0.454,3.418,2.52,6.092,7.24,8.316c30.22,13.589,62.319,23.607,94.545,31.477c140.879,33.21,289.219,32.141,430.637,2.876c71.196-12.531,137.213-64.146,157.767-134.24c2.388-7.047-0.306-14.686-7.948-11.325L912.365,767.806z"/>
+    <path d="M554.611,280.988c-75.805-12.098-153.615-10.562-229.28,2.29c-73.824,8.358-144.351,57.858-166.686,130.626c-2.22,7.338-4.82,15.649-0.652,18.979c6.472,5.615,17.777-0.193,22.803-6.482c52.333-57.75,110.069-73.685,184.878-82.163c63.448-10.51,128.315-17.713,190.941-32.689c8.052-1.926,15.457-5.976,21.435-11.703c2.125-2.036,4.133-4.179,6.016-6.313c5.35-7.42-6.147-7.946-14.951-9.956c-4.531-0.875-9.059-1.69-13.604-2.439L554.611,280.988z"/>
+  </symbol>
+</svg>
+
+<div class="mockup-chrome">
+  <div class="mockup-chrome-inner">
+    <div class="mockup-badge-group">
+      <span class="mockup-pill">BASELINE</span>
+      <span class="mockup-title">Post-Wave-2 Control</span>
+      <span class="mockup-active-flairs">0 of 9 flairs</span>
+    </div>
+    <div class="mockup-nav">
+        <a href="index.html">Hub &amp; Playground</a>
+        <a href="baseline.html" class="is-current" aria-current="page">Baseline</a>
+        <a href="direction-a-print-zine.html">Dir A: Print Zine</a>
+        <a href="direction-b-four-room.html">Dir B: Four-Room</a>
+        <a href="direction-c-analog-console.html">Dir C: Analog</a>
+      <button type="button" id="themeToggleBtn" class="mockup-theme-btn" onclick="toggleSncTheme()">Switch to Light</button>
+    </div>
+  </div>
+</div>
+
+<main class="showcase-shell">
+
+  <!-- ═══ SURFACE A: Global Header + Home Hero ═══ -->
+  <section class="surface-block" aria-label="Header and Home Hero">
+    <div class="surface-meta-bar">
+      <span>Surface 1 of 6 · Header &amp; Home Hero</span>
+      <span class="surface-meta-route">route: / (parent voice)</span>
+    </div>
+
+    <header class="site-header">
+      <a class="site-brand" href="#top" onclick="return false">
+        <span class="mark-box"><svg viewBox="0 0 1080 1080" aria-hidden="true"><use href="#snc-mark"/></svg></span>
+        <span class="site-brand-word">Signal to Noise</span>
+      </a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="#top" class="is-active" aria-current="page" onclick="return false">Home</a>
+        <a href="#live" onclick="return false">Live</a>
+        <a href="#drops" onclick="return false">Feed</a>
+        <a href="#creator" onclick="return false">Creators</a>
+        <a href="#studio" onclick="return false">Studio</a>
+        <a href="#login" onclick="return false">Pricing</a>
+      </nav>
+      <div class="site-header-actions">
+        <a href="#login" class="btn btn-secondary btn-sm" onclick="return false">Sign in</a>
+        <a href="#join" class="btn btn-primary btn-sm" onclick="return false">Join Co-op</a>
+      </div>
+    </header>
+
+    <div class="home-hero">
+      <div>
+        <div class="hero-eyebrow">
+          <span>SIGNAL TO NOISE COLLECTIVE</span>
+          <span class="catalog-slash">/</span>
+          <span>S-NC.ORG</span>
+        </div>
+        <h1 class="hero-heading">Independent music, live broadcast, and studio craft owned by the artists who make it.</h1>
+        <p class="hero-lead">Stream lossless audio, tune into live sessions from Room A, and back member-owners directly with transparent cooperative payouts.</p>
+        <div class="hero-actions">
+          <a href="#drops" class="btn btn-primary" onclick="return false">Explore Releases</a>
+          <a href="#live" class="btn btn-secondary" onclick="return false">Watch S/NC TV</a>
+        </div>
+      </div>
+
+      <aside class="hero-aside-card">
+        <span class="hero-aside-label">Founder Supporter · Pay What You Want</span>
+        <h2 class="hero-aside-title">Back the cooperative directly</h2>
+        <p class="hero-aside-desc">Every dollar funds open infrastructure, artist recording time, and ad-free streaming on <span class="nowrap">s-nc.org</span>.</p>
+        <div class="price-row" role="group" aria-label="Monthly support tiers">
+          <span class="price-chip">$5.00/mo</span>
+          <span class="price-chip is-selected">$10.00/mo</span>
+          <span class="price-chip">$25.00/mo</span>
+        </div>
+        <a href="#join" class="btn btn-secondary btn-sm hero-aside-cta" onclick="return false">Support at $10/mo</a>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ═══ SURFACE B: Home What's On + Fresh Drops ═══ -->
+  <section class="surface-block" id="drops" aria-label="What's On and Fresh Drops">
+    <div class="surface-meta-bar">
+      <span>Surface 2 of 6 · What's On &amp; Fresh Drops</span>
+      <span class="surface-meta-route">route: / (four-voice showcase cards)</span>
+    </div>
+
+    <div>
+      <div class="section-header">
+        <div class="section-heading-stack">
+          <span class="section-eyebrow"><span>01</span><span class="catalog-slash">/</span><span>WHAT'S ON</span></span>
+          <h2 class="section-title">What's On</h2>
+        </div>
+        <a href="#live" class="section-more" onclick="return false">All live channels</a>
+      </div>
+
+      <div class="whats-on-grid">
+        <article class="channel-card">
+          <div class="channel-card-top">
+            <h3 class="channel-name">S/NC TV</h3>
+            <span class="status-pill is-live-tv"><span class="tally-dot" aria-hidden="true"></span>ON AIR</span>
+          </div>
+          <p class="channel-show">Room A Late Session: Maya Chen (Modular + Tape Loop)</p>
+          <p class="channel-meta">
+            <span>CH 01 · Live from Northern Colorado</span>
+            <span>48 watching</span>
+          </p>
+        </article>
+
+        <article class="channel-card">
+          <div class="channel-card-top">
+            <h3 class="channel-name">S/NC Classics</h3>
+            <span class="status-pill is-tv-accent">SCHEDULED</span>
+          </div>
+          <p class="channel-show">Autumn 2026 Co-op Showcase Archive Rotation</p>
+          <p class="channel-meta">
+            <span>CH 02 · Next broadcast 20:00 MT</span>
+            <span>1080p stereo</span>
+          </p>
+        </article>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-header">
+        <div class="section-heading-stack">
+          <span class="section-eyebrow"><span>02</span><span class="catalog-slash">/</span><span>FRESH DROPS</span></span>
+          <h2 class="section-title">Fresh Drops</h2>
+        </div>
+        <a href="#drops" class="section-more" onclick="return false">Browse full catalog</a>
+      </div>
+
+      <div class="drops-grid">
+        <!-- Card 1: Audio (Records coral) -->
+        <article class="drop-card" data-voice="records">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="200" fill="#18121B"/>
+              <circle cx="160" cy="100" r="72" fill="#2A181B" stroke="#FF6B5E" stroke-opacity="0.45" stroke-width="1.5"/>
+              <circle cx="160" cy="100" r="52" fill="none" stroke="#EFE9D8" stroke-opacity="0.14" stroke-width="1"/>
+              <circle cx="160" cy="100" r="34" fill="none" stroke="#EFE9D8" stroke-opacity="0.16" stroke-width="1"/>
+              <circle cx="160" cy="100" r="18" fill="#FF6B5E"/>
+              <circle cx="160" cy="100" r="5" fill="#18121B"/>
+            </svg>
+            <span class="drop-type-badge">AUDIO</span>
+          </div>
+          <div class="drop-body">
+            <div class="drop-cat"><span>SNC-014</span><span>42:18</span></div>
+            <h3 class="drop-title">Velvet Static (24-bit Master)</h3>
+            <p class="drop-creator">Maya Chen</p>
+            <div class="drop-foot">
+              <span>FLAC + Liner PDF</span>
+              <span class="drop-price">$10.00</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 2: Video (TV teal) -->
+        <article class="drop-card" data-voice="tv">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="200" fill="#0C1720"/>
+              <path d="M0 135 Q 55 85, 110 125 T 220 98 T 320 120" fill="none" stroke="#4FE0D8" stroke-width="2.5" stroke-opacity="0.85"/>
+              <path d="M0 148 Q 70 112, 130 140 T 250 118 T 320 138" fill="none" stroke="#FF4081" stroke-width="1.4" stroke-opacity="0.65"/>
+              <rect x="20" y="20" width="280" height="160" fill="none" stroke="#4FE0D8" stroke-opacity="0.2" stroke-dasharray="4 6"/>
+            </svg>
+            <span class="drop-type-badge">VIDEO</span>
+          </div>
+          <div class="drop-body">
+            <div class="drop-cat"><span>TV-088</span><span>28:04</span></div>
+            <h3 class="drop-title">Late Night Analog Set, Live in Room&nbsp;A</h3>
+            <p class="drop-creator">S/NC TV</p>
+            <div class="drop-foot">
+              <span>1080p60 Broadcast</span>
+              <span class="drop-price">FREE</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 3: Studio / Podcast (Studio terracotta) -->
+        <article class="drop-card" data-voice="studio">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="200" fill="#1F1614"/>
+              <g stroke="#D88F5E" stroke-opacity="0.55" stroke-width="2">
+                <line x1="60" y1="54" x2="60" y2="146"/>
+                <line x1="92" y1="70" x2="92" y2="130"/>
+                <line x1="124" y1="42" x2="124" y2="158"/>
+                <line x1="156" y1="62" x2="156" y2="138"/>
+                <line x1="188" y1="48" x2="188" y2="152"/>
+                <line x1="220" y1="74" x2="220" y2="126"/>
+                <line x1="252" y1="58" x2="252" y2="142"/>
+              </g>
+              <line x1="36" y1="100" x2="284" y2="100" stroke="#B08866" stroke-opacity="0.45" stroke-width="1"/>
+            </svg>
+            <span class="drop-type-badge">STUDIO</span>
+          </div>
+          <div class="drop-body">
+            <div class="drop-cat"><span>STD-009</span><span>36:10</span></div>
+            <h3 class="drop-title">Mic Placement &amp; Tape Compression Notes</h3>
+            <p class="drop-creator">S/NC Studio</p>
+            <div class="drop-foot">
+              <span>Engineer Session</span>
+              <span class="drop-price">$5.00</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 4: Written / Collective (Parent amber) -->
+        <article class="drop-card" data-voice="parent">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 200" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="200" fill="#1B1D2E"/>
+              <rect x="44" y="34" width="232" height="132" rx="4" fill="#23273E" stroke="#F5A623" stroke-opacity="0.35"/>
+              <line x1="68" y1="68" x2="186" y2="68" stroke="#F5A623" stroke-width="3" stroke-opacity="0.85"/>
+              <line x1="68" y1="92" x2="246" y2="92" stroke="#EFE9D8" stroke-opacity="0.35" stroke-width="2"/>
+              <line x1="68" y1="112" x2="228" y2="112" stroke="#EFE9D8" stroke-opacity="0.28" stroke-width="2"/>
+              <line x1="68" y1="132" x2="196" y2="132" stroke="#EFE9D8" stroke-opacity="0.22" stroke-width="2"/>
+            </svg>
+            <span class="drop-type-badge">ESSAY</span>
+          </div>
+          <div class="drop-body">
+            <div class="drop-cat"><span>COOP-26</span><span>6 min read</span></div>
+            <h3 class="drop-title">2026 Cooperative Member Report &amp; Payouts</h3>
+            <p class="drop-creator">Signal to Noise</p>
+            <div class="drop-foot">
+              <span>Open Dispatch</span>
+              <span class="drop-price">OPEN</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ SURFACE C: Creator Profile Header (Maya Chen) ═══ -->
+  <section class="surface-block" id="creator" aria-label="Creator Profile Header">
+    <div class="surface-meta-bar">
+      <span>Surface 3 of 6 · Creator Profile Header</span>
+      <span class="surface-meta-route">route: /creators/maya-chen (creator brand contract)</span>
+    </div>
+
+    <span class="section-eyebrow"><span>03</span><span class="catalog-slash">/</span><span>MEMBER CREATOR</span></span>
+
+    <article class="creator-card">
+      <div class="creator-header-grid">
+        <div class="creator-identity">
+          <div class="creator-avatar">
+            <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="mayaGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#2B2440"/>
+                  <stop offset="100%" stop-color="#171929"/>
+                </linearGradient>
+              </defs>
+              <rect width="120" height="120" fill="url(#mayaGrad)"/>
+              <circle cx="60" cy="45" r="20" fill="#CDB4DB" fill-opacity="0.88"/>
+              <path d="M24 106 C24 80, 96 80, 96 106" fill="#CDB4DB" fill-opacity="0.72"/>
+              <circle cx="60" cy="60" r="54" fill="none" stroke="#EFE9D8" stroke-opacity="0.14"/>
+            </svg>
+          </div>
+          <div class="creator-info">
+            <div class="creator-name-row">
+              <h2 class="creator-name">Maya Chen</h2>
+              <span class="creator-role-chip">Member-Owner</span>
+            </div>
+            <div class="creator-handle">@maya-chen@<span class="nowrap">s-nc.org</span></div>
+            <p class="creator-bio">Modular synth composer and tape archivist in Northern Colorado. Releasing quadraphonic studio sessions, live broadcast stems, and liner essays on S/NC.</p>
+          </div>
+        </div>
+
+        <div class="creator-actions">
+          <button type="button" class="btn creator-follow-btn">Follow Maya</button>
+          <a href="#creator" class="btn btn-secondary" onclick="return false">Press Kit</a>
+          <button type="button" class="btn btn-secondary btn-sm">Copy Handle</button>
+        </div>
+      </div>
+
+      <div class="creator-stats-strip">
+        <div class="creator-stats-list">
+          <span><strong>14</strong> Releases</span>
+          <span><strong>382</strong> Supporters</span>
+          <span><strong>2025</strong> Member since</span>
+        </div>
+        <div class="creator-brand-pill">
+          <span class="creator-brand-dot" aria-hidden="true"></span>
+          <span>Sleeve Preset #CDB4DB</span>
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <!-- ═══ SURFACE D: Studio Hero + Selected Work (Survived By) ═══ -->
+  <section class="surface-block" id="studio" data-route="studio" aria-label="S/NC Studio">
+    <div class="surface-meta-bar">
+      <span>Surface 4 of 6 · Studio Hero &amp; Selected Work</span>
+      <span class="surface-meta-route">route: /studio (studio voice · Newsreader + terracotta)</span>
+    </div>
+
+    <div class="studio-zone">
+      <div class="studio-hero-row">
+        <div>
+          <div class="studio-kicker"><span class="catalog-index-prefix">04 <span class="catalog-slash">/</span> </span>S/NC STUDIO · NORTHERN COLORADO</div>
+          <h2 class="studio-title">A calm, well-tuned room built for artists who care how records feel.</h2>
+          <p class="studio-copy">Cooperative tracking, mixing, and tape-hybrid mastering with transparent sliding-scale rates. Every booking keeps the live room accessible for independent bands.</p>
+          <div class="studio-actions">
+            <a href="#studio" class="btn btn-primary" onclick="return false">Book a Session</a>
+            <a href="mailto:booking@s-nc.org" class="studio-email" onclick="return false">booking@s-nc.org</a>
+          </div>
+        </div>
+
+        <aside class="studio-philosophy">
+          <div class="studio-philosophy-label">Studio Philosophy</div>
+          <blockquote>"Capture the performance cleanly first. Good microphones, honest acoustics, and unhurried takes beat rescue plugins every time."</blockquote>
+        </aside>
+      </div>
+
+      <div class="studio-subgrid">
+        <article class="studio-service-card">
+          <div class="studio-icon-well" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+              <line x1="12" y1="19" x2="12" y2="22"/>
+            </svg>
+          </div>
+          <h3 class="studio-service-title">Tracking &amp; Overdubs</h3>
+          <p class="studio-service-desc">Live room with tuned timber diffusers, iso booth, and 24-channel analog front end.</p>
+          <div class="studio-rate">$65.00 / hr · Member rate</div>
+        </article>
+
+        <article class="studio-service-card">
+          <div class="studio-icon-well" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/>
+              <line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/>
+              <line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/>
+              <line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>
+            </svg>
+          </div>
+          <h3 class="studio-service-title">Mixing &amp; Mastering</h3>
+          <p class="studio-service-desc">Hybrid analog bus summing, stem archival, and vinyl-ready master delivery.</p>
+          <div class="studio-rate">$80.00 / hr · Sliding scale</div>
+        </article>
+
+        <article class="selected-work-card">
+          <div class="work-sleeve">
+            <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="120" height="120" fill="#231915"/>
+              <rect x="14" y="14" width="92" height="92" fill="none" stroke="#B08866" stroke-opacity="0.6" stroke-width="1.5"/>
+              <circle cx="60" cy="56" r="24" fill="#D88F5E" fill-opacity="0.28" stroke="#D88F5E" stroke-width="1.5"/>
+              <path d="M22 92 L50 64 L72 82 L98 48" fill="none" stroke="#EFE9D8" stroke-width="1.8" stroke-opacity="0.85"/>
+            </svg>
+          </div>
+          <div class="work-details">
+            <div class="work-top-row">
+              <span class="work-plate-label">LIVE ROOM · 1 / 4</span>
+              <span class="studio-brass-chip">RECORDED AT S/NC</span>
+            </div>
+            <h3 class="work-title">Survived By</h3>
+            <p class="work-artist">Animal Future · Full-Length LP (2026)</p>
+            <p class="work-credits">Tracked to 2-inch tape and mixed in Control Room A by Kevin Cook.</p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═══ SURFACE E: /live Channel Bar &amp; Broadcast Frame ═══ -->
+  <section class="surface-block" id="live" data-route="tv" aria-label="Live Broadcast">
+    <div class="surface-meta-bar">
+      <span>Surface 5 of 6 · /live Channel Bar &amp; Broadcast Frame</span>
+      <span class="surface-meta-route">route: /live (tv voice · Saira + teal &amp; magenta)</span>
+    </div>
+
+    <span class="section-eyebrow"><span>05</span><span class="catalog-slash">/</span><span>LIVE BROADCAST</span></span>
+
+    <div class="live-shell">
+      <div class="live-main-col">
+        <div class="broadcast-player">
+          <svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <defs>
+              <radialGradient id="stageGlow" cx="52%" cy="44%" r="58%">
+                <stop offset="0%" stop-color="#1E3F4A"/>
+                <stop offset="60%" stop-color="#11182A"/>
+                <stop offset="100%" stop-color="#090B14"/>
+              </radialGradient>
+            </defs>
+            <rect width="640" height="360" fill="url(#stageGlow)"/>
+            <!-- Subtle broadcast safe-frame guides -->
+            <rect x="28" y="24" width="584" height="312" fill="none" stroke="#4FE0D8" stroke-opacity="0.14" stroke-width="1"/>
+            <!-- Oscilloscope signal trace -->
+            <path d="M 48 188 C 110 110, 150 250, 220 176 C 280 112, 330 245, 395 162 C 455 95, 515 235, 592 178" fill="none" stroke="#4FE0D8" stroke-width="2.5" stroke-opacity="0.88"/>
+            <path d="M 48 194 C 125 148, 175 230, 245 186 C 315 142, 365 224, 430 178 C 495 132, 540 218, 592 186" fill="none" stroke="#FF4081" stroke-width="1.3" stroke-opacity="0.65"/>
+            <line x1="48" y1="184" x2="592" y2="184" stroke="#E8ECF2" stroke-opacity="0.12" stroke-dasharray="4 6"/>
+            <!-- Play indicator ring -->
+            <circle cx="320" cy="176" r="30" fill="rgba(11,13,24,0.68)" stroke="#4FE0D8" stroke-width="1.5"/>
+            <polygon points="313,164 335,176 313,188" fill="#EFE9D8"/>
+          </svg>
+
+          <div class="broadcast-hud-top">
+            <span class="live-onair-pill"><span class="live-dot" aria-hidden="true"></span>ON AIR</span>
+            <span class="broadcast-telemetry">CH 01 · 1080P60 · 4.8 MBPS</span>
+          </div>
+
+          <div class="broadcast-hud-bottom">
+            <div>
+              <div class="broadcast-now-title">Maya Chen: Modular &amp; Tape Live in Room A</div>
+              <div class="broadcast-now-sub">S/NC TV · Direct SRS HLS Feed · Stereo 48 kHz</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="channel-bar">
+          <div class="smpte-bar" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+          <div class="channel-bar-inner">
+            <div class="channel-tabs" role="tablist" aria-label="Broadcast Channels">
+              <button type="button" class="channel-tab is-active" role="tab" aria-selected="true">
+                <span class="channel-tab-code">CH 01</span>
+                <span>S/NC TV</span>
+              </button>
+              <button type="button" class="channel-tab" role="tab" aria-selected="false">
+                <span class="channel-tab-code">CH 02</span>
+                <span>S/NC Classics</span>
+              </button>
+            </div>
+            <span class="channel-schedule-tag">NEXT: 20:00 MT · ARCHIVE REEL</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="live-chat" aria-label="Live Room Chat">
+        <div class="live-chat-head">
+          <h3 class="live-chat-title">Room Chat</h3>
+          <span class="live-chat-count">48 WATCHING</span>
+        </div>
+        <div class="live-chat-messages">
+          <div class="chat-msg"><span class="chat-author">kcook</span><span class="chat-text">Audio feed locked at -14 LUFS from the control room desk.</span></div>
+          <div class="chat-msg"><span class="chat-author">nora_foco</span><span class="chat-text">That tape delay swell on the second patch sounds huge.</span></div>
+          <div class="chat-msg"><span class="chat-author">animalfuture</span><span class="chat-text">Tuning in from the rehearsal van. Crisp stream tonight!</span></div>
+          <div class="chat-msg"><span class="chat-author">devon_r</span><span class="chat-text">Will the quad stems hit the Fresh Drops catalog tomorrow?</span></div>
+          <div class="chat-msg"><span class="chat-author">snc_booth</span><span class="chat-text">Yes! 24-bit FLAC stems and patch notes drop at noon MT.</span></div>
+          <div class="chat-msg"><span class="chat-author">mara_v</span><span class="chat-text">Loving the camera angle on the modular rig, super clean feed.</span></div>
+        </div>
+        <div class="live-chat-foot">Sign in on <span class="nowrap">s-nc.org</span> to join live chat.</div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ═══ SURFACE F: /login Card + Global Footer ═══ -->
+  <section class="surface-block" id="login" aria-label="Login Card and Global Footer">
+    <div class="surface-meta-bar">
+      <span>Surface 6 of 6 · /login Card &amp; Global Footer</span>
+      <span class="surface-meta-route">route: /login &amp; global colophon (#8 brush mark seal vs typeset baseline)</span>
+    </div>
+
+    <div class="auth-footer-stack">
+      <div class="login-card">
+        <div class="login-mark-header">
+          <span class="mark-box"><svg viewBox="0 0 1080 1080" aria-hidden="true"><use href="#snc-mark"/></svg></span>
+        </div>
+        <div class="login-header-text">
+          <h2 class="login-heading">Sign in to Signal to Noise</h2>
+          <p class="login-sub">Access member downloads, live chat, and creator tools on <span class="nowrap">s-nc.org</span>.</p>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="demo-email">Email address</label>
+          <input id="demo-email" class="field-input" type="email" value="maya@s-nc.org" readonly>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="demo-pass">Password</label>
+          <input id="demo-pass" class="field-input" type="password" value="••••••••••••" readonly>
+        </div>
+
+        <button type="button" class="btn btn-primary login-submit">Sign in</button>
+
+        <div class="login-meta">
+          <a href="#login" onclick="return false">Reset password</a>
+          <span>New here? <a href="#login" onclick="return false">Create account</a></span>
+        </div>
+      </div>
+
+      <div class="footer-preview-wrap">
+        <span class="section-eyebrow"><span>06</span><span class="catalog-slash">/</span><span>GLOBAL COLOPHON</span></span>
+
+        <footer class="site-footer">
+          <div class="footer-tagline-baseline">S/NC - Signal to Noise Collective</div>
+
+          <div class="footer-seal-lockup">
+            <div class="footer-seal-row">
+              <span class="footer-seal-mark"><svg viewBox="0 0 1080 1080" aria-hidden="true"><use href="#snc-mark"/></svg></span>
+              <span class="footer-seal-name">Signal to Noise Collective</span>
+            </div>
+            <div class="footer-reg-marks" aria-hidden="true">
+              <span></span><span></span><span></span><span></span>
+            </div>
+          </div>
+
+          <div class="footer-links">
+            <a href="#top" onclick="return false">About</a>
+            <span>·</span>
+            <a href="#top" onclick="return false">Emissions</a>
+            <span>·</span>
+            <a href="#top" onclick="return false">Privacy</a>
+            <span>·</span>
+            <a href="mailto:booking@s-nc.org" onclick="return false">booking@s-nc.org</a>
+          </div>
+          <div class="footer-copyright">
+            &copy; 2026 Signal to Noise Collective (<span class="nowrap">s-nc.org</span>) ·
+            <a href="#top" onclick="return false">Code: AGPL-3.0</a> ·
+            <a href="#top" onclick="return false">Docs: CC-BY-SA-4.0</a>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </section>
+
+</main>
+</body>
+</html>

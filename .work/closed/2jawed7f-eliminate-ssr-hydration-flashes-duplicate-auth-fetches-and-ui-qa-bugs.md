@@ -2,10 +2,10 @@
 id: "2jawed7f-eliminate-ssr-hydration-flashes-duplicate-auth-fetches-and-ui-qa-bugs"
 title: "Eliminate SSR hydration flashes, duplicate auth fetches, and UI QA bugs"
 created: "2026-12-22T19:44:37Z"
-updated: "2026-12-22T19:45:10Z"
+updated: "2026-12-22T20:55:35Z"
 tags: ["review"]
 surfaces: ["ui","code"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["identity","community"]
