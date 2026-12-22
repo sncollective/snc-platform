@@ -2,9 +2,9 @@
 id: "sbfx1ksa-playwright-e2e-coverage-for-founder-flow-1-badges-settings-admin-and-minimal-mode-guard"
 title: "Playwright E2E coverage for Founder Flow 1, badges, settings, admin, and minimal-mode guard"
 created: "2026-12-21T23:14:00Z"
-updated: "2026-12-21T23:14:05Z"
+updated: "2026-12-22T03:11:06Z"
 surfaces: ["e2e","docs"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "2rs0h9sz"
 kind: "story"
