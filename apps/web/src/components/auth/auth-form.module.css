@@ -7,11 +7,19 @@
   padding: var(--space-2xl) var(--space-md);
 }
 
+/*
+ * Parent-voice display heading (the Fraunces showcase face, as on /about), sized so the longest
+ * title stays on one line above the 400px form on desktop.
+ */
 .heading {
   width: 100%;
   max-width: 400px;
   margin-bottom: var(--space-lg);
   text-align: left;
+  font-family: var(--font-display-showcase);
+  font-size: var(--font-size-2xl-fluid);
+  line-height: 1.15;
+  color: var(--color-text);
 }
 
 .form {

@@ -69,6 +69,21 @@ describe("RecentContent", () => {
     expect(screen.getByText(/No content published yet/)).toBeInTheDocument();
   });
 
+  it("keeps the supporting row to four cards under the featured one", () => {
+    const items = Array.from({ length: 7 }, (_, index) =>
+      makeMockFeedItem({ id: `c${index}`, title: `Item ${index}` }),
+    );
+
+    render(<RecentContent items={items} />);
+
+    expect(screen.getByText("Item 0")).toBeInTheDocument();
+    for (const title of ["Item 1", "Item 2", "Item 3", "Item 4"]) {
+      expect(screen.getByText(title)).toBeInTheDocument();
+    }
+    expect(screen.queryByText("Item 5")).toBeNull();
+    expect(screen.queryByText("Item 6")).toBeNull();
+  });
+
   it("renders first item in hero slot and rest in grid", () => {
     const items = [
       makeMockFeedItem({ id: "c1", title: "Hero Item" }),

@@ -24,7 +24,7 @@ import { LaunchLanding } from "../components/landing/launch-landing.js";
 import { LAUNCH_LANDING_COPY } from "../components/landing/launch-landing-copy.js";
 import { HeroSection } from "../components/landing/hero-section.js";
 import { WhatsOn } from "../components/landing/whats-on.js";
-import { RecentContent } from "../components/landing/recent-content.js";
+import { RECENT_CONTENT_LIMIT, RecentContent } from "../components/landing/recent-content.js";
 import { ComingUp } from "../components/landing/coming-up.js";
 import { FeaturedCreators } from "../components/landing/featured-creators.js";
 import { LandingPricing } from "../components/landing/landing-pricing.js";
@@ -109,7 +109,7 @@ export const Route = createFileRoute("/")({
         }),
       (
         fetchApiServer({
-          data: "/api/content?limit=6",
+          data: `/api/content?limit=${RECENT_CONTENT_LIMIT}`,
         }) as Promise<FeedResponse>
       )
         .then((r) => r.items)

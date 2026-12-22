@@ -77,7 +77,7 @@
 
 .cadenceOption[data-selected="true"] {
   background: var(--color-selected-bg);
-  border-color: var(--color-focus);
+  border-color: var(--color-selected);
 }
 
 .cadenceOption:has(input:disabled) {
@@ -91,7 +91,7 @@
 }
 
 .cadenceOption input {
-  accent-color: var(--color-focus);
+  accent-color: var(--color-selected);
 }
 
 /* ── Amount presets: a wrapping row of chips, then the custom input ── */
@@ -125,7 +125,7 @@
 
 .amountOption[data-selected="true"] {
   background: var(--color-selected-bg);
-  border-color: var(--color-focus);
+  border-color: var(--color-selected);
 }
 
 .amountOption:has(input:focus-visible) {
@@ -134,7 +134,7 @@
 }
 
 .amountOption input {
-  accent-color: var(--color-focus);
+  accent-color: var(--color-selected);
 }
 
 /* ── Inline link ── */

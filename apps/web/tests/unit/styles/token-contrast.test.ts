@@ -355,6 +355,83 @@ describe("brand token contrast matrix", () => {
     }
   });
 
+  it.each(MODES)("keeps %s input fill readable, its control edge visible, and disability distinct", (mode) => {
+    const tokens = tokensForMode(mode);
+    const inputFill = color(tokens, "--color-bg-input");
+
+    // WCAG 1.4.11: the control edge clears 3:1 against the fill and every surface it sits on.
+    for (const surfaceName of [...HOST_SURFACES, "--color-surface", "--color-bg-input"] as const) {
+      expect(
+        contrast(color(tokens, "--color-border-strong"), color(tokens, surfaceName)),
+        `control edge on ${surfaceName}`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+    for (const inkName of ["--color-text", "--color-text-muted", "--color-text-caption"] as const) {
+      expect(contrast(color(tokens, inkName), inputFill), `${inkName} on input fill`).toBeGreaterThanOrEqual(4.5);
+    }
+    // An editable field is raised paper and the disabled pair the recessed one, so the two never read alike.
+    expect(luminance(inputFill)).toBeGreaterThan(luminance(color(tokens, "--color-disabled-bg")));
+  });
+
+  it.each(MODES)("keeps the %s selected-option edge warm and visible over its own tint", (mode) => {
+    const tokens = tokensForMode(mode);
+    const selectedInk = color(tokens, "--color-selected");
+
+    // The selected state is one warm system: the same amber the tint is cut from, never the cool focus ring.
+    expect(tokens.get("--color-selected")).toBe(PARENT_ACCENT_SEEDS[mode].accent);
+    for (const hostName of HOST_SURFACES) {
+      const host = color(tokens, hostName);
+      const tinted = composite(color(tokens, "--color-selected-bg"), host);
+      expect(contrast(selectedInk, tinted), `selected edge on tint over ${hostName}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("lifts the dark Studio copper and Records coral link inks to AAA on canvas and cards", () => {
+    const tokens = tokensForMode("dark");
+    for (const voice of ["studio", "records"] as const) {
+      // Both accents double as their route's text-link ink; thin serif links need the AAA floor.
+      for (const hostName of HOST_SURFACES) {
+        expect(
+          contrast(color(tokens, `--voice-${voice}-accent`), color(tokens, hostName)),
+          `${voice} link ink on ${hostName}`,
+        ).toBeGreaterThanOrEqual(7);
+        expect(
+          contrast(color(tokens, `--voice-${voice}-accent-hover`), color(tokens, hostName)),
+          `${voice} link hover on ${hostName}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+
+    const dark = modeDeclarations("voices/families.css", "dark");
+    const fallback = noAttributeDarkDeclarations("voices/families.css");
+    for (const token of [
+      "--voice-studio-accent",
+      "--voice-studio-accent-hover",
+      "--voice-records-accent",
+      "--voice-records-accent-hover",
+    ]) {
+      expect(fallback.get(token), token).toBe(dark.get(token));
+    }
+  });
+
+  it.each(MODES)("keeps %s lead and caption inks AA-safe, with the dark lead never dimmer than body", (mode) => {
+    const tokens = tokensForMode(mode);
+
+    for (const inkName of ["--color-text-lead", "--color-text-caption"] as const) {
+      for (const hostName of HOST_SURFACES) {
+        expect(contrast(color(tokens, inkName), color(tokens, hostName)), `${inkName} on ${hostName}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    if (mode === "dark") {
+      expect(luminance(color(tokens, "--color-text-lead"))).toBeGreaterThanOrEqual(
+        luminance(color(tokens, "--color-text")),
+      );
+      expect(luminance(color(tokens, "--color-text-caption"))).toBeGreaterThan(
+        luminance(color(tokens, "--color-text-muted")),
+      );
+    }
+  });
+
   it.each(MODES)("keeps every %s voice's actual identity consumer pairs safe", (mode) => {
     const tokens = tokensForMode(mode);
     const selected = color(tokens, "--color-selected-bg");

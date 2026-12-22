@@ -15,6 +15,7 @@ import { clsx } from "clsx/lite";
 import { useGlobalPlayer } from "../../contexts/global-player-context.js";
 import { useVidstackModules } from "../../hooks/use-vidstack-modules.js";
 import { apiGet } from "../../lib/fetch-utils.js";
+import type { RouteVoiceAttributes } from "../../lib/route-voice/route-voice.js";
 
 import styles from "./global-player.module.css";
 
@@ -24,6 +25,17 @@ const LIVE_STATUS_MISS_THRESHOLD = 3;
 /** Local playback state for the skeleton / error overlay lifecycle. */
 type PlayerStatus = "loading" | "ready" | "error";
 
+// ── Public Types ──
+
+export interface GlobalPlayerProps {
+  /**
+   * Route identity for a player the root layout seats inside a route's content grid (the live
+    * layout): the route-resolved aliases, the frame radius included, then follow that route's
+    * voice, as the outlet beside it does.
+   */
+  readonly routeVoiceAttributes?: RouteVoiceAttributes;
+}
+
 // ── Public API ──
 
 /**
@@ -31,7 +43,7 @@ type PlayerStatus = "loading" | "ready" | "error";
  * presentation. The collapsed player's "Go to content" link is a router navigation, so following it
  * keeps the player (and playback) alive instead of reloading the document.
  */
-export function GlobalPlayer(): React.ReactElement | null {
+export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React.ReactElement | null {
   const { state, presentation, actions, setPlayerChrome } = useGlobalPlayer();
   const navigate = useNavigate();
   const modules = useVidstackModules();
@@ -120,6 +132,7 @@ export function GlobalPlayer(): React.ReactElement | null {
         presentation === "expanded" && !isAudio && status !== "ready" && styles.pendingFrame,
       )}
       data-presentation={presentation}
+      {...routeVoiceAttributes}
     >
       {modules !== null && (() => {
         const { MediaPlayer, MediaProvider } = modules.core;

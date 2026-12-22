@@ -1,5 +1,6 @@
 import type React from "react";
 import { Link } from "@tanstack/react-router";
+import { clsx } from "clsx/lite";
 import { FileText } from "lucide-react";
 import type { FeedResponse } from "@snc/shared";
 
@@ -7,6 +8,12 @@ import { ContentCard } from "../content/content-card.js";
 import { resolveContentItemVoice } from "../../lib/showcase-item-voice.js";
 import sectionStyles from "../../styles/landing-section.module.css";
 import styles from "./recent-content.module.css";
+
+/** Cards under the featured one: a row that stays whole at every breakpoint (four, two by two, one). */
+const SUPPORTING_CARD_COUNT = 4;
+
+/** What the landing loader asks for: the featured card plus the whole supporting row. */
+export const RECENT_CONTENT_LIMIT = 1 + SUPPORTING_CARD_COUNT;
 
 interface RecentContentProps {
   readonly items: readonly FeedResponse["items"][number][];
@@ -34,13 +41,13 @@ export function RecentContent({ items }: RecentContentProps): React.ReactElement
             </div>
           )}
           {items.length > 1 && (
-            <div className="content-grid">
-              {items.slice(1).map((item) => (
-                <ContentCard
-                  key={item.id}
-                  item={item}
-                  itemVoice={resolveContentItemVoice(item.type)}
-                />
+            <div className={clsx("content-grid", styles.supportingGrid)}>
+              {items.slice(1, 1 + SUPPORTING_CARD_COUNT).map((item) => (
+                // Each cell is its own query container, so a card this narrow stacks its
+                // thumbnail above the title instead of squeezing the title beside it.
+                <div key={item.id} className={styles.supportingCell}>
+                  <ContentCard item={item} itemVoice={resolveContentItemVoice(item.type)} />
+                </div>
               ))}
             </div>
           )}

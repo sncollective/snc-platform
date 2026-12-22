@@ -1,34 +1,32 @@
+/* ── Follow / Following ── */
+
 .container {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
 }
 
-.button {
-  padding: var(--space-xs) var(--space-md);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.button:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--color-hover-bg);
-}
-
-.button:disabled,
-.button[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.following {
+/*
+ * The button wears the shared accent outline (see styles/button.module.css). These rules only
+ * add the states on top, each at a higher specificity than the shared class so the order the two
+ * stylesheets load in never decides which wins.
+ */
+.button.following {
   background: var(--color-accent);
   color: var(--color-on-accent);
   border-color: var(--color-accent);
+}
+
+/*
+ * Signed out: the control stays in the tab order and keeps full contrast (muted ink on its
+ * surface clears AA in both modes) instead of fading to half opacity; the border goes neutral to
+ * say "not available here", and the title names the reason.
+ */
+.button[aria-disabled="true"] {
+  color: var(--color-text-muted);
+  border-color: var(--color-text-muted);
+  background: transparent;
+  cursor: not-allowed;
 }
 
 .count {
@@ -36,8 +34,9 @@
   font-size: var(--font-size-sm);
 }
 
+/* Reserves the control's full height while the follow status loads, so the row never jumps. */
 .placeholder {
   display: inline-block;
-  width: 80px;
-  height: 32px;
+  width: 5rem;
+  height: 44px;
 }

@@ -1,9 +1,12 @@
 /* ── Pill Container ── */
 
+/* Hugs its address: a column flex parent would otherwise stretch the pill across the page. */
 .pill {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
+  width: fit-content;
+  max-width: 100%;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);

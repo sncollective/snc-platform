@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 import { makeMockFounderConfig } from "../../helpers/founder-fixtures.js";
 import { makeMockPlan } from "../../helpers/subscription-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
+
+import { RECENT_CONTENT_LIMIT } from "../../../src/components/landing/recent-content.js";
 import { extractRoute } from "../../helpers/route-test-utils.js";
 
 // ── Hoisted Mocks ──
@@ -60,9 +62,12 @@ vi.mock("../../../src/components/landing/featured-creators.js", async () => {
   };
 });
 
-vi.mock("../../../src/components/landing/recent-content.js", async () => {
+vi.mock("../../../src/components/landing/recent-content.js", async (importOriginal) => {
+  // The real module keeps owning RECENT_CONTENT_LIMIT, which the loader reads.
+  const actual = await importOriginal<typeof import("../../../src/components/landing/recent-content.js")>();
   const React = await import("react");
   return {
+    ...actual,
     RecentContent: () =>
       React.createElement(
         "section",
@@ -201,6 +206,13 @@ describe("landing loader", () => {
       if (data === "/api/events/upcoming?limit=5") return { items: [] };
       return { items: [] };
     });
+  });
+
+  it("asks Fresh Drops for the featured card plus its whole supporting row", async () => {
+    await load();
+
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: `/api/content?limit=${RECENT_CONTENT_LIMIT}` });
+    expect(RECENT_CONTENT_LIMIT).toBe(5);
   });
 
   it("fetches the Founder config alongside the plans", async () => {

@@ -1,14 +1,30 @@
 /* ── Shared Neutral Spine ── */
 
+/*
+ * Input fill: raised warm paper, lighter than the elevated stock, never a darker well. A recessed
+ * grey-beige fill reads as disabled next to --color-disabled-bg, so an editable field is raised
+ * paper plus a --color-border-strong edge; the disabled pair keeps the recessed look for itself.
+ *
+ * --color-border-strong is the control edge that has to be seen (WCAG 1.4.11, 3:1 against the
+ * fill and every host surface); --color-border stays the quiet divider between content areas.
+ *
+ * --color-text-lead and --color-text-caption are mode-adaptive inks. On paper the muted warm grey
+ * reads as a clear secondary level; on dark cast60 indigo the same grey washes out, so a lead takes
+ * the full body ink (it leads by size and weight, never by reading dimmer than the body) and a
+ * helper caption takes a brighter grey.
+ */
 :root,
 [data-theme="light"] {
   --color-bg: #EFE9D8;
   --color-bg-elevated: #F6F2E4;
   --color-surface: #F3EEE0;
-  --color-bg-input: #E0DCCB;
+  --color-bg-input: #FBF9F1;
   --color-text: #1A1714;
   --color-text-muted: #5E564A;
+  --color-text-lead: var(--color-text-muted);
+  --color-text-caption: var(--color-text-muted);
   --color-border: #D1CBBD;
+  --color-border-strong: #857C6E;
 }
 
 [data-theme="dark"] {
@@ -18,7 +34,10 @@
   --color-bg-input: #262A46;
   --color-text: #E8ECF2;
   --color-text-muted: #979BAC;
+  --color-text-lead: var(--color-text);
+  --color-text-caption: #B9BDCB;
   --color-border: #313551;
+  --color-border-strong: #7A81A8;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -29,6 +48,9 @@
     --color-bg-input: #262A46;
     --color-text: #E8ECF2;
     --color-text-muted: #979BAC;
+    --color-text-lead: var(--color-text);
+    --color-text-caption: #B9BDCB;
     --color-border: #313551;
+    --color-border-strong: #7A81A8;
   }
 }

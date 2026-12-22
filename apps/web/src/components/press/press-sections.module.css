@@ -150,8 +150,15 @@
   align-items: stretch;
 }
 
-.highlightLink { min-width: 0; height: 100%; display: block; color: inherit; }
+/*
+ * A linked highlight is one card, not prose: no underlines across its stacked lines. The title
+ * carries a quiet outward arrow as the link cue, and hover answers with the card's edge and a lift.
+ */
+.highlightLink { min-width: 0; height: 100%; display: block; color: inherit; text-decoration: none; }
 .highlightLink:hover { color: inherit; }
+.highlightLink .highlight { transition: transform var(--duration-fast) var(--ease-default); }
+.highlightLink:hover .highlight { border-color: var(--color-accent); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.highlightLink h3::after { content: " ↗"; position: relative; top: -.1em; margin-left: .1em; color: var(--color-accent); font-size: .55em; line-height: 1; }
 .highlight {
   min-width: 0;
   height: 100%;
@@ -258,6 +265,9 @@
   .zoneHighlights { grid-template-columns: 1fr; }
   .date { grid-template-columns: 90px minmax(0, 1fr) auto; }
   .city { grid-column: 2; }
+  /* The downloads line up with the contact block above them and run the column's full width. */
+  .pdfActions { width: 100%; flex-direction: column; align-items: stretch; justify-content: flex-start; }
+  .pdfPrimary, .pdf { justify-content: center; }
 }
 
 @media (max-width: 480px) {
@@ -307,6 +317,7 @@
   .more { margin-top: 8px; }
   .footer { width: 7.5in; padding: 8px 0 0; gap: 16px; font-size: 8.67px; line-height: 12px; }
   .pdf { padding: 8px 12px; }
+  .highlightLink h3::after { content: none; }
 }
 
 /* ── Press quotes ── */

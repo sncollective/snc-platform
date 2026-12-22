@@ -12,10 +12,21 @@ interface FeaturedCreatorsProps {
   readonly creators: readonly CreatorListResponse["items"][number][];
 }
 
+/**
+ * Creators with published work first, in the order the API returned them; a profile with nothing
+ * to show yet never leads the row. `Array.prototype.sort` is stable, so ties keep that order.
+ */
+export function sortCreatorsByPublishedWork<
+  T extends Pick<CreatorListResponse["items"][number], "contentCount">,
+>(creators: readonly T[]): T[] {
+  return [...creators].sort((left, right) => right.contentCount - left.contentCount);
+}
+
 /** Render the featured creators section on the landing page. */
 export function FeaturedCreators({
   creators,
 }: FeaturedCreatorsProps): React.ReactElement {
+  const ordered = sortCreatorsByPublishedWork(creators);
   return (
     <section className={sectionStyles.section}>
       <h2 className={sectionStyles.heading}>Creators</h2>
@@ -31,7 +42,7 @@ export function FeaturedCreators({
           aria-label="Creators"
           tabIndex={0}
         >
-          {creators.map((creator) => (
+          {ordered.map((creator) => (
             <div key={creator.id} className={styles.scrollItem}>
               <CreatorCard creator={creator} />
             </div>

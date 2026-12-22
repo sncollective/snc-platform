@@ -2,6 +2,7 @@ import {
   createRootRoute,
   HeadContent,
   Scripts,
+  useRouterState,
 } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
@@ -10,7 +11,7 @@ import { useEffect } from "react";
 
 import { logClientError } from "../lib/client-logger.js";
 import { installGlobalErrorHandlers } from "../lib/global-error-handlers.js";
-import { RouteVoiceOutlet } from "../lib/route-voice/route-voice.js";
+import { resolveRouteVoice, RouteVoiceOutlet } from "../lib/route-voice/route-voice.js";
 import { APPEARANCE_BOOTSTRAP_SCRIPT } from "../lib/appearance/appearance-bootstrap.js";
 import { AppearanceControllerLifecycle } from "../lib/appearance/appearance.js";
 import { useRouteAnnouncer } from "../hooks/use-route-announcer.js";
@@ -171,11 +172,18 @@ export function RootLayout(): ReactElement {
  */
 function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
   const { state: playerState, chatPortalRef } = useGlobalPlayer();
+  // Only the pathname is read: it names the route whose voice the live player takes.
+  const currentPath = useRouterState({ select: (state) => state.location.pathname });
 
   const isLiveLayout = playerState.liveLayout !== null;
   const isTheater = playerState.liveLayout === "theater";
   const isChatCollapsed = playerState.chatCollapsed;
   const isMobileChatOpen = playerState.liveMobileChatOpen;
+  // In the live layout the expanded player is the first cell of the route's content grid, so it
+  // takes that route's voice scope like the outlet below it: on /live, TV's 2px frame radius.
+  const playerVoiceAttributes = isLiveLayout
+    ? { "data-route": resolveRouteVoice(currentPath) }
+    : undefined;
 
   return (
     <AuthExtrasProvider {...(serverAuth !== undefined && { serverAuth })}>
@@ -190,7 +198,11 @@ function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
           isLiveLayout && isMobileChatOpen && styles.liveGridMobileChat,
         )}
       >
-        <GlobalPlayer />
+        <GlobalPlayer
+          {...(playerVoiceAttributes !== undefined
+            ? { routeVoiceAttributes: playerVoiceAttributes }
+            : {})}
+        />
         <div className={clsx(isLiveLayout && styles.outletColumn)}>
           <RouteVoiceOutlet />
         </div>

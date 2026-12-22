@@ -14,19 +14,53 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { StudioInquiryForm } from "../../../../src/components/studio/studio-inquiry-form.js";
+import formStyles from "../../../../src/styles/form.module.css";
 
 beforeEach(() => {
   mockApiMutate.mockReset();
   mockApiMutate.mockResolvedValue({ success: true });
 });
 
+/** Required labels carry a visual asterisk after their text, so they are matched by prefix. */
 const fillRequiredFields = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
-  await user.type(screen.getByLabelText("Name"), "Jane Smith");
-  await user.type(screen.getByLabelText("Email"), "jane@example.com");
+  await user.type(screen.getByLabelText(/^Name/), "Jane Smith");
+  await user.type(screen.getByLabelText(/^Email/), "jane@example.com");
   await user.click(screen.getByLabelText("Recording"));
 };
 
 describe("StudioInquiryForm", () => {
+  it("marks required fields with a visual asterisk and leaves optional fields unmarked", async () => {
+    const user = userEvent.setup();
+    render(<StudioInquiryForm />);
+
+    const requiredMarker = formStyles.requiredMarker;
+    const markersIn = (label: HTMLElement): number =>
+      label.querySelectorAll(`.${requiredMarker}`).length;
+    const labelOf = (matcher: RegExp): HTMLLabelElement => {
+      const labels = (screen.getByLabelText(matcher) as HTMLInputElement).labels;
+      expect(labels).not.toBeNull();
+      return labels![0]!;
+    };
+    expect(markersIn(labelOf(/^Name/))).toBe(1);
+    expect(markersIn(labelOf(/^Email/))).toBe(1);
+    expect(markersIn(screen.getByText(/^Services you're interested in/))).toBe(1);
+    // Optional fields stay unmarked, and the legend explains the mark.
+    expect(markersIn(screen.getByText("Band / Artist / Project Name"))).toBe(0);
+    expect(markersIn(labelOf(/^Phone/))).toBe(0);
+    expect(screen.getByText("Fields marked * are required.")).toBeInTheDocument();
+
+    // The phone number becomes required, and marked, once phone or SMS contact is chosen.
+    await user.selectOptions(screen.getByLabelText("Preferred contact method"), "phone");
+    expect(markersIn(labelOf(/^Phone/))).toBe(1);
+  });
+
+  it("gives each required control its required semantics without duplicating it in the name", () => {
+    render(<StudioInquiryForm />);
+
+    expect(screen.getByRole("textbox", { name: "Name" })).toBeRequired();
+    expect(screen.getByRole("textbox", { name: "Email" })).toBeRequired();
+    expect(screen.getByRole("combobox", { name: "Preferred contact method" })).not.toBeRequired();
+  });
   it("renders the three sections and the real service lineup", () => {
     render(<StudioInquiryForm />);
     expect(screen.getByRole("group", { name: "About You" })).toBeInTheDocument();
@@ -57,7 +91,7 @@ describe("StudioInquiryForm", () => {
     await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
     expect(await screen.findByText(/Enter a phone number/)).toBeInTheDocument();
     expect(mockApiMutate).not.toHaveBeenCalled();
-    await user.type(screen.getByLabelText("Phone"), "123-4567");
+    await user.type(screen.getByLabelText(/^Phone/), "123-4567");
     await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
     await waitFor(() => expect(mockApiMutate).toHaveBeenCalledOnce());
     expect(mockApiMutate).toHaveBeenCalledWith("/api/studio/inquiries", expect.objectContaining({

@@ -20,7 +20,8 @@
 
 .lede {
   font-size: var(--font-size-lg);
-  color: var(--color-text-muted);
+  color: var(--color-text-lead);
+  font-weight: var(--font-weight-medium);
   line-height: 1.65;
   max-width: 65ch;
   margin: 0;

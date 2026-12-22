@@ -258,9 +258,17 @@ function CreatorDetailPage(): React.ReactElement | null {
       </section>
 
       {/* Upcoming Shows — omitted entirely when the creator has none */}
-      <CreatorShowsSection shows={shows} artistUrl={artistUrl} />
+      {/* The page's section headings (Content, Upcoming Shows, Links, Merch) share one face. */}
+      <CreatorShowsSection
+        shows={shows}
+        artistUrl={artistUrl}
+        headingClassName={styles.sectionHeading}
+      />
 
-      <SocialLinksSection socialLinks={creator.socialLinks} />
+      <SocialLinksSection
+        socialLinks={creator.socialLinks}
+        headingClassName={styles.sectionHeading}
+      />
 
       {/* Merch Section */}
       {merchProducts.length > 0 && (

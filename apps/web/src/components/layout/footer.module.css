@@ -31,7 +31,17 @@
   font-weight: var(--font-weight-medium);
 }
 
+/*
+ * Standing links sit in a centred wrapping row. On a phone each link is a 44px tap target with
+ * side padding, and the dot separators (kept for desktop) give way to the row gap.
+ */
 .links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  /* Flex items trim the spaces around a separator, so the gap carries them on desktop. */
+  gap: 0 var(--space-2xs);
   text-align: center;
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
@@ -43,6 +53,21 @@
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
   margin-top: var(--space-xs);
+}
+
+@media (max-width: 767px) {
+  .links a,
+  .copyright a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 var(--space-sm);
+    margin: 0 calc(-1 * var(--space-2xs));
+  }
+
+  .separator {
+    display: none;
+  }
 }
 
 .srOnly {

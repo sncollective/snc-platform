@@ -55,6 +55,10 @@ const optionalValue = (value: FormDataEntryValue | null): string | undefined => 
   const text = typeof value === "string" ? value.trim() : "";
   return text || undefined;
 };
+/** Visual asterisk for a required field; the control's `required` attribute carries the semantics. */
+function RequiredMarker(): React.ReactElement {
+  return <span className={formStyles.requiredMarker} aria-hidden="true">*</span>;
+}
 
 export function StudioInquiryForm({
   freeDemoEnabled = true,
@@ -144,10 +148,15 @@ export function StudioInquiryForm({
           <input id="inquiry-contact-ref" name="contactRef" type="text" tabIndex={-1} autoComplete="off" />
         </div>
 
+        <p className={formStyles.fieldHint}>Fields marked * are required.</p>
+
         <fieldset className={styles.fieldset}>
           <legend className={styles.legend}>{COPY.aboutHeading}</legend>
           <div className={formStyles.fieldGroup}>
-            <label htmlFor="inquiry-name" className={formStyles.label}>{COPY.name}</label>
+            <label htmlFor="inquiry-name" className={formStyles.label}>
+              {COPY.name}
+              <RequiredMarker />
+            </label>
             <input
               id="inquiry-name" name="name" type="text" autoComplete="name" required
               aria-describedby={clsx("inquiry-name-hint", fieldErrors.name && "inquiry-name-error")}
@@ -162,7 +171,10 @@ export function StudioInquiryForm({
             <span id="inquiry-band-hint" className={formStyles.fieldHint}>{COPY.bandOrProjectHint}</span>
           </div>
           <div className={formStyles.fieldGroup}>
-            <label htmlFor="inquiry-email" className={formStyles.label}>{COPY.email}</label>
+            <label htmlFor="inquiry-email" className={formStyles.label}>
+              {COPY.email}
+              <RequiredMarker />
+            </label>
             <input
               id="inquiry-email" name="email" type="email" autoComplete="email" required
               aria-describedby={fieldErrors.email ? "inquiry-email-error" : undefined}
@@ -171,7 +183,10 @@ export function StudioInquiryForm({
             {fieldErrors.email && <span id="inquiry-email-error" className={formStyles.fieldError} role="alert">{fieldErrors.email}</span>}
           </div>
           <div className={formStyles.fieldGroup}>
-            <label htmlFor="inquiry-phone" className={formStyles.label}>{COPY.phone}</label>
+            <label htmlFor="inquiry-phone" className={formStyles.label}>
+              {COPY.phone}
+              {phoneRequired && <RequiredMarker />}
+            </label>
             <input
               id="inquiry-phone" name="phone" type="tel" autoComplete="tel" required={phoneRequired}
               aria-describedby={clsx("inquiry-phone-hint", fieldErrors.phone && "inquiry-phone-error")}
@@ -204,7 +219,10 @@ export function StudioInquiryForm({
 
         <fieldset className={styles.fieldset} aria-describedby={clsx("inquiry-services-hint", fieldErrors.services && "inquiry-services-error")}>
           <legend className={styles.legend}>{COPY.projectHeading}</legend>
-          <span className={styles.groupLabel}>{COPY.services}</span>
+          <span className={styles.groupLabel}>
+            {COPY.services}
+            <RequiredMarker />
+          </span>
           <div className={styles.choiceGrid}>
             {STUDIO_INQUIRY_SERVICES.map((service) => (
               <label key={service} className={styles.choice}>
@@ -288,7 +306,11 @@ export function StudioInquiryForm({
         >
           {serverError || "\u00A0"}
         </div>
-        <button type="submit" className={formStyles.submitButton} disabled={isSubmitting}>
+        <button
+          type="submit"
+          className={clsx(formStyles.submitButton, styles.submitButton)}
+          disabled={isSubmitting}
+        >
           {isSubmitting ? COPY.submitting : COPY.submit}
         </button>
       </form>

@@ -1,5 +1,12 @@
 /* ── Voice Color Families ── */
 
+/*
+ * Dark Studio copper and Records coral are lifted on purpose: they double as the text-link ink of
+ * their routes, and thin serif links on cast60 indigo need AAA (7:1 on canvas and elevated cards)
+ * to read clearly; the previous values cleared AA but read dim at that size. The light values are
+ * unchanged.
+ */
+
 :root,
 [data-theme="light"] {
   --voice-parent-accent: #A94900;
@@ -39,8 +46,8 @@
   --voice-parent-on-accent: #2A1603;
   --voice-parent-accent2: #5B6B80;
 
-  --voice-studio-accent: #D88F5E;
-  --voice-studio-accent-hover: #CC8753;
+  --voice-studio-accent: #E6A478;
+  --voice-studio-accent-hover: #DE9A6E;
   --voice-studio-accent-bg: rgba(216, 143, 94, 0.16);
   --voice-studio-accent-subtle: rgba(216, 143, 94, 0.2);
   --voice-studio-on-accent: #1F0F08;
@@ -53,8 +60,8 @@
   --voice-tv-on-accent: #06201D;
   --voice-tv-accent2: #FF4081;
 
-  --voice-records-accent: #FF6B5E;
-  --voice-records-accent-hover: #EE5648;
+  --voice-records-accent: #FF9A91;
+  --voice-records-accent-hover: #FF8A80;
   --voice-records-accent-bg: rgba(255, 107, 94, 0.16);
   --voice-records-accent-subtle: rgba(255, 107, 94, 0.2);
   --voice-records-on-accent: #260806;
@@ -70,8 +77,8 @@
     --voice-parent-on-accent: #2A1603;
     --voice-parent-accent2: #5B6B80;
 
-    --voice-studio-accent: #D88F5E;
-    --voice-studio-accent-hover: #CC8753;
+    --voice-studio-accent: #E6A478;
+    --voice-studio-accent-hover: #DE9A6E;
     --voice-studio-accent-bg: rgba(216, 143, 94, 0.16);
     --voice-studio-accent-subtle: rgba(216, 143, 94, 0.2);
     --voice-studio-on-accent: #1F0F08;
@@ -84,8 +91,8 @@
     --voice-tv-on-accent: #06201D;
     --voice-tv-accent2: #FF4081;
 
-    --voice-records-accent: #FF6B5E;
-    --voice-records-accent-hover: #EE5648;
+    --voice-records-accent: #FF9A91;
+    --voice-records-accent-hover: #FF8A80;
     --voice-records-accent-bg: rgba(255, 107, 94, 0.16);
     --voice-records-accent-subtle: rgba(255, 107, 94, 0.2);
     --voice-records-on-accent: #260806;

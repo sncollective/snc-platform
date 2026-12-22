@@ -61,6 +61,17 @@ describe("SocialLinksSection", () => {
     expect(screen.queryByText("Bandcamp")).toBeNull();
   });
 
+  it("carries the page's heading class so the Links heading matches its sibling sections", () => {
+    const links: SocialLink[] = [
+      { platform: "bandcamp", url: "https://myband.bandcamp.com" },
+    ];
+    render(<SocialLinksSection socialLinks={links} headingClassName="page-section-heading" />);
+
+    expect(screen.getByRole("heading", { level: 2, name: "Links" })).toHaveClass(
+      "page-section-heading",
+    );
+  });
+
   it("renders platform icon for each link", () => {
     const links: SocialLink[] = [
       { platform: "spotify", url: "https://open.spotify.com/artist/123" },

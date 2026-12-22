@@ -42,12 +42,15 @@
 .subheading {
   font-family: var(--font-body);
   font-size: var(--font-size-base);
-  color: var(--color-text-muted);
+  color: var(--color-text-lead);
+  font-weight: var(--font-weight-medium);
   margin: 0 0 var(--space-xl) 0;
   max-width: 640px;
   margin-left: auto;
   margin-right: auto;
   line-height: 1.6;
+  /* Centered lead: balanced lines instead of a one-word last line. */
+  text-wrap: balance;
 }
 
 @media (min-width: 768px) {
@@ -127,12 +130,14 @@
 .constructionNote {
   font-family: var(--font-body);
   font-size: var(--font-size-lg);
-  color: var(--color-text-muted);
+  color: var(--color-text-lead);
+  font-weight: var(--font-weight-medium);
   margin: 0 0 var(--space-xl) 0;
   max-width: 640px;
   margin-left: auto;
   margin-right: auto;
   line-height: 1.6;
+  text-wrap: balance;
 }
 
 .comingSoonBadge {

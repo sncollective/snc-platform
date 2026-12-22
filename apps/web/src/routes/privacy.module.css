@@ -18,7 +18,10 @@
   margin: 0 0 var(--space-lg);
 }
 
+/* The callout box is exactly as wide as the prose measure inside it (65ch), with no dead right margin. */
 .statement {
+  width: fit-content;
+  max-width: 100%;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-left: 3px solid var(--color-accent);

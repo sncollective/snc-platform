@@ -14,13 +14,18 @@ import type { GlobalPlayerState } from "../../../src/contexts/global-player-cont
 
 // ── Hoisted Mocks ──
 
-const { mockUseRouteContext } = vi.hoisted(() => ({ mockUseRouteContext: vi.fn() }));
+const { mockUseRouteContext, mockUseRouterState, mockPlayerVoice } = vi.hoisted(() => ({
+  mockUseRouteContext: vi.fn(),
+  mockUseRouterState: vi.fn(),
+  mockPlayerVoice: vi.fn(),
+}));
 
 vi.mock("@tanstack/react-router", () =>
   createRouterMock({
     rootRoute: true,
     outlet: true,
     useRouteContext: mockUseRouteContext,
+    useRouterState: mockUseRouterState,
     extras: {
       HeadContent: () => null,
       Scripts: () => null,
@@ -73,7 +78,15 @@ vi.mock("../../../src/components/upload/mini-upload-indicator.js", () => ({
 }));
 
 vi.mock("../../../src/components/media/global-player.js", () => ({
-  GlobalPlayer: () => <div data-testid="global-player">Player</div>,
+  // Forwards the route voice the shell hands the player, so tests can read it off the stub.
+  GlobalPlayer: (props: { routeVoiceAttributes?: { "data-route": string } }) => (
+    <div
+      data-testid="global-player"
+      {...(props.routeVoiceAttributes !== undefined ? { "data-route": props.routeVoiceAttributes["data-route"] } : {})}
+    >
+      Player
+    </div>
+  ),
 }));
 
 vi.mock("../../../src/routes/__root.module.css", () => ({
@@ -180,6 +193,10 @@ const SERVER_AUTH = { user: { id: "user_1", name: "Server User" }, roles: [], is
 beforeEach(() => {
   mockUseSession.mockReturnValue({ data: null, isPending: true, error: null });
   mockUseRouteContext.mockReturnValue({ authState: SERVER_AUTH });
+  mockPlayerVoice.mockReset();
+  mockUseRouterState.mockImplementation((options?: { select?: (state: unknown) => unknown }) =>
+    options?.select ? options.select({ location: { pathname: "/" } }) : { location: { pathname: "/" } },
+  );
   mockAuthProviderProps.mockReset();
   mockNotificationProps.mockReset();
   mockUseGlobalPlayer.mockReset();
@@ -318,6 +335,27 @@ describe("RootLayout", () => {
         shellWith({ liveLayout: "default", liveMobileChatOpen: true }),
       ).getByRole("main");
       expect(mobileChat).toHaveClass("live-grid-mobile-chat");
+    });
+
+    it("seats the player inside the live route's voice, so its frame takes that route's radius", () => {
+      mockUseRouterState.mockImplementation((options?: { select?: (state: unknown) => unknown }) =>
+        options?.select ? options.select({ location: { pathname: "/live" } }) : { location: { pathname: "/live" } },
+      );
+      const live = shellWith({ liveLayout: "default" });
+      expect(within(live).getByTestId("global-player")).toHaveAttribute("data-route", "tv");
+
+      // Outside the live layout the player keeps no route voice, whatever the pathname.
+      mockUseGlobalPlayer.mockReturnValue({
+        state: playerState(),
+        presentation: "hidden",
+        actions: {},
+        chatPortalRef: { current: null },
+        playerChrome: null,
+        setPlayerChrome: () => {},
+      });
+      const { container, unmount } = render(<RootLayout />);
+      expect(within(container).getByTestId("global-player")).not.toHaveAttribute("data-route");
+      unmount();
     });
 
     it("gives the footer a grid cell of its own inside <main>, outside the scrolling column", () => {

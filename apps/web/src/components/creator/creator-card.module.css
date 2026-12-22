@@ -96,9 +96,10 @@
   margin: 0;
 }
 
+/* The count follows the name and bio; whatever room a sparse card leaves falls at its foot,
+   not as a gap between the name and the count. */
 .contentCount {
-  margin-top: auto;
-  padding-top: var(--space-xs);
+  margin-top: var(--space-xs);
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
 }

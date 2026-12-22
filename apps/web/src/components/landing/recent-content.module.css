@@ -6,6 +6,27 @@
   margin-bottom: var(--space-lg);
 }
 
+/* ── Supporting Grid ── */
+
+/*
+ * Four cards in one row on desktop (the shared grid would give three and an orphan fifth slot);
+ * tablets get two by two and phones a single column, so the row is always whole.
+ */
+@media (min-width: 1024px) {
+  .supportingGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/*
+ * The card's own layout switch keys off its nearest query container. Without this cell the
+ * only container is <main>, so a 260px card would still lay out beside a 45% thumbnail and
+ * truncate its title to a few words.
+ */
+.supportingCell {
+  container-type: inline-size;
+}
+
 /* ── View All Link ── */
 
 .viewAll {

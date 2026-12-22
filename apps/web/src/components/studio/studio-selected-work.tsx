@@ -23,17 +23,19 @@ export function StudioSelectedWork(): React.ReactElement {
       </h2>
 
       <article className={styles.card}>
-        <p className={styles.eyebrow}>Featured credit</p>
-        <h3 className={styles.release}>{release}</h3>
-        <Link
-          to="/creators/$creatorId"
-          params={{ creatorId: creatorHandle }}
-          className={styles.artistLink}
-        >
-          {artist}
-          <ArrowUpRight className={styles.artistIcon} size={16} aria-hidden="true" />
-          <span className="sr-only">: visit the creator page</span>
-        </Link>
+        <div className={styles.copy}>
+          <p className={styles.eyebrow}>Featured credit</p>
+          <h3 className={styles.release}>{release}</h3>
+          <Link
+            to="/creators/$creatorId"
+            params={{ creatorId: creatorHandle }}
+            className={styles.artistLink}
+          >
+            {artist}
+            <ArrowUpRight className={styles.artistIcon} size={16} aria-hidden="true" />
+            <span className="sr-only">: visit the creator page</span>
+          </Link>
+        </div>
         <ul className={styles.credits} aria-label="Credits">
           {credits.map((credit) => (
             <li key={credit} className={styles.credit}>

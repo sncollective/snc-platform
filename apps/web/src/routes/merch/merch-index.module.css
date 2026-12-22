@@ -6,6 +6,56 @@
   gap: var(--space-lg);
 }
 
+/* Parent-voice pages share one editorial display heading: the Fraunces showcase face, as on /about. */
+.pageHeading {
+  font-family: var(--font-display-showcase);
+  font-size: var(--font-size-3xl-fluid);
+  line-height: 1.15;
+  color: var(--color-text);
+  margin: 0;
+}
+
+/* ── Empty Shelf ── */
+
+.emptyCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-2xl) var(--space-lg);
+  text-align: center;
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+}
+
+.emptyIcon {
+  color: var(--color-accent);
+}
+
+.emptyTitle {
+  margin: 0;
+  font-family: var(--font-display-showcase);
+  font-size: var(--font-size-xl);
+  line-height: 1.25;
+  color: var(--color-text);
+}
+
+.emptyText {
+  margin: 0;
+  max-width: 46ch;
+  line-height: var(--line-height-relaxed);
+}
+
+.emptyLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm) var(--space-lg);
+  margin-top: var(--space-xs);
+}
+
 /* ── Status Banners ── */
 
 .bannerInfo {

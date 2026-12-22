@@ -29,7 +29,11 @@ export interface CreatorHeaderProps {
 
 // ── Public API ──
 
-/** Render a creator's profile header with banner, avatar, display name, bio, subscription actions, fediverse follow button, and a manage link for authorized users. */
+/**
+ * Render a creator's profile header: banner, avatar, display name, fediverse address, bio, and
+ * one wrapping row of actions (manage, press kit, subscribe, follow, follow on Fediverse) that
+ * share a control height. A signed-out visitor's Follow control is `aria-disabled`, not a 401.
+ */
 export function CreatorHeader({
   creator,
   plans,
@@ -109,140 +113,142 @@ export function CreatorHeader({
           </div>
         )}
 
-        {/* Manage Link (creator team members and admins) */}
-        {canManage && (
-          <Link
-            to="/creators/$creatorId/manage"
-            params={{ creatorId: creator.handle ?? creator.id }}
-            className={styles.manageLink}
-          >
-            Manage
-          </Link>
-        )}
+        {/* Actions: one wrapping row, one control height per action. */}
+        <div className={styles.actionRow}>
+          {canManage && (
+            <Link
+              to="/creators/$creatorId/manage"
+              params={{ creatorId: creator.handle ?? creator.id }}
+              className={buttonStyles.outlineButton}
+            >
+              Manage
+            </Link>
+          )}
 
-        {creator.hasPressKit === true && (
-          <Link
-            to="/creators/$creatorId/press"
-            params={{ creatorId: creator.handle ?? creator.id }}
-            className={styles.pressKitLink}
-          >
-            Press Kit
-          </Link>
-        )}
+          {creator.hasPressKit === true && (
+            <Link
+              to="/creators/$creatorId/press"
+              params={{ creatorId: creator.handle ?? creator.id }}
+              className={buttonStyles.outlineButton}
+            >
+              Press Kit
+            </Link>
+          )}
 
-        {/* Subscribe Action */}
-        {plans && plans.length > 0 && isSubscribed && (
-          <button
-            type="button"
-            className={clsx(buttonStyles.primaryButton, styles.subscribeButton, styles.subscribedButton)}
-            disabled
-            aria-label="Already subscribed to this creator"
-          >
-            Subscribed
-          </button>
-        )}
+          {/* Subscribe Action */}
+          {plans && plans.length > 0 && isSubscribed && (
+            <button
+              type="button"
+              className={clsx(buttonStyles.primaryButton, styles.subscribeButton, styles.subscribedButton)}
+              disabled
+              aria-label="Already subscribed to this creator"
+            >
+              Subscribed
+            </button>
+          )}
 
-        {plans && plans.length > 0 && !isSubscribed && !isAuthenticated && (
-          <Link to="/login" className={clsx(buttonStyles.primaryButtonLink, styles.loginLink)}>
-            Subscribe
-          </Link>
-        )}
+          {plans && plans.length > 0 && !isSubscribed && !isAuthenticated && (
+            <Link to="/login" className={clsx(buttonStyles.primaryButton, styles.loginLink)}>
+              Subscribe
+            </Link>
+          )}
 
-        {plans && plans.length > 0 && !isSubscribed && isAuthenticated && plans.length === 1 && (
-          <>
-            <label className={styles.alsoFollowLabel}>
-              <input
-                type="checkbox"
-                checked={alsoFollow}
-                onChange={(e) => { setAlsoFollow(e.target.checked); }}
+          {plans && plans.length > 0 && !isSubscribed && isAuthenticated && plans.length === 1 && (
+            <div className={styles.subscribeGroup}>
+              <label className={styles.alsoFollowLabel}>
+                <input
+                  type="checkbox"
+                  checked={alsoFollow}
+                  onChange={(e) => { setAlsoFollow(e.target.checked); }}
+                />
+                {" "}Also follow for notifications?
+              </label>
+              <button
+                type="button"
+                className={clsx(buttonStyles.primaryButton, styles.subscribeButton)}
+                onClick={() => {
+                  const run = async () => {
+                    if (alsoFollow) {
+                      await apiMutate(`/api/creators/${creator.id}/follow`, { method: "POST" });
+                    }
+                    await handleCheckout(plans[0]!.id);
+                  };
+                  void run();
+                }}
+                disabled={checkoutLoading}
+              >
+                {checkoutLoading
+                  ? "Subscribing..."
+                  : `Subscribe · ${formatPrice(plans[0]!.price)}/${formatIntervalShort(plans[0]!.interval)}`}
+              </button>
+            </div>
+          )}
+
+          {plans && plans.length > 1 && !isSubscribed && isAuthenticated && (
+            <div className={styles.tierSelector}>
+              <select
+                className={styles.planSelect}
+                aria-label="Select subscription tier"
+                value={selectedPlanId ?? plans[0]!.id}
+                onChange={(e) => {
+                  setSelectedPlanId(e.target.value);
+                }}
+              >
+                {plans.map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name} · {formatPrice(plan.price)}/{formatIntervalShort(plan.interval)}
+                  </option>
+                ))}
+              </select>
+              <label className={styles.alsoFollowLabel}>
+                <input
+                  type="checkbox"
+                  checked={alsoFollow}
+                  onChange={(e) => { setAlsoFollow(e.target.checked); }}
+                />
+                {" "}Also follow for notifications?
+              </label>
+              <button
+                type="button"
+                className={clsx(buttonStyles.primaryButton, styles.subscribeButton)}
+                onClick={() => {
+                  const run = async () => {
+                    if (alsoFollow) {
+                      await apiMutate(`/api/creators/${creator.id}/follow`, { method: "POST" });
+                    }
+                    await handleCheckout(selectedPlanId ?? plans[0]!.id);
+                  };
+                  void run();
+                }}
+                disabled={checkoutLoading}
+              >
+                {checkoutLoading ? "Subscribing..." : "Subscribe"}
+              </button>
+            </div>
+          )}
+          <FollowButton
+            creatorId={creator.id}
+            isAuthenticated={isAuthenticated}
+          />
+
+          {showFediverseUI && (
+            <>
+              <button
+                type="button"
+                className={buttonStyles.outlineButton}
+                onClick={() => setFollowDialogOpen(true)}
+              >
+                Follow on Fediverse
+              </button>
+              <FollowFediverseDialog
+                handle={creator.handle!}
+                domain={FEDERATION_DOMAIN}
+                open={followDialogOpen}
+                onClose={() => setFollowDialogOpen(false)}
               />
-              {" "}Also follow for notifications?
-            </label>
-            <button
-              type="button"
-              className={clsx(buttonStyles.primaryButton, styles.subscribeButton)}
-              onClick={() => {
-                const run = async () => {
-                  if (alsoFollow) {
-                    await apiMutate(`/api/creators/${creator.id}/follow`, { method: "POST" });
-                  }
-                  await handleCheckout(plans[0]!.id);
-                };
-                void run();
-              }}
-              disabled={checkoutLoading}
-            >
-              {checkoutLoading
-                ? "Subscribing..."
-                : `Subscribe — ${formatPrice(plans[0]!.price)}/${formatIntervalShort(plans[0]!.interval)}`}
-            </button>
-          </>
-        )}
-
-        {plans && plans.length > 1 && !isSubscribed && isAuthenticated && (
-          <div className={styles.tierSelector}>
-            <select
-              className={styles.planSelect}
-              aria-label="Select subscription tier"
-              value={selectedPlanId ?? plans[0]!.id}
-              onChange={(e) => {
-                setSelectedPlanId(e.target.value);
-              }}
-            >
-              {plans.map((plan) => (
-                <option key={plan.id} value={plan.id}>
-                  {plan.name} — {formatPrice(plan.price)}/{formatIntervalShort(plan.interval)}
-                </option>
-              ))}
-            </select>
-            <label className={styles.alsoFollowLabel}>
-              <input
-                type="checkbox"
-                checked={alsoFollow}
-                onChange={(e) => { setAlsoFollow(e.target.checked); }}
-              />
-              {" "}Also follow for notifications?
-            </label>
-            <button
-              type="button"
-              className={clsx(buttonStyles.primaryButton, styles.subscribeButton)}
-              onClick={() => {
-                const run = async () => {
-                  if (alsoFollow) {
-                    await apiMutate(`/api/creators/${creator.id}/follow`, { method: "POST" });
-                  }
-                  await handleCheckout(selectedPlanId ?? plans[0]!.id);
-                };
-                void run();
-              }}
-              disabled={checkoutLoading}
-            >
-              {checkoutLoading ? "Subscribing..." : "Subscribe"}
-            </button>
-          </div>
-        )}
-        <FollowButton
-          creatorId={creator.id}
-          isAuthenticated={isAuthenticated}
-        />
-
-        {showFediverseUI && (
-          <>
-            <button
-              type="button"
-              className={styles.followFediverseButton}
-              onClick={() => setFollowDialogOpen(true)}
-            >
-              Follow on Fediverse
-            </button>
-            <FollowFediverseDialog
-              handle={creator.handle!}
-              domain={FEDERATION_DOMAIN}
-              open={followDialogOpen}
-              onClose={() => setFollowDialogOpen(false)}
-            />
-          </>
-        )}
+            </>
+          )}
+        </div>
       </div>
     </header>
   );

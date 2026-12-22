@@ -151,6 +151,21 @@ describe("GlobalPlayer", () => {
     }
   });
 
+  it("wears the route voice the root layout hands it, so the live frame resolves the TV radius", () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+    const { container } = render(<GlobalPlayer routeVoiceAttributes={{ "data-route": "tv" }} />);
+
+    // The frame radius is the route-resolved `--radius-md`: TV's 2px inside this scope.
+    expect(container.firstChild).toHaveAttribute("data-route", "tv");
+  });
+
+  it("carries no route voice of its own outside the live layout", () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "collapsed").ctx);
+    const { container } = render(<GlobalPlayer />);
+
+    expect(container.firstChild).not.toHaveAttribute("data-route");
+  });
+
   it("renders with collapsedBar class for collapsed audio", () => {
     mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "collapsed").ctx);
     const { container } = render(<GlobalPlayer />);

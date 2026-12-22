@@ -26,13 +26,17 @@
   text-decoration: none;
 }
 
+/*
+ * The mark artwork stays 34px inside the mark-usage clear space of 1x (one tenth of the artwork)
+ * on every side; the mask paints at 1 / 1.2 of the box to leave that room, as favicon.svg does.
+ */
 .logoMark {
   display: block;
-  width: 34px;
-  height: 34px;
+  width: calc(34px * 1.2);
+  height: calc(34px * 1.2);
   background: currentColor;
-  -webkit-mask: url("/logo-mark.svg") no-repeat center / contain;
-  mask: url("/logo-mark.svg") no-repeat center / contain;
+  -webkit-mask: url("/logo-mark.svg") no-repeat center / 83.333%;
+  mask: url("/logo-mark.svg") no-repeat center / 83.333%;
 }
 
 .logo:hover {
@@ -43,11 +47,6 @@
   display: none;
   gap: var(--space-lg);
   list-style: none;
-}
-
-/* The resolver scope is intentionally limited to active-link identity; shell typography stays Parent. */
-.links[data-route] {
-  font-family: inherit;
 }
 
 @media (min-width: 768px) {

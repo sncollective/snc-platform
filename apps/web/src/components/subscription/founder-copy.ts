@@ -14,5 +14,5 @@ export const FOUNDER_BADGE_NOTE = "Includes a Founder badge on your profile and 
 export const FIXED_PLAN_SUBHEADING =
   "We intend to grow a catalogue of interesting content like behind-the-scenes access and fan interactions as well as early access to events, releases, products, and promotions. In our startup phase, any support offered helps us build a solid foundation so that we can make the dream of an independent creator cooperative a reality.";
 
-/** Home: the Founder offer's call to action, straight to `/pricing`. */
-export const FOUNDER_CTA_LABEL = "Support the Collective";
+/** Home: the Founder offer's call to action, straight to `/pricing`. Named for what it starts (a Founder Supporter), not the section heading above it. */
+export const FOUNDER_CTA_LABEL = "Become a Founder Supporter";

@@ -13,6 +13,8 @@ import styles from "./social-links-section.module.css";
 
 export interface SocialLinksSectionProps {
   readonly socialLinks: readonly SocialLink[];
+  /** Extra classes for the `Links` heading, so it matches the page's sibling section headings. */
+  readonly headingClassName?: string | undefined;
 }
 
 // ── Public API ──
@@ -20,6 +22,7 @@ export interface SocialLinksSectionProps {
 /** Render a creator's social links as a labelled icon list, or null when empty. */
 export function SocialLinksSection({
   socialLinks,
+  headingClassName,
 }: SocialLinksSectionProps): React.ReactElement | null {
   if (socialLinks.length === 0) {
     return null;
@@ -27,7 +30,9 @@ export function SocialLinksSection({
 
   return (
     <section className={clsx(sectionStyles.section, styles.section)}>
-      <h2 className={clsx(sectionStyles.sectionHeading, styles.sectionHeading)}>Links</h2>
+      <h2 className={clsx(sectionStyles.sectionHeading, styles.sectionHeading, headingClassName)}>
+        Links
+      </h2>
       <div className={styles.linkList}>
         {socialLinks.map((link) => (
           <a

@@ -1,8 +1,15 @@
 /* ── Shared Interaction States ── */
 
+/*
+ * --color-selected is the solid selected-state ink and edge (a chosen option's border, a checked
+ * radio's accent). It is the parent amber in each mode, the same hue --color-selected-bg tints
+ * with, so a selected option reads as one warm state instead of pairing a warm tint with the cool
+ * --color-focus ring.
+ */
 :root,
 [data-theme="light"] {
   --color-focus: #0A5AB8;
+  --color-selected: #A94900;
   --color-selected-bg: rgba(169, 73, 0, 0.08);
   --color-hover-bg: rgba(0, 0, 0, 0.04);
   --color-disabled: #9A948A;
@@ -11,6 +18,7 @@
 
 [data-theme="dark"] {
   --color-focus: #5BA0F5;
+  --color-selected: #F5A623;
   --color-selected-bg: rgba(245, 166, 35, 0.12);
   --color-hover-bg: rgba(255, 255, 255, 0.06);
   --color-disabled: #4A4E58;
@@ -20,6 +28,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --color-focus: #5BA0F5;
+    --color-selected: #F5A623;
     --color-selected-bg: rgba(245, 166, 35, 0.12);
     --color-hover-bg: rgba(255, 255, 255, 0.06);
     --color-disabled: #4A4E58;

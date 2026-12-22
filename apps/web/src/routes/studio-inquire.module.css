@@ -11,15 +11,23 @@
   margin-bottom: var(--space-lg);
 }
 
+.backLink {
+  align-self: flex-start;
+  font-size: var(--font-size-sm);
+  color: var(--color-link);
+}
+
 .heading {
   font-family: var(--font-display);
   font-size: var(--font-size-2xl-fluid);
   margin: 0;
 }
 
+/* Editorial lead: the lead ink and a medium weight, so it leads the form's body copy. */
 .preamble {
   margin: 0;
-  color: var(--color-text-muted);
+  color: var(--color-text-lead);
   font-size: var(--font-size-base);
+  font-weight: var(--font-weight-medium);
   line-height: 1.6;
 }

@@ -604,13 +604,15 @@ function OffAirStandby({ channel }: { readonly channel: Channel }): React.ReactE
   );
 }
 
-/** Scheduled channels keep their information architecture without opening chat or reconnecting. */
+/**
+ * Scheduled channels keep their information architecture without opening chat or reconnecting.
+ * The channel bar above carries the airing state, so the placeholder repeats no state chip.
+ */
 function ScheduledChatPanel({ channelName }: { readonly channelName: string }): React.ReactElement {
   return (
     <section className={styles.scheduledChat} aria-label="Scheduled chat">
       <span className={styles.scheduledChatLabel}>Chat</span>
       <p>Chat opens when {channelName} is live.</p>
-      <span className={styles.scheduledChatState}>Scheduled</span>
     </section>
   );
 }

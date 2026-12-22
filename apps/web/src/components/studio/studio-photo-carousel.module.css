@@ -126,6 +126,14 @@
   max-width: 65ch;
 }
 
+/* Mobile: three caption lines are reserved, so a shorter caption never pulls the controls up
+   under a thumb mid-tap. */
+@media (max-width: 767px) {
+  .caption {
+    min-height: calc(3 * var(--line-height-relaxed) * 1em);
+  }
+}
+
 .controls {
   display: flex;
   align-items: center;

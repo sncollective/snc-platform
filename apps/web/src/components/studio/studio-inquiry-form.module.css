@@ -95,6 +95,20 @@
   color: var(--color-link-hover);
 }
 
+/* Bounded on desktop; the column form stretches it full-width on mobile. */
+.submitButton {
+  align-self: flex-start;
+  min-width: 16rem;
+  padding-inline: var(--space-xl);
+}
+
+@media (max-width: 767px) {
+  .submitButton {
+    align-self: stretch;
+    min-width: 0;
+  }
+}
+
 .honeypot {
   position: absolute;
   inline-size: 1px;

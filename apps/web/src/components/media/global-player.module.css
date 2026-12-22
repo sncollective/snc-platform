@@ -1,5 +1,10 @@
 /* ── Expanded: fills main content area ── */
 
+/*
+ * The frame radius is route-resolved: in the live layout the root layout seats the player inside
+ * the route's voice, so on /live the frame wears TV's 2px radius above the channel bar rather
+ * than the Parent's 8px.
+ */
 .expanded {
   width: 100%;
   border-radius: var(--radius-md);

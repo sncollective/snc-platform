@@ -1,5 +1,9 @@
 /* ── Channel Strip (horizontal scroll) ── */
 
+/*
+ * Phones keep the scroll-snap strip. From tablet up the cards share the row in equal columns
+ * (the channels there are few), instead of two small cards left-hugging a third of the width.
+ */
 .channelStrip {
   display: flex;
   gap: var(--space-md);
@@ -8,6 +12,15 @@
   scrollbar-width: thin;
   scrollbar-color: var(--color-border) transparent;
   padding-bottom: var(--space-sm);
+}
+
+@media (min-width: 768px) {
+  .channelStrip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    overflow: visible;
+    padding-bottom: 0;
+  }
 }
 
 .channelStrip::-webkit-scrollbar {

@@ -37,8 +37,10 @@ export function useRouteVoice(): RouteVoiceContextValue {
   return useContext(RouteVoiceContext);
 }
 
-/** Attributes for a DOM root that must repeat route identity across a portal boundary. */
-export function useRouteVoiceAttributes(): Readonly<{ "data-route": RouteVoice }> {
+/** Attributes for a DOM root that must repeat route identity across a portal or layout boundary. */
+export type RouteVoiceAttributes = Readonly<{ "data-route": RouteVoice }>;
+
+export function useRouteVoiceAttributes(): RouteVoiceAttributes {
   const { routeDefault } = useRouteVoice();
   return { "data-route": routeDefault };
 }

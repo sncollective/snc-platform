@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import type React from "react";
 
 import type { StudioConfigResponse } from "@snc/shared";
@@ -6,6 +6,7 @@ import type { StudioConfigResponse } from "@snc/shared";
 import { StudioInquiryForm } from "../components/studio/studio-inquiry-form.js";
 import { STUDIO_INQUIRY_COPY as COPY } from "../components/studio/studio-inquiry-copy.js";
 import { fetchApiServer } from "../lib/api-server.js";
+import { isMinimalLaunchMode } from "../lib/config.js";
 import styles from "./studio-inquire.module.css";
 
 export const Route = createFileRoute("/studio_/inquire")({
@@ -40,11 +41,21 @@ export const Route = createFileRoute("/studio_/inquire")({
   component: StudioInquirePage,
 });
 
+/**
+ * The intake page. On the full platform a back link returns to the Studio page, which on a phone
+ * sits inside the overflow sheet of the bottom tab bar; the minimal launch surface has no Studio
+ * page to return to (it redirects here), so the link is omitted there.
+ */
 function StudioInquirePage(): React.ReactElement {
   const config = Route.useLoaderData();
   return (
     <div className={styles.page}>
       <header className={styles.intro}>
+        {!isMinimalLaunchMode() && (
+          <Link to="/studio" className={styles.backLink}>
+            ← Back to S/NC Studio
+          </Link>
+        )}
         <h1 className={styles.heading}>{COPY.page.heading}</h1>
         {COPY.page.preamble.map((paragraph) => (
           <p key={paragraph} className={styles.preamble}>{paragraph}</p>

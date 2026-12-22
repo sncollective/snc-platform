@@ -75,3 +75,42 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* ── Shared Outline Button ── */
+
+/*
+ * The accent-outlined peer of the primary button: same 44px control height and radius, so
+ * primary and outline actions sit in one row at one height. Links and buttons share it. Hover is
+ * withheld from a disabled or aria-disabled control.
+ */
+.outlineButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: var(--space-sm) var(--space-lg);
+  background: transparent;
+  color: var(--color-accent);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-md);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.outlineButton:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-accent-bg);
+}
+
+.outlineButton:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.outlineButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

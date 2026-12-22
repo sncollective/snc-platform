@@ -230,11 +230,12 @@ describe("LandingPricing", () => {
       expect(screen.queryByText(/We intend to grow a catalogue/)).toBeNull();
     });
 
-    it("offers one call to action straight to /pricing", () => {
+    it("offers one call to action, named for the action rather than the heading, straight to /pricing", () => {
       render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
 
-      const cta = screen.getByRole("link", { name: "Support the Collective" });
+      const cta = screen.getByRole("link", { name: "Become a Founder Supporter" });
       expect(cta).toHaveAttribute("href", "/pricing");
+      expect(screen.queryByRole("link", { name: "Support the Collective" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Subscribe" })).toBeNull();
       expect(screen.queryByRole("link", { name: /learn more about pricing/i })).toBeNull();
     });
@@ -246,7 +247,7 @@ describe("LandingPricing", () => {
 
       render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
 
-      await user.click(screen.getByRole("link", { name: "Support the Collective" }));
+      await user.click(screen.getByRole("link", { name: "Become a Founder Supporter" }));
 
       expect(mockCreateCheckout).not.toHaveBeenCalled();
     });
@@ -262,7 +263,7 @@ describe("LandingPricing", () => {
       await waitFor(() => {
         expect(screen.getByText("You're subscribed!")).toBeInTheDocument();
       });
-      expect(screen.queryByRole("link", { name: "Support the Collective" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Become a Founder Supporter" })).toBeNull();
     });
   });
 });

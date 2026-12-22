@@ -10,7 +10,10 @@ vi.mock("@tanstack/react-router", () => createRouterMock());
 
 // ── Import component under test (after mocks) ──
 
-import { FeaturedCreators } from "../../../../src/components/landing/featured-creators.js";
+import {
+  FeaturedCreators,
+  sortCreatorsByPublishedWork,
+} from "../../../../src/components/landing/featured-creators.js";
 
 // ── Tests ──
 
@@ -48,6 +51,28 @@ describe("FeaturedCreators", () => {
       name: "Creators",
     });
     expect(region).toBeInTheDocument();
+  });
+
+  it("leads with creators that have published work, keeping the API order among equals", () => {
+    const creators = [
+      makeMockCreatorListItem({ id: "empty", displayName: "New Here", contentCount: 0 }),
+      makeMockCreatorListItem({ id: "few", displayName: "Few Posts", contentCount: 2 }),
+      makeMockCreatorListItem({ id: "also-empty", displayName: "Also New", contentCount: 0 }),
+      makeMockCreatorListItem({ id: "many", displayName: "Many Posts", contentCount: 9 }),
+      makeMockCreatorListItem({ id: "also-few", displayName: "Also Few", contentCount: 2 }),
+    ];
+    render(<FeaturedCreators creators={creators} />);
+
+    const names = screen
+      .getAllByRole("heading", { level: 3 })
+      .map((heading) => heading.textContent);
+    expect(names).toEqual(["Many Posts", "Few Posts", "Also Few", "New Here", "Also New"]);
+    // The input is left as given; the sorted copy is what the section renders.
+    expect(creators[0]?.id).toBe("empty");
+    expect(sortCreatorsByPublishedWork([{ contentCount: 1 }, { contentCount: 3 }])).toEqual([
+      { contentCount: 3 },
+      { contentCount: 1 },
+    ]);
   });
 
   it("shows empty message when creators array is empty", () => {

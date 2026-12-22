@@ -14,6 +14,8 @@ export interface CreatorShowsSectionProps {
   readonly shows: readonly BandsintownShow[];
   /** The artist's Bandsintown page, for the attribution link. */
   readonly artistUrl: string | null;
+  /** Extra classes for the heading, so it matches the page's sibling section headings. */
+  readonly headingClassName?: string | undefined;
 }
 
 // ── Private Helpers ──
@@ -37,6 +39,7 @@ const showAction = (show: BandsintownShow): { url: string; cta: string } | null 
 export function CreatorShowsSection({
   shows,
   artistUrl,
+  headingClassName,
 }: CreatorShowsSectionProps): React.ReactElement | null {
   if (shows.length === 0) return null;
 
@@ -45,7 +48,10 @@ export function CreatorShowsSection({
       className={clsx(sectionStyles.section, styles.section)}
       aria-labelledby={SHOW_HEADING_ID}
     >
-      <h2 className={clsx(sectionStyles.sectionHeading, styles.sectionHeading)} id={SHOW_HEADING_ID}>
+      <h2
+        className={clsx(sectionStyles.sectionHeading, styles.sectionHeading, headingClassName)}
+        id={SHOW_HEADING_ID}
+      >
         Upcoming Shows
       </h2>
       <ul className={styles.list}>

@@ -21,10 +21,9 @@
   display: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-bg-elevated);
-  color: var(--color-text-muted);
   font-size: var(--font-size-base);
   cursor: pointer;
 }
@@ -82,10 +81,9 @@
   display: none;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
   background: var(--color-bg-elevated);
-  color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   cursor: pointer;
 }
@@ -102,9 +100,15 @@
      Combined rules below drive opacity + pointer-events. */
 }
 
+/*
+ * Idle controls stay legible over dark video: a solid surface chip with full ink at most of its
+ * opacity, brightening to full on hover, focus or while the controls are awake. A 0.4 idle
+ * faded the chip into the frame until the pointer moved.
+ */
 .theaterToggle,
 .chatToggleTab {
-  opacity: 0.4;
+  color: var(--color-text);
+  opacity: 0.75;
   transition: opacity 0.2s ease;
   pointer-events: auto;
 }
@@ -444,11 +448,11 @@
   color: var(--color-media-bg);
 }
 
+/* The channel bar already shows the airing state, so this placeholder carries no state chip of its own. */
 .scheduledChat {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  height: 100%;
   padding: var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: var(--voice-tv-radius);
@@ -460,17 +464,6 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   line-height: 1.5;
-}
-
-.scheduledChatState {
-  align-self: flex-start;
-  margin-top: auto;
-  padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--voice-tv-accent);
-  color: var(--voice-tv-accent);
-  font-size: var(--font-size-xs);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 /* ── Mobile Tab Bar (Info | Chat, hidden ≥768px) ── */

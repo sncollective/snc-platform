@@ -284,6 +284,29 @@ describe("CreatorHeader", () => {
     expect(screen.queryByText("★ Subscribed")).toBeNull();
   });
 
+  it("places every profile action in one wrapping row", () => {
+    mockUseSession.mockReturnValue({ data: null });
+    const creator = makeMockCreatorProfileResponse({ handle: "alice-music", hasPressKit: true });
+    const plans = [makeMockPlan({ type: "creator", creatorId: creator.id })];
+    render(<CreatorHeader creator={creator} plans={plans} canManage />);
+
+    const row = screen.getByRole("link", { name: "Manage" }).parentElement;
+    const actions = [
+      screen.getByRole("link", { name: "Manage" }),
+      screen.getByRole("link", { name: "Press Kit" }),
+      screen.getByRole("link", { name: /subscribe/i }),
+      screen.getByRole("button", { name: "Follow" }),
+      screen.getByRole("button", { name: "Follow on Fediverse" }),
+    ];
+    for (const action of actions) {
+      expect(row).toContainElement(action);
+    }
+    // The signed-out Follow control keeps its name and its hint, and is not half-hidden by opacity.
+    const follow = screen.getByRole("button", { name: "Follow" });
+    expect(follow).toHaveAttribute("aria-disabled", "true");
+    expect(follow).toHaveAttribute("title", "Sign in to follow");
+  });
+
   it("multi-plan subscribe button uses selected plan ID", async () => {
     const user = userEvent.setup();
     const creator = makeMockCreatorProfileResponse();

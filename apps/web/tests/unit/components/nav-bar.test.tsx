@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -47,6 +50,7 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
 // ── Import component under test (after mocks) ──
 
 import { NavBar } from "../../../src/components/layout/nav-bar.js";
+import navStyles from "../../../src/components/layout/nav-bar.module.css";
 
 // ── Test Lifecycle ──
 
@@ -142,6 +146,33 @@ describe("NavBar", () => {
       expect(screen.getByText("Log out")).toBeInTheDocument(),
     );
     expect(screen.queryByRole("menuitem", { name: /Co-op/ })).toBeNull();
+  });
+
+  it("keeps the header in the Parent voice: no route voice scope on the link list", () => {
+    mockUseRouterState.mockImplementation((options?: { select?: (state: { location: { pathname: string } }) => unknown }) =>
+      options?.select ? options.select({ location: { pathname: "/live" } }) : { location: { pathname: "/live" } },
+    );
+
+    const { container } = render(<NavBar />);
+
+    // The active link resolves to the Parent amber on every route, like the bottom tab bar; a
+    // route's voice accent is scoped to the main content only.
+    expect(container.querySelector("[data-route]")).toBeNull();
+    const activeClass = navStyles.navLinkActive as string;
+    expect(screen.getByRole("link", { name: "Live" })).toHaveClass(activeClass);
+    expect(screen.getByRole("link", { name: "Feed" })).not.toHaveClass(activeClass);
+  });
+
+  it("reserves a 10% clear space on every side of the 34px header mark", () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../../../src/components/layout/nav-bar.module.css"),
+      "utf-8",
+    );
+    const rule = css.match(/\.logoMark\s*\{([^}]*)\}/)?.[1] ?? "";
+    // A 34px mark inside 3.4px of clear space on each side: a 40.8px box, mask at 34 / 40.8.
+    expect(rule).toContain("width: calc(34px * 1.2);");
+    expect(rule).toContain("height: calc(34px * 1.2);");
+    expect(rule).toContain('mask: url("/logo-mark.svg") no-repeat center / 83.333%;');
   });
 
   it("reads only the pathname from the router state, so a search change alone cannot re-render it", () => {

@@ -23,7 +23,6 @@ import { useCheckout } from "../hooks/use-checkout.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
 import { useSubscriptions } from "../hooks/use-subscriptions.js";
 import errorStyles from "../styles/error-alert.module.css";
-import pageHeadingStyles from "../styles/page-heading.module.css";
 import styles from "./pricing.module.css";
 
 // ── Private Constants ──
@@ -162,7 +161,7 @@ function PricingActiveView(): React.ReactElement {
 
   return (
     <div className={styles.pricingPage}>
-      <h1 className={pageHeadingStyles.heading}>Support the Collective</h1>
+      <h1 className={styles.pageHeading}>Support the Collective</h1>
 
       {founderConfig.enabled ? (
         <>

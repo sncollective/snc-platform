@@ -18,6 +18,13 @@
     box-shadow var(--duration-normal) var(--ease-default);
 }
 
+/* In the desktop grid a card fills its column. */
+@media (min-width: 768px) {
+  .card {
+    max-width: none;
+  }
+}
+
 .card:hover {
   border-color: var(--color-accent);
   box-shadow: var(--shadow-sm);

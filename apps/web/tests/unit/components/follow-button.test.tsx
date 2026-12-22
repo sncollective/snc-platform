@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -93,6 +96,19 @@ describe("FollowButton", () => {
       expect(button).toHaveAttribute("title", "Sign in to follow");
     });
     expect(mockApiGet).not.toHaveBeenCalled();
+  });
+
+  it("keeps the signed-out control at full contrast: muted ink, no opacity fade", () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../../../src/components/creator/follow-button.module.css"),
+      "utf-8",
+    );
+    const signedOut = css.match(/\.button\[aria-disabled="true"\]\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(signedOut).toContain("color: var(--color-text-muted);");
+    expect(signedOut).toContain("border-color: var(--color-text-muted);");
+    // No rule in this module fades the control; the only dimming left is the shared `:disabled`
+    // treatment while a follow or unfollow request is in flight.
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/(^|[;{])\s*opacity\s*:/);
   });
 
   it("degrades cleanly if the authenticated follow-status check rejects", async () => {

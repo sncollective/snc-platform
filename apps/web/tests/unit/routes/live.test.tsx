@@ -461,9 +461,11 @@ describe("LivePage", () => {
 
     render(<LivePage />);
 
-    expect(screen.getByRole("region", { name: "Scheduled chat" })).toBeInTheDocument();
+    const scheduledChat = screen.getByRole("region", { name: "Scheduled chat" });
     expect(screen.getByText("Chat opens when S/NC Radio is live.")).toBeInTheDocument();
-    expect(screen.getAllByText("Scheduled").length).toBeGreaterThan(0);
+    expect(scheduledChat).toHaveTextContent(/^Chat\s*Chat opens when S\/NC Radio is live\.$/);
+    // The channel bar's indicator is the one "Scheduled" label: the placeholder repeats no chip.
+    expect(screen.getAllByText("Scheduled")).toHaveLength(1);
     expect(screen.queryByText("Reconnecting")).toBeNull();
   });
 

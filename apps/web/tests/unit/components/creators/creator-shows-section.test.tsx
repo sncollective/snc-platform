@@ -32,6 +32,20 @@ describe("CreatorShowsSection", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("carries the page's heading class so Upcoming Shows matches its sibling sections", () => {
+    render(
+      <CreatorShowsSection
+        shows={[makeShow()]}
+        artistUrl="https://www.bandsintown.com/a/1"
+        headingClassName="page-section-heading"
+      />,
+    );
+
+    expect(screen.getByRole("heading", { level: 2, name: "Upcoming Shows" })).toHaveClass(
+      "page-section-heading",
+    );
+  });
+
   it("renders a level-two heading and one row per show with venue-local date, venue and location", () => {
     render(
       <CreatorShowsSection

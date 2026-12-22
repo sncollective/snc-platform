@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
@@ -200,5 +202,15 @@ describe("CreatorCard", () => {
 
     const manageLink = screen.getByRole("link", { name: "Manage" });
     expect(manageLink).toHaveAttribute("href", "/creators/creator-77/manage");
+  });
+
+  it("lets the post count follow the name and bio, so a sparse card leaves its room at the foot", () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../../../src/components/creator/creator-card.module.css"),
+      "utf-8",
+    );
+    const count = css.match(/\.contentCount\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(count).toContain("margin-top: var(--space-xs);");
+    expect(count).not.toContain("margin-top: auto");
   });
 });

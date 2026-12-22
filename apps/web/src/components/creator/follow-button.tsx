@@ -1,7 +1,10 @@
 import { useState, useEffect } from "react";
 import type React from "react";
 
+import { clsx } from "clsx/lite";
+
 import { apiGet, apiMutate } from "../../lib/fetch-utils.js";
+import buttonStyles from "../../styles/button.module.css";
 import styles from "./follow-button.module.css";
 
 // ── Public Types ──
@@ -13,7 +16,10 @@ export interface FollowButtonProps {
 
 // ── Public API ──
 
-/** Follow/unfollow button for creator pages. Shows follower count. */
+/**
+ * Follow/unfollow button for creator pages. Shows follower count. A signed-out visitor gets the
+ * same control marked `aria-disabled` (the title says why) instead of a 401 on click.
+ */
 export function FollowButton({
   creatorId,
   isAuthenticated,
@@ -79,7 +85,7 @@ export function FollowButton({
     <div className={styles.container}>
       <button
         type="button"
-        className={`${styles.button} ${isFollowing ? styles.following : ""}`}
+        className={clsx(buttonStyles.outlineButton, styles.button, isFollowing && styles.following)}
         onClick={() => { void handleToggle(); }}
         disabled={isToggling}
         aria-disabled={!isAuthenticated || isToggling}

@@ -6,6 +6,16 @@
   padding: var(--space-xl) 0;
 }
 
+/* Parent-voice pages share one editorial display heading: the Fraunces showcase face, as on /about. */
+.pageHeading {
+  font-family: var(--font-display-showcase);
+  font-size: var(--font-size-3xl-fluid);
+  line-height: 1.15;
+  color: var(--color-text);
+  margin: 0;
+  text-align: center;
+}
+
 .subheading {
   color: var(--color-text-muted);
   font-size: var(--font-size-base);
@@ -84,8 +94,9 @@
 }
 
 .sectionHeading {
-  font-family: var(--font-display);
+  font-family: var(--font-display-showcase);
   font-size: var(--font-size-xl);
+  line-height: 1.25;
   color: var(--color-text);
   margin: 0;
   text-align: center;

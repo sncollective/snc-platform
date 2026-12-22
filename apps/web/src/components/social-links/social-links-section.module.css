@@ -11,11 +11,17 @@
 
 /* ── Link List ── */
 
+/* A single column on phones; equal columns across the page on desktop instead of one narrow stack. */
 .linkList {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-sm);
-  max-width: 400px;
+}
+
+@media (min-width: 768px) {
+  .linkList {
+    grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  }
 }
 
 /* ── Link Pill ── */

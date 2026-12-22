@@ -108,7 +108,7 @@ describe("MerchPage", () => {
     });
   });
 
-  it("shows empty state when no products returned", async () => {
+  it("frames the empty shelf in a card that links on to creators and the feed", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn().mockImplementation(() =>
@@ -123,9 +123,13 @@ describe("MerchPage", () => {
 
     render(<MerchPage />);
 
-    await waitFor(() => {
-      expect(screen.getByText("Merch coming soon.")).toBeInTheDocument();
-    });
+    const title = await screen.findByText("Merch coming soon.");
+    const card = title.closest("div");
+    expect(card).toHaveTextContent("When S/NC creators have something to sell, it will show up here.");
+    expect(screen.getByRole("link", { name: "Browse creators" })).toHaveAttribute("href", "/creators");
+    expect(screen.getByRole("link", { name: "Explore the feed" })).toHaveAttribute("href", "/feed");
+    // The page keeps its single h1; the card's title is copy, not a second heading.
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 
   it("shows 'Load more' button when nextCursor is present", async () => {

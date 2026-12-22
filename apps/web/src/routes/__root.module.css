@@ -1,34 +1,42 @@
 /* ── Live Layout Grid ── */
 
+/*
+ * Mobile (<768px): a column that fills the viewport under the nav. The footer cell grows to take
+ * whatever the content leaves, so the footer pins above the bottom tab bar (its own tab-bar
+ * reserve is the clearance) instead of floating mid-page with a void beneath it.
+ */
 .liveGrid {
+  --live-rail-width: 340px;
+  --live-info-min-height: 9.5rem;
+  --live-footer-reserve: 9.5rem;
   display: flex;
   flex-direction: column;
-  height: auto;
-  max-width: var(--content-max-width);
-  margin: 0 auto;
-  padding: var(--space-lg) var(--space-md);
-  overflow: visible;
-  min-height: 0;
+  min-height: calc(100dvh - var(--nav-height) - var(--demo-banner-height, 0px));
+  padding: var(--space-lg) var(--space-md) 0;
 }
 
+/* Grid placement is ignored in the mobile column and places the cells on desktop. */
 .liveGrid > :first-child {
-  /* GlobalPlayer — top-left cell while media is loaded */
+  /* GlobalPlayer: first item of the mobile column; top-left grid cell on desktop */
   grid-column: 1;
   grid-row: 1;
+  flex-shrink: 0;
 }
 
-/* Footer cell of the desktop grid; a plain block at the end of the mobile flex column. */
+/* Footer cell: grown to pin the footer on mobile; the last grid row on desktop. */
 .liveGridFooter {
   grid-column: 1;
   grid-row: 3;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 .outletColumn {
   grid-column: 1;
   grid-row: 2;
-  overflow-y: auto;
-  padding: var(--space-md);
-  min-height: 0;
+  padding: var(--space-sm) var(--space-md);
 }
 
 .chatPortal {
@@ -42,6 +50,7 @@
 
 .liveGridMobileChat {
   height: calc(100dvh - var(--nav-height) - var(--tab-bar-height, 0px) - var(--demo-banner-height, 0px));
+  min-height: 0;
   padding: 0;
   overflow: hidden;
 }
@@ -60,7 +69,7 @@
 
 .liveGridMobileChat .liveGridFooter {
   /* The chat-open grid is non-scrolling and overflow:hidden, so the footer's
-     space would push the chat portal below the visible area. Hide it — it is
+     space would push the chat portal below the visible area. Hide it: it is
      below the fold anyway and not useful while chat is open. */
   display: none;
 }
@@ -84,37 +93,34 @@
 
 @media (min-width: 768px) {
   .liveGrid {
-    /* Height the rows under the player can count on: the status row never shrinks below
-       `--live-info-min-height`, and the player always leaves the footer `--live-footer-reserve`
-       (the footer's own height is content-driven and sits inside that reserve). */
-    --live-rail-width: 340px;
-    --live-info-min-height: 9.5rem;
-    --live-footer-reserve: 9.5rem;
-    display: grid;
-    grid-template-columns: 1fr var(--live-rail-width);
-    grid-template-rows: auto minmax(var(--live-info-min-height), 1fr) auto;
-    height: calc(100vh - var(--nav-height));
-    max-width: none;
-    padding: 0 0 0 var(--space-xl);
-    margin: 0;
-    overflow: hidden;
-  }
-
-  /* Player cell: a 16:9 box as large as its column's width allows (`100cqw` is the
-     container-sized <main>) and as the height left over the status row and the footer,
-     centred in the column. The status row and the footer therefore stay in view at every
-     viewport shape instead of being pushed below the clipped grid. */
-  .liveGrid > :first-child {
-    height: min(
+    /*
+     * One 16:9 player height drives the whole grid. It is as tall as its column's width allows
+     * (`100cqw` is the container-sized <main>) and never taller than the room left over the
+     * status row (`--live-info-min-height`) and the footer (`--live-footer-reserve`). The two
+     * column tracks are derived from that height, so the player, the channel bar, the chat
+     * placeholder and the now-playing strip share the same edges and the whole grid is centred.
+     */
+    --live-player-height: min(
       calc((100cqw - var(--live-rail-width)) * 9 / 16),
       calc(
         100vh - var(--nav-height) - var(--live-info-min-height) -
-          var(--live-footer-reserve)
+        var(--live-footer-reserve)
       )
     );
-    width: auto;
-    aspect-ratio: 16 / 9;
-    justify-self: center;
+    /* Room for the tallest status row: channel bar, scheduled-chat placeholder, now playing. */
+    --live-info-min-height: 13rem;
+    display: grid;
+    grid-template-columns: calc(var(--live-player-height) * 16 / 9) var(--live-rail-width);
+    grid-template-rows: auto minmax(var(--live-info-min-height), 1fr) auto;
+    justify-content: center;
+    /* A floor, not a fixed height: a status row taller than its reserve grows the page instead of being clipped. */
+    min-height: calc(100vh - var(--nav-height));
+    padding: 0 var(--space-lg);
+  }
+
+  .liveGrid > :first-child {
+    height: var(--live-player-height);
+    width: 100%;
   }
 
   .chatPortal {
@@ -128,7 +134,6 @@
 
   .liveGridChatCollapsed {
     --live-rail-width: 0px;
-    grid-template-columns: 1fr;
   }
 
   .liveGridChatCollapsed .chatPortal {
@@ -139,19 +144,28 @@
 /* ── Theater Mode ── */
 /* Declared after the desktop grid so the full-bleed player wins the cascade at ≥768px. */
 .liveGridTheater {
-  height: 100vh;
-  padding-left: 0;
+  /* Full bleed: the theater player spans the viewport, outside the content max-width. */
+  max-width: none;
+  margin: 0;
+  min-height: 100vh;
 }
 
 @media (min-width: 768px) {
   .liveGridTheater {
+    grid-template-columns: minmax(0, 1fr) var(--live-rail-width);
     grid-template-rows: auto minmax(0, 1fr);
+    padding: 0;
   }
 
   /* The nav is hidden and the footer is gone: the player takes the full column at its
-     natural 16:9 height and the status row gets what is left. */
+     natural 16:9 height and the status row gets what is left, trimmed to its content so a
+     full-width player still leaves the channel bar in view on a 900px-tall viewport. */
   .liveGridTheater > :first-child {
     height: auto;
     width: 100%;
+  }
+
+  .liveGridTheater .outletColumn {
+    padding-block: 0;
   }
 }

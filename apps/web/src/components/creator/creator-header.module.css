@@ -14,6 +14,14 @@
   border-radius: var(--radius-md);
 }
 
+/* On a phone the 4:1 strip is shorter than the avatar that overlaps it; a taller band keeps
+   the banner readable behind the avatar. */
+@media (max-width: 767px) {
+  .bannerWrapper {
+    aspect-ratio: 5 / 2;
+  }
+}
+
 .banner {
   width: 100%;
   height: 100%;
@@ -86,38 +94,39 @@
   margin: 0;
 }
 
-/* ── Manage Link ── */
+/* ── Actions ── */
 
-.manageLink,
-.pressKitLink {
-  align-self: flex-start;
-  padding: var(--space-sm) var(--space-md);
-  background: transparent;
-  color: var(--color-accent);
-  border: 1px solid var(--color-accent);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-body);
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  text-decoration: none;
-  transition: background 0.15s, color 0.15s;
-}
-
-.manageLink:hover,
-.pressKitLink:hover {
-  background: var(--color-accent-bg);
-}
-
-.pressKitLink:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
-/* ── Subscribe Button (positioning override) ── */
-
-.subscribeButton {
-  align-self: flex-start;
+/*
+ * One wrapping row for every profile action. Outline actions wear the shared outline button and
+ * primary ones the shared primary button; the primary controls here are lifted to the outline
+ * button's 44px height so every item in the row measures the same.
+ */
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm) var(--space-md);
   margin-top: var(--space-sm);
+}
+
+/* Each subscribe composite (the also-follow prompt with its button, the tier selector) wraps as one item of the row. */
+.subscribeGroup,
+.tierSelector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.subscribeButton,
+.loginLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.loginLink {
+  text-decoration: none;
 }
 
 /* ── Subscribed Badge ── */
@@ -130,19 +139,12 @@
 
 /* ── Tier Selector ── */
 
-.tierSelector {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  align-self: flex-start;
-  margin-top: var(--space-sm);
-}
-
 .planSelect {
+  min-height: 44px;
   padding: var(--space-xs) var(--space-sm);
-  background: var(--color-bg-elevated);
+  background: var(--color-bg-input);
   color: var(--color-text);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   font-family: var(--font-body);
   font-size: var(--font-size-sm);
@@ -156,47 +158,16 @@
   outline-offset: 2px;
 }
 
-/* ── Login Link (positioning override) ── */
-
-.loginLink {
-  align-self: flex-start;
-  margin-top: var(--space-sm);
-}
-
-/* ── Follow on Fediverse Button ── */
-
-.followFediverseButton {
-  align-self: flex-start;
-  padding: var(--space-sm) var(--space-md);
-  background: transparent;
-  color: var(--color-accent);
-  border: 1px solid var(--color-accent);
-  border-radius: var(--radius-sm);
-  font-family: var(--font-body);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.followFediverseButton:hover {
-  background: var(--color-accent-bg);
-}
-
-.followFediverseButton:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-}
-
 /* ── Also Follow Checkbox Label ── */
 
 .alsoFollowLabel {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
+  min-height: 44px;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   cursor: pointer;
-  align-self: flex-start;
 }
 
 /* ── Subscribed Badge ── */
