@@ -111,6 +111,23 @@ describe("FollowButton", () => {
     expect(css.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/(^|[;{])\s*opacity\s*:/);
   });
 
+  it("keeps the signed-in Following hover paired: accent-hover fill under on-accent ink", () => {
+    const css = readFileSync(
+      resolve(import.meta.dirname, "../../../src/components/creator/follow-button.module.css"),
+      "utf-8",
+    );
+    // The shared outline hover rule (specificity 0,4,0) repaints to --color-accent-bg while the
+    // filled control keeps --color-on-accent ink (~1.28:1). This rule must out-specify it, so the
+    // selector itself is pinned, not just the declarations.
+    const hover = css.match(
+      /\.button\.following:hover:not\(:disabled\):not\(\[aria-disabled="true"\]\)\s*\{([^}]*)\}/,
+    )?.[1];
+    expect(hover, "the .button.following hover rule should exist").toBeDefined();
+    expect(hover).toContain("background: var(--color-accent-hover);");
+    expect(hover).toContain("border-color: var(--color-accent-hover);");
+    expect(hover).toContain("color: var(--color-on-accent);");
+  });
+
   it("degrades cleanly if the authenticated follow-status check rejects", async () => {
     mockApiGet.mockRejectedValueOnce(new Error("Unauthorized"));
     render(<FollowButton creatorId="creator-1" isAuthenticated={true} />);

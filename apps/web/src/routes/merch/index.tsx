@@ -47,7 +47,7 @@ function MerchPage(): React.ReactElement {
   const creatorId = search.creatorId ?? null;
   const status = search.status ?? null;
 
-  const { items, nextCursor, isLoading, error, loadMore } =
+  const { items, nextCursor, isLoading, loadMore } =
     useCursorPagination<MerchProduct>({
       buildUrl: (cursor) =>
         buildMerchUrl({ creatorId, cursor, limit: 12 }),
@@ -112,12 +112,8 @@ function MerchEmptyState(): React.ReactElement {
         When S/NC creators have something to sell, it will show up here.
       </p>
       <div className={styles.emptyLinks}>
-        <Link to="/creators" className={styles.emptyLink}>
-          Browse creators
-        </Link>
-        <Link to="/feed" className={styles.emptyLink}>
-          Explore the feed
-        </Link>
+        <Link to="/creators">Browse creators</Link>
+        <Link to="/feed">Explore the feed</Link>
       </div>
     </div>
   );

@@ -12,8 +12,9 @@
   border-radius: var(--radius-lg);
 }
 
+/* Fraunces, the same showcase face as the /pricing page and section headings beside it. */
 .cardHeading {
-  font-family: var(--font-display);
+  font-family: var(--font-display-showcase);
   font-size: var(--font-size-xl);
   color: var(--color-text);
   margin: 0;

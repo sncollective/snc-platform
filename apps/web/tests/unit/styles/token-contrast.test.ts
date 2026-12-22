@@ -525,6 +525,24 @@ describe("brand token contrast matrix", () => {
     }
   });
 
+  it("keeps the no-attribute spine and state tokens pinned to the explicit dark block", () => {
+    // A token added to the [data-theme="dark"] block but not the prefers-color-scheme fallback
+    // (or vice versa) would leave the two dark paths drifting; each pair below must match verbatim.
+    const parity: readonly (readonly [string, readonly string[]])[] = [
+      ["color/spine.css", ["--color-border-strong", "--color-text-lead", "--color-text-caption"]],
+      ["color/state.css", ["--color-selected"]],
+    ];
+
+    for (const [file, tokenNames] of parity) {
+      const dark = modeDeclarations(file, "dark");
+      const fallback = noAttributeDarkDeclarations(file);
+      for (const token of tokenNames) {
+        expect(dark.get(token), `${file} dark ${token}`).toBeDefined();
+        expect(fallback.get(token), `${file} no-attribute dark ${token}`).toBe(dark.get(token));
+      }
+    }
+  });
+
   it("keeps variant D item voice on punctuation, never titles or headings", () => {
     const headingSelector = /(?:^|[\s,>+~])\.[\w-]*(?:title|heading)[\w-]*/i;
     const itemVoiceColor = /(?:^|;)\s*color\s*:\s*[^;]*var\(\s*--item-unit-accent\b/i;

@@ -8,6 +8,9 @@
 .expanded {
   width: 100%;
   border-radius: var(--radius-md);
+  /* Vidstack rounds <media-player> itself via this variable (default 6px), so the wrapper's
+     radius alone leaves visibly softer corners; hand it the same route-resolved radius. */
+  --video-border-radius: var(--radius-md);
   overflow: hidden;
   /* Anchor for the skeleton, error overlay and the chrome layer below. */
   position: relative;
@@ -67,6 +70,7 @@
   aspect-ratio: 16 / 9;
   z-index: 200;
   border-radius: var(--radius-md);
+  --video-border-radius: var(--radius-md);
   overflow: hidden;
   box-shadow: var(--shadow-sm);
   border: 1px solid var(--color-border);

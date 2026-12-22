@@ -95,13 +95,22 @@
   .liveGrid {
     /*
      * One 16:9 player height drives the whole grid. It is as tall as its column's width allows
-     * (`100cqw` is the container-sized <main>) and never taller than the room left over the
-     * status row (`--live-info-min-height`) and the footer (`--live-footer-reserve`). The two
-     * column tracks are derived from that height, so the player, the channel bar, the chat
-     * placeholder and the now-playing strip share the same edges and the whole grid is centred.
+     * and never taller than the room left over the status row (`--live-info-min-height`) and the
+     * footer (`--live-footer-reserve`). The two column tracks are derived from that height, so the
+     * player, the channel bar, the chat placeholder and the now-playing strip share the same edges
+     * and the whole grid is centred.
+     *
+     * The width term is <main>'s actual content width, not a bare `100cqw`: `.liveGrid` IS the
+     * `container-type: inline-size` container, so a container unit on the element itself resolves
+     * against its nearest *ancestor* container (the viewport, ~100svw) and ignores the content
+     * max-width. Clamping to `--content-max-width` and subtracting the `--space-lg` side padding
+     * (declared below) plus the chat rail yields the player column's real width.
      */
     --live-player-height: min(
-      calc((100cqw - var(--live-rail-width)) * 9 / 16),
+      calc(
+        (min(100cqw, var(--content-max-width)) - 2 * var(--space-lg) - var(--live-rail-width)) *
+        9 / 16
+      ),
       calc(
         100vh - var(--nav-height) - var(--live-info-min-height) -
         var(--live-footer-reserve)
@@ -121,6 +130,12 @@
   .liveGrid > :first-child {
     height: var(--live-player-height);
     width: 100%;
+  }
+
+  /* Flush with the frame: the grid's own side padding seats the player, so the channel bar,
+     chat box border and now-playing strip drop the mobile inset and share the video's edges. */
+  .outletColumn {
+    padding: var(--space-sm) 0;
   }
 
   .chatPortal {

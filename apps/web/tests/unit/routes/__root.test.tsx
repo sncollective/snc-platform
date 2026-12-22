@@ -14,10 +14,9 @@ import type { GlobalPlayerState } from "../../../src/contexts/global-player-cont
 
 // ── Hoisted Mocks ──
 
-const { mockUseRouteContext, mockUseRouterState, mockPlayerVoice } = vi.hoisted(() => ({
+const { mockUseRouteContext, mockUseRouterState } = vi.hoisted(() => ({
   mockUseRouteContext: vi.fn(),
   mockUseRouterState: vi.fn(),
-  mockPlayerVoice: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
@@ -193,7 +192,6 @@ const SERVER_AUTH = { user: { id: "user_1", name: "Server User" }, roles: [], is
 beforeEach(() => {
   mockUseSession.mockReturnValue({ data: null, isPending: true, error: null });
   mockUseRouteContext.mockReturnValue({ authState: SERVER_AUTH });
-  mockPlayerVoice.mockReset();
   mockUseRouterState.mockImplementation((options?: { select?: (state: unknown) => unknown }) =>
     options?.select ? options.select({ location: { pathname: "/" } }) : { location: { pathname: "/" } },
   );

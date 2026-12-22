@@ -349,4 +349,6 @@
 }
 
 .footerMeta { display: flex; flex-direction: column; gap: var(--space-2xs, 2px); }
+/* Keep each address whole: at 390px the booking email broke mid-address ("booking@s-" / "nc.org"). */
+.footerMeta a { white-space: nowrap; }
 .photoCredits { color: var(--color-text-muted); font-size: var(--font-size-sm); }

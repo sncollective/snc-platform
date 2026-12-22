@@ -18,6 +18,18 @@
 }
 
 /*
+ * Signed in, hovered: the shared outline hover rule (specificity 0,4,0) would otherwise repaint
+ * the filled control to --color-accent-bg while leaving --color-on-accent ink on it (~1.28:1).
+ * Outweigh it so the filled state deepens to accent-hover with its paired ink. Hover is withheld
+ * from a disabled or aria-disabled control, exactly as on the shared outline button.
+ */
+.button.following:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+  color: var(--color-on-accent);
+}
+
+/*
  * Signed out: the control stays in the tab order and keeps full contrast (muted ink on its
  * surface clears AA in both modes) instead of fading to half opacity; the border goes neutral to
  * say "not available here", and the title names the reason.
