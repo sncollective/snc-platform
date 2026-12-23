@@ -12,6 +12,9 @@ import { describe, expect, it } from "vitest";
  *     absolutely positioned pseudo-element clipped by its container;
  *   - a dark-mode top sheen under a colored top bar curves out from under the bar as a pale
  *     second edge, so every bar-carrying surface takes the barred depth.
+ *
+ * The landing event card is read here too: it wears the same Wave 4 dressing (card depth, a
+ * voice hover, a solid imprint badge and outlined controls) without a top bar of its own.
  */
 
 const WEB_SRC_DIR = resolve(import.meta.dirname, "../../../src");
@@ -30,6 +33,7 @@ const AUTH_FORM = "components/auth/auth-form.module.css";
 const PRIVACY_ROUTE = "routes/privacy.module.css";
 const LANDING_PRICING = "components/landing/landing-pricing.module.css";
 const LANDING_HERO = "components/landing/hero-section.module.css";
+const LANDING_EVENT_CARD = "components/landing/event-card.module.css";
 
 type Surface = readonly [file: string, barOwner: string, clippingFrame: string];
 
@@ -269,6 +273,66 @@ describe("surface accents", () => {
     expect(pill).toContain("border-radius: var(--radius-imprint)");
     // The live tally stays the calm shared status ink: it is a state, not an identity.
     expect(rule(channelCard, ".liveBadge", CHANNEL_CARD)).toContain("color: var(--color-error)");
+  });
+
+  it("dresses the landing event card in the Wave 4 card depth and lifts it on its voice", () => {
+    const css = read(LANDING_EVENT_CARD);
+    const card = ruleBodies(css, ".card").join("\n");
+
+    // #9: the shared card depth, filling its grid row so paired cards end level, and easing
+    // the hover between the two shadows.
+    expect(card).toContain("box-shadow: var(--surface-depth-card)");
+    expect(card).toContain("height: 100%");
+    expect(card).toContain("min-width: 0");
+    expect(card).toContain(
+      "transition: border-color var(--duration-normal) var(--ease-default)",
+    );
+    // The hover takes the item's voice (the route accent when it has none) over the cast shadow.
+    const hover = rule(css, ".card:hover", LANDING_EVENT_CARD);
+    expect(hover).toContain("border-color: var(--item-unit-accent, var(--color-accent))");
+    expect(hover).toContain("box-shadow: var(--shadow-sm)");
+  });
+
+  it("dresses the event type as a solid imprint badge in the event's voice pair", () => {
+    const css = read(LANDING_EVENT_CARD);
+    const badge = rule(css, ".typeTag", LANDING_EVENT_CARD);
+
+    // #3: accent under its paired ink, the opaque pair the channel card's playout pill uses.
+    expect(badge).toContain("display: inline-flex");
+    expect(badge).toContain("background: var(--item-unit-accent, var(--color-accent))");
+    expect(badge).toContain("color: var(--item-unit-on-accent, var(--color-on-accent))");
+    expect(badge).toContain("border-radius: var(--radius-imprint)");
+    expect(badge).toContain("font-weight: 700");
+    expect(badge).toContain("text-transform: uppercase");
+
+    // The date badge gains a subtle accent edge and tabular figures for the day.
+    expect(ruleBodies(css, ".dateBadge").join("\n")).toContain(
+      "border: 1px solid var(--color-accent-subtle)",
+    );
+    expect(rule(css, ".day", LANDING_EVENT_CARD)).toContain("font-variant-numeric: tabular-nums");
+  });
+
+  it("gives the event card's bell and ticket link one outlined control boundary", () => {
+    const css = read(LANDING_EVENT_CARD);
+
+    for (const selector of [".remindButton", ".actionLink"]) {
+      // `.actionLink` also carries the shared phone-placement bodies; the one body that draws
+      // the control's own border must draw it with the strong edge over the surface fill.
+      const outlined = ruleBodies(css, selector).filter((body) => /(?:^|\n)\s*border:/.test(body));
+      expect(outlined, selector).toHaveLength(1);
+      expect(outlined[0]).toContain("border: 1px solid var(--color-border-strong)");
+      expect(outlined[0]).toContain("background: var(--color-surface)");
+    }
+    // Hover and the set-reminder state name the accent explicitly; a set reminder keeps the tint.
+    expect(rule(css, ".remindButton:hover", LANDING_EVENT_CARD)).toContain(
+      "border-color: var(--color-accent)",
+    );
+    expect(rule(css, ".actionLink:hover", LANDING_EVENT_CARD)).toContain(
+      "background: var(--color-accent-bg)",
+    );
+    const reminded = rule(css, ".reminded", LANDING_EVENT_CARD);
+    expect(reminded).toContain("background: var(--color-accent-bg)");
+    expect(reminded).toContain("border-color: var(--color-accent)");
   });
 
   it("sets the Studio icon wells on the accent field behind the accent-cut edge", () => {

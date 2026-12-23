@@ -63,10 +63,12 @@ describe("RecentContent", () => {
     expect(link).toHaveAttribute("href", "/feed");
   });
 
-  it("shows empty message when items array is empty", () => {
-    render(<RecentContent items={[]} />);
+  it("renders nothing when no content is published", () => {
+    // A landing section with nothing to show is omitted, not left as an empty box.
+    const { container } = render(<RecentContent items={[]} />);
 
-    expect(screen.getByText(/No content published yet/)).toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("heading", { name: "Fresh Drops" })).toBeNull();
   });
 
   it("keeps the supporting row to four cards under the featured one", () => {
@@ -96,5 +98,15 @@ describe("RecentContent", () => {
     expect(screen.getByText("Hero Item")).toBeInTheDocument();
     expect(screen.getByText("Grid Item One")).toBeInTheDocument();
     expect(screen.getByText("Grid Item Two")).toBeInTheDocument();
+  });
+
+  it("renders a lone item as the featured card with no supporting row", () => {
+    const { container } = render(
+      <RecentContent items={[makeMockFeedItem({ id: "c1", title: "Only Item" })]} />,
+    );
+
+    expect(screen.getByText("Only Item")).toBeInTheDocument();
+    expect(container.querySelector(".content-grid")).toBeNull();
+    expect(screen.getByRole("link", { name: /view all content/i })).toHaveAttribute("href", "/feed");
   });
 });

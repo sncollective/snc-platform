@@ -106,6 +106,11 @@ sort key; display code formats `localDatetime` through `extractLocalDateParts`. 
 renders an external ticket or show link for those rows and the reminder bell for calendar
 events. See [bandsintown.md](bandsintown.md).
 
+The landing section renders only when the list has at least one event; with nothing scheduled the
+whole section is omitted rather than shown empty. `bun run --filter @snc/api seed:demo` keeps three
+public events (a show, a recording session and a co-op open house) dated ahead of each run, so the
+section is populated on dev and Demo.
+
 The creator manage console's Calendar page (`/creators/$creatorId/manage/calendar`) holds the
 creator's calendar and, below it, a Bandsintown Shows section where a manager connects an
 artist, syncs and disconnects.

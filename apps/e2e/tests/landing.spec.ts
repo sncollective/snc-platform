@@ -51,12 +51,21 @@ test.describe("Landing page", () => {
     await expect(nav.getByRole("link", { name: "Live" })).toBeVisible();
   });
 
-  test("Coming Up section renders — visible with heading regardless of event count", async ({ page }) => {
+  test("Coming Up section renders one card per seeded event, counted on the list", async ({ page }) => {
     await page.goto("/");
 
-    // The ComingUp section renders its heading in both populated and empty
-    // states, so the heading itself is the stable assertion.
+    // The demo seed keeps public events upcoming, so the section renders. With nothing
+    // scheduled the whole section is omitted rather than shown empty (its unit test pins
+    // that), so the heading is asserted only in this populated state.
     const heading = page.getByRole("heading", { name: "Coming Up" });
     await expect(heading).toBeVisible();
+
+    // The list carries its card count for the two-column grid, and it matches what rendered.
+    const section = page.locator("section", { has: heading });
+    const list = section.locator("[data-count]");
+    const cards = list.getByRole("article");
+    await expect(cards.first()).toBeVisible();
+    expect(await cards.count()).toBeGreaterThan(0);
+    await expect(list).toHaveAttribute("data-count", String(await cards.count()));
   });
 });

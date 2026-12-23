@@ -601,8 +601,14 @@ describe("brand token contrast matrix", () => {
 
     const eventCardPath = resolve(LANDING_CSS_DIR, "event-card.module.css");
     const eventCardCss = readFileSync(eventCardPath, "utf-8");
+    // The event type badge is punctuation, not a title: since Wave 4 it carries the voice as a
+    // solid accent under its paired on-accent ink (the accent/on-accent pairs the consumer test
+    // above already holds AA-safe) instead of accent-colored text.
     expect(cssRule(eventCardCss, ".typeTag", eventCardPath)).toContain(
-      "color: var(--item-unit-accent, var(--color-text-muted))",
+      "background: var(--item-unit-accent, var(--color-accent))",
+    );
+    expect(cssRule(eventCardCss, ".typeTag", eventCardPath)).toContain(
+      "color: var(--item-unit-on-accent, var(--color-on-accent))",
     );
   });
 

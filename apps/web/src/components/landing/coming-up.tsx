@@ -1,5 +1,4 @@
 import type React from "react";
-import { Calendar } from "lucide-react";
 import type { UpcomingEventsResponse } from "@snc/shared";
 
 import { EventCard } from "./event-card.js";
@@ -14,24 +13,18 @@ export interface ComingUpProps {
   readonly remindingEventId?: string | null;
 }
 
-/** Render the "Coming Up" section with upcoming public events. */
-export function ComingUp({ events, onToggleRemind, remindingEventId }: ComingUpProps): React.ReactElement {
-  if (events.length === 0) {
-    return (
-      <section className={styles.compactSection}>
-        <h2 className={sectionStyles.heading}>Coming Up</h2>
-        <div className={styles.emptyBand}>
-          <Calendar size={18} aria-hidden="true" className={styles.emptyIcon} />
-          <p className={styles.emptyText}>No upcoming events scheduled.</p>
-        </div>
-      </section>
-    );
-  }
+/**
+ * Render the "Coming Up" section with upcoming public events, or nothing when none are
+ * scheduled: a landing section with nothing to show is omitted rather than left as an
+ * empty box. The list carries its count so the grid can pair the cards by it.
+ */
+export function ComingUp({ events, onToggleRemind, remindingEventId }: ComingUpProps): React.ReactElement | null {
+  if (events.length === 0) return null;
 
   return (
     <section className={sectionStyles.section}>
       <h2 className={sectionStyles.heading}>Coming Up</h2>
-      <div className={styles.eventList}>
+      <div className={styles.eventList} data-count={events.length}>
         {events.map((event) => (
           <EventCard
             key={event.id}

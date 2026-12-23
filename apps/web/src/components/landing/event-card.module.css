@@ -1,13 +1,63 @@
 /* ── Event Card ── */
 
+/*
+ * An upcoming event wears the platform's card dressing: the shared card depth, and a hover
+ * that lifts it on the item's voice. Phones lay the card out as a two-column grid, so the
+ * title and location get the whole text column and the action sits under them; from 640px
+ * it is a flex row with the action on the right.
+ */
 .card {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-md);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-sm) var(--space-md);
   padding: var(--space-md);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  box-shadow: var(--surface-depth-card);
+  height: 100%;
+  min-width: 0;
+  transition: border-color var(--duration-normal) var(--ease-default),
+    box-shadow var(--duration-normal) var(--ease-default);
+}
+
+.card:hover {
+  border-color: var(--item-unit-accent, var(--color-accent));
+  box-shadow: var(--shadow-sm);
+}
+
+/* ── Layout Placement ── */
+
+/* Phone grid: the date badge spans the detail row and the action row beside it, and the
+   action takes the text column under the details. */
+.dateBadge {
+  grid-row: 1 / span 2;
+}
+
+.remindButton,
+.actionLink {
+  grid-column: 2;
+  justify-self: start;
+}
+
+@media (min-width: 640px) {
+  .card {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-md);
+  }
+
+  /* Back in a flex row: the phone grid placement on the badge and the action is released. */
+  .dateBadge {
+    grid-row: auto;
+  }
+
+  .remindButton,
+  .actionLink {
+    grid-column: auto;
+    justify-self: auto;
+  }
 }
 
 /* ── Date Badge ── */
@@ -20,6 +70,7 @@
   min-width: 48px;
   padding: var(--space-xs) var(--space-sm);
   background: var(--color-accent-bg);
+  border: 1px solid var(--color-accent-subtle);
   border-radius: var(--radius-sm);
   flex-shrink: 0;
 }
@@ -32,11 +83,13 @@
   line-height: 1;
 }
 
+/* Tabular figures keep the day's box from shifting between one- and two-digit dates. */
 .day {
   font-size: var(--font-size-xl);
   font-weight: 700;
   color: var(--color-text);
   line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Info ── */
@@ -49,18 +102,31 @@
   min-width: 0;
 }
 
+/* The type badge and the creator name wrap onto separate lines rather than overflow a
+   narrow card. */
 .meta {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-sm);
 }
 
+/* The event type wears the solid imprint pill in the event's voice: accent under its paired
+   ink, the same opaque pair the channel card's playout badge uses. An event type with no
+   voice of its own falls back to the route accent pair. */
 .typeTag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: var(--radius-imprint);
+  background: var(--item-unit-accent, var(--color-accent));
+  color: var(--item-unit-on-accent, var(--color-on-accent));
   font-size: var(--font-size-xs);
-  font-weight: 600;
-  color: var(--item-unit-accent, var(--color-text-muted));
-  text-transform: uppercase;
+  font-weight: 700;
   letter-spacing: 0.05em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
 }
 
 .creator {
@@ -94,6 +160,8 @@
 
 /* ── Remind Button ── */
 
+/* The bell and the ticket link share one outlined control boundary, so each reads as the
+   card's single interactive edge; a set reminder fills with the accent tint. */
 .remindButton {
   flex-shrink: 0;
   display: flex;
@@ -101,16 +169,17 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
-  background: none;
+  background: var(--color-surface);
   color: var(--color-text-muted);
   cursor: pointer;
-  transition: color 0.15s, background 0.15s;
+  transition: color 0.15s, background 0.15s, border-color 0.15s;
 }
 
 .remindButton:hover {
   color: var(--color-accent);
+  border-color: var(--color-accent);
 }
 
 .remindButton:disabled {
@@ -121,6 +190,7 @@
 .reminded {
   color: var(--color-accent);
   background: var(--color-accent-bg);
+  border-color: var(--color-accent);
 }
 
 /* ── External Action Link (Bandsintown shows) ── */
@@ -132,8 +202,9 @@
   gap: var(--space-2xs);
   min-height: 36px;
   padding: var(--space-xs) var(--space-sm);
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-sm);
+  background: var(--color-surface);
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   text-decoration: none;

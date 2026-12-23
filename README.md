@@ -205,7 +205,7 @@ To populate the database with demo creators, content, users, and subscription pl
 bun run --filter @snc/api seed:demo
 ```
 
-This creates five demo users — `admin@snc.demo` (admin), `maya@snc.demo` (admin and stakeholder), `jordan@snc.demo` and `sam@snc.demo` (stakeholders), and `pat@snc.demo` (a registered user with no platform role) — all with the password `password123`, plus sample creators, content, subscription plans, services, bookings, emissions and notifications. It is useful for seeing the full app working. Skip this if you prefer to start with an empty database and seed manually (see [Seeding Data](#seeding-data) below).
+This creates five demo users — `admin@snc.demo` (admin), `maya@snc.demo` (admin and stakeholder), `jordan@snc.demo` and `sam@snc.demo` (stakeholders), and `pat@snc.demo` (a registered user with no platform role) — all with the password `password123`, plus sample creators, content, subscription plans, services, bookings, emissions and notifications. It also seeds three public calendar events dated 5, 12 and 21 days ahead of the run (refreshed on every re-run), so the landing page's "Coming Up" section has content. It is useful for seeing the full app working. Skip this if you prefer to start with an empty database and seed manually (see [Seeding Data](#seeding-data) below).
 
 To verify that the required demo admin roles and creator profiles are present without re-seeding or generating media:
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 
 import { makeMockCreatorListItem } from "../../../helpers/creator-fixtures.js";
 import { createRouterMock } from "../../../helpers/router-mock.js";
@@ -75,9 +75,28 @@ describe("FeaturedCreators", () => {
     ]);
   });
 
-  it("shows empty message when creators array is empty", () => {
-    render(<FeaturedCreators creators={[]} />);
+  it("marks the container with its creator count for the grid's single-creator cap", () => {
+    const creators = [
+      makeMockCreatorListItem({ id: "u1", displayName: "Alice", contentCount: 1 }),
+      makeMockCreatorListItem({ id: "u2", displayName: "Bob", contentCount: 2 }),
+      makeMockCreatorListItem({ id: "u3", displayName: "Carol", contentCount: 3 }),
+    ];
 
-    expect(screen.getByText(/No creators listed yet/)).toBeInTheDocument();
+    const { rerender } = render(<FeaturedCreators creators={creators} />);
+
+    const region = screen.getByRole("region", { name: "Creators" });
+    expect(region).toHaveAttribute("data-count", "3");
+    expect(within(region).getAllByRole("heading", { level: 3 })).toHaveLength(3);
+
+    rerender(<FeaturedCreators creators={[creators[2]!]} />);
+    expect(screen.getByRole("region", { name: "Creators" })).toHaveAttribute("data-count", "1");
+  });
+
+  it("renders nothing when no creator is listed", () => {
+    // A landing section with nothing to show is omitted, not left as an empty box.
+    const { container } = render(<FeaturedCreators creators={[]} />);
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("heading", { name: "Creators" })).toBeNull();
   });
 });

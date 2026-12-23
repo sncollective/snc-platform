@@ -28,7 +28,7 @@ function makeMockUpcomingEvent(overrides?: Partial<UpcomingEvent>): UpcomingEven
 // ── Tests ──
 
 describe("ComingUp", () => {
-  it("renders event cards when events provided", () => {
+  it("renders one card per event inside the list that carries the count", () => {
     const events = [
       makeMockUpcomingEvent({ id: "ev-1", title: "First Event" }),
       makeMockUpcomingEvent({ id: "ev-2", title: "Second Event" }),
@@ -36,13 +36,26 @@ describe("ComingUp", () => {
 
     render(<ComingUp events={events} />);
 
-    expect(screen.getByText("First Event")).toBeInTheDocument();
-    expect(screen.getByText("Second Event")).toBeInTheDocument();
+    const cards = screen.getAllByRole("article");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveTextContent("First Event");
+    expect(cards[1]).toHaveTextContent("Second Event");
+    // Both cards sit in the one list that carries the count.
+    expect(cards[0]?.parentElement).toBe(cards[1]?.parentElement);
+    expect(cards[0]?.parentElement).toHaveAttribute("data-count", "2");
   });
 
-  it("shows empty state when events array is empty", () => {
-    render(<ComingUp events={[]} />);
+  it("counts a single event as one, so the grid keeps it in a lone column", () => {
+    render(<ComingUp events={[makeMockUpcomingEvent()]} />);
 
-    expect(screen.getByText(/No upcoming events/)).toBeInTheDocument();
+    expect(screen.getByRole("article").parentElement).toHaveAttribute("data-count", "1");
+  });
+
+  it("renders nothing when no event is scheduled", () => {
+    // A landing section with nothing to show is omitted, not left as an empty box.
+    const { container } = render(<ComingUp events={[]} />);
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("heading", { name: "Coming Up" })).toBeNull();
   });
 });

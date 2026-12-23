@@ -1,37 +1,24 @@
 /* ── Event List ── */
 
+/*
+ * One column on phones and for a single event. From tablet up the cards pair in two equal
+ * columns so each row ends flush with the section edge; the list carries its event count so
+ * an odd count from three up ends in a spotlight instead of an orphan half-row: the soonest
+ * event (the API orders them earliest first) spans both columns and the rest pair beneath it.
+ */
 .eventList {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-md);
 }
 
-/* ── Compact Empty Band ── */
+@media (min-width: 768px) {
+  .eventList:not([data-count="1"]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 
-.compactSection {
-  padding: var(--space-lg) var(--space-md);
-  max-width: var(--content-max-width);
-  margin: 0 auto;
-}
-
-.emptyBand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-sm);
-  padding: var(--space-md) var(--space-lg);
-  background: var(--color-bg-elevated);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  color: var(--color-text-muted);
-  font-family: var(--font-body);
-  font-size: var(--font-size-sm);
-}
-
-.emptyIcon {
-  flex-shrink: 0;
-  color: var(--color-accent);
-}
-
-.emptyText {
-  margin: 0;
+  .eventList[data-count="3"] > :first-child,
+  .eventList[data-count="5"] > :first-child {
+    grid-column: 1 / -1;
+  }
 }

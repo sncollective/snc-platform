@@ -1,8 +1,10 @@
 /* ── Channel Strip (horizontal scroll) ── */
 
 /*
- * Phones keep the scroll-snap strip. From tablet up the cards share the row in equal columns
+ * Phones keep the scroll-snap strip. From 640px the cards share the row in equal columns
  * (the channels there are few), instead of two small cards left-hugging a third of the width.
+ * The strip carries its channel count: a lone channel is capped so it does not stretch
+ * across the whole page.
  */
 .channelStrip {
   display: flex;
@@ -14,12 +16,16 @@
   padding-bottom: var(--space-sm);
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .channelStrip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
     overflow: visible;
     padding-bottom: 0;
+  }
+
+  .channelStrip[data-count="1"] {
+    grid-template-columns: minmax(0, 560px);
   }
 }
 

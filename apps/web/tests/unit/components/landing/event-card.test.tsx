@@ -42,6 +42,36 @@ describe("EventCard", () => {
     expect(screen.getByRole("article")).toHaveAttribute("data-item-voice", "tv");
   });
 
+  it("lays its children out in the order the phone grid places them: date badge, details, then the action", () => {
+    // On a phone the card is a two-column grid: the badge spans both rows in column one, the
+    // details take row one of column two and the action row two. That placement is by order of
+    // the children, so the JSX order is part of the layout contract.
+    const { rerender } = render(<EventCard event={makeMockUpcomingEvent()} reminded={false} />);
+
+    const [badge, details, action, ...rest] = Array.from(screen.getByRole("article").children);
+    expect(rest).toHaveLength(0);
+    expect(badge).toHaveTextContent("JUN15");
+    expect(details).toHaveTextContent("Test Show");
+    expect(action).toBe(screen.getByRole("button", { name: /remind me about/i }));
+
+    // A ticketed Bandsintown show puts its ticket link in the same slot.
+    rerender(
+      <EventCard
+        event={makeMockUpcomingEvent({
+          source: "bandsintown",
+          localDatetime: "2096-08-15T22:00:00",
+          ticketUrl: "https://tickets.example/1",
+        })}
+        reminded={false}
+      />,
+    );
+    const children = Array.from(screen.getByRole("article").children);
+    expect(children).toHaveLength(3);
+    expect(children[2]).toBe(
+      screen.getByRole("link", { name: "Tickets for Test Show (opens in new tab)" }),
+    );
+  });
+
   it("links the location to an encoded map search that opens in a new tab", () => {
     const location = "The Whiskey, 123 Main St & 5th Ave";
     render(<EventCard event={makeMockUpcomingEvent({ location })} reminded={false} />);

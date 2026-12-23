@@ -1,5 +1,4 @@
 import type React from "react";
-import { Radio } from "lucide-react";
 import type { ChannelListResponse } from "@snc/shared";
 
 import { ChannelCard } from "./channel-card.js";
@@ -12,25 +11,20 @@ export interface WhatsOnProps {
   readonly channels: ChannelListResponse;
 }
 
-/** Render the "What's On" channel strip on the landing page. */
-export function WhatsOn({ channels }: WhatsOnProps): React.ReactElement {
-  if (channels.channels.length === 0) {
-    return (
-      <section className={sectionStyles.section}>
-        <h2 className={sectionStyles.heading}>What's On</h2>
-        <div className={sectionStyles.empty}>
-          <Radio size={32} aria-hidden="true" />
-          <p>Nothing playing right now — check back soon!</p>
-        </div>
-      </section>
-    );
-  }
+/**
+ * Render the "What's On" channel strip on the landing page, or nothing when no channel
+ * exists: a landing section with nothing to show is omitted rather than left as an empty
+ * box. The /live route keeps its own empty state.
+ */
+export function WhatsOn({ channels }: WhatsOnProps): React.ReactElement | null {
+  if (channels.channels.length === 0) return null;
 
   return (
     <section className={sectionStyles.section}>
       <h2 className={sectionStyles.heading}>What's On</h2>
       <div
         className={styles.channelStrip}
+        data-count={channels.channels.length}
         role="region"
         aria-label="Streaming channels"
         tabIndex={0}

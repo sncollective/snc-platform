@@ -1,5 +1,4 @@
 import type React from "react";
-import { Users } from "lucide-react";
 import type { CreatorListResponse } from "@snc/shared";
 
 import { CreatorCard } from "../creator/creator-card.js";
@@ -22,33 +21,34 @@ export function sortCreatorsByPublishedWork<
   return [...creators].sort((left, right) => right.contentCount - left.contentCount);
 }
 
-/** Render the featured creators section on the landing page. */
+/**
+ * Render the featured creators section on the landing page, or nothing when no creator is
+ * listed yet: a landing section with nothing to show is omitted rather than left as an
+ * empty box. The /creators route keeps its own empty state. The container carries its count
+ * so the grid can cap a lone card.
+ */
 export function FeaturedCreators({
   creators,
-}: FeaturedCreatorsProps): React.ReactElement {
+}: FeaturedCreatorsProps): React.ReactElement | null {
+  if (creators.length === 0) return null;
+
   const ordered = sortCreatorsByPublishedWork(creators);
   return (
     <section className={sectionStyles.section}>
       <h2 className={sectionStyles.heading}>Creators</h2>
-      {creators.length === 0 ? (
-        <div className={sectionStyles.empty}>
-          <Users size={32} aria-hidden="true" />
-          <p>No creators listed yet.</p>
-        </div>
-      ) : (
-        <div
-          className={styles.scrollContainer}
-          role="region"
-          aria-label="Creators"
-          tabIndex={0}
-        >
-          {ordered.map((creator) => (
-            <div key={creator.id} className={styles.scrollItem}>
-              <CreatorCard creator={creator} />
-            </div>
-          ))}
-        </div>
-      )}
+      <div
+        className={styles.scrollContainer}
+        data-count={ordered.length}
+        role="region"
+        aria-label="Creators"
+        tabIndex={0}
+      >
+        {ordered.map((creator) => (
+          <div key={creator.id} className={styles.scrollItem}>
+            <CreatorCard creator={creator} />
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

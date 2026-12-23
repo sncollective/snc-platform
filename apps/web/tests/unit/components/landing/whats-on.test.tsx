@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import type { Channel, ChannelListResponse } from "@snc/shared";
 
 import { createRouterMock } from "../../../helpers/router-mock.js";
@@ -58,9 +58,34 @@ describe("WhatsOn", () => {
     ).toBeNull();
   });
 
-  it("shows empty state for empty channels array", () => {
-    render(<WhatsOn channels={{ channels: [], defaultChannelId: null }} />);
+  it("marks the strip with its channel count for the grid's single-channel cap", () => {
+    const lone = makeMockChannelList([makeMockChannel({ id: "ch-1", name: "Channel One" })]);
+    const { rerender } = render(<WhatsOn channels={lone} />);
 
-    expect(screen.getByText(/Nothing playing right now/)).toBeInTheDocument();
+    const strip = screen.getByRole("region", { name: "Streaming channels" });
+    expect(strip).toHaveAttribute("data-count", "1");
+    expect(within(strip).getAllByRole("link")).toHaveLength(1);
+
+    rerender(
+      <WhatsOn
+        channels={makeMockChannelList([
+          makeMockChannel({ id: "ch-1", name: "Channel One" }),
+          makeMockChannel({ id: "ch-2", name: "Channel Two" }),
+          makeMockChannel({ id: "ch-3", name: "Channel Three" }),
+        ])}
+      />,
+    );
+    expect(screen.getByRole("region", { name: "Streaming channels" })).toHaveAttribute(
+      "data-count",
+      "3",
+    );
+  });
+
+  it("renders nothing when no channel exists", () => {
+    // A landing section with nothing to show is omitted, not left as an empty box.
+    const { container } = render(<WhatsOn channels={{ channels: [], defaultChannelId: null }} />);
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole("heading", { name: "What's On" })).toBeNull();
   });
 });

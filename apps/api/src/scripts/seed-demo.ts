@@ -28,6 +28,7 @@ import type { BookingStatus, ContentType, SocialLink, Visibility } from "@snc/sh
 import { users, accounts, userRoles } from "../db/schema/user.schema.js";
 import { creatorProfiles, creatorMembers } from "../db/schema/creator.schema.js";
 import { content } from "../db/schema/content.schema.js";
+import { calendarEvents } from "../db/schema/calendar.schema.js";
 import { channels } from "../db/schema/streaming.schema.js";
 import { subscriptionPlans } from "../db/schema/subscription.schema.js";
 import { services, bookingRequests } from "../db/schema/booking.schema.js";
@@ -257,6 +258,12 @@ const BOOKING_IDS = {
   b02: "00000000-0000-4000-a000-000000000402",
   b03: "00000000-0000-4000-a000-000000000403",
   b04: "00000000-0000-4000-a000-000000000404",
+} as const;
+
+const EVENT_IDS = {
+  spokenWordNight: "00000000-0000-4000-a000-000000000601",
+  modularSet: "00000000-0000-4000-a000-000000000602",
+  listeningParty: "00000000-0000-4000-a000-000000000603",
 } as const;
 
 try {
@@ -828,6 +835,84 @@ try {
   }
 
   console.log(`  Booking requests: ${bookingRows.length} seeded`);
+
+  // ── Upcoming Events ──
+  // Public events dated relative to this run, so the landing page's "Coming Up" is never
+  // empty on dev or Demo and a re-run never leaves them in the past. The times are UTC
+  // instants that fall in the Mountain evening or afternoon.
+
+  /** A future instant `days` days from the seed run, at `hourUtc`:00 UTC. */
+  const daysFromNow = (days: number, hourUtc: number): Date => {
+    const date = new Date(now);
+    date.setUTCDate(date.getUTCDate() + days);
+    date.setUTCHours(hourUtc, 0, 0, 0);
+    return date;
+  };
+
+  const eventRows = [
+    {
+      id: EVENT_IDS.spokenWordNight,
+      title: "Spoken Word & Beats Night",
+      description: "Live hip-hop and spoken word showcase featuring Sam Okafor and guests.",
+      eventType: "show",
+      location: "The Coast, Fort Collins, CO",
+      creatorId: USER_IDS.sam,
+      // 02:00 UTC is a 7 PM Mountain standard time start (the prior calendar day in UTC).
+      startAt: daysFromNow(5, 2),
+      endAt: daysFromNow(5, 4),
+    },
+    {
+      id: EVENT_IDS.modularSet,
+      title: "Live Modular Set & Q&A in Room A",
+      description: "Open studio recording session and sound design Q&A with Maya Chen.",
+      eventType: "recording-session",
+      location: "S/NC Studio, Fort Collins, CO",
+      creatorId: USER_IDS.maya,
+      startAt: daysFromNow(12, 1),
+      endAt: daysFromNow(12, 3),
+    },
+    {
+      id: EVENT_IDS.listeningParty,
+      title: "Co-op Listening Party & Open House",
+      description: "Community listening night previewing new S/NC releases and studio projects.",
+      eventType: "other",
+      location: "S/NC Studio, Fort Collins, CO",
+      creatorId: null,
+      startAt: daysFromNow(21, 20),
+      endAt: daysFromNow(21, 22),
+    },
+  ];
+
+  for (const event of eventRows) {
+    await db
+      .insert(calendarEvents)
+      .values({
+        ...event,
+        allDay: false,
+        visibility: "public",
+        createdBy: USER_IDS.alex,
+        deletedAt: null,
+      })
+      // Refresh the dates and public copy on every run, and restore a row an earlier run or a
+      // demo session may have soft-deleted, so the events are always upcoming.
+      .onConflictDoUpdate({
+        target: calendarEvents.id,
+        set: {
+          title: event.title,
+          description: event.description,
+          eventType: event.eventType,
+          location: event.location,
+          creatorId: event.creatorId,
+          startAt: event.startAt,
+          endAt: event.endAt,
+          visibility: "public",
+          deletedAt: null,
+          updatedAt: now,
+        },
+      });
+  }
+
+  console.log(`  Upcoming events: ${eventRows.length} public events seeded`);
 
   // ── Download images from picsum.photos ──
   // Uses deterministic image IDs so every seed run gets the same photos.

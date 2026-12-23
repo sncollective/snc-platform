@@ -64,6 +64,10 @@
   }
 }
 
+/*
+ * Stacked full-width calls on phones; side by side from 640px, so a large phone or small
+ * tablet does not hold two short buttons in a column with dead space beside them.
+ */
 .actions {
   display: flex;
   flex-direction: column;
@@ -73,7 +77,7 @@
   flex-wrap: wrap;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .actions {
     flex-direction: row;
   }
@@ -91,7 +95,7 @@
   transition: background 0.15s, border-color 0.15s;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .primaryCta {
     width: auto;
     max-width: none;
@@ -119,7 +123,7 @@
   transition: background 0.15s, color 0.15s;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 640px) {
   .secondaryCta {
     width: auto;
     max-width: none;
