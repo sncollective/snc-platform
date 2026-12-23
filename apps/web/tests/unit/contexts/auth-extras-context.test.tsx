@@ -168,6 +168,85 @@ describe("AuthExtrasProvider", () => {
     expect(result.current).toEqual(NO_EXTRAS);
   });
 
+  it("keeps matching seeded extras stable without an extra render or session-settling refetch", async () => {
+    mockUseSession.mockReturnValue(pending);
+    const me = deferredMe();
+    getMockFetch().mockReturnValue(me.promise);
+    let renderCount = 0;
+
+    const { result, rerender } = renderHook(() => {
+      renderCount += 1;
+      return useAuthExtras();
+    }, { wrapper: wrapper(SERVER_FOUNDER) });
+    const initialExtras = result.current;
+    expect(renderCount).toBe(1);
+
+    await act(async () => {
+      me.resolve(meResponse({ user: SERVER_FOUNDER.user, ...FOUNDER_EXTRAS }));
+    });
+
+    expect(result.current).toBe(initialExtras);
+    expect(renderCount).toBe(1);
+
+    mockUseSession.mockReturnValue(signedIn(SERVER_FOUNDER.user));
+    rerender();
+
+    expect(result.current).toBe(initialExtras);
+    expect(renderCount).toBe(2);
+    expect(getMockFetch()).toHaveBeenCalledTimes(1);
+  });
+
+  it("refetches and settles if the seed is removed after a seed-matched verification", async () => {
+    mockUseSession.mockReturnValue(pending);
+    const firstMe = deferredMe();
+    getMockFetch()
+      .mockReturnValueOnce(firstMe.promise)
+      .mockImplementation(async () => meResponse({ user: SERVER_FOUNDER.user, ...FOUNDER_EXTRAS }));
+    let serverAuth: AuthState | undefined = SERVER_FOUNDER;
+    const seedWrapper = ({ children }: { readonly children: ReactNode }) => (
+      <AuthExtrasProvider {...(serverAuth !== undefined && { serverAuth })}>{children}</AuthExtrasProvider>
+    );
+
+    const { result, rerender } = renderHook(() => useAuthExtras(), { wrapper: seedWrapper });
+    await act(async () => {
+      firstMe.resolve(meResponse({ user: SERVER_FOUNDER.user, ...FOUNDER_EXTRAS }));
+    });
+
+    mockUseSession.mockReturnValue(signedIn(SERVER_FOUNDER.user));
+    rerender();
+    expect(getMockFetch()).toHaveBeenCalledTimes(1);
+
+    serverAuth = undefined;
+    rerender();
+
+    await waitFor(() => expect(getMockFetch()).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current).toEqual(FOUNDER_EXTRAS));
+  });
+
+  it("fetches again when the same user signs out and back in after a seed-matched verification", async () => {
+    mockUseSession.mockReturnValue(signedIn(SERVER_FOUNDER.user));
+    const firstMe = deferredMe();
+    getMockFetch()
+      .mockReturnValueOnce(firstMe.promise)
+      .mockImplementation(async () => meResponse({ user: SERVER_FOUNDER.user, ...FOUNDER_EXTRAS }));
+
+    const { result, rerender } = renderHook(() => useAuthExtras(), { wrapper: wrapper(SERVER_FOUNDER) });
+    await act(async () => {
+      firstMe.resolve(meResponse({ user: SERVER_FOUNDER.user, ...FOUNDER_EXTRAS }));
+    });
+    expect(getMockFetch()).toHaveBeenCalledTimes(1);
+
+    mockUseSession.mockReturnValue(signedOut);
+    rerender();
+    expect(result.current).toBe(NO_EXTRAS);
+
+    mockUseSession.mockReturnValue(signedIn(SERVER_FOUNDER.user));
+    rerender();
+
+    await waitFor(() => expect(getMockFetch()).toHaveBeenCalledTimes(2));
+    expect(result.current).toEqual(FOUNDER_EXTRAS);
+  });
+
   it("fetches /api/me once however many components read the extras", async () => {
     mockUseSession.mockReturnValue(signedIn());
 

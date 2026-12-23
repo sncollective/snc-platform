@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 
 import type { Role } from "@snc/shared";
@@ -43,6 +43,13 @@ const extrasOf = (state: AuthState): AuthExtras => ({
   founderSince: state.founderSince,
 });
 
+const extrasEqual = (a: AuthExtras, b: AuthExtras): boolean =>
+  a.isPatron === b.isPatron &&
+  a.isFounder === b.isFounder &&
+  a.founderSince === b.founderSince &&
+  a.roles.length === b.roles.length &&
+  a.roles.every((role, index) => role === b.roles[index]);
+
 interface SessionShape {
   readonly data: { readonly user: { readonly id: string } } | null;
   readonly isPending: boolean;
@@ -56,27 +63,44 @@ interface SessionShape {
  * user is resolved for, so the first client `/api/me` starts alongside the session request rather
  * than after it. The seed stays on screen until the fetch for the *current* user settles; a
  * response for a user who has since been replaced or signed out is dropped rather than shown.
- * A confirmed guest clears the settled result, so the next sign-in fetches again.
+ * A confirmed guest clears the settled result, so the next sign-in fetches again. When the
+ * response matches this user's current seed, verification is tracked in a ref and the seed remains
+ * the settled value, avoiding a state update while the shell's children are hydrating.
  */
 function useResolvedAuthExtras(
   session: SessionShape,
   seed: AuthState | undefined,
   enabled: boolean,
 ): AuthExtras {
-  const seedExtras = seed === undefined ? null : extrasOf(seed);
-  const userId = session.data?.user.id ?? (session.isPending ? seed?.user?.id ?? null : null);
+  const seedExtras = useMemo(() => (seed === undefined ? null : extrasOf(seed)), [seed]);
+  const seedUserId = seed?.user?.id;
+  const userId = session.data?.user.id ?? (session.isPending ? seedUserId ?? null : null);
   const [settled, setSettled] = useState<{ readonly userId: string; readonly extras: AuthExtras } | null>(null);
   const inFlightRef = useRef<Set<string>>(new Set());
   const activeUserRef = useRef<string | null>(null);
+  const verifiedRef = useRef<{ readonly userId: string; readonly viaSeed: boolean } | null>(null);
+  const latestSeedRef = useRef<{ readonly seed: AuthState | undefined; readonly extras: AuthExtras | null }>({
+    seed,
+    extras: seedExtras,
+  });
+  latestSeedRef.current = { seed, extras: seedExtras };
 
   useEffect(() => {
     activeUserRef.current = userId;
     if (!enabled || userId === null) {
       inFlightRef.current.clear();
-      setSettled(null);
+      verifiedRef.current = null;
+      setSettled((previous) => (previous === null ? previous : null));
       return;
     }
-    if (settled?.userId === userId || inFlightRef.current.has(userId)) return;
+    const verified = verifiedRef.current;
+    if (
+      inFlightRef.current.has(userId) ||
+      settled?.userId === userId ||
+      (verified !== null && verified.userId === userId && (!verified.viaSeed || seedUserId === userId))
+    ) {
+      return;
+    }
 
     inFlightRef.current.add(userId);
     void (async () => {
@@ -84,9 +108,16 @@ function useResolvedAuthExtras(
       inFlightRef.current.delete(userId);
       // A response for someone who is no longer the signed-in user must not surface.
       if (activeUserRef.current !== userId) return;
-      setSettled({ userId, extras: extrasOf(state) });
+      const nextExtras = extrasOf(state);
+      const { seed: currentSeed, extras: currentSeedExtras } = latestSeedRef.current;
+      if (currentSeed?.user?.id === userId && currentSeedExtras !== null && extrasEqual(nextExtras, currentSeedExtras)) {
+        verifiedRef.current = { userId, viaSeed: true };
+        return;
+      }
+      verifiedRef.current = { userId, viaSeed: false };
+      setSettled({ userId, extras: nextExtras });
     })();
-  }, [enabled, userId, settled]);
+  }, [enabled, userId, settled, seedUserId]);
 
   if (settled !== null && settled.userId === userId) return settled.extras;
   // Only the seed for this user is worth holding: the live session may already name someone else.
