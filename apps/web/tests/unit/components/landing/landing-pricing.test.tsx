@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -75,6 +75,7 @@ vi.mock("../../../../src/components/subscription/plan-card.js", async () => {
 // ── Import component under test (after mocks) ──
 
 import { LandingPricing } from "../../../../src/components/landing/landing-pricing.js";
+import { FOUNDER_HIGHLIGHTS } from "../../../../src/components/subscription/founder-copy.js";
 
 // ── Shared fixtures ──
 
@@ -252,7 +253,27 @@ describe("LandingPricing", () => {
       expect(mockCreateCheckout).not.toHaveBeenCalled();
     });
 
-    it("keeps the subscribed banner for a subscriber even in Founder mode", async () => {
+    it("lists the offer's three facts in an accessible list beside the call to action", () => {
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_ON} />);
+
+      expect(screen.getByRole("link", { name: "Become a Founder Supporter" })).toBeInTheDocument();
+
+      const highlights = screen.getByRole("list", { name: "Founder Supporter highlights" });
+      expect(
+        within(highlights).getAllByRole("listitem").map((item) => item.textContent),
+      ).toEqual(["Pay what you want", "Monthly or one-time", "Founder badge"]);
+    });
+
+    it("leaves the fixed-plans section without the highlights while Founder mode is off", () => {
+      render(<LandingPricing plans={DEFAULT_PLANS} founderConfig={FOUNDER_OFF} />);
+
+      expect(screen.queryByRole("list", { name: "Founder Supporter highlights" })).toBeNull();
+      for (const highlight of FOUNDER_HIGHLIGHTS) {
+        expect(screen.queryByText(highlight)).toBeNull();
+      }
+    });
+
+    it("keeps the subscribed banner for a subscriber even in Founder mode, without the call to action or highlights", async () => {
       mockUseSession.mockReturnValue(makeLoggedInSessionResult());
       mockFetchMySubscriptions.mockResolvedValue([
         makeMockUserSubscription({ status: "active" }),
@@ -264,6 +285,7 @@ describe("LandingPricing", () => {
         expect(screen.getByText("You're subscribed!")).toBeInTheDocument();
       });
       expect(screen.queryByRole("link", { name: "Become a Founder Supporter" })).toBeNull();
+      expect(screen.queryByRole("list", { name: "Founder Supporter highlights" })).toBeNull();
     });
   });
 });

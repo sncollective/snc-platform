@@ -16,3 +16,10 @@ export const FIXED_PLAN_SUBHEADING =
 
 /** Home: the Founder offer's call to action, straight to `/pricing`. Named for what it starts (a Founder Supporter), not the section heading above it. */
 export const FOUNDER_CTA_LABEL = "Become a Founder Supporter";
+
+/**
+ * Home: the three facts of the Founder offer listed under its call to action. Each states how the offer
+ * works today (the pay-what-you-want amount, its Monthly or One-time cadence, the Founder badge) and
+ * never a benefit still to be decided, which the startup copy above already says is unknown.
+ */
+export const FOUNDER_HIGHLIGHTS = ["Pay what you want", "Monthly or one-time", "Founder badge"] as const;

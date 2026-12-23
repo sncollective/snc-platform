@@ -77,9 +77,10 @@
 
 /*
  * While Founder mode is on the panel is a two-column strip rather than a centered box: the heading
- * and the operator's copy hug the spine on the left at a readable measure, and the single call to
- * action anchors the right edge, so no hollow flank opens up on either side. Phones stack the two
- * columns and let the call to action run the full width.
+ * and the operator's copy hug the spine on the left at a readable measure, and a framed action well
+ * on the right holds the single call to action, so no hollow flank opens up on either side. The copy
+ * column takes the larger share and the well a floor that keeps the call to action legible, so a
+ * tablet narrows the copy before it squeezes the well. Phones stack the two columns.
  */
 .split {
   display: grid;
@@ -91,7 +92,7 @@
 
 @media (min-width: 768px) {
   .split {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
     gap: var(--space-xl);
     padding: var(--space-xl) var(--space-xl) var(--space-xl) var(--space-2xl);
   }
@@ -101,9 +102,19 @@
   min-width: 0;
 }
 
+/* The rule below owns the spacing after the heading, so the heading brings none of its own. */
 .splitHeading {
-  margin: 0 0 var(--space-sm) 0;
+  margin: 0;
   text-align: left;
+}
+
+/* A short accent rule between the heading and the copy: the identity cue in the brand accent, with no text of its own. */
+.splitRule {
+  width: 2.75rem;
+  height: 3px;
+  border-radius: var(--radius-imprint);
+  background: var(--color-accent);
+  margin: var(--space-sm) 0 var(--space-md);
 }
 
 .splitText {
@@ -111,32 +122,70 @@
   font-size: var(--font-size-base);
   line-height: var(--line-height-relaxed);
   text-align: left;
-  max-width: 60ch;
+  max-width: 58ch;
   margin: 0;
 }
 
+/*
+ * The action well is a recessed step inside the elevated panel: it drops back to the page canvas
+ * (--color-bg) behind a hairline border, one full level below --color-bg-elevated in both modes, so
+ * the call to action reads as framed rather than floating on the panel. The panel's own fill would
+ * leave no visible frame, and --color-surface sits too close to the panel to read as a step.
+ */
 .splitAction {
   display: flex;
   flex-direction: column;
-  align-items: stretch;
+  gap: var(--space-md);
+  min-width: 0;
+  padding: var(--space-md);
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
 }
 
 @media (min-width: 768px) {
   .splitAction {
-    justify-self: end;
-    align-items: flex-end;
+    padding: var(--space-lg);
   }
 }
 
-/* The link runs the full column on phones, so its label sits centered like the hero's CTAs. */
+/* The link fills the well, so its label sits centered like the hero's CTAs. */
 .splitCta {
+  width: 100%;
   text-align: center;
 }
 
-/* The banner keeps its own stack; the column already centers it, so it brings no extra box. */
+/* The banner keeps its own stack; the well already frames and centers it, so it brings no extra box. */
 .splitAction .subscribedBanner {
   padding: 0;
   margin-bottom: 0;
+}
+
+.highlights {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.highlights li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+/* Each fact is marked by an accent dot rather than a bullet glyph, so the marker carries no font metrics. */
+.highlights li::before {
+  content: "";
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-circle);
+  background: var(--color-accent);
 }
 
 /* ── Subscribed Banner ── */

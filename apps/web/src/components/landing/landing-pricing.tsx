@@ -10,6 +10,7 @@ import sectionStyles from "../../styles/landing-section.module.css";
 import {
   FIXED_PLAN_SUBHEADING,
   FOUNDER_CTA_LABEL,
+  FOUNDER_HIGHLIGHTS,
   FOUNDER_STARTUP_COPY,
 } from "../subscription/founder-copy.js";
 import { PlanCard } from "../subscription/plan-card.js";
@@ -25,9 +26,10 @@ interface LandingPricingProps {
 
 /**
  * Landing pricing section. While Founder mode is on it shows the startup-phase Founder copy
- * with one call to action to `/pricing`, laid out as a horizontal strip (copy on the left, the
- * call to action on the right) that stacks on phones; otherwise the fixed plans with a checkout
- * CTA or the subscribed state. Expects to sit under the page's `h1`; its own heading is an `h2`.
+ * with one call to action to `/pricing`, laid out as a horizontal strip (copy on the left; a framed
+ * action well holding the call to action and the offer's three highlights on the right) that stacks
+ * on phones; otherwise the fixed plans with a checkout CTA or the subscribed state. Expects to sit
+ * under the page's `h1`; its own heading is an `h2`.
  */
 export function LandingPricing({ plans, founderConfig }: LandingPricingProps): React.ReactElement {
   const navigate = useNavigate();
@@ -63,19 +65,29 @@ export function LandingPricing({ plans, founderConfig }: LandingPricingProps): R
     >
       {founderConfig.enabled ? (
         // Founder startup mode: a horizontal strip. The heading and copy hug the spine on the left
-        // at a readable measure, and the single call to action anchors the right edge.
+        // at a readable measure under a short accent rule, and a framed action well on the right holds
+        // the single call to action over the offer's three factual highlights. A subscriber sees the
+        // banner in the well instead: the call to action and highlights would both be redundant.
         <>
           <div className={styles.splitCopy}>
             <h2 className={clsx(sectionStyles.heading, styles.splitHeading)}>Support the Collective</h2>
+            <div className={styles.splitRule} aria-hidden="true" />
             <p className={styles.splitText}>{FOUNDER_STARTUP_COPY}</p>
           </div>
           <div className={styles.splitAction}>
             {isSubscribedToPlatform ? (
               subscribedBanner
             ) : (
-              <Link to="/pricing" className={clsx(buttonStyles.primaryButtonLink, styles.splitCta)}>
-                {FOUNDER_CTA_LABEL}
-              </Link>
+              <>
+                <Link to="/pricing" className={clsx(buttonStyles.primaryButtonLink, styles.splitCta)}>
+                  {FOUNDER_CTA_LABEL}
+                </Link>
+                <ul className={styles.highlights} aria-label="Founder Supporter highlights">
+                  {FOUNDER_HIGHLIGHTS.map((highlight) => (
+                    <li key={highlight}>{highlight}</li>
+                  ))}
+                </ul>
+              </>
             )}
           </div>
         </>
