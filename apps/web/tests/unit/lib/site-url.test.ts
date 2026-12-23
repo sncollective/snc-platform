@@ -24,6 +24,12 @@ describe("siteUrl", () => {
     expect(siteUrl()).toBe("https://s-nc.org");
   });
 
+  it("falls back to the production domain when VITE_SITE_URL is blank, never emitting a relative origin", () => {
+    vi.stubEnv("VITE_SITE_URL", "");
+
+    expect(siteUrl()).toBe("https://s-nc.org");
+  });
+
   // Canonical and social-share URLs must follow the deployment, never a typed-in domain.
   it("is the only origin a route may give a canonical link", () => {
     const routesDir = resolve(import.meta.dirname, "../../../src/routes");

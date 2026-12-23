@@ -47,7 +47,10 @@ export function GlobalPlayerInner({
     : undefined;
 
   return (
+    // Keyed on the item: a channel switch re-mounts the player cleanly for the new source while the
+    // guard's lazy slot (and its resolved chunk) stays mounted, so the switch never re-suspends.
     <MediaPlayer
+      key={media.id}
       src={media.source as PlayerSrc}
       autoPlay={autoPlay || isLive}
       title={media.title}

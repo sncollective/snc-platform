@@ -10,13 +10,15 @@ import type {
   CreateSimulcastDestination,
   UpdateSimulcastDestination,
 } from "@snc/shared";
+// The platform registry comes from the zero-zod constants entry: `validateSearch` reads it in
+// this route's root-loaded segment, where the schema-bearing module would land in the root bundle.
 import {
   DESTINATION_NOT_CREATED_SEARCH_PARAM,
   MAX_CREATOR_SIMULCAST_DESTINATIONS,
   SIMULCAST_PLATFORMS,
   SIMULCAST_PLATFORM_KEYS,
-  creatorSrsStreamName,
-} from "@snc/shared";
+} from "@snc/shared/simulcast-constants";
+import { creatorSrsStreamName } from "@snc/shared";
 
 import { SimulcastDestinationManager } from "../../../../components/simulcast/simulcast-destination-manager.js";
 import { ConfirmDialog } from "../../../../components/ui/confirm-dialog.js";

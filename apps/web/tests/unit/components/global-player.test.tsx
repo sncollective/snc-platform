@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, fireEvent } from "@testing-library/react";
+// Referenced from the lazily invoked MediaPlayer mock factory below, so it runs after this import.
+import { useEffect as mockPlayerEffect } from "react";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
 
@@ -11,6 +13,8 @@ const mockApiGet = vi.hoisted(() => vi.fn());
 const mockNavigate = vi.hoisted(() => vi.fn());
 // When set, the mocked player throws while rendering, standing in for a failed chunk subtree.
 const mockPlayerThrows = vi.hoisted(() => ({ current: false }));
+// Mount / unmount counts of the mocked MediaPlayer: a re-keyed player unmounts and mounts again.
+const mockPlayerLifecycles = vi.hoisted(() => ({ mounts: 0, unmounts: 0 }));
 
 vi.mock("../../../src/contexts/global-player-context.js", () => ({
   useGlobalPlayer: mockUseGlobalPlayer,
@@ -26,17 +30,26 @@ vi.mock("../../../src/lib/fetch-utils.js", () => ({
 
 vi.mock("@vidstack/react", () => ({
   MediaPlayer: ({
+    src,
     children,
     onCanPlay,
     onError,
   }: {
+    src: unknown;
     children: React.ReactNode;
     onCanPlay?: () => void;
     onError?: () => void;
   }) => {
     if (mockPlayerThrows.current) throw new Error("chunk subtree failed");
+    // Counts real mounts, not renders, so a test can tell a re-keyed player from a re-render.
+    mockPlayerEffect(() => {
+      mockPlayerLifecycles.mounts += 1;
+      return () => {
+        mockPlayerLifecycles.unmounts += 1;
+      };
+    }, []);
     return (
-      <div data-testid="media-player">
+      <div data-testid="media-player" data-src={typeof src === "string" ? src : String((src as { src?: string } | null)?.src)}>
         <button data-testid="fire-can-play" onClick={() => onCanPlay?.()} />
         <button data-testid="fire-error" onClick={() => onError?.()} />
         {children}
@@ -65,6 +78,9 @@ import type {
   GlobalPlayerState,
   MediaMetadata,
 } from "../../../src/contexts/global-player-context.js";
+
+// The lazily imported chunk, by the specifier the guard uses, for tests that control its loading.
+const INNER_CHUNK = "../../../src/components/media/global-player-inner.js";
 
 // ── Fixtures ──
 
@@ -99,6 +115,15 @@ const LIVE_MEDIA: MediaMetadata = {
   source: { src: "https://example.com/live.m3u8", type: "application/x-mpegurl" },
   streamType: "live",
   contentUrl: "/live/live-channel-1",
+};
+
+/** A second channel: same shape, different item, so a switch exercises the item-keyed reset. */
+const SECOND_LIVE_MEDIA: MediaMetadata = {
+  ...LIVE_MEDIA,
+  id: "live-channel-2",
+  title: "Second Stream",
+  source: { src: "https://example.com/second.m3u8", type: "application/x-mpegurl" },
+  contentUrl: "/live/live-channel-2",
 };
 
 // ── Helpers ──
@@ -140,6 +165,8 @@ describe("GlobalPlayer", () => {
     mockNavigate.mockReset();
     mockClear.mockReset();
     mockPlayerThrows.current = false;
+    mockPlayerLifecycles.mounts = 0;
+    mockPlayerLifecycles.unmounts = 0;
     mockApiGet.mockReset().mockResolvedValue({
       channels: [{ id: LIVE_MEDIA.id, liveState: "live-creator" }],
       defaultChannelId: LIVE_MEDIA.id,
@@ -312,6 +339,60 @@ describe("GlobalPlayer", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  // ── Channel switch: no re-suspension, no one-frame collapse ──
+
+  it("switches to a second item with the loading frame set on the very first commit, keeping the resolved chunk mounted and re-keying only the player", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+    const { rerender, container } = render(<GlobalPlayer />);
+    await settlePlayerChunk();
+    fireEvent.click(screen.getByTestId("fire-can-play"));
+
+    // Ready: no skeleton, no pending frame, one player mounted for the first item.
+    // (CSS-module classes are hashed here, so the pending frame is read by class-name substring.)
+    const frame = () => container.querySelector("[data-presentation]")!;
+    const hasPendingFrame = () => /pendingFrame/.test(frame().className);
+    expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
+    expect(hasPendingFrame()).toBe(false);
+    expect(screen.getByTestId("media-player")).toHaveAttribute("data-src", "https://example.com/live.m3u8");
+    expect(mockPlayerLifecycles).toMatchObject({ mounts: 1, unmounts: 0 });
+
+    // Switch the channel. Everything below is asserted synchronously on that first commit.
+    mockUseGlobalPlayer.mockReturnValue(makeContext(SECOND_LIVE_MEDIA, "expanded").ctx);
+    rerender(<GlobalPlayer />);
+
+    // The new item reads as loading on its first frame: the 16:9 pending frame and the skeleton
+    // are already there, so the live layout's height never dips.
+    expect(screen.getByRole("status", { name: "Loading stream" })).toBeTruthy();
+    expect(hasPendingFrame()).toBe(true);
+    // The resolved chunk stayed mounted — a re-suspended lazy slot would render its null fallback
+    // here and the player would be gone until the import settled — while the player itself was
+    // re-keyed for the new source.
+    expect(screen.getByTestId("media-player")).toHaveAttribute("data-src", "https://example.com/second.m3u8");
+    expect(mockPlayerLifecycles).toMatchObject({ mounts: 2, unmounts: 1 });
+
+    // The new item's can-play clears the loading state again.
+    fireEvent.click(screen.getByTestId("fire-can-play"));
+    expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
+    expect(hasPendingFrame()).toBe(false);
+  });
+
+  it("reads as loading on the first commit when a ready player is cleared and another item replaces it", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded").ctx);
+    const { rerender } = render(<GlobalPlayer />);
+    await settlePlayerChunk();
+    fireEvent.click(screen.getByTestId("fire-can-play"));
+    expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
+
+    // Clear (nothing rendered), then play another item: the stale "ready" never carries over.
+    mockUseGlobalPlayer.mockReturnValue(makeContext(null, "hidden").ctx);
+    rerender(<GlobalPlayer />);
+    expect(screen.queryByTestId("media-player")).toBeNull();
+    mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+    rerender(<GlobalPlayer />);
+
+    expect(screen.getByRole("status", { name: "Loading stream" })).toBeTruthy();
+  });
+
   // ── Chunk failure: confined to the player box, never the page ──
 
   it("keeps a failed player chunk inside the player's error overlay, and Try again remounts the player", async () => {
@@ -329,6 +410,54 @@ describe("GlobalPlayer", () => {
 
     expect(await screen.findByTestId("media-player")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("re-requests a player chunk whose import rejected: React.lazy caches the rejection, the retry key does not", async () => {
+    // The chunk download fails and keeps failing until it is fixed. React re-runs a lazy
+    // initializer on each render retry, so the mock answers every call in the failed window with a
+    // rejection; React.lazy then holds that rejected promise for the life of the component.
+    const chunk = { available: false, loads: 0, rejections: 0 };
+    vi.doMock(INNER_CHUNK, async (importOriginal) => {
+      if (!chunk.available) {
+        chunk.rejections += 1;
+        throw new Error("Failed to fetch dynamically imported module");
+      }
+      chunk.loads += 1;
+      return importOriginal<typeof import("../../../src/components/media/global-player-inner.js")>();
+    });
+    try {
+      mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+      // Earlier tests already evaluated the guard and its chunk; the registry is cleared and the
+      // guard re-imported so this is the import the mock answers.
+      vi.resetModules();
+      const { GlobalPlayer: FreshGlobalPlayer } = await import("../../../src/components/media/global-player.js");
+      const { container } = render(<FreshGlobalPlayer />);
+
+      // The rejection stays inside the player's error boundary: the frame holds, the overlay shows,
+      // and the real chunk was never loaded.
+      expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
+      expect(container.querySelector('[data-presentation="expanded"]')).not.toBeNull();
+      expect(screen.queryByTestId("media-player")).toBeNull();
+      expect(chunk.rejections).toBeGreaterThan(0);
+      expect(chunk.loads).toBe(0);
+
+      // The chunk is fixed; Try again remounts the slot, so a fresh lazy initializer runs, reaches
+      // the module this time and the player arrives.
+      chunk.available = true;
+      fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+      expect(screen.getByRole("status", { name: "Loading stream" })).toBeTruthy();
+
+      expect(await screen.findByTestId("media-player")).toBeTruthy();
+      expect(chunk.loads).toBe(1);
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      // The freshly loaded player drives the overlay lifecycle like any first load.
+      fireEvent.click(screen.getByTestId("fire-can-play"));
+      expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
+    } finally {
+      vi.doUnmock(INNER_CHUNK);
+      vi.resetModules();
+    }
   });
 
   it("does not run a competing offline poller while expanded", async () => {

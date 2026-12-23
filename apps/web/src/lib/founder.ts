@@ -1,3 +1,5 @@
+import { z, safeParse } from "zod/mini";
+
 import type {
   AdminFoundersQuery,
   AdminFoundersResponse,
@@ -13,7 +15,7 @@ import {
   FOUNDER_MONTHLY_PRESETS_CENTS,
   FOUNDER_ONE_TIME_PRESETS_CENTS,
   FOUNDER_PREFERENCE_OPTIONS,
-} from "@snc/shared";
+} from "@snc/shared/founder-constants";
 
 import { apiGet, apiMutate } from "./fetch-utils.js";
 
@@ -33,6 +35,32 @@ export const DISABLED_FOUNDER_CONFIG: FounderConfigResponse = {
 };
 
 // ── Public API ──
+
+/**
+ * The founder config response in `zod/mini` form. It mirrors `FounderConfigResponseSchema` — the
+ * API's own contract — because the route loaders that validate against it are root-loaded, where
+ * the shared schema's full-zod module would land in the root bundle.
+ */
+const founderConfigResponseShape = z.object({
+  enabled: z.boolean(),
+  minAmountCents: z.int().check(z.nonnegative()),
+  maxAmountCents: z.int().check(z.positive()),
+  monthlyPresetsCents: z.array(z.int().check(z.nonnegative())),
+  oneTimePresetsCents: z.array(z.int().check(z.nonnegative())),
+  preferenceOptions: z.array(
+    z.object({ key: z.string(), label: z.string(), description: z.string() }),
+  ),
+});
+
+/**
+ * Validate a raw founder config payload from `/api/subscriptions/founder/config`. A payload of the
+ * expected shape passes through as-is; anything else reads as `DISABLED_FOUNDER_CONFIG`, so a
+ * malformed response takes the checkout down rather than the page.
+ */
+export function parseFounderConfigResponse(raw: unknown): FounderConfigResponse {
+  const parsed = safeParse(founderConfigResponseShape, raw);
+  return parsed.success ? parsed.data : DISABLED_FOUNDER_CONFIG;
+}
 
 /** Fetch the always-on Founder checkout configuration; never 404s. */
 export async function fetchFounderConfig(signal?: AbortSignal): Promise<FounderConfigResponse> {

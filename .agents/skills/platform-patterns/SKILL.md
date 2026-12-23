@@ -20,6 +20,7 @@ Available patterns:
 - [thin-handlers-fat-services.md](thin-handlers-fat-services.md) — Route handlers parse/validate/delegate/respond (~30 lines); business logic lives in services/ returning Result<T, AppError> or typed unions
 - [zod-env-config.md](zod-env-config.md) — ENV_SCHEMA + parseConfig(env) exported for test injection + module-level config singleton
 - [hono-test-app-factory.md](hono-test-app-factory.md) — Local factory builds minimal Hono instance; app.request() for zero-dep HTTP calls in tests
+- [zero-zod-constants-subpath.md](zero-zod-constants-subpath.md) — Pure constants/helpers of a zod-carrying @snc/shared module live in a zero-import `*-constants.ts` sibling, re-exported and exposed as a subpath; root-loaded web code (route loader/validateSearch, root layout) imports the subpath so full zod never lands in the root chunk
 
 ### API / Auth Layer
 - [hono-typed-env.md](hono-typed-env.md) — `*Env` type with `Variables` map as Hono/MiddlewareHandler generic for typed c.get()/c.set()

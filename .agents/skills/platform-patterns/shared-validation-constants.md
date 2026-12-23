@@ -9,9 +9,9 @@ When a field must be validated on both the API (security) and the frontend (UX),
 ## Examples
 
 ### Example 1: PLATFORM_CONFIG in shared schema
-**File**: `packages/shared/src/creator.ts:22-68`
+**File**: `packages/shared/src/creator-constants.ts` (re-exported by `creator.ts`)
 ```typescript
-// Defined once in @snc/shared — per-platform URL patterns co-located with display metadata
+// Defined once in @snc/shared (creator-constants.ts, a zero-import module) — per-platform URL patterns co-located with display metadata
 export const PLATFORM_CONFIG: Record<
   SocialPlatform,
   { displayName: string; urlPattern?: RegExp }
@@ -84,7 +84,7 @@ if (config.urlPattern && !config.urlPattern.test(trimmedUrl)) {
 ```
 
 ### Example 4: HANDLE_REGEX shared by every handle rule
-**File**: `packages/shared/src/creator.ts:113,134`, `packages/shared/src/admin.ts:53`, `apps/web/src/components/creator/create-creator-form.tsx:29`
+**File**: `packages/shared/src/creator-constants.ts` (re-exported by `creator.ts`), used by `packages/shared/src/admin.ts:53`, `apps/web/src/components/creator/create-creator-form.tsx:29`
 ```typescript
 // Defined once in @snc/shared
 export const HANDLE_REGEX = /^[a-z0-9_-]{3,30}$/;

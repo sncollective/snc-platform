@@ -3,7 +3,6 @@ import { useState } from "react";
 import type React from "react";
 
 import type { FounderConfigResponse, SubscriptionPlan, SubscriptionStatus } from "@snc/shared";
-import { FounderConfigResponseSchema } from "@snc/shared";
 
 import { ComingSoon } from "../components/coming-soon/coming-soon.js";
 import { useAuthExtras } from "../contexts/auth-extras-context.js";
@@ -18,7 +17,7 @@ import { FounderCheckoutCard } from "../components/subscription/founder-checkout
 import { PlanCard } from "../components/subscription/plan-card.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
-import { DISABLED_FOUNDER_CONFIG } from "../lib/founder.js";
+import { DISABLED_FOUNDER_CONFIG, parseFounderConfigResponse } from "../lib/founder.js";
 import { useCheckout } from "../hooks/use-checkout.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
 import { useSubscriptions } from "../hooks/use-subscriptions.js";
@@ -61,9 +60,7 @@ const loadPlans = async (): Promise<SubscriptionPlan[]> => {
 
 const loadFounderConfig = async (): Promise<FounderConfigResponse> => {
   try {
-    const data = await fetchApiServer({ data: "/api/subscriptions/founder/config" });
-    const parsed = FounderConfigResponseSchema.safeParse(data);
-    return parsed.success ? parsed.data : DISABLED_FOUNDER_CONFIG;
+    return parseFounderConfigResponse(await fetchApiServer({ data: "/api/subscriptions/founder/config" }));
   } catch {
     return DISABLED_FOUNDER_CONFIG;
   }

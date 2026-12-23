@@ -1,4 +1,4 @@
-import { CREATOR_ROLE_PERMISSIONS } from "@snc/shared";
+import { CREATOR_ROLE_PERMISSIONS } from "@snc/shared/creator-constants";
 import type { CreatorMemberRole, FeedItem, SubscriptionPlan } from "@snc/shared";
 
 import { fetchApiServer, fetchAuthStateServer } from "./api-server.js";

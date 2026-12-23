@@ -5,7 +5,7 @@ import {
   FOUNDER_CADENCES,
   FOUNDER_PREFERENCE_KEYS,
   FOUNDER_PREFERENCE_OTHER_MAX_LENGTH,
-} from "@snc/shared/founder";
+} from "@snc/shared/founder-constants";
 
 // ── Public Constants ──
 

@@ -2,7 +2,7 @@ import type React from "react";
 import { clsx } from "clsx/lite";
 
 import type { BandsintownShow } from "@snc/shared";
-import { formatBandsintownCity, formatBandsintownDateLabel } from "@snc/shared";
+import { formatBandsintownCity, formatBandsintownDateLabel } from "@snc/shared/bandsintown-display";
 
 import sectionStyles from "../../styles/detail-section.module.css";
 import styles from "./creator-shows-section.module.css";

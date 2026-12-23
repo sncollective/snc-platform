@@ -92,8 +92,17 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
   const { state, presentation, actions, setPlayerChrome } = useGlobalPlayer();
   const navigate = useNavigate();
 
-  // PlayerStatus drives the skeleton and error overlays (non-audio only).
+  // PlayerStatus drives the skeleton and error overlays (non-audio only). It belongs to the media
+  // item that produced it: the previous id is stored beside it, and a different id resets the status
+  // during this very render, so the first frame of a new item already reads "loading" and the
+  // frame never collapses to zero height while an effect would have caught up.
+  const mediaId = state.media?.id ?? null;
+  const [statusFor, setStatusFor] = useState<string | null>(mediaId);
   const [status, setStatus] = useState<PlayerStatus>("loading");
+  if (statusFor !== mediaId) {
+    setStatusFor(mediaId);
+    setStatus("loading");
+  }
   // Bumping retryKey remounts the player chunk without changing the media item.
   const [retryKey, setRetryKey] = useState(0);
 
@@ -113,7 +122,6 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
   // A collapsed live player owns its background cleanup because /live is not
   // mounted to do it. Expanded playback deliberately has no poller: live.tsx
   // owns the time-gated offline hysteresis there, avoiding competing counters.
-  const mediaId = state.media?.id ?? null;
   const isLiveChannel = state.media?.contentType === "live";
   const missCountRef = useRef(0);
   useEffect(() => {
@@ -143,11 +151,6 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
     };
   }, [mediaId, isLiveChannel, presentation, actions]);
 
-  // Reset to loading whenever the media item changes (channel switch, new content).
-  useEffect(() => {
-    setStatus("loading");
-  }, [mediaId]);
-
   if (!state.media) return null;
 
   const { media } = state;
@@ -174,8 +177,10 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
       {...routeVoiceAttributes}
     >
       {/* No fallback element: while the chunk loads, pendingFrame holds the 16:9 frame and the
-          skeleton below covers it, so the live layout's height never moves. */}
-      <PlayerChunkBoundary key={`${media.id}:${retryKey}`} onError={() => setStatus("error")}>
+          skeleton below covers it, so the live layout's height never moves. Keyed on the retry
+          count alone: a channel switch keeps the resolved chunk mounted (the MediaPlayer inside
+          re-keys on the new item) instead of suspending again on a fresh lazy wrapper. */}
+      <PlayerChunkBoundary key={retryKey} onError={() => setStatus("error")}>
         <Suspense fallback={null}>
           <LazyPlayerSlot
             media={media}

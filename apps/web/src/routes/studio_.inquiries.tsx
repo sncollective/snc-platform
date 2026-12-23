@@ -2,7 +2,7 @@ import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import type React from "react";
 import { z } from "zod/mini";
 
-import { STUDIO_INQUIRY_STATUSES } from "@snc/shared";
+import { STUDIO_INQUIRY_STATUSES } from "@snc/shared/studio-constants";
 import type {
   ListStudioInquiriesResponse,
   StudioInquiryRecord,

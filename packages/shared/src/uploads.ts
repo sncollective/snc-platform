@@ -1,21 +1,17 @@
 import { z } from "zod";
 
-// ── Public Constants ──
+import { MULTIPART_CHUNK_SIZE, MULTIPART_THRESHOLD, SOURCE_TYPES, UPLOAD_PURPOSES } from "./upload-constants.js";
 
-export const SOURCE_TYPES = ["upload", "stream-recording"] as const;
-
-export const UPLOAD_PURPOSES = [
-  "content-media",
-  "content-thumbnail",
-  "creator-avatar",
-  "creator-banner",
-  "playout-media",
-] as const;
-
-/** File size above which uploads switch to multipart (bytes). */
-export const MULTIPART_THRESHOLD = 50 * 1024 * 1024;
-/** Size of each part in a multipart upload (bytes). */
-export const MULTIPART_CHUNK_SIZE = 50 * 1024 * 1024;
+// Pure constants live in their own zero-dependency module so root-loaded client code can read
+// them without pulling this file's zod schemas into the root bundle. Re-exported here so callers
+// of this entry keep the same names.
+export {
+  MULTIPART_CHUNK_SIZE,
+  MULTIPART_THRESHOLD,
+  SOURCE_TYPES,
+  UPLOAD_PURPOSES,
+} from "./upload-constants.js";
+export type { SourceType, UploadPurpose } from "./upload-constants.js";
 
 // ── Public Schemas ──
 
@@ -76,8 +72,6 @@ export const ListPartsResponseSchema = z.array(
 
 // ── Public Types ──
 
-export type SourceType = z.infer<typeof SourceTypeSchema>;
-export type UploadPurpose = z.infer<typeof UploadPurposeSchema>;
 export type PresignRequest = z.infer<typeof PresignRequestSchema>;
 export type PresignResponse = z.infer<typeof PresignResponseSchema>;
 export type CreateMultipartRequest = z.infer<typeof CreateMultipartRequestSchema>;

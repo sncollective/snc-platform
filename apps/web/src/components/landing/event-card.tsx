@@ -3,7 +3,8 @@ import { Bell, BellRing, ExternalLink, MapPin } from "lucide-react";
 import { formatInTimeZone } from "date-fns-tz";
 import { clsx } from "clsx/lite";
 import type { UpcomingEvent } from "@snc/shared";
-import { DEFAULT_EVENT_TYPE_LABELS, extractLocalDateParts } from "@snc/shared";
+import { DEFAULT_EVENT_TYPE_LABELS } from "@snc/shared";
+import { extractLocalDateParts } from "@snc/shared/bandsintown-display";
 import type { DEFAULT_EVENT_TYPES } from "@snc/shared";
 
 import { DEFAULT_TIMEZONE } from "../../lib/format.js";

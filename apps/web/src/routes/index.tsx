@@ -11,13 +11,12 @@ import type {
   UpcomingEventsResponse,
   UpcomingEvent,
 } from "@snc/shared";
-import { FounderConfigResponseSchema } from "@snc/shared";
 
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { fetchApiServer } from "../lib/api-server.js";
 import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
 import { siteUrl } from "../lib/site-url.js";
-import { DISABLED_FOUNDER_CONFIG } from "../lib/founder.js";
+import { DISABLED_FOUNDER_CONFIG, parseFounderConfigResponse } from "../lib/founder.js";
 import { logLoaderWarning } from "../lib/loader-logger.js";
 import { apiMutate } from "../lib/fetch-utils.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
@@ -132,10 +131,7 @@ export const Route = createFileRoute("/")({
       // Founder checkout config (always mounted on the API). Off reads as `enabled: false`.
       isFeatureEnabled("subscription")
         ? (fetchApiServer({ data: "/api/subscriptions/founder/config" }) as Promise<unknown>)
-            .then((raw) => {
-              const parsed = FounderConfigResponseSchema.safeParse(raw);
-              return parsed.success ? parsed.data : DISABLED_FOUNDER_CONFIG;
-            })
+            .then(parseFounderConfigResponse)
             .catch((e: unknown) => {
               logLoaderWarning(
                 { error: e instanceof Error ? e.message : String(e) },

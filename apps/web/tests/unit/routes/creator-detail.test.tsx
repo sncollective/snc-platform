@@ -834,6 +834,19 @@ describe("CreatorDetailPage shows loader", () => {
     mockFetchApiServer.mockResolvedValueOnce({ shows: "not-a-list" });
     expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
 
+    // The loader's zod/mini mirror refuses what the shared schema refuses: an impossible
+    // venue-local date, a non-Bandsintown event page, and an unsafe ticket link scheme.
+    const show = { id: "s1", title: "Show", description: "", localDatetime: "2096-08-15T22:00:00", startsAt: "2096-08-15T22:00:00.000Z", venueName: "V", venueCity: "", venueRegion: "", venueCountry: "", venueType: "Venue", eventUrl: null, ticketUrl: null, lineup: [] };
+    for (const malformed of [
+      { shows: [{ ...show, localDatetime: "2096-02-30T22:00:00" }], artistUrl: null, lastSyncedAt: null },
+      { shows: [{ ...show, eventUrl: "https://example.com/not-bandsintown" }], artistUrl: null, lastSyncedAt: null },
+      { shows: [{ ...show, ticketUrl: "javascript:alert(1)" }], artistUrl: null, lastSyncedAt: null },
+      { shows: [], artistUrl: null, lastSyncedAt: "yesterday" },
+    ]) {
+      mockFetchApiServer.mockResolvedValueOnce(malformed);
+      expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+    }
+
     mockFetchApiServer.mockResolvedValueOnce({ shows: [{ id: "s1", localDatetime: "2026-13-45T99:99:99" }], artistUrl: null, lastSyncedAt: null });
     expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
   });

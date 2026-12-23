@@ -4,7 +4,9 @@ import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
 import { clsx } from "clsx/lite";
 import { FileText } from "lucide-react";
 
-import { BandsintownPublicShowsResponseSchema } from "@snc/shared";
+import { z, regex, safeParse } from "zod/mini";
+
+import { isValidLocalDatetime } from "@snc/shared/bandsintown-display";
 import type {
   BandsintownPublicShowsResponse,
   Channel,
@@ -43,6 +45,37 @@ type CreatorShowsLoaderData = BandsintownPublicShowsResponse;
 
 const EMPTY_SHOWS: CreatorShowsLoaderData = { shows: [], artistUrl: null, lastSyncedAt: null };
 
+const safeHttpUrl = z.url().check(regex(/^https?:\/\//i));
+const bandsintownHttpsUrl = z.url().check(regex(/^https:\/\/(?:www\.|m\.)?bandsintown\.com\//i));
+
+/**
+ * The public shows payload in `zod/mini` form. It mirrors `BandsintownPublicShowsResponseSchema` —
+ * the API's own contract — because this loader is root-loaded, where the shared schema's full-zod
+ * module would land in the root bundle.
+ */
+const creatorShowsShape = z.object({
+  shows: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      description: z.string(),
+      // Only a real venue-local stamp is ever handed to the date formatter.
+      localDatetime: z.string().check(z.refine(isValidLocalDatetime)),
+      startsAt: z.iso.datetime(),
+      venueName: z.string(),
+      venueCity: z.string(),
+      venueRegion: z.string(),
+      venueCountry: z.string(),
+      venueType: z.string(),
+      eventUrl: z.nullable(bandsintownHttpsUrl),
+      ticketUrl: z.nullable(safeHttpUrl),
+      lineup: z.array(z.string()),
+    }),
+  ),
+  artistUrl: z.nullable(bandsintownHttpsUrl),
+  lastSyncedAt: z.nullable(z.iso.datetime()),
+});
+
 export const Route = createFileRoute("/creators/$creatorId/")({
   // Upcoming shows are supplementary: a failed or unavailable shows endpoint resolves to
   // the empty shape, so the profile and the parent route's head() render regardless.
@@ -51,7 +84,7 @@ export const Route = createFileRoute("/creators/$creatorId/")({
       const payload = await fetchApiServer({
         data: `/api/creators/${encodeURIComponent(params.creatorId)}/shows`,
       });
-      const parsed = BandsintownPublicShowsResponseSchema.safeParse(payload);
+      const parsed = safeParse(creatorShowsShape, payload);
       return parsed.success ? parsed.data : EMPTY_SHOWS;
     } catch {
       return EMPTY_SHOWS;

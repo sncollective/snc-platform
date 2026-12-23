@@ -12,8 +12,8 @@ import type React from "react";
 import type { ReactNode } from "react";
 
 import type { Meta, Uppy, UppyEventMap } from "@uppy/core";
-import type { UploadPurpose } from "@snc/shared/uploads";
-import { MULTIPART_CHUNK_SIZE, MULTIPART_THRESHOLD } from "@snc/shared/uploads";
+import type { UploadPurpose } from "@snc/shared/upload-constants";
+import { MULTIPART_CHUNK_SIZE, MULTIPART_THRESHOLD } from "@snc/shared/upload-constants";
 
 import {
   presignUpload,
@@ -25,8 +25,6 @@ import {
   completeUpload,
   retryWithBackoff,
 } from "../lib/uploads.js";
-import { uploadContentLibraryImage } from "../lib/content-library.js";
-import { uploadContentFile } from "../lib/content.js";
 import { ApiServerError } from "../lib/errors.js";
 
 // ── Public Types ──
@@ -182,13 +180,20 @@ interface UppyHost {
 let uppyModules: Promise<UppyModules> | null = null;
 
 /** Resolves the Uppy modules once per page; a failed download is forgotten so the next upload retries. */
-function loadUppyModules(): Promise<UppyModules> {
-  uppyModules ??= Promise.all([import("@uppy/core"), import("@uppy/tus"), import("@uppy/aws-s3")])
-    .then(([core, tus, awsS3]) => ({ core, tus, awsS3 }))
-    .catch((error: unknown) => {
+async function loadUppyModules(): Promise<UppyModules> {
+  uppyModules ??= (async () => {
+    try {
+      const [core, tus, awsS3] = await Promise.all([
+        import("@uppy/core"),
+        import("@uppy/tus"),
+        import("@uppy/aws-s3"),
+      ]);
+      return { core, tus, awsS3 };
+    } catch (error) {
       uppyModules = null;
       throw error;
-    });
+    }
+  })();
   return uppyModules;
 }
 
@@ -315,18 +320,20 @@ function wireUppyEvents(tusUppy: Uppy, s3Uppy: Uppy, host: UppyHost): void {
     const purpose = file.meta.purpose as UploadPurpose;
     const resourceId = file.meta.resourceId as string;
 
-    retryWithBackoff(() => completeUpload({ key, purpose, resourceId }), 3)
-      .then(() => {
+    void (async () => {
+      try {
+        await retryWithBackoff(() => completeUpload({ key, purpose, resourceId }), 3);
         dispatch({ type: "SET_STATUS", id: fileId, status: "complete" });
         callbacksRef.current.get(fileId)?.onComplete?.(key);
-        callbacksRef.current.delete(fileId);
-      })
-      .catch((err: Error) => {
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error("Upload failed");
         host.s3UppyRef.current?.removeFile(fileId);
-        dispatch({ type: "SET_STATUS", id: fileId, status: "error", error: err.message });
-        callbacksRef.current.get(fileId)?.onError?.(err);
+        dispatch({ type: "SET_STATUS", id: fileId, status: "error", error: error.message });
+        callbacksRef.current.get(fileId)?.onError?.(error);
+      } finally {
         callbacksRef.current.delete(fileId);
-      });
+      }
+    })();
   };
 
   // upload-error event passes a structured error object, not a raw Error.
@@ -375,26 +382,35 @@ async function probeS3Availability(
 
 // ── Private Legacy Helper ──
 
-async function uploadLegacy(
+/**
+ * Resolves the form-data uploader for a legacy (STORAGE_TYPE=local) purpose. The API client
+ * modules load only here, on the legacy path itself: a static import would carry their
+ * schema-bearing dependencies into the root bundle for a path most deployments never take.
+ */
+async function resolveLegacyUpload(
   file: File,
   purpose: UploadPurpose,
   resourceId: string,
-): Promise<void> {
+): Promise<() => Promise<unknown>> {
   switch (purpose) {
-    case "content-media":
-      await uploadContentFile(resourceId, "media", file);
-      break;
+    case "content-media": {
+      const { uploadContentFile } = await import("../lib/content.js");
+      return () => uploadContentFile(resourceId, "media", file);
+    }
     case "playout-media":
       throw new Error("Playout media uploads require S3 storage");
-    case "content-thumbnail":
-      await uploadContentFile(resourceId, "thumbnail", file);
-      break;
-    case "creator-avatar":
-      await uploadContentLibraryImage(resourceId, file, "avatar");
-      break;
-    case "creator-banner":
-      await uploadContentLibraryImage(resourceId, file, "banner");
-      break;
+    case "content-thumbnail": {
+      const { uploadContentFile } = await import("../lib/content.js");
+      return () => uploadContentFile(resourceId, "thumbnail", file);
+    }
+    case "creator-avatar": {
+      const { uploadContentLibraryImage } = await import("../lib/content-library.js");
+      return () => uploadContentLibraryImage(resourceId, file, "avatar");
+    }
+    case "creator-banner": {
+      const { uploadContentLibraryImage } = await import("../lib/content-library.js");
+      return () => uploadContentLibraryImage(resourceId, file, "banner");
+    }
     default: {
       const unhandledPurpose: never = purpose;
       throw new Error(`Unsupported legacy upload purpose: ${unhandledPurpose}`);
@@ -431,6 +447,11 @@ export function UploadProvider({
   const s3UppyRef = useRef<Uppy | null>(null);
   const s3AvailableRef = useRef<boolean | null>(null); // null = unknown
   const callbacksRef = useRef<UploadCallbacks>(new Map());
+  // An upload that awaits a probe, a chunk download or a legacy module checks both before it
+  // touches an instance or the reducer, so an unmounted provider or a cancelled upload never
+  // resumes into either.
+  const mountedRef = useRef(true);
+  const cancelGenerationRef = useRef(0);
 
   // beforeunload guard
   useEffect(() => {
@@ -443,9 +464,12 @@ export function UploadProvider({
     return () => window.removeEventListener("beforeunload", handler);
   }, [state.isUploading]);
 
-  // Cleanup on unmount
+  // Cleanup on unmount. The flag is re-armed on (re)mount so StrictMode's effect replay keeps a
+  // mounted provider readable as mounted.
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       tusUppyRef.current?.destroy();
       tusUppyRef.current = null;
       s3UppyRef.current?.destroy();
@@ -457,9 +481,14 @@ export function UploadProvider({
   const actions = useMemo<UploadActions>(() => ({
     startUpload: (options: StartUploadOptions) => {
       const { file, purpose, resourceId, onComplete, onError } = options;
+      // Read before the first await: every later step bails out if the provider unmounted or the
+      // user cancelled (which bumps the generation) while this upload was pending.
+      const generation = cancelGenerationRef.current;
+      const isStale = (): boolean =>
+        !mountedRef.current || cancelGenerationRef.current !== generation;
 
-      // Probe S3 availability on first call, then cache the result
       const doUpload = async () => {
+        // Probe S3 availability on first call, then cache the result
         const s3 = await probeS3Availability(s3AvailableRef, {
           purpose,
           resourceId,
@@ -467,10 +496,12 @@ export function UploadProvider({
           contentType: file.type,
           size: file.size,
         });
+        if (isStale()) return;
 
         if (s3) {
           // Route to the correct Uppy instance based on purpose
           const modules = await loadUppyModules();
+          if (isStale()) return;
           const { tus, s3: s3Uppy } = ensureUppyInstances(modules, {
             dispatch,
             stateRef,
@@ -494,10 +525,14 @@ export function UploadProvider({
           dispatch({ type: "ADD_UPLOAD", id: legacyId, filename: file.name, resourceId, purpose });
 
           try {
-            await uploadLegacy(file, purpose, resourceId);
+            const upload = await resolveLegacyUpload(file, purpose, resourceId);
+            if (isStale()) return;
+            await upload();
+            if (isStale()) return;
             dispatch({ type: "SET_STATUS", id: legacyId, status: "complete" });
             callbacksRef.current.get(legacyId)?.onComplete?.("");
           } catch (err) {
+            if (isStale()) return;
             const error = err instanceof Error ? err : new Error("Upload failed");
             dispatch({ type: "SET_STATUS", id: legacyId, status: "error", error: error.message });
             callbacksRef.current.get(legacyId)?.onError?.(error);
@@ -507,10 +542,15 @@ export function UploadProvider({
         }
       };
 
-      doUpload().catch((err) => {
-        const error = err instanceof Error ? err : new Error("Upload failed");
-        onError?.(error);
-      });
+      void (async () => {
+        try {
+          await doUpload();
+        } catch (err: unknown) {
+          if (isStale()) return;
+          const error = err instanceof Error ? err : new Error("Upload failed");
+          onError?.(error);
+        }
+      })();
     },
 
     cancelUpload: (fileId: string) => {
@@ -530,6 +570,8 @@ export function UploadProvider({
     },
 
     cancelAll: () => {
+      // Pending uploads resume into a bumped generation and stop before touching an instance.
+      cancelGenerationRef.current += 1;
       tusUppyRef.current?.cancelAll();
       s3UppyRef.current?.cancelAll();
       const current = stateRef.current.activeUploads;

@@ -383,7 +383,7 @@ const uppy = new Uppy({ autoProceed: true }).use(Tus, {
 
 ### S/NC platform context: UploadProvider with Tus
 
-This example shows what the migration from `@uppy/aws-s3` to `@uppy/tus` looks like in the context of the platform's existing `upload-context.tsx` pattern. Only the plugin wiring is shown: the platform itself imports `@uppy/core`, `@uppy/tus` and `@uppy/aws-s3` dynamically inside `startUpload` and builds both instances on the first upload, so Uppy never enters the root bundle or a server render.
+This example shows what the migration from `@uppy/aws-s3` to `@uppy/tus` looks like in the context of the platform's existing `upload-context.tsx` pattern. Only the plugin wiring is shown: the platform itself imports `@uppy/core`, `@uppy/tus` and `@uppy/aws-s3` dynamically inside `startUpload` and builds both instances on the first upload, so Uppy never enters the root bundle or a server render. An upload re-checks, after every `await` (the S3 probe, the chunk download, the legacy client modules), that the provider is still mounted and the upload was not cancelled, before it builds an instance or touches the reducer. The chunk constants come from the zero-zod `@snc/shared/upload-constants` subpath.
 
 ```typescript
 import Uppy from "@uppy/core";

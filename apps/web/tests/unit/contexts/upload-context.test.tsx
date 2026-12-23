@@ -542,6 +542,39 @@ describe("UploadProvider — lazily loaded Uppy", () => {
     return mockUppyOn.mock.calls[index]![1] as (...args: unknown[]) => void;
   }
 
+  /**
+   * Holds the `@uppy/aws-s3` import open until released, standing in for a chunk download still in
+   * flight. `entered` resolves once the loader has reached the import, `release` lets it land.
+   */
+  function holdAwsS3Import(): { readonly entered: Promise<void>; readonly release: () => void } {
+    let signalEntered!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => { signalEntered = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    vi.doMock("@uppy/aws-s3", async () => {
+      signalEntered();
+      await gate;
+      return { default: vi.fn() };
+    });
+    return { entered, release };
+  }
+
+  /** Resolves the import module of a fresh provider, so a `doMock` placed now applies to it. */
+  async function freshProvider(): Promise<{
+    readonly UploadProvider: typeof UploadProvider;
+    readonly useUpload: typeof useUpload;
+  }> {
+    vi.resetModules();
+    return import("../../../src/contexts/upload-context.js");
+  }
+
+  /** Wraps a provider for `renderHook`. */
+  function wrap(Provider: typeof UploadProvider) {
+    return ({ children }: Readonly<{ children: ReactNode }>): React.ReactElement => (
+      <Provider>{children}</Provider>
+    );
+  }
+
   function tusInstance(): unknown {
     return mockUppyInstances[0];
   }
@@ -762,8 +795,8 @@ describe("UploadProvider — lazily loaded Uppy", () => {
     expect(mockUppyDestroy.mock.contexts).toEqual([tusInstance(), s3Instance()]);
   });
 
-  it("reports a failed Uppy download to the upload's onError and leaves no upload behind", async () => {
-    // A rejected plugin module: the shared loader forgets the failure so the next upload retries.
+  it("reports a failed Uppy download to the upload's onError, leaves no upload behind, and downloads afresh on the next upload", async () => {
+    // A rejected plugin module stands in for a failed chunk download.
     vi.doMock("@uppy/aws-s3", () => {
       throw new Error("Failed to fetch dynamically imported module");
     });
@@ -790,7 +823,106 @@ describe("UploadProvider — lazily loaded Uppy", () => {
       await waitFor(() => expect(onError).toHaveBeenCalled());
       expect(result.current.state.activeUploads).toHaveLength(0);
       expect(mockUppyCtor).not.toHaveBeenCalled();
+
+      // The chunk is reachable again. The provider is the same module instance, so this second
+      // upload proves the loader forgot its rejected promise instead of replaying it: the modules
+      // download, the two instances are built and the file is registered.
+      vi.doMock("@uppy/aws-s3", () => ({ default: vi.fn() }));
+      onError.mockClear();
+      mockUppyAddFile.mockReturnValue("uppy-file-id-2");
+      await act(async () => {
+        result.current.actions.startUpload({
+          file: FILE(),
+          purpose: "content-thumbnail",
+          resourceId: "content-1",
+          onError,
+        });
+      });
+
+      await waitFor(() => expect(result.current.state.activeUploads[0]?.id).toBe("uppy-file-id-2"));
+      expect(mockUppyCtor).toHaveBeenCalledTimes(2);
+      expect(mockUppyAddFile).toHaveBeenCalledTimes(1);
+      expect(onError).not.toHaveBeenCalled();
     } finally {
+      vi.doUnmock("@uppy/aws-s3");
+      vi.resetModules();
+    }
+  });
+
+  // ── Unmount and cancel while the chunk is still downloading ──
+  // The upload awaits the probe, the chunk and (on the legacy path) the client modules. Each of
+  // those resumptions checks that the provider is still mounted and the upload was not cancelled
+  // before it builds an instance, registers a file or touches the reducer.
+
+  it("builds no instance and adds no file when the provider unmounts while the Uppy chunk is still downloading", async () => {
+    const held = holdAwsS3Import();
+    const { UploadProvider: FreshProvider, useUpload: useFreshUpload } = await freshProvider();
+    try {
+      const onError = vi.fn();
+      const { result, unmount } = renderHook(() => useFreshUpload(), { wrapper: wrap(FreshProvider) });
+      act(() => {
+        result.current.actions.startUpload({
+          file: FILE(),
+          purpose: "content-thumbnail",
+          resourceId: "content-1",
+          onError,
+        });
+      });
+      // The upload is parked on the chunk download.
+      await held.entered;
+      expect(mockUppyCtor).not.toHaveBeenCalled();
+
+      unmount();
+      await act(async () => {
+        held.release();
+        // Let the import settle and the suspended upload resume into its unmount check.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      expect(mockUppyCtor).not.toHaveBeenCalled();
+      expect(mockUppyAddFile).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+    } finally {
+      held.release();
+      vi.doUnmock("@uppy/aws-s3");
+      vi.resetModules();
+    }
+  });
+
+  it("cancels a pending upload cleanly when cancelAll runs while the Uppy chunk is still downloading", async () => {
+    const held = holdAwsS3Import();
+    const { UploadProvider: FreshProvider, useUpload: useFreshUpload } = await freshProvider();
+    try {
+      const onError = vi.fn();
+      const { result } = renderHook(() => useFreshUpload(), { wrapper: wrap(FreshProvider) });
+      act(() => {
+        result.current.actions.startUpload({
+          file: FILE(),
+          purpose: "content-thumbnail",
+          resourceId: "content-1",
+          onError,
+        });
+      });
+      await held.entered;
+
+      act(() => {
+        result.current.actions.cancelAll();
+      });
+      expect(result.current.state.activeUploads).toHaveLength(0);
+
+      await act(async () => {
+        held.release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+
+      // The cancelled upload never resumes: no instance, no file, no late error.
+      expect(mockUppyCtor).not.toHaveBeenCalled();
+      expect(mockUppyAddFile).not.toHaveBeenCalled();
+      expect(onError).not.toHaveBeenCalled();
+      expect(result.current.state.activeUploads).toHaveLength(0);
+      expect(result.current.state.isUploading).toBe(false);
+    } finally {
+      held.release();
       vi.doUnmock("@uppy/aws-s3");
       vi.resetModules();
     }

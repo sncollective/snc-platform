@@ -758,6 +758,27 @@ describe("PricingPage loader", () => {
     expect(data.founderConfig.enabled).toBe(false);
   });
 
+  it("falls back to a disabled Founder config when the payload violates the response shape", async () => {
+    // Each variant breaks one constraint of the shared FounderConfigResponseSchema, which the
+    // loader's zod/mini mirror has to refuse the same way: a negative floor, a non-integer
+    // ceiling, and a preference option that is not the {key,label,description} shape.
+    for (const malformed of [
+      { ...FOUNDER_ON, minAmountCents: -1 },
+      { ...FOUNDER_ON, maxAmountCents: 12.5 },
+      { ...FOUNDER_ON, preferenceOptions: [{ key: "other" }] },
+    ]) {
+      mockFetchApiServer.mockImplementation(async ({ data }: { data: string }) => {
+        if (data === "/api/subscriptions/founder/config") return malformed;
+        return { plans: PLANS };
+      });
+
+      const data = await load();
+
+      expect(data.plans).toEqual(PLANS);
+      expect(data.founderConfig.enabled).toBe(false);
+    }
+  });
+
   it("falls back to no plans when the plans endpoint fails", async () => {
     mockFetchApiServer.mockImplementation(async ({ data }: { data: string }) => {
       if (data === "/api/subscriptions/founder/config") return { ...FOUNDER_ON };
