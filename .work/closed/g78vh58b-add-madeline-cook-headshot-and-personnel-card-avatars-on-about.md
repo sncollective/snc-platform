@@ -2,10 +2,10 @@
 id: "g78vh58b-add-madeline-cook-headshot-and-personnel-card-avatars-on-about"
 title: "Add Madeline Cook headshot and Personnel card avatars on /about"
 created: "2026-12-23T22:55:39Z"
-updated: "2026-12-23T22:55:39Z"
+updated: "2026-12-23T23:06:27Z"
 tags: ["review"]
 surfaces: ["ui"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["design-system"]
