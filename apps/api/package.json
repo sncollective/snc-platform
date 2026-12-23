@@ -19,6 +19,7 @@
     "db:encrypt-simulcast-keys": "tsx --import ./src/env.ts src/scripts/encrypt-simulcast-stream-keys.ts",
     "seed:admin": "tsx --import ./src/env.ts src/scripts/seed-admin.ts",
     "seed:demo": "tsx --import ./src/env.ts src/scripts/seed-demo.ts",
+    "seed:press": "tsx --import ./src/env.ts src/scripts/seed-press.ts",
     "db:seed-channels": "tsx --import ./src/env.ts src/scripts/seed-channels.ts"
   },
   "dependencies": {

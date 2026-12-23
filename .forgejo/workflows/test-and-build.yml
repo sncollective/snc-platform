@@ -207,8 +207,11 @@ jobs:
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
 
       - name: Seed demo data
-        run: bun run --filter @snc/api seed:demo
+        run: |
+          bun run --filter @snc/api seed:demo
+          bun run --filter @snc/api seed:press
         env:
+          ALLOW_DEMO_SEED: "true"
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
           BETTER_AUTH_SECRET: e2e-test-secret-that-is-at-least-thirty-two-chars-long
           # The API config refuses to load without this anywhere but development,
