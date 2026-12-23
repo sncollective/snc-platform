@@ -49,6 +49,14 @@ export const Route = createRootRoute({
     const authState = await fetchAuthStateServer();
     return { authState };
   },
+  // The same answer again, as loader data, for the shell below to read. Loader data is what the
+  // router dehydrates into the SSR markup and restores onto the match before anything renders on
+  // the client, so the shell's auth providers hold the server's user from the first client render
+  // and never mistake a signed-in session settling for a sign-in (which would invalidate every
+  // route on load). `beforeLoad` context is what the guards read, but the client rebuilds it only
+  // for a match once its chunk has been verified, so it can arrive late or be dropped; loader
+  // data cannot. No request of its own: the loader only forwards what `beforeLoad` resolved.
+  loader: ({ context }): { authState: AuthState } => ({ authState: context.authState }),
   errorComponent: RootErrorFallback,
   notFoundComponent: NotFoundPage,
   head: () => ({
@@ -138,7 +146,8 @@ function RootComponent() {
 
 export function RootLayout(): ReactElement {
   useRouteAnnouncer();
-  const { authState } = Route.useRouteContext();
+  // Loader data, not route context: see the root loader above.
+  const { authState } = Route.useLoaderData();
 
   // Custom properties set on this wrapper override their token defaults for the whole shell.
   const shellVariables = {

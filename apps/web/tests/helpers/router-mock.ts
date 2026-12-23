@@ -155,7 +155,8 @@ export function createRouterMock(options: RouterMockOptions = {}): Record<string
   } else if (options.rootRoute) {
     mock.createRootRoute = (routeOptions: Record<string, unknown>) => ({
       ...routeOptions,
-      // The root resolves `authState` in beforeLoad and the shell reads it back as route context.
+      // The root resolves `authState` in beforeLoad (and forwards it as loader data); the shell
+      // reads it back as loader data, the child guards as route context.
       useRouteContext: options.useRouteContext ?? (() => ({ authState: { user: null, roles: [] } })),
       useLoaderData: options.useLoaderData ?? (() => ({ authState: { user: null, roles: [] } })),
     });

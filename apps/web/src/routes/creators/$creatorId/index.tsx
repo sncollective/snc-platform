@@ -94,16 +94,23 @@ const creatorShowsShape = z.object({
  * The creator's own channel while it is on air with a playable stream. A creator takeover of the
  * S/NC TV broadcast is a platform channel, so it is not theirs to link; a channel listed as
  * live without an HLS URL has nothing to play yet.
+ *
+ * `creatorIdentifier` is the profile URL's segment, which the API resolves as either the creator's
+ * UUID or their handle (`findCreatorProfile`), so the channel's creator is matched on both the
+ * same way, exactly. Comparing ids alone dropped the banner on every canonical `/creators/<handle>`
+ * URL, which is what the site links to.
  */
 function findCreatorLiveChannel(
   channels: ReadonlyArray<Channel>,
-  creatorId: string,
+  creatorIdentifier: string,
 ): Channel | null {
+  if (creatorIdentifier === "") return null;
   return (
     channels.find(
       (channel) =>
         channel.ownership === "creator" &&
-        channel.creator?.id === creatorId &&
+        (channel.creator?.id === creatorIdentifier ||
+          channel.creator?.handle === creatorIdentifier) &&
         channel.liveState === "live-creator" &&
         channel.hlsUrl !== null,
     ) ?? null
@@ -116,10 +123,12 @@ export const Route = createFileRoute("/creators/$creatorId/")({
   // server-side, so that a deployment without streaming never sends the browser to an endpoint
   // that answers 503: the refusal marks streaming unavailable and the page skips its polling.
   loader: async ({ params }): Promise<CreatorDetailLoaderData> => {
-    const creatorId = params.creatorId;
+    // The URL segment, which names the creator by UUID or by handle; the shows endpoint and the
+    // live-channel lookup both resolve it the same way the profile route above them does.
+    const creatorIdentifier = params.creatorId;
     const [shows, live] = await Promise.all([
       fetchApiServer({
-        data: `/api/creators/${encodeURIComponent(creatorId)}/shows`,
+        data: `/api/creators/${encodeURIComponent(creatorIdentifier)}/shows`,
       })
         .then((payload) => {
           const parsed = safeParse(creatorShowsShape, payload);
@@ -129,7 +138,7 @@ export const Route = createFileRoute("/creators/$creatorId/")({
       (fetchApiServer({ data: "/api/streaming/status" }) as Promise<ChannelListResponse>)
         .then(
           (status): CreatorLiveState => ({
-            liveChannel: findCreatorLiveChannel(status.channels, creatorId),
+            liveChannel: findCreatorLiveChannel(status.channels, creatorIdentifier),
             streamingAvailable: true,
           }),
         )

@@ -970,6 +970,45 @@ describe("CreatorDetailPage loader", () => {
     expect(await loadCreatorDetail("creator-1")).toEqual(LIVE_LOADER_DATA);
   });
 
+  // ── The profile URL names the creator by UUID or by handle, and the API resolves both ──
+
+  it("seeds the live channel on a canonical handle URL as well as a UUID one", async () => {
+    serveApi(NO_SHOWS, { channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
+
+    // The site links to /creators/<handle>; the server-rendered banner must be found there too.
+    expect(await loadCreatorDetail("alice")).toEqual(LIVE_LOADER_DATA);
+    expect(await loadCreatorDetail("creator-1")).toEqual(LIVE_LOADER_DATA);
+  });
+
+  it("keeps no live channel for a handle that is not the channel's creator", async () => {
+    serveApi(NO_SHOWS, { channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
+
+    expect(await loadCreatorDetail("bob")).toEqual({
+      ...NO_SHOWS,
+      liveChannel: null,
+      streamingAvailable: true,
+    });
+  });
+
+  it("matches the handle exactly as the API does, and never on an empty identifier", async () => {
+    serveApi(NO_SHOWS, { channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
+    const noLive = { ...NO_SHOWS, liveChannel: null, streamingAvailable: true };
+
+    // Handles are stored lowercased and resolved case-sensitively.
+    expect(await loadCreatorDetail("Alice")).toEqual(noLive);
+    expect(await loadCreatorDetail("")).toEqual(noLive);
+
+    // A creator without a handle is only ever found by id.
+    const nameless = { ...LIVE_CHANNEL, creator: { ...LIVE_CHANNEL.creator, handle: null } };
+    serveApi(NO_SHOWS, { channels: [nameless], defaultChannelId: LIVE_CHANNEL.id });
+    expect(await loadCreatorDetail("alice")).toEqual(noLive);
+    expect(await loadCreatorDetail("creator-1")).toEqual({
+      ...NO_SHOWS,
+      liveChannel: nameless,
+      streamingAvailable: true,
+    });
+  });
+
   it.each([
     ["offline", { ...LIVE_CHANNEL, liveState: "offline" }],
     ["scheduled playout", { ...LIVE_CHANNEL, liveState: "scheduled-playout" }],

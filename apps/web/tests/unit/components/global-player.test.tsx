@@ -396,9 +396,9 @@ describe("GlobalPlayer", () => {
   // ── Chunk failure: confined to the player box, never the page ──
 
   it("mounts the player when its chunk settles after the first render had already suspended, instead of suspending forever", async () => {
-    // A real download is still pending on the first render, so the guard suspends before it ever
-    // commits and React discards that uncommitted render's state. The chunk then arrives a few
-    // ticks later, as a real one does — not synchronously inside `act`, which never suspends.
+    // A real download is still pending on the first render, so the lazy player chunk suspends
+    // inside the guard and the frame holds the skeleton. The chunk then arrives a few ticks later,
+    // as a real one does — not synchronously inside `act`, which never suspends.
     let release!: () => void;
     const download = new Promise<void>((resolve) => {
       release = resolve;
@@ -411,8 +411,9 @@ describe("GlobalPlayer", () => {
     });
     try {
       mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
-      // Earlier tests already settled this module's lazy wrapper; the registry is cleared and the
-      // guard re-imported so this is the import the deferred mock answers.
+      // Earlier tests already mounted this module's GlobalPlayer and settled its lazy wrapper; the
+      // module registry is cleared and the guard re-imported, so the fresh component's own state
+      // builds a new wrapper, and the deferred mock answers that one's import.
       vi.resetModules();
       const { GlobalPlayer: FreshGlobalPlayer } = await import("../../../src/components/media/global-player.js");
       render(<FreshGlobalPlayer />);
@@ -432,9 +433,11 @@ describe("GlobalPlayer", () => {
         });
       });
 
-      // A wrapper created in component state would be rebuilt uninitialized by that retry and
-      // suspend again on every attempt; the one held at module scope has settled, so the player
-      // mounts and the chunk was requested exactly once.
+      // A wrapper created in a component that suspends on its own first render would never commit:
+      // React discards that render's state, and every retry rebuilds it uninitialized and suspends
+      // again. It is GlobalPlayer's own state, and the guard never suspends, so it committed while
+      // the chunk was still downloading and the retry reads the one wrapper that has settled. The
+      // player mounts, and the chunk was requested exactly once.
       expect(await screen.findByTestId("media-player")).toHaveAttribute(
         "data-src",
         "https://example.com/live.m3u8",

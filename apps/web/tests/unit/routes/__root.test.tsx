@@ -8,13 +8,17 @@ import { hydrateRoot } from "react-dom/client";
 import type { ErrorComponentProps } from "@tanstack/react-router";
 
 import { createAuthMock } from "../../helpers/auth-mock.js";
+import { makeMockUser } from "../../helpers/auth-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { logClientError } from "../../../src/lib/client-logger.js";
+import { fetchAuthStateServer } from "../../../src/lib/api-server.js";
+import type { AuthState } from "../../../src/lib/auth.js";
 import type { GlobalPlayerState } from "../../../src/contexts/global-player-context.js";
 
 // ── Hoisted Mocks ──
 
-const { mockUseRouteContext, mockUseRouterState } = vi.hoisted(() => ({
+const { mockUseLoaderData, mockUseRouteContext, mockUseRouterState } = vi.hoisted(() => ({
+  mockUseLoaderData: vi.fn(),
   mockUseRouteContext: vi.fn(),
   mockUseRouterState: vi.fn(),
 }));
@@ -23,6 +27,7 @@ vi.mock("@tanstack/react-router", () =>
   createRouterMock({
     rootRoute: true,
     outlet: true,
+    useLoaderData: mockUseLoaderData,
     useRouteContext: mockUseRouteContext,
     useRouterState: mockUseRouterState,
     extras: {
@@ -174,23 +179,35 @@ function playerState(overrides: Partial<GlobalPlayerState> = {}): GlobalPlayerSt
 let RootLayout: () => React.ReactElement;
 let RootDocument: React.ComponentType<Readonly<{ children: React.ReactNode }>>;
 let RootErrorFallback: React.ComponentType<ErrorComponentProps>;
+/** The root route's options, as the mocked `createRootRoute` hands them back. */
+let rootOptions: {
+  errorComponent: React.ComponentType<ErrorComponentProps>;
+  beforeLoad: () => Promise<unknown>;
+  loader: (ctx: { context: unknown }) => unknown;
+};
 
 beforeAll(async () => {
   const mod = await import("../../../src/routes/__root.js");
   RootLayout = mod.RootLayout;
   RootDocument = mod.RootDocument;
-  // The mocked createRootRoute hands back the route options as a plain object.
-  RootErrorFallback = (mod.Route as unknown as {
-    errorComponent: React.ComponentType<ErrorComponentProps>;
-  }).errorComponent;
+  rootOptions = mod.Route as unknown as typeof rootOptions;
+  RootErrorFallback = rootOptions.errorComponent;
 });
 
 // ── Tests ──
 
-const SERVER_AUTH = { user: { id: "user_1", name: "Server User" }, roles: [], isPatron: false, isFounder: false, founderSince: null };
+/** What the root route's `beforeLoad` resolves for a signed-in visitor. */
+const SERVER_AUTH: AuthState = {
+  user: makeMockUser({ id: "user_1", name: "Server User" }),
+  roles: [],
+  isPatron: false,
+  isFounder: false,
+  founderSince: null,
+};
 
 beforeEach(() => {
   mockUseSession.mockReturnValue({ data: null, isPending: true, error: null });
+  mockUseLoaderData.mockReturnValue({ authState: SERVER_AUTH });
   mockUseRouteContext.mockReturnValue({ authState: SERVER_AUTH });
   mockUseRouterState.mockImplementation((options?: { select?: (state: unknown) => unknown }) =>
     options?.select ? options.select({ location: { pathname: "/" } }) : { location: { pathname: "/" } },
@@ -220,10 +237,23 @@ describe("RootLayout", () => {
   it("seeds the shell's auth providers with the auth state the root route resolved", () => {
     render(<RootLayout />);
 
-    // The root resolves `GET /api/me` in beforeLoad and reads it back as route context.
-    expect(mockUseRouteContext).toHaveBeenCalled();
+    // The root resolves `GET /api/me` in beforeLoad and forwards it as loader data, which the
+    // shell reads back: that is the copy the router restores onto the match before anything renders
+    // on the client, so the server's user never arrives late and gets mistaken for a fresh sign-in
+    // (which would invalidate every route on load).
+    expect(mockUseLoaderData).toHaveBeenCalled();
+    expect(mockUseRouteContext).not.toHaveBeenCalled();
     expect(mockAuthProviderProps).toHaveBeenCalledWith(expect.objectContaining({ serverAuth: SERVER_AUTH }));
     expect(mockNotificationProps).toHaveBeenCalledWith(expect.objectContaining({ serverUserId: "user_1" }));
+  });
+
+  it("forwards a signed-out server as a visitor: no user for notifications, no roles to seed", () => {
+    const guest = { user: null, roles: [], isPatron: false };
+    mockUseLoaderData.mockReturnValue({ authState: guest });
+    render(<RootLayout />);
+
+    expect(mockNotificationProps).toHaveBeenCalledWith(expect.objectContaining({ serverUserId: null }));
+    expect(mockAuthProviderProps).toHaveBeenCalledWith(expect.objectContaining({ serverAuth: guest }));
   });
 
   describe("skip-to-content link", () => {
@@ -437,6 +467,28 @@ describe("RootLayout", () => {
 
     await act(async () => root.unmount());
     localStorage.removeItem("snc.appearance.theme");
+  });
+});
+
+describe("root route auth contract", () => {
+  it("resolves the auth state once, in beforeLoad, for the child guards to read as context", async () => {
+    vi.mocked(fetchAuthStateServer).mockClear();
+    vi.mocked(fetchAuthStateServer).mockResolvedValueOnce(SERVER_AUTH);
+
+    expect(await rootOptions.beforeLoad()).toEqual({ authState: SERVER_AUTH });
+    expect(fetchAuthStateServer).toHaveBeenCalledTimes(1);
+  });
+
+  it("forwards `context.authState` into loader data by reference, with no request of its own", () => {
+    vi.mocked(fetchAuthStateServer).mockClear();
+
+    const data = rootOptions.loader({ context: { authState: SERVER_AUTH } }) as { authState: unknown };
+
+    // The very object beforeLoad resolved, so SSR dehydration hands the shell the server's answer
+    // on the client's first render, before the live session settles.
+    expect(data).toEqual({ authState: SERVER_AUTH });
+    expect(data.authState).toBe(SERVER_AUTH);
+    expect(fetchAuthStateServer).not.toHaveBeenCalled();
   });
 });
 
