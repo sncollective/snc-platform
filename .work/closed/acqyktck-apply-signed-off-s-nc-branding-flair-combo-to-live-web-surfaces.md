@@ -2,11 +2,11 @@
 id: "acqyktck-apply-signed-off-s-nc-branding-flair-combo-to-live-web-surfaces"
 title: "Apply signed-off S/NC branding flair combo to live web surfaces"
 created: "2026-12-23T00:21:54Z"
-updated: "2026-12-23T00:22:09Z"
+updated: "2026-12-23T01:29:56Z"
 workflow: "dev"
 tags: ["review"]
 surfaces: ["ui"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["design-system"]
