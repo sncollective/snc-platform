@@ -27,6 +27,8 @@
   pointer-events: none;
 }
 
+/* ── Fixed Plans (Founder mode off): centered heading, lead and plan grid ── */
+
 .headingCenter {
   margin: 0 0 var(--space-sm) 0;
   text-align: center;
@@ -47,15 +49,6 @@
   line-height: var(--line-height-relaxed);
 }
 
-/* ── Founder Offer (fixed plans hidden) ── */
-
-.founderActions {
-  display: flex;
-  justify-content: center;
-}
-
-/* ── Plan Card Grid ── */
-
 .planGrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -63,6 +56,87 @@
   max-width: 640px;
   margin: 0 auto var(--space-lg) auto;
   justify-items: center;
+}
+
+.learnMore {
+  display: block;
+  text-align: center;
+  margin-top: var(--space-lg);
+  font-family: var(--font-body);
+  font-size: var(--font-size-sm);
+  color: var(--color-accent);
+  text-decoration: none;
+}
+
+.learnMore:hover {
+  color: var(--color-accent-hover);
+  text-decoration: underline;
+}
+
+/* ── Founder Offer (fixed plans hidden): horizontal split strip ── */
+
+/*
+ * While Founder mode is on the panel is a two-column strip rather than a centered box: the heading
+ * and the operator's copy hug the spine on the left at a readable measure, and the single call to
+ * action anchors the right edge, so no hollow flank opens up on either side. Phones stack the two
+ * columns and let the call to action run the full width.
+ */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-lg) var(--space-md) var(--space-lg) var(--space-xl);
+}
+
+@media (min-width: 768px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-xl);
+    padding: var(--space-xl) var(--space-xl) var(--space-xl) var(--space-2xl);
+  }
+}
+
+.splitCopy {
+  min-width: 0;
+}
+
+.splitHeading {
+  margin: 0 0 var(--space-sm) 0;
+  text-align: left;
+}
+
+.splitText {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-base);
+  line-height: var(--line-height-relaxed);
+  text-align: left;
+  max-width: 60ch;
+  margin: 0;
+}
+
+.splitAction {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+@media (min-width: 768px) {
+  .splitAction {
+    justify-self: end;
+    align-items: flex-end;
+  }
+}
+
+/* The link runs the full column on phones, so its label sits centered like the hero's CTAs. */
+.splitCta {
+  text-align: center;
+}
+
+/* The banner keeps its own stack; the column already centers it, so it brings no extra box. */
+.splitAction .subscribedBanner {
+  padding: 0;
+  margin-bottom: 0;
 }
 
 /* ── Subscribed Banner ── */
@@ -91,21 +165,4 @@
 
 .subscribedLink:hover {
   color: var(--color-accent-hover);
-}
-
-/* ── Learn More Link ── */
-
-.learnMore {
-  display: block;
-  text-align: center;
-  margin-top: var(--space-lg);
-  font-family: var(--font-body);
-  font-size: var(--font-size-sm);
-  color: var(--color-accent);
-  text-decoration: none;
-}
-
-.learnMore:hover {
-  color: var(--color-accent-hover);
-  text-decoration: underline;
 }

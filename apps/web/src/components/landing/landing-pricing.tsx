@@ -25,8 +25,9 @@ interface LandingPricingProps {
 
 /**
  * Landing pricing section. While Founder mode is on it shows the startup-phase Founder copy
- * with one call to action to `/pricing`; otherwise the fixed plans with a checkout CTA or the
- * subscribed state. Expects to sit under the page's `h1`; its own heading is an `h2`.
+ * with one call to action to `/pricing`, laid out as a horizontal strip (copy on the left, the
+ * call to action on the right) that stacks on phones; otherwise the fixed plans with a checkout
+ * CTA or the subscribed state. Expects to sit under the page's `h1`; its own heading is an `h2`.
  */
 export function LandingPricing({ plans, founderConfig }: LandingPricingProps): React.ReactElement {
   const navigate = useNavigate();
@@ -53,24 +54,34 @@ export function LandingPricing({ plans, founderConfig }: LandingPricingProps): R
   );
 
   return (
-    <section className={clsx(sectionStyles.section, styles.sectionElevated)}>
-      <h2 className={clsx(sectionStyles.heading, styles.headingCenter)}>Support the Collective</h2>
-
+    <section
+      className={clsx(
+        sectionStyles.section,
+        styles.sectionElevated,
+        founderConfig.enabled && styles.split,
+      )}
+    >
       {founderConfig.enabled ? (
+        // Founder startup mode: a horizontal strip. The heading and copy hug the spine on the left
+        // at a readable measure, and the single call to action anchors the right edge.
         <>
-          <p className={styles.subheading}>{FOUNDER_STARTUP_COPY}</p>
-          {isSubscribedToPlatform ? (
-            subscribedBanner
-          ) : (
-            <div className={styles.founderActions}>
-              <Link to="/pricing" className={buttonStyles.primaryButtonLink}>
+          <div className={styles.splitCopy}>
+            <h2 className={clsx(sectionStyles.heading, styles.splitHeading)}>Support the Collective</h2>
+            <p className={styles.splitText}>{FOUNDER_STARTUP_COPY}</p>
+          </div>
+          <div className={styles.splitAction}>
+            {isSubscribedToPlatform ? (
+              subscribedBanner
+            ) : (
+              <Link to="/pricing" className={clsx(buttonStyles.primaryButtonLink, styles.splitCta)}>
                 {FOUNDER_CTA_LABEL}
               </Link>
-            </div>
-          )}
+            )}
+          </div>
         </>
       ) : (
         <>
+          <h2 className={clsx(sectionStyles.heading, styles.headingCenter)}>Support the Collective</h2>
           <p className={styles.subheading}>{FIXED_PLAN_SUBHEADING}</p>
           {plans.length === 0 ? (
             <p className={clsx(sectionStyles.loading, styles.loading)}>Membership plans coming soon.</p>

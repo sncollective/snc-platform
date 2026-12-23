@@ -1,33 +1,18 @@
 /*
- * The hero band is the page's lead frame. Spine stripe: a 5px accent rail up the left edge as
- * an absolutely positioned ::before, clipped by overflow: hidden, so it would still follow the
- * corners cleanly if the band ever took a radius (a border-left pinches at rounded corners).
- * Depth is the shared tactile card shadow.
+ * The hero band is the page's lead frame, set straight on the open page canvas: no card fill, no
+ * spine, no cast shadow, so the centered heading, rule, lead and calls to action read against the
+ * page itself in both modes. A bottom hairline is its only edge, separating the band from the
+ * sections below.
  */
 .hero {
-  position: relative;
-  overflow: hidden;
-  width: 100%;
-  background: linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg-elevated) 100%);
-  padding: var(--space-xl) var(--space-md);
-  box-shadow: var(--surface-depth-card);
+  padding: var(--space-lg) var(--space-md) var(--space-xl);
+  border-bottom: 1px solid var(--color-border);
   text-align: center;
-}
-
-.hero::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 5px;
-  background: var(--color-accent);
-  pointer-events: none;
 }
 
 @media (min-width: 768px) {
   .hero {
-    padding: var(--space-2xl) var(--space-md);
+    padding: var(--space-xl) var(--space-md) var(--space-2xl);
   }
 }
 
@@ -36,27 +21,27 @@
   margin: 0 auto;
 }
 
-
 .heading {
-  display: inline-block;
-  margin: 0 0 var(--space-md);
-  border-bottom: 2px solid var(--color-accent-bg);
   color: var(--color-text);
   font-family: var(--font-display-showcase);
   font-size: 1.75rem;
   font-weight: var(--font-weight-medium);
   line-height: 1.2;
-  transition: border-color 0.15s;
-}
-
-.heading:hover {
-  border-bottom-color: var(--color-accent);
 }
 
 @media (min-width: 768px) {
   .heading {
     font-size: 2.5rem;
   }
+}
+
+/* Short accent rule under the heading: the band's one flourish, centered like everything else. */
+.rule {
+  width: 3.5rem;
+  height: 3px;
+  margin: var(--space-lg) auto;
+  border-radius: var(--radius-imprint);
+  background: var(--color-accent);
 }
 
 .subheading {

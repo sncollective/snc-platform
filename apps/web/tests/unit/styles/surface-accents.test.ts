@@ -29,6 +29,7 @@ const GLOBAL_PLAYER = "components/media/global-player.module.css";
 const AUTH_FORM = "components/auth/auth-form.module.css";
 const PRIVACY_ROUTE = "routes/privacy.module.css";
 const LANDING_PRICING = "components/landing/landing-pricing.module.css";
+const LANDING_HERO = "components/landing/hero-section.module.css";
 
 type Surface = readonly [file: string, barOwner: string, clippingFrame: string];
 
@@ -49,7 +50,6 @@ const TOP_BAR_SURFACES: readonly Surface[] = [
 
 /** Editorial frames that draw a left spine: `::before`, or `::after` where `::before` is taken. */
 const SPINE_SURFACES: readonly (readonly [file: string, owner: string, pseudo: string, frame: string])[] = [
-  ["components/landing/hero-section.module.css", ".hero", "::before", ".hero"],
   [LANDING_PRICING, ".sectionElevated", "::before", ".sectionElevated"],
   [CONTENT_CARD, ".cardNoThumbnail", "::after", ".card"],
   [SERVICE_SECTION, ".pricing", "::before", ".pricing"],
@@ -62,8 +62,8 @@ const SPINE_SURFACES: readonly (readonly [file: string, owner: string, pseudo: s
 /*
  * Left-spined callout boxes. A rail clipped inside a rounded top-left or bottom-left corner has
  * its ends pinched into crescents, so every callout frame squares its left corners and rounds only
- * the right pair. (The landing hero carries no radius at all; a thumbnail-less card is a media
- * frame, not a callout.)
+ * the right pair. (The landing hero is not a callout: it sits on the open canvas with no spine. A
+ * thumbnail-less card is a media frame, not a callout.)
  */
 const SQUARE_LEFT_CORNER_FRAMES: readonly (readonly [file: string, frame: string])[] = [
   [LANDING_PRICING, ".sectionElevated"],
@@ -77,7 +77,7 @@ const SQUARE_LEFT_CORNER_FRAMES: readonly (readonly [file: string, frame: string
 const FLAIR_FILES = [
   CONTENT_CARD,
   CHANNEL_CARD,
-  "components/landing/hero-section.module.css",
+  LANDING_HERO,
   LANDING_PRICING,
   SERVICE_SECTION,
   SELECTED_WORK,
@@ -195,6 +195,24 @@ describe("surface accents", () => {
   it.each(SQUARE_LEFT_CORNER_FRAMES)("ends the %s %s spine rail at square left corners", (file, frame) => {
     const frameRules = ruleBodies(read(file), frame).join("\n");
     expect(hasSquareLeftCorners(frameRules), `${file} ${frame} left corners`).toBe(true);
+  });
+
+  it("sets the landing hero on the open canvas: no spine, no card, one hairline below", () => {
+    const css = read(LANDING_HERO);
+    // `.hero` has a second body inside the tablet layout query; every body is read together.
+    const hero = ruleBodies(css, ".hero").join("\n");
+
+    // No boxed card: no fill, no cast shadow, no radius, and no pseudo-element spine at all.
+    expect(hero).not.toMatch(/background|box-shadow|border-radius/);
+    expect(css).not.toMatch(/\.hero::(?:before|after)/);
+    // The band's only edge is the hairline that separates it from the sections below.
+    expect(hero).toContain("border-bottom: 1px solid var(--color-border)");
+
+    // The accent moved off the heading (it carried an underline) to a short centered rule of its own.
+    expect(ruleBodies(css, ".heading").join("\n")).not.toMatch(/border/);
+    const accentRule = rule(css, ".rule", LANDING_HERO);
+    expect(accentRule).toContain("background: var(--color-accent)");
+    expect(accentRule).toMatch(/margin:\s*var\(--space-lg\) auto;/);
   });
 
   it("draws no accent bar as a border, and keeps the excluded flourishes off", () => {

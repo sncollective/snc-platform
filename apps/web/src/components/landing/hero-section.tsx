@@ -86,6 +86,7 @@ export function HeroSection({ plans, founderConfig }: HeroSectionProps): React.R
     <section className={styles.hero}>
       <div className={styles.inner}>
         <h1 className={styles.heading}>Signal to Noise Collective</h1>
+        <div className={styles.rule} aria-hidden="true" />
         {underConstruction ? (
           <>
             <p className={styles.constructionNote}>
