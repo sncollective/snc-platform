@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Landing Hero &amp; Support CTA Layout Comparison | S/NC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shared.css">
+</head>
+<body>
+  <div class="mockup-chrome">
+    <div class="mockup-chrome-inner">
+      <div class="mockup-brand-group">
+        <span class="mockup-pill">S/NC HUB</span>
+        <span class="mockup-title">Landing Hero &amp; Support CTA Layouts</span>
+      </div>
+      <nav class="mockup-nav" aria-label="Mockup options">
+        <a href="index.html" class="is-current" aria-current="page">Hub</a>
+        <a href="current.html">Current</a>
+        <a href="option-1-photo-hero.html">Option 1: Photo Hero</a>
+        <a href="option-2-editorial-split.html">Option 2: Editorial Split</a>
+        <a href="option-3-open-canvas.html">Option 3: Open Canvas</a>
+        <button type="button" id="themeToggleBtn" class="mockup-theme-btn" onclick="toggleTheme()">Light Mode</button>
+      </nav>
+    </div>
+  </div>
+
+  <main class="hub-shell">
+    <header class="hub-header">
+      <div>
+        <h1 class="hub-heading">Compare Hero &amp; Support CTA Layouts</h1>
+        <p class="hub-sub">Compare the current live centered boxes against three concrete options anchored by the live What's On and Fresh Drops sections on s-nc.org.</p>
+      </div>
+      <div class="hub-mode-switch" role="tablist" aria-label="Comparison view mode">
+        <button type="button" role="tab" aria-selected="true" id="modeQuickBtn" class="hub-mode-btn is-active" onclick="setMode('quick')">Quick Preview</button>
+        <button type="button" role="tab" aria-selected="false" id="modeCompareBtn" class="hub-mode-btn" onclick="setMode('compare')">Side-by-Side Compare</button>
+      </div>
+    </header>
+
+    <!-- MODE 1: Quick Preview (tabs + viewport width toggle) -->
+    <section id="quickView" aria-label="Quick Preview">
+      <div class="hub-controls-bar">
+        <div class="hub-option-tabs" role="tablist" aria-label="Layout option">
+          <button type="button" role="tab" aria-selected="false" class="hub-opt-tab" data-opt="current" onclick="selectOption('current')">Current</button>
+          <button type="button" role="tab" aria-selected="true" class="hub-opt-tab is-active" data-opt="option-1" onclick="selectOption('option-1')">Option 1: Photo Hero</button>
+          <button type="button" role="tab" aria-selected="false" class="hub-opt-tab" data-opt="option-2" onclick="selectOption('option-2')">Option 2: Editorial Split</button>
+          <button type="button" role="tab" aria-selected="false" class="hub-opt-tab" data-opt="option-3" onclick="selectOption('option-3')">Option 3: Open Canvas</button>
+        </div>
+
+        <div class="hub-viewport-controls">
+          <button type="button" id="widthDesktopBtn" class="hub-width-btn is-active" onclick="setWidthMode('desktop')">Desktop 1280</button>
+          <button type="button" id="widthMobileBtn" class="hub-width-btn" onclick="setWidthMode('mobile')">Mobile 390</button>
+          <a id="openStandaloneLink" href="option-1-photo-hero.html" class="hub-open-link">Open full page &rarr;</a>
+        </div>
+      </div>
+
+      <div class="hub-callout" aria-live="polite">
+        <div>
+          <strong id="calloutTitle">Option 1: Full-Bleed Photo Hero + Split Support CTA</strong>
+          <span id="calloutText">Strongest visual presence above the fold and zero floating card flanks; requires one curated studio or live photograph.</span>
+        </div>
+      </div>
+
+      <div class="hub-stage">
+        <div id="quickFrameWrap" class="hub-frame-wrap">
+          <iframe id="quickIframe" class="hub-iframe" title="Layout preview" src="option-1-photo-hero.html?embed=1&theme=dark"></iframe>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODE 2: Side-by-Side Compare -->
+    <section id="compareView" class="is-hidden" aria-label="Side-by-Side Compare">
+      <div class="compare-grid">
+        <div class="compare-pane">
+          <div class="compare-pane-bar">
+            <span class="compare-pane-label">Left</span>
+            <select id="compareLeftSelect" class="compare-select" aria-label="Left comparison option" onchange="updateComparePanes()">
+              <option value="current.html" selected>Current (Live Baseline)</option>
+              <option value="option-1-photo-hero.html">Option 1: Photo Hero</option>
+              <option value="option-2-editorial-split.html">Option 2: Editorial Split</option>
+              <option value="option-3-open-canvas.html">Option 3: Open Canvas</option>
+            </select>
+          </div>
+          <iframe id="compareLeftFrame" class="compare-iframe" title="Left comparison preview" src="current.html?embed=1&theme=dark"></iframe>
+        </div>
+
+        <div class="compare-pane">
+          <div class="compare-pane-bar">
+            <span class="compare-pane-label">Right</span>
+            <select id="compareRightSelect" class="compare-select" aria-label="Right comparison option" onchange="updateComparePanes()">
+              <option value="current.html">Current (Live Baseline)</option>
+              <option value="option-1-photo-hero.html" selected>Option 1: Photo Hero</option>
+              <option value="option-2-editorial-split.html">Option 2: Editorial Split</option>
+              <option value="option-3-open-canvas.html">Option 3: Open Canvas</option>
+            </select>
+          </div>
+          <iframe id="compareRightFrame" class="compare-iframe" title="Right comparison preview" src="option-1-photo-hero.html?embed=1&theme=dark"></iframe>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var OPTIONS = {
+        "current": {
+          file: "current.html",
+          title: "Current Live Baseline:",
+          tradeoff: "Centered text inside wide 1152px boxed cards leaves empty flanks on desktop and detaches the 5px left amber spine from the copy."
+        },
+        "option-1": {
+          file: "option-1-photo-hero.html",
+          title: "Option 1: Full-Bleed Photo Hero + Split Support CTA:",
+          tradeoff: "Strongest visual presence above the fold and grounded 2-column Support CTA; requires one real studio or live photograph."
+        },
+        "option-2": {
+          file: "option-2-editorial-split.html",
+          title: "Option 2: 2-Column Editorial Split (Zero Photo Required):",
+          tradeoff: "Anchors left-aligned copy right against the 5px amber spine and fills the right half with S/NC's 3 core offerings; zero photo dependency."
+        },
+        "option-3": {
+          file: "option-3-open-canvas.html",
+          title: "Option 3: Open-Canvas Hero + Compact Split Support Strip:",
+          tradeoff: "Lightest editorial feel with an unboxed centered Hero and a compact horizontal Support strip; zero extra copy or photos needed."
+        }
+      };
+
+      var currentOption = "option-1";
+      var params = new URLSearchParams(window.location.search);
+      var initTheme = params.get("theme") || localStorage.getItem("snc-hero-layout-theme") || "dark";
+      document.documentElement.setAttribute("data-theme", initTheme === "light" ? "light" : "dark");
+
+      function getTheme() {
+        return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+      }
+
+      function syncThemeBtn() {
+        var btn = document.getElementById("themeToggleBtn");
+        if (btn) btn.textContent = getTheme() === "dark" ? "Light Mode" : "Dark Mode";
+      }
+
+      function broadcastTheme(theme) {
+        var frames = [
+          document.getElementById("quickIframe"),
+          document.getElementById("compareLeftFrame"),
+          document.getElementById("compareRightFrame")
+        ];
+        frames.forEach(function (f) {
+          if (f && f.contentWindow) {
+            try {
+              f.contentWindow.postMessage({ type: "snc-set-theme", theme: theme }, "*");
+            } catch (_) {}
+          }
+        });
+      }
+
+      window.toggleTheme = function () {
+        var next = getTheme() === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        localStorage.setItem("snc-hero-layout-theme", next);
+        syncThemeBtn();
+        broadcastTheme(next);
+      };
+
+      window.setMode = function (mode) {
+        var isQuick = mode === "quick";
+        document.getElementById("quickView").classList.toggle("is-hidden", !isQuick);
+        document.getElementById("compareView").classList.toggle("is-hidden", isQuick);
+        document.getElementById("modeQuickBtn").classList.toggle("is-active", isQuick);
+        document.getElementById("modeQuickBtn").setAttribute("aria-selected", String(isQuick));
+        document.getElementById("modeCompareBtn").classList.toggle("is-active", !isQuick);
+        document.getElementById("modeCompareBtn").setAttribute("aria-selected", String(!isQuick));
+        if (!isQuick) {
+          updateComparePanes();
+        }
+      };
+
+      window.selectOption = function (key) {
+        var cfg = OPTIONS[key];
+        if (!cfg) return;
+        currentOption = key;
+        document.querySelectorAll(".hub-opt-tab").forEach(function (btn) {
+          var active = btn.getAttribute("data-opt") === key;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-selected", String(active));
+        });
+        document.getElementById("calloutTitle").textContent = cfg.title;
+        document.getElementById("calloutText").textContent = " " + cfg.tradeoff;
+        document.getElementById("openStandaloneLink").setAttribute("href", cfg.file);
+        document.getElementById("quickIframe").src = cfg.file + "?embed=1&theme=" + getTheme();
+      };
+
+      window.setWidthMode = function (mode) {
+        var isMobile = mode === "mobile";
+        document.getElementById("quickFrameWrap").classList.toggle("is-mobile", isMobile);
+        document.getElementById("widthDesktopBtn").classList.toggle("is-active", !isMobile);
+        document.getElementById("widthMobileBtn").classList.toggle("is-active", isMobile);
+      };
+
+      window.updateComparePanes = function () {
+        var theme = getTheme();
+        var leftFile = document.getElementById("compareLeftSelect").value;
+        var rightFile = document.getElementById("compareRightSelect").value;
+        var leftFrame = document.getElementById("compareLeftFrame");
+        var rightFrame = document.getElementById("compareRightFrame");
+        var leftTarget = leftFile + "?embed=1&theme=" + theme;
+        var rightTarget = rightFile + "?embed=1&theme=" + theme;
+        if (leftFrame.getAttribute("src") !== leftTarget) leftFrame.src = leftTarget;
+        if (rightFrame.getAttribute("src") !== rightTarget) rightFrame.src = rightTarget;
+      };
+
+      syncThemeBtn();
+      selectOption(currentOption);
+    })();
+  </script>
+</body>
+</html>

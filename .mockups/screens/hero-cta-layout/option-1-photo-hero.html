@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Option 1: Full-Bleed Photo Hero | S/NC Hero &amp; Support CTA Comparison</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shared.css">
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var paramTheme = params.get("theme");
+      var saved = paramTheme || localStorage.getItem("snc-hero-layout-theme") || "dark";
+      document.documentElement.setAttribute("data-theme", saved === "light" ? "light" : "dark");
+      if (params.get("embed") === "1") {
+        document.addEventListener("DOMContentLoaded", function () {
+          document.body.classList.add("is-embedded");
+        });
+      }
+      window.addEventListener("message", function (ev) {
+        if (ev.data && ev.data.type === "snc-set-theme") {
+          document.documentElement.setAttribute("data-theme", ev.data.theme === "light" ? "light" : "dark");
+          syncBtn();
+        }
+      });
+      function syncBtn() {
+        var btn = document.getElementById("themeToggleBtn");
+        if (!btn) return;
+        var cur = document.documentElement.getAttribute("data-theme");
+        btn.textContent = cur === "dark" ? "Light Mode" : "Dark Mode";
+      }
+      window.toggleTheme = function () {
+        var cur = document.documentElement.getAttribute("data-theme");
+        var next = cur === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        localStorage.setItem("snc-hero-layout-theme", next);
+        syncBtn();
+      };
+      document.addEventListener("DOMContentLoaded", syncBtn);
+    })();
+  </script>
+</head>
+<body>
+  <div class="mockup-chrome">
+    <div class="mockup-chrome-inner">
+      <div class="mockup-brand-group">
+        <span class="mockup-pill">OPTION 1</span>
+        <span class="mockup-title">Photo Hero + Split CTA</span>
+        <span class="mockup-photo-note">Placeholder studio shot (swap with your own photo)</span>
+      </div>
+      <nav class="mockup-nav" aria-label="Mockup options">
+        <a href="index.html">Hub</a>
+        <a href="current.html">Current</a>
+        <a href="option-1-photo-hero.html" class="is-current" aria-current="page">Option 1: Photo Hero</a>
+        <a href="option-2-editorial-split.html">Option 2: Editorial Split</a>
+        <a href="option-3-open-canvas.html">Option 3: Open Canvas</a>
+        <button type="button" id="themeToggleBtn" class="mockup-theme-btn" onclick="toggleTheme()">Light Mode</button>
+      </nav>
+    </div>
+  </div>
+
+  <header class="site-header">
+    <nav class="site-nav-inner" aria-label="Main navigation">
+      <a href="#top" class="site-logo" aria-label="S/NC home" onclick="return false">
+        <img src="assets/snc-mark.svg" alt="" class="site-logo-mark">
+      </a>
+      <ul class="site-nav-links">
+        <li><a href="#drops" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>Feed</a></li>
+        <li><a href="#creators" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Creators</a></li>
+        <li><a href="#whats-on" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>Live</a></li>
+        <li><a href="#studio" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>Studio</a></li>
+        <li><a href="#merch" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>Merch</a></li>
+        <li><a href="#about" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>About</a></li>
+      </ul>
+      <div class="site-nav-right">
+        <a href="#login" class="nav-login" onclick="return false">Log in</a>
+        <a href="#signup" class="nav-signup" onclick="return false">Sign up</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- OPTION 1 HERO: Full-Bleed Atmospheric Studio Photo (edge-to-edge under navbar) -->
+    <section class="hero-photo" aria-labelledby="hero-heading">
+      <img src="assets/hero-studio.jpg" alt="" class="hero-photo-bg">
+      <div class="hero-photo-scrim" aria-hidden="true"></div>
+      <div class="hero-photo-inner">
+        <div class="hero-photo-content">
+          <h1 id="hero-heading" class="hero-photo-heading">Signal to Noise Collective</h1>
+          <div class="hero-photo-rule" aria-hidden="true"></div>
+          <p class="hero-photo-sub">A platform cooperative offering media services to creators and connecting artists to fans.</p>
+          <div class="hero-photo-actions">
+            <a href="#support" class="btn-on-photo-primary" onclick="return false">Subscribe</a>
+            <a href="#drops" class="btn-on-photo-outline" onclick="return false">Browse Free Content</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONTEXT BAND 1: What's On -->
+    <section id="whats-on" class="landing-section" aria-labelledby="whats-on-heading">
+      <h2 id="whats-on-heading" class="section-heading">What's On</h2>
+      <div class="whats-on-grid">
+        <a href="#whats-on" class="channel-card" onclick="return false">
+          <div class="channel-card-header">
+            <span class="now-playing-pill">NOW PLAYING</span>
+            <span class="channel-viewers">34 watching</span>
+          </div>
+          <div class="channel-info">
+            <span class="channel-name">S/NC TV</span>
+            <span class="channel-show">Room A Evening Session: Animal Future (Live Set)</span>
+          </div>
+        </a>
+        <a href="#whats-on" class="channel-card" onclick="return false">
+          <div class="channel-card-header">
+            <span class="now-playing-pill">NOW PLAYING</span>
+            <span class="channel-viewers">19 watching</span>
+          </div>
+          <div class="channel-info">
+            <span class="channel-name">S/NC Classics</span>
+            <span class="channel-show">Northern Colorado Co-op Showcase Archive Rotation</span>
+          </div>
+        </a>
+      </div>
+    </section>
+
+    <!-- CONTEXT BAND 2: Fresh Drops -->
+    <section id="drops" class="landing-section" aria-labelledby="drops-heading">
+      <h2 id="drops-heading" class="section-heading">Fresh Drops</h2>
+      <div class="drops-grid">
+        <a href="#drops" class="drop-card" data-voice="records" onclick="return false">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="180" fill="#1A121C"/>
+              <circle cx="160" cy="90" r="64" fill="#2A171C" stroke="#FF9A91" stroke-opacity="0.48" stroke-width="1.5"/>
+              <circle cx="160" cy="90" r="44" fill="none" stroke="#EFE9D8" stroke-opacity="0.14" stroke-width="1"/>
+              <circle cx="160" cy="90" r="24" fill="none" stroke="#EFE9D8" stroke-opacity="0.16" stroke-width="1"/>
+              <circle cx="160" cy="90" r="15" fill="#FF9A91"/>
+              <circle cx="160" cy="90" r="4" fill="#1A121C"/>
+            </svg>
+            <span class="drop-pill">AUDIO</span>
+          </div>
+          <div class="drop-info">
+            <h3 class="drop-title">Night Shift Tape Demos</h3>
+            <div class="drop-meta">
+              <span class="drop-creator">Animal Future</span>
+              <span class="drop-date">Dec 20</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="#drops" class="drop-card" data-voice="tv" onclick="return false">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="180" fill="#0D1922"/>
+              <path d="M0 118 Q 55 72, 110 112 T 220 84 T 320 106" fill="none" stroke="#4FE0D8" stroke-width="2.5" stroke-opacity="0.88"/>
+              <path d="M0 132 Q 70 96, 130 124 T 250 102 T 320 122" fill="none" stroke="#FF4081" stroke-width="1.4" stroke-opacity="0.65"/>
+              <rect x="20" y="18" width="280" height="144" fill="none" stroke="#4FE0D8" stroke-opacity="0.22" stroke-dasharray="4 6"/>
+            </svg>
+            <span class="drop-pill">VIDEO</span>
+          </div>
+          <div class="drop-info">
+            <h3 class="drop-title">Live in Room A: Full Broadcast Cut</h3>
+            <div class="drop-meta">
+              <span class="drop-creator">S/NC TV</span>
+              <span class="drop-date">Dec 18</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="#drops" class="drop-card" data-voice="studio" onclick="return false">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="180" fill="#1F1614"/>
+              <g stroke="#E6A478" stroke-opacity="0.6" stroke-width="2">
+                <line x1="60" y1="46" x2="60" y2="134"/>
+                <line x1="94" y1="62" x2="94" y2="118"/>
+                <line x1="128" y1="36" x2="128" y2="144"/>
+                <line x1="162" y1="54" x2="162" y2="126"/>
+                <line x1="196" y1="42" x2="196" y2="138"/>
+                <line x1="230" y1="68" x2="230" y2="112"/>
+                <line x1="260" y1="50" x2="260" y2="130"/>
+              </g>
+              <line x1="36" y1="90" x2="284" y2="90" stroke="#B08866" stroke-opacity="0.45" stroke-width="1"/>
+            </svg>
+            <span class="drop-pill">STUDIO</span>
+          </div>
+          <div class="drop-info">
+            <h3 class="drop-title">Drum Room Mic Placement Notes</h3>
+            <div class="drop-meta">
+              <span class="drop-creator">S/NC Studio</span>
+              <span class="drop-date">Dec 15</span>
+            </div>
+          </div>
+        </a>
+
+        <a href="#drops" class="drop-card" data-voice="parent" onclick="return false">
+          <div class="drop-thumb">
+            <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect width="320" height="180" fill="#1C1B28"/>
+              <rect x="44" y="34" width="232" height="112" rx="4" fill="#252436" stroke="#F5A623" stroke-opacity="0.35"/>
+              <line x1="68" y1="66" x2="220" y2="66" stroke="#F5A623" stroke-width="3" stroke-opacity="0.8"/>
+              <line x1="68" y1="88" x2="252" y2="88" stroke="#E8ECF2" stroke-width="2" stroke-opacity="0.35"/>
+              <line x1="68" y1="106" x2="236" y2="106" stroke="#E8ECF2" stroke-width="2" stroke-opacity="0.35"/>
+              <line x1="68" y1="124" x2="192" y2="124" stroke="#E8ECF2" stroke-width="2" stroke-opacity="0.25"/>
+            </svg>
+            <span class="drop-pill">WRITTEN</span>
+          </div>
+          <div class="drop-info">
+            <h3 class="drop-title">Cooperative Platform Update: Winter 2026</h3>
+            <div class="drop-meta">
+              <span class="drop-creator">Signal to Noise</span>
+              <span class="drop-date">Dec 12</span>
+            </div>
+          </div>
+        </a>
+      </div>
+      <a href="#drops" class="section-view-all" onclick="return false">View all content &rarr;</a>
+    </section>
+
+    <!-- OPTION 1 SUPPORT CTA: Grounded 2-column horizontal split with 5px amber spine -->
+    <div id="support" class="support-wrap">
+      <section class="support-split" aria-labelledby="support-heading">
+        <div>
+          <h2 id="support-heading" class="support-split-heading">Support the Collective</h2>
+          <div class="support-accent-rule" aria-hidden="true"></div>
+          <p class="support-split-copy">We're growing a catalogue of interesting content such as interviews, behind-the-scenes footage, and fan interactions as well as offering subscribers early access to events, releases, products and promotions. However, in our startup phase we're instead offering a pay-what-you-want founder subscription if you're eager to support our mission. We don't know yet the full range of benefits this will include, but it will provide you the opportunity to help decide what content and services we focus on next.</p>
+        </div>
+        <div class="support-action-well">
+          <a href="#support" class="btn-primary" onclick="return false">Become a Founder Supporter</a>
+          <ul class="support-highlights" aria-label="Founder Supporter highlights">
+            <li>Pay what you want</li>
+            <li>Monthly or one-time</li>
+            <li>Founder badge</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <hr class="site-footer-divider">
+    <div class="site-footer-content">
+      <span class="site-footer-tagline">S/NC - Signal to Noise Collective</span>
+      <div class="site-footer-links">
+        <a href="#about" onclick="return false">About</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="#emissions" onclick="return false">Emissions</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="#privacy" onclick="return false">Privacy</a>
+      </div>
+      <div class="site-footer-copy">
+        <span>&copy; 2026 s-nc.org</span>
+        <span aria-hidden="true">&middot;</span>
+        <a href="#code" onclick="return false">Code: AGPL-3.0</a>
+        <span aria-hidden="true">&middot;</span>
+        <a href="#docs" onclick="return false">Docs: CC-BY-SA-4.0</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
