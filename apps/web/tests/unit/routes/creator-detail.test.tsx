@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { makeMockCreatorListItem } from "../../helpers/creator-fixtures.js";
@@ -10,6 +10,8 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 import { createAuthMock } from "../../helpers/auth-mock.js";
 import { createFormatMock } from "../../helpers/format-mock.js";
 import { extractRoute } from "../../helpers/route-test-utils.js";
+
+import { ApiServerError } from "../../../src/lib/errors.js";
 
 // ── Hoisted Mocks ──
 
@@ -114,25 +116,61 @@ const LIVE_CHANNEL = {
   liveState: "live-creator",
 } as const;
 
+/** Loader data on a deployment whose streaming service refused the status request. */
+const OFFLINE_LOADER_DATA = { ...NO_SHOWS, liveChannel: null, streamingAvailable: false };
+
+/** Loader data for a creator on air, on a deployment with streaming. */
+const LIVE_LOADER_DATA = { ...NO_SHOWS, liveChannel: LIVE_CHANNEL, streamingAvailable: true };
+
+const NO_LIVE = { channels: [], defaultChannelId: null };
+
+/** Answers the loader's two server calls per endpoint: shows, and streaming status. */
+function serveApi(
+  shows: unknown = NO_SHOWS,
+  status: unknown = NO_LIVE,
+): void {
+  mockFetchApiServer.mockImplementation(({ data }: { data: string }) =>
+    data === "/api/streaming/status"
+      ? Promise.resolve(status)
+      : data.endsWith("/shows")
+        ? Promise.resolve(shows)
+        : Promise.reject(new Error(`Unexpected endpoint ${data}`)),
+  );
+}
+
+/** The route loader, with the params it reads. */
+type CreatorDetailLoader = (ctx: { params: { creatorId: string } }) => Promise<unknown>;
+
+const loadCreatorDetail = (creatorId = "creator-1"): Promise<unknown> =>
+  (creatorDetailRoute.loader as CreatorDetailLoader)({ params: { creatorId } });
+
+/** How many times the browser polled the streaming status. */
+const streamingStatusPolls = (): number =>
+  mockApiGet.mock.calls.filter(([endpoint]) => endpoint === "/api/streaming/status").length;
+
+/** Browser `apiGet` answers per endpoint, as the page's other callers expect. */
+function answerApiGet(status: () => Promise<unknown>): void {
+  mockApiGet.mockImplementation((endpoint: string) => {
+    if (endpoint === "/api/streaming/status") return status();
+    if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
+    return Promise.resolve({ isFollowing: false, followerCount: 0 });
+  });
+}
+
 // ── Test Lifecycle ──
 
 beforeEach(() => {
   vi.clearAllMocks();
   mockIsFeatureEnabled.mockReturnValue(true);
-  mockPageLoader.mockReturnValue(NO_SHOWS);
+  mockPageLoader.mockReturnValue(OFFLINE_LOADER_DATA);
   mockFormatRelativeDate.mockReturnValue("2h ago");
   mockUseSession.mockReturnValue({ data: { user: { id: "user-1" } } });
   mockFetchPlans.mockResolvedValue([]);
   mockFetchMySubscriptions.mockResolvedValue([]);
   mockFetchProducts.mockResolvedValue({ items: [], nextCursor: null });
   mockFetchAuthState.mockResolvedValue({ user: { id: "user-1" }, roles: [], isPatron: false });
-  mockApiGet.mockImplementation((endpoint: string) => {
-    if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
-    if (endpoint === "/api/streaming/status") {
-      return Promise.resolve({ channels: [], defaultChannelId: null });
-    }
-    return Promise.resolve({ isFollowing: false, followerCount: 0 });
-  });
+  mockFetchApiServer.mockReset().mockResolvedValue(NO_SHOWS);
+  answerApiGet(() => Promise.resolve(NO_LIVE));
   mockUseLoaderData.mockReturnValue(
     makeMockCreatorListItem({
       id: "creator-1",
@@ -178,18 +216,19 @@ beforeEach(() => {
 // ── Tests ──
 
 describe("CreatorDetailPage", () => {
-  it("shows an accessible Live Now banner and channel-specific watch CTA", async () => {
-    mockApiGet.mockImplementation((endpoint: string) => {
-      if (endpoint === "/api/streaming/status") {
-        return Promise.resolve({ channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
-      }
-      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
-      return Promise.resolve({ isFollowing: false, followerCount: 0 });
-    });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // ── Live Now banner: seeded by the loader, refreshed by polling only where streaming exists ──
+
+  it("shows an accessible Live Now banner from the loader data, with a channel-specific watch CTA", () => {
+    mockPageLoader.mockReturnValue(LIVE_LOADER_DATA);
 
     render(<CreatorDetailPage />);
 
-    const banner = await screen.findByRole("region", { name: "Live stream status" });
+    // Seeded by the loader, so it is in the server-rendered markup rather than a client-side afterthought.
+    const banner = screen.getByRole("region", { name: "Live stream status" });
     expect(banner).toHaveTextContent("Live Now");
     expect(banner).toHaveTextContent("Alice Music is streaming live · 3 viewers");
     expect(screen.getByRole("link", { name: "Watch live" })).toHaveAttribute(
@@ -198,65 +237,109 @@ describe("CreatorDetailPage", () => {
     );
   });
 
-  it.each([
-    ["offline", "offline"],
-    ["scheduled playout", "scheduled-playout"],
-    ["missing HLS", "live-creator"],
-  ] as const)("hides the live banner for %s", async (_name, liveState) => {
-    mockApiGet.mockImplementation((endpoint: string) => {
-      if (endpoint === "/api/streaming/status") {
-        return Promise.resolve({
-          channels: [{
-            ...LIVE_CHANNEL,
-            liveState,
-            hlsUrl: liveState === "live-creator" ? null : LIVE_CHANNEL.hlsUrl,
-          }],
+  it("never polls streaming status from the browser when the loader found the service unavailable", () => {
+    vi.useFakeTimers();
+    mockPageLoader.mockReturnValue(OFFLINE_LOADER_DATA);
+
+    render(<CreatorDetailPage />);
+    act(() => {
+      vi.advanceTimersByTime(5 * 30_000);
+    });
+
+    expect(streamingStatusPolls()).toBe(0);
+    expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
+  });
+
+  it("refreshes the live banner on a 30 second poll when streaming is available", async () => {
+    vi.useFakeTimers();
+    mockPageLoader.mockReturnValue({ ...NO_SHOWS, liveChannel: null, streamingAvailable: true });
+    answerApiGet(() => Promise.resolve({ channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id }));
+
+    render(<CreatorDetailPage />);
+    expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
+    // The loader's answer is fresh: nothing is refetched until the first interval.
+    expect(streamingStatusPolls()).toBe(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(streamingStatusPolls()).toBe(1);
+    expect(screen.getByRole("region", { name: "Live stream status" })).toHaveTextContent("Live Now");
+
+    // The creator goes off the air: the next poll withdraws the banner.
+    answerApiGet(() =>
+        Promise.resolve({
+          channels: [{ ...LIVE_CHANNEL, liveState: "offline" }],
           defaultChannelId: null,
-        });
-      }
-      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
-      return Promise.resolve({ isFollowing: false, followerCount: 0 });
+        }),
+      );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
     });
 
-    render(<CreatorDetailPage />);
-
-    await waitFor(() => expect(mockApiGet).toHaveBeenCalledWith("/api/streaming/status"));
+    expect(streamingStatusPolls()).toBe(2);
     expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
   });
 
-  it("fails soft when streaming status is unavailable", async () => {
-    mockApiGet.mockImplementation((endpoint: string) => {
-      if (endpoint === "/api/streaming/status") return Promise.reject(new Error("Unavailable"));
-      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
-      return Promise.resolve({ isFollowing: false, followerCount: 0 });
+  it("stops polling streaming status for good once a poll answers 503", async () => {
+    vi.useFakeTimers();
+    mockPageLoader.mockReturnValue(LIVE_LOADER_DATA);
+    answerApiGet(() =>
+      Promise.reject(new ApiServerError("Streaming is not configured", 503, "STREAMING_NOT_CONFIGURED")),
+    );
+
+    render(<CreatorDetailPage />);
+    expect(screen.getByRole("region", { name: "Live stream status" })).toBeTruthy();
+
+    // The refusal withdraws the banner, and no further poll follows.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
     });
+    expect(streamingStatusPolls()).toBe(1);
+    expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 30_000);
+    });
+    expect(streamingStatusPolls()).toBe(1);
+  });
+
+  it("keeps polling through a failed poll that is not a 503", async () => {
+    vi.useFakeTimers();
+    mockPageLoader.mockReturnValue(LIVE_LOADER_DATA);
+    answerApiGet(() => Promise.reject(new Error("Network error")));
 
     render(<CreatorDetailPage />);
 
-    await waitFor(() => expect(mockApiGet).toHaveBeenCalledWith("/api/streaming/status"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(streamingStatusPolls()).toBe(1);
+    // The page can no longer vouch the stream is up, so the banner waits for a later answer.
     expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
+
+    answerApiGet(() => Promise.resolve({ channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+
+    expect(streamingStatusPolls()).toBe(2);
+    expect(screen.getByRole("region", { name: "Live stream status" })).toHaveTextContent("Live Now");
   });
 
-  it("resets a stale live banner immediately when the creator changes", async () => {
-    mockApiGet.mockImplementation((endpoint: string) => {
-      if (endpoint === "/api/streaming/status") {
-        return Promise.resolve({ channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
-      }
-      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
-      return Promise.resolve({ isFollowing: false, followerCount: 0 });
-    });
+  it("resets a stale live banner immediately when the creator changes", () => {
+    mockPageLoader.mockReturnValue(LIVE_LOADER_DATA);
     const view = render(<CreatorDetailPage />);
-    await screen.findByRole("region", { name: "Live stream status" });
+    expect(screen.getByRole("region", { name: "Live stream status" })).toBeTruthy();
 
+    // The route component is not remounted when the handle in the URL changes; the next creator's
+    // loader data arrives with that same render, and the banner must not outlive the profile.
     mockUseLoaderData.mockReturnValue(makeMockCreatorListItem({
       id: "creator-2",
       displayName: "Other Creator",
     }));
-    mockApiGet.mockImplementation((endpoint: string) => {
-      if (endpoint === "/api/streaming/status") return new Promise(() => {});
-      if (endpoint === "/api/me/creators") return Promise.resolve({ creators: [] });
-      return Promise.resolve({ isFollowing: false, followerCount: 0 });
-    });
+    mockPageLoader.mockReturnValue({ ...NO_SHOWS, liveChannel: null, streamingAvailable: true });
     view.rerender(<CreatorDetailPage />);
 
     expect(screen.queryByRole("region", { name: "Live stream status" })).toBeNull();
@@ -716,6 +799,7 @@ describe("CreatorDetailPage", () => {
       }),
     );
     mockPageLoader.mockReturnValue({
+      ...OFFLINE_LOADER_DATA,
       shows: [
         {
           id: "show-1",
@@ -786,7 +870,7 @@ describe("CreatorDetailPage", () => {
   });
 
   it("still renders the profile when the shows loader resolved to the empty shape", async () => {
-    mockPageLoader.mockReturnValue(NO_SHOWS);
+    mockPageLoader.mockReturnValue(OFFLINE_LOADER_DATA);
 
     render(<CreatorDetailPage />);
 
@@ -798,57 +882,130 @@ describe("CreatorDetailPage", () => {
 
 // ── Loader ──
 
-type ShowsLoader = (ctx: { params: { creatorId: string } }) => Promise<{
-  shows: readonly unknown[];
-  artistUrl: string | null;
-  lastSyncedAt: string | null;
-}>;
+describe("CreatorDetailPage loader", () => {
+  const SHOW = {
+    id: "s1",
+    title: "Show",
+    description: "",
+    localDatetime: "2096-08-15T22:00:00",
+    startsAt: "2096-08-15T22:00:00.000Z",
+    venueName: "V",
+    venueCity: "",
+    venueRegion: "",
+    venueCountry: "",
+    venueType: "Venue",
+    eventUrl: null,
+    ticketUrl: null,
+    lineup: [],
+  };
 
-describe("CreatorDetailPage shows loader", () => {
-  it("fetches the public shows endpoint for the creator and returns its payload", async () => {
-    const payload = {
-      shows: [{ id: "s1", title: "Show", description: "", localDatetime: "2096-08-15T22:00:00", startsAt: "2096-08-15T22:00:00.000Z", venueName: "V", venueCity: "", venueRegion: "", venueCountry: "", venueType: "Venue", eventUrl: null, ticketUrl: null, lineup: [] }],
-      artistUrl: "https://www.bandsintown.com/a/1",
-      lastSyncedAt: "2096-08-01T12:00:00.000Z",
-    };
-    mockFetchApiServer.mockResolvedValue(payload);
+  const SHOWS_PAYLOAD = {
+    shows: [SHOW],
+    artistUrl: "https://www.bandsintown.com/a/1",
+    lastSyncedAt: "2096-08-01T12:00:00.000Z",
+  };
 
-    const data = await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } });
+  /** Answers only the status call; the shows call rejects. */
+  const failShows = (status: unknown): void => {
+    mockFetchApiServer.mockImplementation(({ data }: { data: string }) =>
+      data === "/api/streaming/status"
+        ? Promise.resolve(status)
+        : Promise.reject(new Error("Service unavailable")),
+    );
+  };
+
+  /** Answers only the shows call; the status call rejects. */
+  const failStatus = (shows: unknown, error: unknown = new Error("Network error")): void => {
+    mockFetchApiServer.mockImplementation(({ data }: { data: string }) =>
+      data === "/api/streaming/status" ? Promise.reject(error) : Promise.resolve(shows),
+    );
+  };
+
+  it("fetches the public shows endpoint and the streaming status together, and returns shows with no live channel", async () => {
+    serveApi(SHOWS_PAYLOAD, NO_LIVE);
+
+    const data = await loadCreatorDetail("creator-1");
 
     expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/creators/creator-1/shows" });
-    expect(data).toEqual(payload);
+    expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/streaming/status" });
+    expect(data).toEqual({ ...SHOWS_PAYLOAD, liveChannel: null, streamingAvailable: true });
   });
 
-  it("encodes the creator identifier in the endpoint path", async () => {
-    mockFetchApiServer.mockResolvedValue(NO_SHOWS);
+  it("encodes the creator identifier in the shows endpoint path", async () => {
+    serveApi();
 
-    await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "animal/future" } });
+    await loadCreatorDetail("animal/future");
 
     expect(mockFetchApiServer).toHaveBeenCalledWith({ data: "/api/creators/animal%2Ffuture/shows" });
   });
 
-  it("degrades to the empty shape when the shows endpoint fails or returns a malformed payload", async () => {
-    mockFetchApiServer.mockRejectedValueOnce(new Error("Service unavailable"));
-    expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+  it("degrades to the empty shape when the shows endpoint fails or returns a malformed payload, keeping the live-channel state", async () => {
+    const noLive = { liveChannel: null, streamingAvailable: true };
 
-    mockFetchApiServer.mockResolvedValueOnce({ shows: "not-a-list" });
-    expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+    failShows(NO_LIVE);
+    expect(await loadCreatorDetail("creator-1")).toEqual({ ...NO_SHOWS, ...noLive });
+
+    serveApi({ shows: "not-a-list" }, NO_LIVE);
+    expect(await loadCreatorDetail("creator-1")).toEqual({ ...NO_SHOWS, ...noLive });
 
     // The loader's zod/mini mirror refuses what the shared schema refuses: an impossible
     // venue-local date, a non-Bandsintown event page, and an unsafe ticket link scheme.
-    const show = { id: "s1", title: "Show", description: "", localDatetime: "2096-08-15T22:00:00", startsAt: "2096-08-15T22:00:00.000Z", venueName: "V", venueCity: "", venueRegion: "", venueCountry: "", venueType: "Venue", eventUrl: null, ticketUrl: null, lineup: [] };
     for (const malformed of [
-      { shows: [{ ...show, localDatetime: "2096-02-30T22:00:00" }], artistUrl: null, lastSyncedAt: null },
-      { shows: [{ ...show, eventUrl: "https://example.com/not-bandsintown" }], artistUrl: null, lastSyncedAt: null },
-      { shows: [{ ...show, ticketUrl: "javascript:alert(1)" }], artistUrl: null, lastSyncedAt: null },
-      { shows: [], artistUrl: null, lastSyncedAt: "yesterday" },
+      { ...SHOWS_PAYLOAD, shows: [{ ...SHOW, localDatetime: "2096-02-30T22:00:00" }] },
+      { ...SHOWS_PAYLOAD, shows: [{ ...SHOW, eventUrl: "https://example.com/not-bandsintown" }] },
+      { ...SHOWS_PAYLOAD, shows: [{ ...SHOW, ticketUrl: "javascript:alert(1)" }] },
+      { ...SHOWS_PAYLOAD, lastSyncedAt: "yesterday" },
+      { shows: [{ id: "s1", localDatetime: "2026-13-45T99:99:59" }], artistUrl: null, lastSyncedAt: null },
     ]) {
-      mockFetchApiServer.mockResolvedValueOnce(malformed);
-      expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+      serveApi(malformed, NO_LIVE);
+      expect(await loadCreatorDetail("creator-1")).toEqual({ ...NO_SHOWS, ...noLive });
     }
+  });
 
-    mockFetchApiServer.mockResolvedValueOnce({ shows: [{ id: "s1", localDatetime: "2026-13-45T99:99:99" }], artistUrl: null, lastSyncedAt: null });
-    expect(await (creatorDetailRoute.loader as ShowsLoader)({ params: { creatorId: "creator-1" } })).toEqual(NO_SHOWS);
+  // ── Live-channel state, resolved server-side so the browser never has to ask ──
+
+  it("seeds the creator's own live channel from the streaming status", async () => {
+    serveApi(NO_SHOWS, { channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
+
+    expect(await loadCreatorDetail("creator-1")).toEqual(LIVE_LOADER_DATA);
+  });
+
+  it.each([
+    ["offline", { ...LIVE_CHANNEL, liveState: "offline" }],
+    ["scheduled playout", { ...LIVE_CHANNEL, liveState: "scheduled-playout" }],
+    ["live without a playable stream", { ...LIVE_CHANNEL, hlsUrl: null }],
+    ["live, but as a platform channel", { ...LIVE_CHANNEL, ownership: "platform" }],
+    ["another creator's live channel", { ...LIVE_CHANNEL, creator: { ...LIVE_CHANNEL.creator, id: "creator-2" } }],
+  ] as const)("keeps no live channel for a channel that is %s", async (_name, channel) => {
+    serveApi(NO_SHOWS, { channels: [channel], defaultChannelId: null });
+
+    expect(await loadCreatorDetail("creator-1")).toEqual({ ...NO_SHOWS, liveChannel: null, streamingAvailable: true });
+  });
+
+  it("marks streaming unavailable when the status endpoint refuses with 503, so the browser never polls it", async () => {
+    failStatus(NO_SHOWS, new ApiServerError("Streaming is not configured", 503, "STREAMING_NOT_CONFIGURED"));
+
+    expect(await loadCreatorDetail("creator-1")).toEqual(OFFLINE_LOADER_DATA);
+  });
+
+  it("marks streaming unavailable when the status endpoint fails or answers a malformed body", async () => {
+    failStatus(NO_SHOWS);
+    expect(await loadCreatorDetail("creator-1")).toEqual(OFFLINE_LOADER_DATA);
+
+    serveApi(NO_SHOWS, { defaultChannelId: null });
+    expect(await loadCreatorDetail("creator-1")).toEqual(OFFLINE_LOADER_DATA);
+  });
+
+  it("keeps the shows when the status endpoint fails, and the live channel when the shows endpoint fails", async () => {
+    failStatus(SHOWS_PAYLOAD);
+    expect(await loadCreatorDetail("creator-1")).toEqual({
+      ...SHOWS_PAYLOAD,
+      liveChannel: null,
+      streamingAvailable: false,
+    });
+
+    failShows({ channels: [LIVE_CHANNEL], defaultChannelId: LIVE_CHANNEL.id });
+    expect(await loadCreatorDetail("creator-1")).toEqual(LIVE_LOADER_DATA);
   });
 
   it("does not change how the page is titled: the route adds no head of its own", () => {

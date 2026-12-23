@@ -27,6 +27,7 @@ import { ProductCard } from "../../../components/merch/product-card.js";
 import { fetchApiServer } from "../../../lib/api-server.js";
 import { useCursorPagination } from "../../../hooks/use-cursor-pagination.js";
 import { useSession, fetchAuthState, GUEST_AUTH_STATE } from "../../../lib/auth.js";
+import { isApiServerError } from "../../../lib/errors.js";
 import { apiGet } from "../../../lib/fetch-utils.js";
 import { isFeatureEnabled } from "../../../lib/config.js";
 import { buildContentListUrl } from "../../../lib/content-url.js";
@@ -40,10 +41,23 @@ import listingStyles from "../../../styles/listing-page.module.css";
 
 const parentRoute = getRouteApi("/creators/$creatorId");
 
-/** What the profile's loader resolves to: the public shows payload, or its empty shape. */
-type CreatorShowsLoaderData = BandsintownPublicShowsResponse;
+const LIVE_CHANNEL_POLL_MS = 30_000;
 
-const EMPTY_SHOWS: CreatorShowsLoaderData = { shows: [], artistUrl: null, lastSyncedAt: null };
+/** What the profile's loader resolves to: the public shows payload (or its empty shape) and the creator's live-channel state. */
+interface CreatorDetailLoaderData extends BandsintownPublicShowsResponse {
+  /** The creator's own channel while they are on air with a playable stream; null otherwise. */
+  readonly liveChannel: Channel | null;
+  /** False when the streaming service refused the status request: the browser then never polls it. */
+  readonly streamingAvailable: boolean;
+}
+
+/** The live-channel half of the loader data, resolved independently of the shows. */
+type CreatorLiveState = Pick<CreatorDetailLoaderData, "liveChannel" | "streamingAvailable">;
+
+const EMPTY_SHOWS: BandsintownPublicShowsResponse = { shows: [], artistUrl: null, lastSyncedAt: null };
+
+/** What a refused streaming status resolves to: no banner, and no browser polling. */
+const STREAMING_UNAVAILABLE: CreatorLiveState = { liveChannel: null, streamingAvailable: false };
 
 const safeHttpUrl = z.url().check(regex(/^https?:\/\//i));
 const bandsintownHttpsUrl = z.url().check(regex(/^https:\/\/(?:www\.|m\.)?bandsintown\.com\//i));
@@ -76,19 +90,52 @@ const creatorShowsShape = z.object({
   lastSyncedAt: z.nullable(z.iso.datetime()),
 });
 
+/**
+ * The creator's own channel while it is on air with a playable stream. A creator takeover of the
+ * S/NC TV broadcast is a platform channel, so it is not theirs to link; a channel listed as
+ * live without an HLS URL has nothing to play yet.
+ */
+function findCreatorLiveChannel(
+  channels: ReadonlyArray<Channel>,
+  creatorId: string,
+): Channel | null {
+  return (
+    channels.find(
+      (channel) =>
+        channel.ownership === "creator" &&
+        channel.creator?.id === creatorId &&
+        channel.liveState === "live-creator" &&
+        channel.hlsUrl !== null,
+    ) ?? null
+  );
+}
+
 export const Route = createFileRoute("/creators/$creatorId/")({
-  // Upcoming shows are supplementary: a failed or unavailable shows endpoint resolves to
-  // the empty shape, so the profile and the parent route's head() render regardless.
-  loader: async ({ params }): Promise<CreatorShowsLoaderData> => {
-    try {
-      const payload = await fetchApiServer({
-        data: `/api/creators/${encodeURIComponent(params.creatorId)}/shows`,
-      });
-      const parsed = safeParse(creatorShowsShape, payload);
-      return parsed.success ? parsed.data : EMPTY_SHOWS;
-    } catch {
-      return EMPTY_SHOWS;
-    }
+  // Shows and live-channel state are both supplementary, and each fails soft on its own so the
+  // profile and the parent route's head() render regardless. The streaming status is read here,
+  // server-side, so that a deployment without streaming never sends the browser to an endpoint
+  // that answers 503: the refusal marks streaming unavailable and the page skips its polling.
+  loader: async ({ params }): Promise<CreatorDetailLoaderData> => {
+    const creatorId = params.creatorId;
+    const [shows, live] = await Promise.all([
+      fetchApiServer({
+        data: `/api/creators/${encodeURIComponent(creatorId)}/shows`,
+      })
+        .then((payload) => {
+          const parsed = safeParse(creatorShowsShape, payload);
+          return parsed.success ? parsed.data : EMPTY_SHOWS;
+        })
+        .catch(() => EMPTY_SHOWS),
+      (fetchApiServer({ data: "/api/streaming/status" }) as Promise<ChannelListResponse>)
+        .then(
+          (status): CreatorLiveState => ({
+            liveChannel: findCreatorLiveChannel(status.channels, creatorId),
+            streamingAvailable: true,
+          }),
+        )
+        .catch(() => STREAMING_UNAVAILABLE),
+    ]);
+    return { ...shows, ...live };
   },
   component: CreatorDetailPage,
 });
@@ -97,7 +144,8 @@ export const Route = createFileRoute("/creators/$creatorId/")({
 
 function CreatorDetailPage(): React.ReactElement | null {
   const creator = parentRoute.useLoaderData() as CreatorProfileResponse | null;
-  const { shows, artistUrl } = Route.useLoaderData();
+  const { shows, artistUrl, liveChannel: initialLiveChannel, streamingAvailable } =
+    Route.useLoaderData();
   const creatorId = creator?.id ?? "";
   const session = useSession();
   const [activeFilter, setActiveFilter] = useState<ContentType | null>(null);
@@ -105,38 +153,49 @@ function CreatorDetailPage(): React.ReactElement | null {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [merchProducts, setMerchProducts] = useState<MerchProduct[]>([]);
   const [canManage, setCanManage] = useState(false);
-  const [liveChannel, setLiveChannel] = useState<Channel | null>(null);
 
+  // The banner is seeded from the loader, so it is in the server-rendered markup with no client
+  // flash, and follows the creator it describes: the route component is not remounted when the
+  // handle in the URL changes, so a creator switch swaps in the new loader data during this very
+  // render and a stale banner never outlives the profile it belongs to by a commit.
+  const [live, setLive] = useState<{ readonly creatorId: string; readonly channel: Channel | null }>(
+    () => ({ creatorId, channel: initialLiveChannel }),
+  );
+  if (live.creatorId !== creatorId) {
+    setLive({ creatorId, channel: initialLiveChannel });
+  }
+  const liveChannel = live.channel;
+
+  // Only a deployment whose streaming service answered in the loader is polled. A failed poll
+  // withdraws the banner, since the page can no longer vouch that the stream is up; a 503 also
+  // means the service has gone away, and stops the interval for good.
   useEffect(() => {
-    setLiveChannel(null);
-    if (creatorId === "") return;
+    if (creatorId === "" || !streamingAvailable) return;
 
     let cancelled = false;
+    let interval: ReturnType<typeof setInterval> | undefined;
     const refreshLiveChannel = async (): Promise<void> => {
       try {
         const status = await apiGet<ChannelListResponse>("/api/streaming/status");
         if (cancelled) return;
-        setLiveChannel(
-          status.channels.find(
-            (channel) =>
-              channel.ownership === "creator" &&
-              channel.creator?.id === creatorId &&
-              channel.liveState === "live-creator" &&
-              channel.hlsUrl !== null,
-          ) ?? null,
-        );
-      } catch {
-        if (!cancelled) setLiveChannel(null);
+        setLive({ creatorId, channel: findCreatorLiveChannel(status.channels, creatorId) });
+      } catch (error) {
+        if (cancelled) return;
+        setLive({ creatorId, channel: null });
+        if (isApiServerError(error) && error.statusCode === 503) {
+          clearInterval(interval);
+        }
       }
     };
+    interval = setInterval(() => {
+      void refreshLiveChannel();
+    }, LIVE_CHANNEL_POLL_MS);
 
-    void refreshLiveChannel();
-    const interval = setInterval(() => { void refreshLiveChannel(); }, 30_000);
     return () => {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [creatorId]);
+  }, [creatorId, streamingAvailable]);
 
   // Fetch supplementary data in parallel (all non-critical)
   useEffect(() => {

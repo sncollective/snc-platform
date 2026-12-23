@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+import { waitForHydration } from "./helpers/hydration.js";
+
 test.describe("Accessibility", () => {
   test("skip-to-content link works", async ({ page }) => {
     await page.goto("/");
@@ -20,6 +22,8 @@ test.describe("Accessibility", () => {
 
   test("login form has proper aria attributes on errors", async ({ page }) => {
     await page.goto("/login");
+    // The form is server-rendered; a submit before hydration falls through to a native form post.
+    await waitForHydration(page);
 
     // Submit empty form
     await page.getByRole("button", { name: /log in|sign in/i }).click();

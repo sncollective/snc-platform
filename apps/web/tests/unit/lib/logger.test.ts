@@ -1,37 +1,106 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { createRequire } from "node:module";
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // ── Hoisted Mocks ──
 
-const mockPino = vi.hoisted(() => vi.fn(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() })));
+const mockPino = vi.hoisted(() => vi.fn());
 
 vi.mock("pino", () => ({ default: mockPino }));
+
+// ── Helpers ──
+
+const LOGGER_MODULE = "../../../src/lib/logger.js";
+
+/** `LOG_LEVEL` is stubbed so the options under test do not depend on the developer's shell. */
+const PLAIN_OPTIONS = { level: "debug", name: "web-ssr" };
+
+const PRETTY_OPTIONS = { colorize: true, translateTime: "SYS:standard", ignore: "hostname,pid" };
+
+/** The options `pino` was constructed with, per call. */
+function pinoOptions(): Record<string, unknown>[] {
+  return mockPino.mock.calls.map(([options]) => options as Record<string, unknown>);
+}
+
+/** Imports `logger.ts` from the reset module registry, so each test builds its own logger. */
+async function freshSsrLogger(): Promise<() => unknown> {
+  const { getSsrLogger } = await import(LOGGER_MODULE);
+  return getSsrLogger;
+}
 
 // ── Tests ──
 
 describe("getSsrLogger", () => {
   beforeEach(() => {
     vi.resetModules();
-    mockPino.mockClear();
+    vi.stubEnv("LOG_LEVEL", "debug");
+    mockPino.mockReset().mockImplementation(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("builds nothing at import time: the module is side-effect free so the client bundle can drop it", async () => {
-    await import("../../../src/lib/logger.js");
+    await import(LOGGER_MODULE);
 
     expect(mockPino).not.toHaveBeenCalled();
   });
 
   it("builds one pino logger on first use and reuses it", async () => {
-    const { getSsrLogger: fresh } = await import("../../../src/lib/logger.js");
+    const getSsrLogger = await freshSsrLogger();
 
-    const first = fresh();
-    const second = fresh();
+    const first = getSsrLogger();
+    const second = getSsrLogger();
 
     expect(mockPino).toHaveBeenCalledTimes(1);
     expect(first).toBe(second);
-    expect(typeof first.warn).toBe("function");
+    expect(typeof (first as { warn: unknown }).warn).toBe("function");
+  });
+
+  it("attaches pino-pretty in development by the absolute path resolved from the module, never by bare name", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    // What the module must hand pino: the package as resolved beside the module's own file.
+    const besideLogger = createRequire(new URL(LOGGER_MODULE, import.meta.url).href);
+    const expected = besideLogger.resolve("pino-pretty");
+    expect(isAbsolute(expected)).toBe(true);
+
+    const getSsrLogger = await freshSsrLogger();
+    const logger = getSsrLogger();
+
+    expect(pinoOptions()).toEqual([{ ...PLAIN_OPTIONS, transport: { target: expected, options: PRETTY_OPTIONS } }]);
+    expect(typeof (logger as { warn: unknown }).warn).toBe("function");
+  });
+
+  it("falls back to the plain JSON logger when the pretty transport cannot be built, and keeps that logger", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    // What pino throws when it cannot load a transport target. An unresolvable `pino-pretty`
+    // throws from the resolve inside the same try, so both failures share this fallback.
+    mockPino.mockImplementationOnce(() => {
+      throw new Error('unable to determine transport target for "pino-pretty"');
+    });
+
+    const getSsrLogger = await freshSsrLogger();
+    const logger = getSsrLogger();
+
+    expect(pinoOptions()).toHaveLength(2);
+    expect(pinoOptions()[1]).toEqual(PLAIN_OPTIONS);
+    expect(typeof (logger as { warn: unknown }).warn).toBe("function");
+
+    getSsrLogger();
+    expect(mockPino).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["production", "test"])("attaches no transport outside development (NODE_ENV=%s)", async (nodeEnv) => {
+    vi.stubEnv("NODE_ENV", nodeEnv);
+
+    const getSsrLogger = await freshSsrLogger();
+    const logger = getSsrLogger();
+
+    expect(pinoOptions()).toEqual([PLAIN_OPTIONS]);
+    expect(typeof (logger as { warn: unknown }).warn).toBe("function");
   });
 });
 
@@ -57,9 +126,11 @@ describe("pino stays server-only", () => {
     expect(importers.sort()).toEqual([...LOGGER_HOMES].sort());
   });
 
-  it("imports pino nowhere except the logger module itself", () => {
+  // `node:module` is listed with pino: the client build has no use for either, and keeping them
+  // in this one module is what lets the bundler drop both wherever no server-only code lands.
+  it("imports pino and node:module nowhere except the logger module itself", () => {
     const importers = [...sourceFiles(SOURCE_DIR)]
-      .filter((file) => /from\s+["']pino["']/.test(readFileSync(file, "utf8")))
+      .filter((file) => /from\s+["'](?:pino|node:module)["']/.test(readFileSync(file, "utf8")))
       .map((file) => relative(SOURCE_DIR, file));
 
     expect(importers).toEqual(["lib/logger.ts"]);

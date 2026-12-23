@@ -395,6 +395,62 @@ describe("GlobalPlayer", () => {
 
   // ── Chunk failure: confined to the player box, never the page ──
 
+  it("mounts the player when its chunk settles after the first render had already suspended, instead of suspending forever", async () => {
+    // A real download is still pending on the first render, so the guard suspends before it ever
+    // commits and React discards that uncommitted render's state. The chunk then arrives a few
+    // ticks later, as a real one does — not synchronously inside `act`, which never suspends.
+    let release!: () => void;
+    const download = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const chunk = { requests: 0 };
+    vi.doMock(INNER_CHUNK, async (importOriginal) => {
+      chunk.requests += 1;
+      await download;
+      return importOriginal<typeof import("../../../src/components/media/global-player-inner.js")>();
+    });
+    try {
+      mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+      // Earlier tests already settled this module's lazy wrapper; the registry is cleared and the
+      // guard re-imported so this is the import the deferred mock answers.
+      vi.resetModules();
+      const { GlobalPlayer: FreshGlobalPlayer } = await import("../../../src/components/media/global-player.js");
+      render(<FreshGlobalPlayer />);
+
+      // Suspended on a pending download: the frame holds the skeleton and no player is mounted.
+      expect(screen.getByRole("status", { name: "Loading stream" })).toBeTruthy();
+      await vi.waitFor(() => {
+        expect(chunk.requests).toBe(1);
+      });
+      expect(screen.queryByTestId("media-player")).toBeNull();
+
+      // The download lands on a later macrotask, and React retries the suspended tree from scratch.
+      await act(async () => {
+        release();
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 0);
+        });
+      });
+
+      // A wrapper created in component state would be rebuilt uninitialized by that retry and
+      // suspend again on every attempt; the one held at module scope has settled, so the player
+      // mounts and the chunk was requested exactly once.
+      expect(await screen.findByTestId("media-player")).toHaveAttribute(
+        "data-src",
+        "https://example.com/live.m3u8",
+      );
+      expect(chunk.requests).toBe(1);
+      expect(mockPlayerLifecycles).toMatchObject({ mounts: 1, unmounts: 0 });
+
+      // The freshly loaded player drives the overlay lifecycle like any first load.
+      fireEvent.click(screen.getByTestId("fire-can-play"));
+      expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
+    } finally {
+      vi.doUnmock(INNER_CHUNK);
+      vi.resetModules();
+    }
+  });
+
   it("keeps a failed player chunk inside the player's error overlay, and Try again remounts the player", async () => {
     mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
     mockPlayerThrows.current = true;

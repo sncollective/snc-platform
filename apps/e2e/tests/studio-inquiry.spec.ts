@@ -45,13 +45,13 @@ test.describe("Studio inquiry client validation", () => {
       "Choose at least one service",
     ]);
 
-    await page.getByLabel("Name", { exact: true }).fill("E2E Studio Visitor");
-    await page.getByLabel("Email", { exact: true }).fill("not-an-email");
+    await page.getByRole("textbox", { name: "Name", exact: true }).fill("E2E Studio Visitor");
+    await page.getByRole("textbox", { name: "Email", exact: true }).fill("not-an-email");
     await page.getByRole("checkbox", { name: "Recording", exact: true }).check();
     await submit.click();
     await expect(alerts).toHaveText(["Please enter a valid email address"]);
 
-    await page.getByLabel("Email", { exact: true }).fill("visitor@example.test");
+    await page.getByRole("textbox", { name: "Email", exact: true }).fill("visitor@example.test");
     await page.getByLabel("Preferred contact method").selectOption("phone");
     await submit.click();
     await expect(alerts).toHaveText([
@@ -93,9 +93,9 @@ test.describe("Studio inquiry submission", () => {
           (async () => {
             await visitor.goto(INQUIRE_PATH, { waitUntil: "networkidle" });
             await waitForHydration(visitor);
-            await visitor.getByLabel("Name", { exact: true }).fill(clientName);
+            await visitor.getByRole("textbox", { name: "Name", exact: true }).fill(clientName);
             await visitor.getByLabel("Band / Artist / Project Name").fill("E2E Studio Project");
-            await visitor.getByLabel("Email", { exact: true }).fill(email);
+            await visitor.getByRole("textbox", { name: "Email", exact: true }).fill(email);
             await visitor.getByRole("checkbox", { name: "Recording", exact: true }).check();
             await visitor.getByRole("checkbox", { name: "Mixing", exact: true }).check();
             await visitor.getByLabel("Project details").fill("Deterministic soft-launch studio inquiry coverage.");

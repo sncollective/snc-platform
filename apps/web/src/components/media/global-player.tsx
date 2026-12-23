@@ -10,7 +10,6 @@ import { clsx } from "clsx/lite";
 import { useGlobalPlayer } from "../../contexts/global-player-context.js";
 import { apiGet } from "../../lib/fetch-utils.js";
 import type { RouteVoiceAttributes } from "../../lib/route-voice/route-voice.js";
-import type { GlobalPlayerInnerProps } from "./global-player-inner.js";
 
 import styles from "./global-player.module.css";
 
@@ -35,21 +34,12 @@ export interface GlobalPlayerProps {
 
 type InnerPlayerModule = typeof import("./global-player-inner.js");
 
-/**
- * `React.lazy` caches a rejected import, so a failed chunk download could never be retried.
- * Building the lazy component per attempt lets "Try again" re-request the chunk.
- */
+/** Builds a lazy wrapper around the player chunk; each wrapper runs its import once. */
 function lazyInnerPlayer(): React.LazyExoticComponent<InnerPlayerModule["GlobalPlayerInner"]> {
   return lazy(async () => {
     const module: InnerPlayerModule = await import("./global-player-inner.js");
     return { default: module.GlobalPlayerInner };
   });
-}
-
-/** Remounted per attempt (see the boundary's `key`), so its lazy initializer runs afresh each time. */
-function LazyPlayerSlot(props: GlobalPlayerInnerProps): React.ReactElement {
-  const [Inner] = useState(lazyInnerPlayer);
-  return <Inner {...props} />;
 }
 
 /**
@@ -99,9 +89,16 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
   const mediaId = state.media?.id ?? null;
   const [statusFor, setStatusFor] = useState<string | null>(mediaId);
   const [status, setStatus] = useState<PlayerStatus>("loading");
+  // The lazy wrapper over the player chunk. It lives here and not in the suspending child: a
+  // component that suspends on its initial render never commits, so React discards its state, and
+  // a wrapper created there is rebuilt uninitialized on every retry and suspends forever. This
+  // guard never suspends itself, so its state commits while the chunk is still downloading, and
+  // the retry reads the one wrapper that has settled.
+  const [innerPlayer, setInnerPlayer] = useState(lazyInnerPlayer);
   // Whether the player chunk itself failed to load (the boundary's onError). A boundary that caught
-  // a rejected import renders nothing until it is remounted, so a media switch after such a failure
-  // bumps the retry key below; a normal switch never does (zero re-suspension).
+  // a rejected import renders nothing until it is remounted, and `React.lazy` caches a rejection,
+  // so a media switch after such a failure rebuilds the lazy wrapper and bumps the retry key
+  // below; a normal switch never does (the settled wrapper stays, so nothing suspends again).
   const [chunkFailed, setChunkFailed] = useState(false);
   // Bumping retryKey remounts the player chunk without changing the media item.
   const [retryKey, setRetryKey] = useState(0);
@@ -110,6 +107,7 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
     setStatus("loading");
     if (chunkFailed) {
       setChunkFailed(false);
+      setInnerPlayer(lazyInnerPlayer());
       setRetryKey((k) => k + 1);
     }
   }
@@ -161,6 +159,7 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
 
   if (!state.media) return null;
 
+  const InnerPlayer = innerPlayer;
   const { media } = state;
   const isAudio = media.contentType === "audio";
   const isLive = media.streamType === "live";
@@ -186,9 +185,9 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
     >
       {/* No fallback element: while the chunk loads, pendingFrame holds the 16:9 frame and the
           skeleton below covers it, so the live layout's height never moves. Keyed on the retry
-          count alone: a channel switch keeps a resolved chunk mounted (the MediaPlayer inside
-          re-keys on the new item) instead of suspending again on a fresh lazy wrapper; only a
-          switch after a failed chunk bumps the key, so that boundary remounts. */}
+          count alone: a channel switch keeps the settled wrapper, and with it the mounted
+          MediaPlayer (which re-keys on the new item), instead of suspending again; only a retry
+          or a switch after a failed chunk bumps the key, so that boundary remounts. */}
       <PlayerChunkBoundary
         key={retryKey}
         onError={() => {
@@ -197,7 +196,7 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
         }}
       >
         <Suspense fallback={null}>
-          <LazyPlayerSlot
+          <InnerPlayer
             media={media}
             autoPlay={state.shouldAutoPlay || isLive}
             hideLiveBadge={state.liveBadgeHidden}
@@ -218,6 +217,7 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
             type="button"
             className={styles.playerErrorRetry}
             onClick={() => {
+              setInnerPlayer(lazyInnerPlayer());
               setRetryKey((k) => k + 1);
               setChunkFailed(false);
               setStatus("loading");

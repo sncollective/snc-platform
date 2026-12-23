@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 
+import { waitForHydration } from "./helpers/hydration.js";
+
 test.describe("Auth flow", () => {
   // A stable account, not a timestamped one. A timestamped email leaks a fresh
   // user row on every run; those accumulate in the dev DB and, since the admin
@@ -10,8 +12,11 @@ test.describe("Auth flow", () => {
   const testPassword = "testpass123";
 
   test("register, log out, and log back in", async ({ page }) => {
+    // Both forms are server-rendered, so each one waits for React to attach its handlers before
+    // any field is filled or submitted; otherwise the browser posts the form natively.
     // ── Register (or no-op if a prior run already created this account) ──
     await page.goto("/register");
+    await waitForHydration(page);
     await page.getByLabel("Name").fill("E2E Test User");
     await page.getByLabel("Email").fill(testEmail);
     await page.getByLabel("Password").fill(testPassword);
@@ -30,6 +35,7 @@ test.describe("Auth flow", () => {
     if (stillOnRegister) {
       // Account already exists from a prior run — log in instead.
       await page.goto("/login");
+      await waitForHydration(page);
       await page.getByLabel("Email").fill(testEmail);
       await page.getByLabel("Password").fill(testPassword);
       await page.getByRole("button", { name: "Log in" }).click();
@@ -50,6 +56,7 @@ test.describe("Auth flow", () => {
 
     // ── Log back in ──
     await page.goto("/login");
+    await waitForHydration(page);
     await page.getByLabel("Email").fill(testEmail);
     await page.getByLabel("Password").fill(testPassword);
     await page.getByRole("button", { name: "Log in" }).click();
