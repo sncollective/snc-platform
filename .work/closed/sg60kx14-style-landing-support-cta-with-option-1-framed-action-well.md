@@ -2,10 +2,10 @@
 id: "sg60kx14-style-landing-support-cta-with-option-1-framed-action-well"
 title: "Style landing Support CTA with Option 1 framed action well"
 created: "2026-12-23T05:15:08Z"
-updated: "2026-12-23T05:15:24Z"
+updated: "2026-12-23T05:27:19Z"
 tags: ["review"]
 surfaces: ["ui"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["design-system"]
