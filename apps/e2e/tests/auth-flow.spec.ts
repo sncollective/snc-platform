@@ -39,6 +39,7 @@ test.describe("Auth flow", () => {
       await page.getByLabel("Email").fill(testEmail);
       await page.getByLabel("Password").fill(testPassword);
       await page.getByRole("button", { name: "Log in" }).click();
+      await expect(page).not.toHaveURL(/\/login/, { timeout: 10000 });
       await expect(userMenuButton).toBeVisible({ timeout: 10000 });
     }
 
@@ -62,6 +63,7 @@ test.describe("Auth flow", () => {
     await page.getByRole("button", { name: "Log in" }).click();
 
     // Should be redirected and see user menu
+    await expect(page).not.toHaveURL(/\/login/, { timeout: 10000 });
     await expect(userMenuButton).toBeVisible({ timeout: 10000 });
   });
 });
