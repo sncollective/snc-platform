@@ -2,10 +2,10 @@
 id: "v5m9dqrt-fix-landing-responsive-grids-hide-empty-sections-style-coming-up-and-seed-demo-events"
 title: "Fix landing responsive grids, hide empty sections, style Coming Up, and seed demo events"
 created: "2026-12-23T17:18:44Z"
-updated: "2026-12-23T17:19:06Z"
+updated: "2026-12-23T17:43:39Z"
 tags: ["review"]
 surfaces: ["ui","api"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["design-system"]
