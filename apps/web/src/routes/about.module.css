@@ -85,6 +85,7 @@
 }
 
 .personCard {
+  --person-avatar-size: 56px;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -96,13 +97,13 @@
 
 .personHeader {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-md);
 }
 
 .personAvatar {
-  width: 56px;
-  height: 56px;
+  width: var(--person-avatar-size);
+  height: var(--person-avatar-size);
   border-radius: 50%;
   overflow: hidden;
   flex-shrink: 0;
@@ -154,6 +155,7 @@
 
 .bioTrigger {
   margin-top: var(--space-xs);
+  margin-inline-start: calc(var(--person-avatar-size) + var(--space-md));
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
@@ -239,9 +241,8 @@
 }
 
 @media (min-width: 640px) {
-  .personAvatar {
-    width: 64px;
-    height: 64px;
+  .personCard {
+    --person-avatar-size: 64px;
   }
 }
 
