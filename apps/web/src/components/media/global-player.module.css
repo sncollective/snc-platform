@@ -21,6 +21,22 @@
   aspect-ratio: 16 / 9;
 }
 
+/*
+ * Broadcast monitor bezel: on /live the root layout seats the player in the TV voice, and the
+ * frame wears that route's accent cut into the border as a 1px inner rim. It is an overlay, not a
+ * border: it follows the 2px radius, costs the video no layout, stays out of fullscreen (only the
+ * media element goes fullscreen) and never takes the pointer.
+ */
+.expanded[data-route="tv"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 101;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--color-accent-border);
+  pointer-events: none;
+}
+
 /* ── Chrome layer: where the live page portals its player controls and theater overlay ──
    Transparent to the pointer so Vidstack's controls underneath stay usable; the controls opt
    back in with `pointer-events: auto`. Raw z-index: above Vidstack's control groups (up to 50)

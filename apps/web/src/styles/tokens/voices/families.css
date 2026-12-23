@@ -5,6 +5,12 @@
  * their routes, and thin serif links on cast60 indigo need AAA (7:1 on canvas and elevated cards)
  * to read clearly; the previous values cleared AA but read dim at that size. The light values are
  * unchanged.
+ *
+ * --voice-*-accent-border is the route accent cut into the shared border color: the frame edge
+ * of a bezel, rim or icon well that should read as that voice without the accent's full strength.
+ * The cut is tuned per mode so every voice keeps 3:1 against both page hosts and its own
+ * accent-bg fill. On paper the accents are already deep, so they take a 72% share; on cast60 they
+ * are light, so 65%.
  */
 
 :root,
@@ -15,6 +21,7 @@
   --voice-parent-accent-subtle: rgba(169, 73, 0, 0.16);
   --voice-parent-on-accent: #FFFFFF;
   --voice-parent-accent2: #5B6B80;
+  --voice-parent-accent-border: color-mix(in srgb, var(--voice-parent-accent) 72%, var(--color-border));
 
   --voice-studio-accent: #7E4A2A;
   --voice-studio-accent-hover: #653A22;
@@ -22,6 +29,7 @@
   --voice-studio-accent-subtle: rgba(126, 74, 42, 0.14);
   --voice-studio-on-accent: #FFFFFF;
   --voice-studio-accent2: #B08866;
+  --voice-studio-accent-border: color-mix(in srgb, var(--voice-studio-accent) 72%, var(--color-border));
 
   --voice-tv-accent: #00695F;
   --voice-tv-accent-hover: #005F58;
@@ -29,6 +37,7 @@
   --voice-tv-accent-subtle: rgba(0, 120, 110, 0.14);
   --voice-tv-on-accent: #FFFFFF;
   --voice-tv-accent2: #FF4081;
+  --voice-tv-accent-border: color-mix(in srgb, var(--voice-tv-accent) 72%, var(--color-border));
 
   --voice-records-accent: #B5302A;
   --voice-records-accent-hover: #92261F;
@@ -36,6 +45,7 @@
   --voice-records-accent-subtle: rgba(181, 48, 42, 0.14);
   --voice-records-on-accent: #FFFFFF;
   --voice-records-accent2: #1A1A1A;
+  --voice-records-accent-border: color-mix(in srgb, var(--voice-records-accent) 72%, var(--color-border));
 }
 
 [data-theme="dark"] {
@@ -45,6 +55,7 @@
   --voice-parent-accent-subtle: rgba(245, 166, 35, 0.2);
   --voice-parent-on-accent: #2A1603;
   --voice-parent-accent2: #5B6B80;
+  --voice-parent-accent-border: color-mix(in srgb, var(--voice-parent-accent) 65%, var(--color-border));
 
   --voice-studio-accent: #E6A478;
   --voice-studio-accent-hover: #DE9A6E;
@@ -52,6 +63,7 @@
   --voice-studio-accent-subtle: rgba(216, 143, 94, 0.2);
   --voice-studio-on-accent: #1F0F08;
   --voice-studio-accent2: #B08866;
+  --voice-studio-accent-border: color-mix(in srgb, var(--voice-studio-accent) 65%, var(--color-border));
 
   --voice-tv-accent: #4FE0D8;
   --voice-tv-accent-hover: #38D0C7;
@@ -59,6 +71,7 @@
   --voice-tv-accent-subtle: rgba(79, 224, 216, 0.2);
   --voice-tv-on-accent: #06201D;
   --voice-tv-accent2: #FF4081;
+  --voice-tv-accent-border: color-mix(in srgb, var(--voice-tv-accent) 65%, var(--color-border));
 
   --voice-records-accent: #FF9A91;
   --voice-records-accent-hover: #FF8A80;
@@ -66,6 +79,7 @@
   --voice-records-accent-subtle: rgba(255, 107, 94, 0.2);
   --voice-records-on-accent: #260806;
   --voice-records-accent2: #1A1A1A;
+  --voice-records-accent-border: color-mix(in srgb, var(--voice-records-accent) 65%, var(--color-border));
 }
 
 @media (prefers-color-scheme: dark) {
@@ -76,6 +90,7 @@
     --voice-parent-accent-subtle: rgba(245, 166, 35, 0.2);
     --voice-parent-on-accent: #2A1603;
     --voice-parent-accent2: #5B6B80;
+    --voice-parent-accent-border: color-mix(in srgb, var(--voice-parent-accent) 65%, var(--color-border));
 
     --voice-studio-accent: #E6A478;
     --voice-studio-accent-hover: #DE9A6E;
@@ -83,6 +98,7 @@
     --voice-studio-accent-subtle: rgba(216, 143, 94, 0.2);
     --voice-studio-on-accent: #1F0F08;
     --voice-studio-accent2: #B08866;
+    --voice-studio-accent-border: color-mix(in srgb, var(--voice-studio-accent) 65%, var(--color-border));
 
     --voice-tv-accent: #4FE0D8;
     --voice-tv-accent-hover: #38D0C7;
@@ -90,6 +106,7 @@
     --voice-tv-accent-subtle: rgba(79, 224, 216, 0.2);
     --voice-tv-on-accent: #06201D;
     --voice-tv-accent2: #FF4081;
+    --voice-tv-accent-border: color-mix(in srgb, var(--voice-tv-accent) 65%, var(--color-border));
 
     --voice-records-accent: #FF9A91;
     --voice-records-accent-hover: #FF8A80;
@@ -97,5 +114,6 @@
     --voice-records-accent-subtle: rgba(255, 107, 94, 0.2);
     --voice-records-on-accent: #260806;
     --voice-records-accent2: #1A1A1A;
+    --voice-records-accent-border: color-mix(in srgb, var(--voice-records-accent) 65%, var(--color-border));
   }
 }

@@ -64,17 +64,33 @@
   outline-offset: 2px;
 }
 
-/* A quiet aside, not an alert: soft accent field, small label, one sentence. */
+/*
+ * A quiet aside, not an alert: soft accent field, small label, one sentence. The accent runs up
+ * its left edge as a clipped ::before spine rather than a border-left, which pinches at the two
+ * rounded corners; the padding reserves the spine's room.
+ */
 .demoNote {
+  position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
   max-width: 520px;
   margin: var(--space-sm) 0 0;
-  padding: var(--space-sm) var(--space-md);
-  border-left: 3px solid var(--color-accent);
+  padding: var(--space-sm) var(--space-md) var(--space-sm) calc(var(--space-md) + 4px);
   border-radius: var(--radius-sm);
   background: var(--color-accent-bg);
+}
+
+.demoNote::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: var(--color-accent);
+  pointer-events: none;
 }
 
 .demoNoteLabel {

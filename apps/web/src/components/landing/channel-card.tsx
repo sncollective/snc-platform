@@ -2,11 +2,15 @@ import type React from "react";
 import { Link } from "@tanstack/react-router";
 import type { Channel } from "@snc/shared";
 
+import { itemUnitStyle } from "../../lib/showcase-item-voice.js";
 import styles from "./channel-card.module.css";
 
 export interface ChannelCardProps {
   readonly channel: Channel;
 }
+
+/* A channel is a broadcast unit: it wears the TV voice on whichever page it is shown. */
+const CHANNEL_ITEM_STYLE = itemUnitStyle("tv");
 
 /** Render a single streaming channel as a mini "TV screen" card. */
 export function ChannelCard({ channel }: ChannelCardProps): React.ReactElement {
@@ -19,6 +23,8 @@ export function ChannelCard({ channel }: ChannelCardProps): React.ReactElement {
       to="/live"
       search={{ channel: channel.id }}
       className={isLive ? styles.cardLive : styles.card}
+      data-item-voice="tv"
+      style={CHANNEL_ITEM_STYLE}
     >
       <div className={styles.header}>
         {isLive ? (

@@ -189,6 +189,10 @@ export const STUDIO_SESSION_STEPS = {
 
 // ── Selected work ──
 
+/**
+ * The featured credit. `recordedAtStudio` is set only for a release the Studio itself recorded:
+ * it shows the brass "Recorded at S/NC" chip on the card, a claim no other credit may borrow.
+ */
 export const STUDIO_SELECTED_WORK = {
   heading: "Selected Work",
   artist: "Animal Future",
@@ -196,6 +200,7 @@ export const STUDIO_SELECTED_WORK = {
   credits: ["Recording", "Mixing", "Mastering", "Vinyl Production"],
   /** Creator handle behind the featured credit; resolves under `/creators/$creatorId`. */
   creatorHandle: "animalfuture",
+  recordedAtStudio: true,
 } as const;
 
 // ── Gear list ──

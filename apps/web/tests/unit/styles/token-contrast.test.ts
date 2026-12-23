@@ -149,6 +149,22 @@ function composite(foreground: Rgba, background: Rgba): Rgba {
   };
 }
 
+/** sRGB channel interpolation as `color-mix(in srgb, left share%, right)` resolves it. */
+function mix(left: Rgba, right: Rgba, share: number): Rgba {
+  const leftWeight = left.alpha * share;
+  const rightWeight = right.alpha * (1 - share);
+  const alpha = leftWeight + rightWeight;
+  const channel = (leftChannel: number, rightChannel: number) =>
+    (leftChannel * leftWeight + rightChannel * rightWeight) / alpha;
+
+  return {
+    red: channel(left.red, right.red),
+    green: channel(left.green, right.green),
+    blue: channel(left.blue, right.blue),
+    alpha,
+  };
+}
+
 function luminance(color: Rgba): number {
   const linearize = (channel: number) => {
     const normalized = channel / 255;
@@ -211,6 +227,13 @@ function color(tokens: Map<string, string>, name: string): Rgba {
   if (tint !== undefined && tint !== null) {
     const base = color(tokens, tint[1] as string);
     return { ...base, alpha: Number(tint[2]) / 100 };
+  }
+
+  const blend = value?.match(
+    /^color-mix\(in srgb, var\((--[\w-]+)\) (\d+(?:\.\d+)?)%, var\((--[\w-]+)\)\)$/,
+  );
+  if (blend !== undefined && blend !== null) {
+    return mix(color(tokens, blend[1] as string), color(tokens, blend[3] as string), Number(blend[2]) / 100);
   }
 
   return parseColor(value ?? "");
@@ -531,6 +554,17 @@ describe("brand token contrast matrix", () => {
     const parity: readonly (readonly [string, readonly string[]])[] = [
       ["color/spine.css", ["--color-border-strong", "--color-text-lead", "--color-text-caption"]],
       ["color/state.css", ["--color-selected"]],
+      [
+        "elevation.css",
+        [
+          "--surface-sheen-top",
+          "--surface-bevel-top",
+          "--surface-depth-drop",
+          "--surface-depth-card",
+          "--surface-depth-card-barred",
+        ],
+      ],
+      ["color/creator.css", ["--creator-brand-ring"]],
     ];
 
     for (const [file, tokenNames] of parity) {
@@ -666,6 +700,89 @@ describe("brand token contrast matrix", () => {
         Object.fromEntries(preview),
       );
     }
+  });
+
+  it.each(MODES)("keeps every %s accent-border edge at 3:1 on both hosts and its own accent fill", (mode) => {
+    const tokens = tokensForMode(mode);
+
+    for (const voice of VOICE_NAMES) {
+      const edge = color(tokens, `--voice-${voice}-accent-border`);
+      for (const hostName of HOST_SURFACES) {
+        expect(contrast(edge, color(tokens, hostName)), `${voice} edge on ${hostName}`).toBeGreaterThanOrEqual(3);
+      }
+      // The Studio icon well is the edge's tightest neighbour: its own accent-bg fill.
+      const fill = composite(color(tokens, `--voice-${voice}-accent-bg`), color(tokens, "--color-bg-elevated"));
+      expect(contrast(edge, fill), `${voice} edge on its accent-bg fill`).toBeGreaterThanOrEqual(3);
+    }
+
+    // The cut is a declared share of the accent into the border, one per mode: deep accents on
+    // paper take more of the accent, light accents on cast60 less.
+    const families = modeDeclarations("voices/families.css", mode);
+    const fallback = noAttributeDarkDeclarations("voices/families.css");
+    const share = mode === "light" ? 72 : 65;
+    for (const voice of VOICE_NAMES) {
+      const expected = `color-mix(in srgb, var(--voice-${voice}-accent) ${share}%, var(--color-border))`;
+      expect(families.get(`--voice-${voice}-accent-border`), voice).toBe(expected);
+      if (mode === "dark") expect(fallback.get(`--voice-${voice}-accent-border`), voice).toBe(expected);
+    }
+  });
+
+  it.each(MODES)("composes the %s card depth from a sheen, a bevel and a drop, and bars the sheen", (mode) => {
+    const depth = modeDeclarations("elevation.css", mode);
+
+    expect(depth.get("--surface-depth-card")).toBe(
+      "var(--surface-sheen-top), var(--surface-bevel-top), var(--surface-depth-drop)",
+    );
+    // The barred pair drops exactly the top sheen: nothing else in the stack may hide one.
+    expect(depth.get("--surface-depth-card-barred")).toBe("var(--surface-bevel-top), var(--surface-depth-drop)");
+    expect(depth.get("--surface-bevel-top")).not.toMatch(/inset 0 1px 0/);
+    expect(depth.get("--surface-depth-drop")).not.toMatch(/\binset\b/);
+  });
+
+  it.each(MODES)("keeps the %s Studio brass chip and the route accent pair AA-safe as fills", (mode) => {
+    const tokens = tokensForMode(mode);
+
+    // The brass chip wears --color-accent2 (the Studio's brass) under the near-black ink the
+    // Studio signature chip already pairs with it.
+    expect(contrast(color(tokens, "--voice-studio-accent2"), color(tokens, "--color-media-bg"))).toBeGreaterThanOrEqual(
+      4.5,
+    );
+    // Solid imprint pills (showcase type badges, the channel card's playout pill) are the same
+    // accent/on-accent pairs the voices already guarantee; restate it for the fallback pair too.
+    for (const voice of VOICE_NAMES) {
+      expect(
+        contrast(color(tokens, `--voice-${voice}-on-accent`), color(tokens, `--voice-${voice}-accent`)),
+        `${voice} solid pill`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it.each(MODES)("keeps every %s creator-brand sleeve ring visible on both hosts", (mode) => {
+    const creator = new Map([
+      ...tokensForMode(mode),
+      ...rootDeclarations("color/creator.css"),
+      ...modeDeclarations("color/creator.css", mode),
+    ]);
+
+    // A curated preset drives --creator-brand; the ring must clear 3:1 on paper and cast60 alike.
+    for (const preset of CREATOR_BRAND_COLORS) {
+      const ring = color(new Map(creator).set("--creator-brand", preset), "--creator-brand-ring");
+      for (const hostName of HOST_SURFACES) {
+        expect(contrast(ring, color(creator, hostName)), `ring ${preset} on ${hostName}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    // Without a preset the brand is the route accent, voice by voice.
+    for (const voice of VOICE_NAMES) {
+      const scoped = new Map(creator).set("--creator-brand", `var(--voice-${voice}-accent)`);
+      const ring = color(scoped, "--creator-brand-ring");
+      for (const hostName of HOST_SURFACES) {
+        expect(contrast(ring, color(creator, hostName)), `${voice} sleeve ring on ${hostName}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+    // The halo is the ring at a quarter strength, never a second hue.
+    expect(creator.get("--creator-brand-halo")).toBe(
+      "color-mix(in srgb, var(--creator-brand-ring) 26%, transparent)",
+    );
   });
 
   it.each(MODES)("keeps the calendar view toggle active hover AA-safe in %s mode", (mode) => {

@@ -1,6 +1,11 @@
 /* ── Base Card ── */
 
+/*
+ * The card clips its own accent bar: position: relative with overflow: hidden lets the
+ * absolutely positioned ::before follow the rounded corners instead of pinching at them.
+ */
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
@@ -8,6 +13,7 @@
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  overflow: hidden;
   text-decoration: none;
   color: var(--color-text);
   min-width: 200px;
@@ -18,15 +24,32 @@
     box-shadow var(--duration-normal) var(--ease-default);
 }
 
-/* In the desktop grid a card fills its column. */
+/* Imprint tab: a 3px rule in the channel's voice (set by the item-unit properties), above the
+   content and never under the pointer. */
+.card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--item-unit-accent, var(--color-accent));
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* On a phone the strip is a horizontal scrollport that would clip a cast shadow at its own
+   edges; the depth waits for the tablet grid, where the cards sit in open page flow and a card
+   fills its column. */
 @media (min-width: 768px) {
   .card {
     max-width: none;
+    box-shadow: var(--surface-depth-card-barred);
   }
 }
 
 .card:hover {
-  border-color: var(--color-accent);
+  border-color: var(--item-unit-accent, var(--color-accent));
   box-shadow: var(--shadow-sm);
 }
 
@@ -43,16 +66,26 @@
   box-shadow: var(--shadow-sm), 0 0 0 1px var(--color-error);
 }
 
+@media (min-width: 768px) {
+  .cardLive {
+    box-shadow: var(--surface-depth-card-barred), 0 0 0 1px var(--color-error);
+  }
+}
+
 /* ── Header Row ── */
 
+/* Catalog header: the state row is closed by a hairline above the channel name. */
 .header {
   display: flex;
   align-items: center;
   gap: var(--space-sm);
+  padding-bottom: var(--space-xs);
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* ── Badges ── */
 
+/* The live tally keeps its plain shared-error ink and dot: the one state that must stay calm. */
 .liveBadge {
   display: inline-flex;
   align-items: center;
@@ -83,12 +116,19 @@
   }
 }
 
+/* A scheduled playout wears the solid imprint pill in the channel's voice: accent under its
+   paired ink, the same opaque pair the showcase type badges use. */
 .nowPlayingBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-2xs) var(--space-xs);
+  border-radius: var(--radius-imprint);
+  background: var(--item-unit-accent, var(--color-accent));
+  color: var(--item-unit-on-accent, var(--color-on-accent));
   font-size: var(--font-size-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--color-accent);
 }
 
 .viewerCount {

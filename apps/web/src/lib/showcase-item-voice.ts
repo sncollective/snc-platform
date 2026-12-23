@@ -4,6 +4,7 @@ export type ShowcaseItemVoice = "parent" | "studio" | "tv" | "records";
 
 export type ItemUnitStyle = CSSProperties & {
   readonly "--item-unit-accent": string;
+  readonly "--item-unit-on-accent": string;
 };
 
 const CONTENT_VOICES: Readonly<Record<string, ShowcaseItemVoice>> = {
@@ -20,15 +21,22 @@ const EVENT_VOICES: Readonly<Record<string, ShowcaseItemVoice>> = {
   "recording-session": "studio",
 };
 
+/*
+ * Each unit carries its voice's accent with that accent's paired ink, so a solid pill on the card
+ * reads as one guaranteed-contrast pair in either mode; a bare accent would leave the ink to guess.
+ */
 const UNIT_STYLES: Readonly<Record<Exclude<ShowcaseItemVoice, "parent">, ItemUnitStyle>> = {
   studio: {
     "--item-unit-accent": "var(--voice-studio-accent)",
+    "--item-unit-on-accent": "var(--voice-studio-on-accent)",
   },
   tv: {
     "--item-unit-accent": "var(--voice-tv-accent)",
+    "--item-unit-on-accent": "var(--voice-tv-on-accent)",
   },
   records: {
     "--item-unit-accent": "var(--voice-records-accent)",
+    "--item-unit-on-accent": "var(--voice-records-on-accent)",
   },
 };
 

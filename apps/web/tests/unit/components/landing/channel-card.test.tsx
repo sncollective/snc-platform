@@ -95,4 +95,14 @@ describe("ChannelCard", () => {
     expect(screen.getByText("LIVE")).toBeInTheDocument();
     expect(screen.queryByText(/watching/)).not.toBeInTheDocument();
   });
+
+  it("wears the TV voice, so its bar, pill and hover resolve in that unit's pair", () => {
+    render(<ChannelCard channel={makeMockChannel()} />);
+
+    const card = screen.getByRole("link");
+    expect(card).toHaveAttribute("data-item-voice", "tv");
+    const style = card.getAttribute("style") ?? "";
+    expect(style).toContain("--item-unit-accent: var(--voice-tv-accent)");
+    expect(style).toContain("--item-unit-on-accent: var(--voice-tv-on-accent)");
+  });
 });

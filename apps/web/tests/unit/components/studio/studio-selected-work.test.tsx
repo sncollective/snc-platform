@@ -42,4 +42,13 @@ describe("StudioSelectedWork", () => {
       "Vinyl Production",
     ]);
   });
+
+  it("shows the brass chip on a release the Studio recorded", () => {
+    render(<StudioSelectedWork />);
+
+    expect(STUDIO_SELECTED_WORK.recordedAtStudio).toBe(true);
+    expect(screen.getByText("Recorded at S/NC")).toBeInTheDocument();
+    // The chip joins the eyebrow row; it replaces no other copy.
+    expect(screen.getByText(`Featured credit`, { exact: false })).toBeInTheDocument();
+  });
 });

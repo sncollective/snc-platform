@@ -1,0 +1,237 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+/*
+ * Structural contracts for the brand accent surfaces: spines, imprint top bars, the broadcast
+ * monitor frame, the Studio brass accents and the creator sleeve. The contrast of every token
+ * pair these consume is verified in token-contrast.test.ts; this file pins how the surfaces
+ * consume them, so the two failure modes the accents were designed against cannot return:
+ *   - an accent bar drawn as a border pinches at a rounded card's corners, so every bar is an
+ *     absolutely positioned pseudo-element clipped by its container;
+ *   - a dark-mode top sheen under a colored top bar curves out from under the bar as a pale
+ *     second edge, so every bar-carrying surface takes the barred depth.
+ */
+
+const WEB_SRC_DIR = resolve(import.meta.dirname, "../../../src");
+
+const CONTENT_CARD = "components/content/content-card.module.css";
+const CHANNEL_CARD = "components/landing/channel-card.module.css";
+const SERVICE_SECTION = "components/studio/studio-service-section.module.css";
+const SELECTED_WORK = "components/studio/studio-selected-work.module.css";
+const PHILOSOPHY = "components/studio/studio-philosophy.module.css";
+const STUDIO_HERO = "components/studio/studio-hero.module.css";
+const LIVE_ROUTE = "routes/live.module.css";
+const CHAT_PANEL = "components/chat/chat-panel.module.css";
+const CREATOR_HEADER = "components/creator/creator-header.module.css";
+const GLOBAL_PLAYER = "components/media/global-player.module.css";
+
+type Surface = readonly [file: string, barOwner: string, clippingFrame: string];
+
+/*
+ * Surfaces that draw a colored top bar as a `::before`, and so must take the barred depth. The
+ * bar owner is the selector that carries the bar and the barred shadow; the clipping frame is the
+ * rounded box that clips it (the base card when the bar belongs to a modifier class).
+ */
+const TOP_BAR_SURFACES: readonly Surface[] = [
+  [CONTENT_CARD, ".showcaseItem:not(.cardNoThumbnail)", ".card"],
+  [CHANNEL_CARD, ".card", ".card"],
+  [SERVICE_SECTION, ".card", ".card"],
+  [SELECTED_WORK, ".card", ".card"],
+  [LIVE_ROUTE, ".streamInfo", ".streamInfo"],
+  [LIVE_ROUTE, ".scheduledChat", ".scheduledChat"],
+  [CHAT_PANEL, ".panel", ".panel"],
+];
+
+/** Editorial frames that draw a left spine: `::before`, or `::after` where `::before` is taken. */
+const SPINE_SURFACES: readonly (readonly [file: string, owner: string, pseudo: string, frame: string])[] = [
+  ["components/landing/hero-section.module.css", ".hero", "::before", ".hero"],
+  ["components/landing/landing-pricing.module.css", ".sectionElevated", "::before", ".sectionElevated"],
+  [CONTENT_CARD, ".cardNoThumbnail", "::after", ".card"],
+  [SERVICE_SECTION, ".pricing", "::before", ".pricing"],
+  [PHILOSOPHY, ".block", "::before", ".block"],
+  [STUDIO_HERO, ".demoNote", "::before", ".demoNote"],
+];
+
+const FLAIR_FILES = [
+  CONTENT_CARD,
+  CHANNEL_CARD,
+  "components/landing/hero-section.module.css",
+  "components/landing/landing-pricing.module.css",
+  SERVICE_SECTION,
+  SELECTED_WORK,
+  PHILOSOPHY,
+  STUDIO_HERO,
+  LIVE_ROUTE,
+  CHAT_PANEL,
+  CREATOR_HEADER,
+  GLOBAL_PLAYER,
+] as const;
+
+function read(file: string): string {
+  return readFileSync(resolve(WEB_SRC_DIR, file), "utf-8");
+}
+
+function escape(selector: string): string {
+  return selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Every body declared for exactly this selector (media queries included); `::before` never matches. */
+function ruleBodies(css: string, selector: string): string[] {
+  return [...css.matchAll(new RegExp(`(?:^|[}\\s])${escape(selector)}\\s*\\{([^}]*)\\}`, "g"))].map(
+    (match) => match[1] ?? "",
+  );
+}
+
+function rule(css: string, selector: string, file: string): string {
+  const bodies = ruleBodies(css, selector);
+  expect(bodies, `${file} should define ${selector}`).toHaveLength(1);
+  return bodies[0] ?? "";
+}
+
+type Specificity = readonly [ids: number, classes: number, types: number];
+
+/** Specificity of a compound selector as CSS computes it (ids, then classes and pseudo-classes). */
+function specificity(selector: string): Specificity {
+  const ids = selector.match(/#[\w-]+/g)?.length ?? 0;
+  const classes = selector.match(/\.[\w-]+|:(?:not\()?\.[\w-]+\)?|\[[^\]]+\]/g)?.length ?? 0;
+  return [ids, classes, 0];
+}
+
+function outranks(left: Specificity, right: Specificity): boolean {
+  for (const index of [0, 1, 2] as const) {
+    if ((left[index] ?? 0) !== (right[index] ?? 0)) return (left[index] ?? 0) > (right[index] ?? 0);
+  }
+  return false;
+}
+
+describe("surface accents", () => {
+  it.each(TOP_BAR_SURFACES)("draws the %s %s top bar as a clipped rule over the barred depth", (file, owner, frame) => {
+    const css = read(file);
+    const bar = rule(css, `${owner}::before`, file);
+
+    expect(bar).toContain("position: absolute");
+    expect(bar).toMatch(/top:\s*0;/);
+    expect(bar).toMatch(/left:\s*0;/);
+    expect(bar).toMatch(/right:\s*0;/);
+    expect(bar).toMatch(/height:\s*[23]px;/);
+    expect(bar).toContain("pointer-events: none");
+
+    // The frame is the clipping box: positioned, and clipping its corners over the bar.
+    const frameRules = ruleBodies(css, frame).join("\n");
+    expect(frameRules, `${file} ${frame}`).toContain("position: relative");
+    expect(frameRules, `${file} ${frame}`).toContain("overflow: hidden");
+
+    // The bar owner takes the barred depth and never brings a top sheen back.
+    const ownerRules = ruleBodies(css, owner);
+    expect(ownerRules.some((body) => /box-shadow:[^;]*var\(--surface-depth-card-barred\)/.test(body))).toBe(true);
+    for (const body of ownerRules) {
+      for (const shadow of body.match(/box-shadow:[^;]+;/g) ?? []) {
+        expect(shadow, `${file} ${owner} ${shadow.trim()}`).not.toMatch(/var\(--surface-depth-card\)/);
+        expect(shadow, `${file} ${owner} ${shadow.trim()}`).not.toMatch(/inset 0 1px 0/);
+      }
+    }
+    // Where the owner is a modifier of the frame, its barred shadow must outrank the frame's own.
+    if (owner !== frame) {
+      const ownerRank = specificity(owner);
+      const frameRank = specificity(frame);
+      expect(outranks(ownerRank, frameRank), `${owner} should outrank ${frame}`).toBe(true);
+    }
+  });
+
+  it.each(SPINE_SURFACES)("draws the %s %s spine as a clipped %s", (file, owner, pseudo, frame) => {
+    const css = read(file);
+    const spine = rule(css, `${owner}${pseudo}`, file);
+
+    expect(spine).toContain("position: absolute");
+    expect(spine).toMatch(/top:\s*0;/);
+    expect(spine).toMatch(/bottom:\s*0;/);
+    expect(spine).toMatch(/left:\s*0;/);
+    expect(spine).toMatch(/width:\s*[3-5]px;/);
+    expect(spine).toContain("pointer-events: none");
+
+    const frameRules = ruleBodies(css, frame).join("\n");
+    expect(frameRules, `${file} ${frame}`).toContain("position: relative");
+    expect(frameRules, `${file} ${frame}`).toContain("overflow: hidden");
+    // The spine's color is an accent resolved by scope, never a raw pigment or a fixed voice.
+    expect(spine).toMatch(/background:\s*var\(--(?:item-unit-accent|color-accent)/);
+  });
+
+  it("draws no accent bar as a border, and keeps the excluded flourishes off", () => {
+    for (const file of FLAIR_FILES) {
+      const css = read(file);
+      // A border-left or border-top of 2px or more on a rounded card pinches at its corners.
+      expect(css, file).not.toMatch(/border-(?:left|top):\s*(?:[2-9]|\d{2,})px solid/);
+      // Deliberately left out of the selection: tabular mono figures, hairline double rules and
+      // any paper-grain overlay.
+      expect(css, file).not.toMatch(/tabular-nums/);
+      expect(css, file).not.toMatch(/border[a-z-]*:\s*3px double/);
+      expect(css, file).not.toMatch(/feTurbulence/);
+    }
+  });
+
+  it("frames the seated /live player with a bezel overlay in the route's accent border", () => {
+    const css = read(GLOBAL_PLAYER);
+    const bezel = rule(css, '.expanded[data-route="tv"]::before', GLOBAL_PLAYER);
+
+    expect(bezel).toContain("box-shadow: inset 0 0 0 1px var(--color-accent-border)");
+    expect(bezel).toContain("border-radius: inherit");
+    expect(bezel).toContain("pointer-events: none");
+    // The bezel exists only where the root layout seats the player in the TV voice.
+    expect(css.match(/\.expanded\[data-route="tv"\]::before/g)).toHaveLength(1);
+    // The frame keeps its 2px route-resolved radius on /live.
+    expect(css).toContain("--video-border-radius: var(--radius-md)");
+    expect(css).toContain("border-radius: var(--radius-md)");
+  });
+
+  it("keeps the /live monitor frame to a single accent color", () => {
+    const live = read(LIVE_ROUTE);
+
+    // `.streamInfo` has a second body inside the phone layout query; its base rule carries the frame.
+    for (const selector of [".streamInfo", ".scheduledChat"]) {
+      expect(rule(live, `${selector}::before`, LIVE_ROUTE)).toContain("background: var(--color-accent)");
+      expect(ruleBodies(live, selector)[0], selector).toContain("border: 1px solid var(--color-accent-border)");
+    }
+    expect(rule(read(CHAT_PANEL), ".panel::before", CHAT_PANEL)).toContain("background: var(--color-accent)");
+    // No multi-color strip stands in for the rule (the comment above names the exclusion).
+    expect(live.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/smpte/i);
+  });
+
+  it("dresses the Studio brass chip and the channel card's playout pill as solid voice pairs", () => {
+    const chip = rule(read(SELECTED_WORK), ".brassChip", SELECTED_WORK);
+    expect(chip).toContain("background: var(--color-accent2)");
+    expect(chip).toContain("color: var(--color-media-bg)");
+    expect(chip).toContain("border-radius: var(--radius-imprint)");
+
+    const channelCard = read(CHANNEL_CARD);
+    const pill = rule(channelCard, ".nowPlayingBadge", CHANNEL_CARD);
+    expect(pill).toContain("background: var(--item-unit-accent, var(--color-accent))");
+    expect(pill).toContain("color: var(--item-unit-on-accent, var(--color-on-accent))");
+    expect(pill).toContain("border-radius: var(--radius-imprint)");
+    // The live tally stays the calm shared status ink: it is a state, not an identity.
+    expect(rule(channelCard, ".liveBadge", CHANNEL_CARD)).toContain("color: var(--color-error)");
+  });
+
+  it("sets the Studio icon wells on the accent field behind the accent-cut edge", () => {
+    const well = rule(read(SERVICE_SECTION), ".iconWrap", SERVICE_SECTION);
+
+    expect(well).toContain("background: var(--color-accent-bg)");
+    expect(well).toContain("border: 1px solid var(--color-accent-border)");
+    expect(well).toContain("color: var(--color-accent)");
+  });
+
+  it("gives the creator sleeve a brand top rule, ring and halo, and no background wash", () => {
+    const css = read(CREATOR_HEADER);
+
+    expect(rule(css, ".bannerWrapper::before", CREATOR_HEADER)).toContain("background: var(--creator-brand)");
+    const avatar = rule(css, ".avatarWrapper", CREATOR_HEADER);
+    // The positioned banner would otherwise paint over the static avatar that overlaps it.
+    expect(avatar).toContain("position: relative");
+    expect(avatar).toContain("border: 3px solid var(--creator-brand-ring)");
+    expect(avatar).toContain("box-shadow: 0 0 0 3px var(--creator-brand-halo)");
+    for (const selector of [".header", ".profileSection"]) {
+      expect(rule(css, selector, CREATOR_HEADER), selector).not.toMatch(/background|gradient|box-shadow/);
+    }
+  });
+});

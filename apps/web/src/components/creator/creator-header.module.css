@@ -7,11 +7,29 @@
 
 /* ── Banner ── */
 
+/*
+ * Sleeve accent, top rule: a 3px line in the creator's brand along the top of the banner, as a
+ * clipped ::before above the image (never under the pointer). The brand is --creator-brand: the
+ * validated curated preset when one is set, otherwise the route accent.
+ */
 .bannerWrapper {
+  position: relative;
   width: 100%;
   aspect-ratio: 4 / 1;
   overflow: hidden;
   border-radius: var(--radius-md);
+}
+
+.bannerWrapper::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--creator-brand);
+  pointer-events: none;
+  z-index: 1;
 }
 
 /* On a phone the 4:1 strip is shorter than the avatar that overlaps it; a taller band keeps
@@ -51,12 +69,20 @@
 
 /* ── Avatar ── */
 
+/*
+ * Sleeve accent, ring and halo: the ring is the creator's brand made legible on both hosts (see
+ * --creator-brand-ring), the halo that ring at a quarter strength. The wrapper is positioned so it
+ * stays above the now-positioned banner it overlaps. The header itself stays an open layout: no
+ * card, no background wash.
+ */
 .avatarWrapper {
+  position: relative;
   width: 96px;
   height: 96px;
   border-radius: 50%;
   overflow: hidden;
-  border: 3px solid var(--color-bg);
+  border: 3px solid var(--creator-brand-ring);
+  box-shadow: 0 0 0 3px var(--creator-brand-halo);
   flex-shrink: 0;
 }
 

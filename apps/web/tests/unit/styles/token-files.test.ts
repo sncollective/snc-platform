@@ -53,6 +53,7 @@ const VOICE_COLOR_ROLES = [
   "accent-subtle",
   "on-accent",
   "accent2",
+  "accent-border",
 ] as const;
 
 function readTokenFile(file: string): string {
@@ -147,7 +148,7 @@ describe("mode-aware token roles", () => {
     expect(dark.get("--color-info-bg")).toBe("#1C2A3A");
   });
 
-  it.each(["light", "dark"] as const)("defines all six %s color roles for every voice", (mode) => {
+  it.each(["light", "dark"] as const)("defines all seven %s color roles for every voice", (mode) => {
     const voiceColors = declarations(modeBlock(readTokenFile("voices/families.css"), mode));
     const expectedNames = VOICES.flatMap((voice) =>
       VOICE_COLOR_ROLES.map((role) => `--voice-${voice}-${role}`),
@@ -181,7 +182,7 @@ describe("token ownership boundaries", () => {
 
     for (const name of voiceColors.keys()) {
       expect(name).toMatch(
-        /^--voice-(parent|studio|tv|records)-(accent|accent-hover|accent-bg|accent-subtle|on-accent|accent2)$/,
+        /^--voice-(parent|studio|tv|records)-(accent|accent-hover|accent-bg|accent-subtle|on-accent|accent2|accent-border)$/,
       );
     }
     for (const name of voiceRadii.keys()) {
@@ -218,7 +219,7 @@ describe("token ownership boundaries", () => {
     }
   });
 
-  it("keeps invariant circle and pill geometry out of the voice radius owner", () => {
+  it("keeps invariant circle, pill and imprint-corner geometry out of the voice radius owner", () => {
     const geometry = declarations(readTokenFile("geometry.css"));
     const voiceRadii = declarations(readTokenFile("radius.css"));
 
@@ -226,10 +227,12 @@ describe("token ownership boundaries", () => {
       new Map([
         ["--radius-circle", "50%"],
         ["--radius-pill", "999px"],
+        ["--radius-imprint", "2px"],
       ]),
     );
     expect(voiceRadii.has("--radius-circle")).toBe(false);
     expect(voiceRadii.has("--radius-pill")).toBe(false);
+    expect(voiceRadii.has("--radius-imprint")).toBe(false);
   });
 
   it("resolves every Parent generic alias through a declared variable chain", () => {
@@ -244,6 +247,7 @@ describe("token ownership boundaries", () => {
       ["--color-accent-subtle", "var(--voice-parent-accent-subtle)"],
       ["--color-on-accent", "var(--voice-parent-on-accent)"],
       ["--color-accent2", "var(--voice-parent-accent2)"],
+      ["--color-accent-border", "var(--voice-parent-accent-border)"],
       ["--color-link", "var(--color-accent)"],
       ["--color-link-hover", "var(--color-accent-hover)"],
       ["--radius", "var(--voice-parent-radius)"],

@@ -4,25 +4,35 @@
  * The fallback is the current route accent and must use its paired on-accent ink.
  * Consumers apply --color-on-curated-creator-brand only when validated creator data is
  * present; curated presets are guaranteed against this fixed ink by the shared schema.
+ *
+ * --creator-brand-ring and --creator-brand-halo are the sleeve accents drawn around an avatar.
+ * On cast60 the brand itself is the ring and the halo is that ring at a quarter strength. Paper
+ * cannot show a curated pastel as a ring (the lightest presets fall under 1.6:1 there), so the
+ * light ring cuts the brand halfway into the body ink: every preset then clears 3:1 on both page
+ * hosts, and the halo follows the ring so the two never disagree.
  */
 :root {
   --color-on-curated-creator-brand: #1A1A2E;
+  --creator-brand-halo: color-mix(in srgb, var(--creator-brand-ring) 26%, transparent);
 }
 
 :root,
 [data-theme="light"] {
   --creator-brand: var(--color-accent);
   --color-on-creator-brand: var(--color-on-accent);
+  --creator-brand-ring: color-mix(in srgb, var(--creator-brand) 50%, var(--color-text));
 }
 
 [data-theme="dark"] {
   --creator-brand: var(--color-accent);
   --color-on-creator-brand: var(--color-on-accent);
+  --creator-brand-ring: var(--creator-brand);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --creator-brand: var(--color-accent);
     --color-on-creator-brand: var(--color-on-accent);
+    --creator-brand-ring: var(--creator-brand);
   }
 }

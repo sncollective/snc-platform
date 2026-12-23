@@ -14,7 +14,7 @@ import styles from "./studio-selected-work.module.css";
  */
 export function StudioSelectedWork(): React.ReactElement {
   const headingId = useId();
-  const { artist, release, credits, creatorHandle } = STUDIO_SELECTED_WORK;
+  const { artist, release, credits, creatorHandle, recordedAtStudio } = STUDIO_SELECTED_WORK;
 
   return (
     <section className={styles.section} aria-labelledby={headingId}>
@@ -24,7 +24,10 @@ export function StudioSelectedWork(): React.ReactElement {
 
       <article className={styles.card}>
         <div className={styles.copy}>
-          <p className={styles.eyebrow}>Featured credit</p>
+          <div className={styles.eyebrowRow}>
+            <p className={styles.eyebrow}>Featured credit</p>
+            {recordedAtStudio && <span className={styles.brassChip}>Recorded at S/NC</span>}
+          </div>
           <h3 className={styles.release}>{release}</h3>
           <Link
             to="/creators/$creatorId"

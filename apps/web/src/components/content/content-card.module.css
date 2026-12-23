@@ -1,15 +1,45 @@
 /* ── Card Container ── */
 
+/*
+ * The card is the clipping frame for its accent bars: position: relative plus overflow: hidden
+ * lets an absolutely positioned ::before/::after follow the rounded corners, where a border-left
+ * or border-top on a rounded box pinches at the corners. Depth is the shared tactile card shadow.
+ */
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   overflow: hidden;
+  box-shadow: var(--surface-depth-card);
   text-decoration: none;
   color: var(--color-text);
   transition: box-shadow 0.2s, border-color 0.2s;
+}
+
+/*
+ * Imprint tab: a 3px voice-colored rule across the top of a showcase card with a thumbnail,
+ * clipped by the card's radius. The bar sits above the media but never takes pointer events. A
+ * card without a thumbnail wears its spine instead (see .cardNoThumbnail), so one card never
+ * carries both. A card under a top bar takes the barred depth (no top sheen under the rule);
+ * declared before the hover lift so that equal-specificity hover still wins.
+ */
+.showcaseItem:not(.cardNoThumbnail) {
+  box-shadow: var(--surface-depth-card-barred);
+}
+
+.showcaseItem:not(.cardNoThumbnail)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: var(--item-unit-accent, var(--color-accent));
+  pointer-events: none;
+  z-index: 1;
 }
 
 .card:hover {
@@ -21,10 +51,6 @@
   /* Hover feedback is a shared affordance: unit hue where an item unit resolves,
      otherwise the parent-grammar accent — never an invisible neutral. */
   border-color: var(--item-unit-accent, var(--color-accent));
-}
-
-.showcaseItem.cardNoThumbnail {
-  border-left-color: var(--item-unit-accent, var(--color-border));
 }
 
 /* ── Thumbnail Area ── */
@@ -84,24 +110,24 @@
 /* Overlay badges sit on the thumbnail: guaranteed-contrast on-media treatment (scrim +
    on-media ink) replaces the page-surface tint/text pairing — imagery can share a hue
    with the badge or lack contrast, so mode-aware page ink guarantees nothing there.
-   On showcase items the border carries the resolved unit voice, falling back to its
-   category hue for parent items; the label text remains the category signal. Inline
-   badges (.badgeInline) keep the surface treatment above. */
+   Inline badges (.badgeInline) keep the surface treatment above. */
 .badge:not(.badgeInline) {
   background: var(--color-overlay-strong);
   color: var(--color-on-media);
 }
 
-.showcaseItem .badgeVideo:not(.badgeInline) {
-  border-color: var(--item-unit-accent, var(--color-badge-video));
-}
-
-.showcaseItem .badgeAudio:not(.badgeInline) {
-  border-color: var(--item-unit-accent, var(--color-badge-audio));
-}
-
-.showcaseItem .badgeWritten:not(.badgeInline) {
-  border-color: var(--item-unit-accent, var(--color-badge-written));
+/*
+ * Solid imprint pill on a showcase item (overlay or inline): the unit's accent under its paired
+ * on-accent ink, an opaque pair that clears AA in either mode whatever lies beneath. A parent
+ * unit sets no item properties and falls back to the route's own accent pair. Both selectors
+ * outrank the on-media and per-type badge rules on specificity, so source order never decides.
+ */
+.showcaseItem .badge:not(.badgeInline),
+.showcaseItem .badgeInline {
+  background: var(--item-unit-accent, var(--color-accent));
+  color: var(--item-unit-on-accent, var(--color-on-accent));
+  border-color: transparent;
+  border-radius: var(--radius-imprint);
 }
 
 /* ── Lock Overlay ── */
@@ -157,6 +183,22 @@
   color: var(--color-text-muted);
 }
 
+/*
+ * Catalog header on a showcase card: the byline row is set off by a hairline and the creator
+ * takes the page grammar's accent, so the card reads title, rule, byline. The accent is the
+ * route's, not the unit's: the bar and the pill already carry the unit voice.
+ */
+.showcaseItem .meta,
+.showcaseItem .featuredMeta {
+  padding-top: var(--space-xs);
+  border-top: 1px solid var(--color-border);
+}
+
+.showcaseItem .creator {
+  color: var(--color-accent);
+  font-weight: var(--font-weight-semibold);
+}
+
 .date {
   font-size: var(--font-size-xs);
   color: var(--color-text-muted);
@@ -184,8 +226,28 @@
 
 /* ── No-Thumbnail Variant ── */
 
+/*
+ * Without a thumbnail the accent runs up the left edge as a 3px spine, clipped by the card's
+ * radius. The padding reserves the room the spine occupies so the text keeps its place; a
+ * border-left here would pinch at both rounded corners.
+ */
 .cardNoThumbnail {
-  border-left: 3px solid var(--color-accent);
+  padding-left: 3px;
+}
+
+.cardNoThumbnail::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+.showcaseItem.cardNoThumbnail::after {
+  background: var(--item-unit-accent, var(--color-border));
 }
 
 .noThumbnailHeader {

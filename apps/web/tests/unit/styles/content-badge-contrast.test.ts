@@ -5,13 +5,16 @@ import { dirname, resolve } from "node:path";
 import { describe, it, expect } from "vitest";
 
 // Contract guard for the content-card badge treatment (operator feedback 2026-08-14):
-// badges OVERLAID ON MEDIA must use the guaranteed-contrast on-media contract
-// (--color-overlay-strong scrim + --color-on-media ink), never the mode-aware
-// page-surface pairing (--color-text over a transparent category tint), which
-// collapses when imagery shares a hue with the badge or lacks contrast.
-// Inline badges on the card body surface keep the surface treatment. Showcase
-// overlay borders carry the resolved item voice, with the category hue as the
-// parent-item fallback; non-showcase borders remain category-colored.
+// badges OVERLAID ON MEDIA must never rely on the mode-aware page-surface pairing
+// (--color-text over a transparent category tint), which collapses when imagery shares a
+// hue with the badge or lacks contrast. Two opaque treatments satisfy that:
+//   - non-showcase overlay badges keep the on-media contract (--color-overlay-strong scrim
+//     + --color-on-media ink);
+//   - showcase badges (overlay or inline) are solid voice pills: the unit's accent under its
+//     paired on-accent ink (--item-unit-accent / --item-unit-on-accent, falling back to the
+//     route's --color-accent / --color-on-accent), an opaque pair that clears AA in either mode
+//     whatever lies beneath. token-contrast.test.ts verifies every voice's accent/on-accent pair.
+// Badges stay in the body face: no mono font, and a crisp --radius-imprint corner.
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cssPath = resolve(here, "../../../src/components/content/content-card.module.css");
@@ -25,7 +28,7 @@ function rule(selector: string): string {
 }
 
 describe("content-card badge contrast contract", () => {
-  it("overlay badges use the on-media treatment, overriding the per-type surface pairing", () => {
+  it("keeps non-showcase overlay badges on the on-media treatment", () => {
     // :not(.badgeInline) bumps specificity above the single-class per-type rules,
     // so the overlay badge gets scrim + on-media ink regardless of type class.
     const overlay = rule(".badge:not(.badgeInline)");
@@ -49,18 +52,25 @@ describe("content-card badge contrast contract", () => {
     },
   );
 
-  it.each(["Video", "Audio", "Written"])(
-    "gives showcase overlay %s badge borders the unit voice with category fallback",
-    (type) => {
-      const category = type.toLowerCase();
-      const r = rule(`.showcaseItem .badge${type}:not(.badgeInline)`);
+  it("dresses every showcase badge, overlay or inline, as a solid voice pill", () => {
+    // The selector list is written across two lines in the stylesheet.
+    const pill = rule(
+      ".showcaseItem .badge:not(.badgeInline),\n.showcaseItem .badgeInline",
+    );
 
-      expect(r).toContain(
-        `border-color: var(--item-unit-accent, var(--color-badge-${category}))`,
-      );
-      expect(r).not.toMatch(/(?:^|;)\s*(?:background|color)\s*:/);
-    },
-  );
+    expect(pill).toContain("background: var(--item-unit-accent, var(--color-accent))");
+    expect(pill).toContain("color: var(--item-unit-on-accent, var(--color-on-accent))");
+    expect(pill).toContain("border-color: transparent");
+    expect(pill).toContain("border-radius: var(--radius-imprint)");
+  });
+
+  it("keeps badges in the body face at the imprint corner", () => {
+    const base = rule(".badge");
+
+    expect(base).toContain("font-family: var(--font-body)");
+    expect(base).not.toContain("--font-mono");
+    expect(css).not.toMatch(/\.badge[\w-]*\s*\{[^}]*--font-mono/);
+  });
 
   it("no per-type rule or overlay base regresses to raw color literals", () => {
     for (const selector of [".badge", ".badgeVideo", ".badgeAudio", ".badgeWritten"]) {

@@ -1,5 +1,14 @@
 /* ── Elevation Tokens ── */
 
+/*
+ * Tactile depth of a primary elevated card, layered so each effect has one owner:
+ * --surface-sheen-top is the top inset line (a warm sheen on dark cast60, a letterpress highlight
+ * on paper), --surface-bevel-top the soft inner glow under it, --surface-depth-drop the cast
+ * shadow. A card that carries a colored ::before top bar takes --surface-depth-card-barred: it
+ * omits the sheen, which would otherwise curve out from under the bar at the rounded corners as a
+ * pale second edge. The composites stay single-line so the explicit dark block and its
+ * prefers-color-scheme fallback compare verbatim.
+ */
 :root,
 [data-theme="light"] {
   --shadow-xs: 0 1px 3px rgba(26, 23, 20, 0.1);
@@ -7,6 +16,11 @@
   --shadow-md: 0 4px 16px rgba(26, 23, 20, 0.14);
   --shadow-lg: 0 8px 24px rgba(26, 23, 20, 0.16);
   --shadow-xl: 0 12px 32px rgba(26, 23, 20, 0.18);
+  --surface-sheen-top: inset 0 1px 0 rgba(255, 253, 247, 0.9);
+  --surface-bevel-top: inset 0 0 0 0 transparent;
+  --surface-depth-drop: 0 2px 8px rgba(62, 42, 22, 0.08), 0 1px 2px rgba(62, 42, 22, 0.05);
+  --surface-depth-card: var(--surface-sheen-top), var(--surface-bevel-top), var(--surface-depth-drop);
+  --surface-depth-card-barred: var(--surface-bevel-top), var(--surface-depth-drop);
 }
 
 [data-theme="dark"] {
@@ -15,6 +29,11 @@
   --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
   --shadow-xl: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --surface-sheen-top: inset 0 1px 0 rgba(239, 233, 216, 0.14);
+  --surface-bevel-top: inset 0 20px 32px -24px rgba(239, 233, 216, 0.14);
+  --surface-depth-drop: 0 12px 28px rgba(5, 7, 15, 0.58);
+  --surface-depth-card: var(--surface-sheen-top), var(--surface-bevel-top), var(--surface-depth-drop);
+  --surface-depth-card-barred: var(--surface-bevel-top), var(--surface-depth-drop);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -24,6 +43,11 @@
     --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.3);
     --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.4);
     --shadow-xl: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --surface-sheen-top: inset 0 1px 0 rgba(239, 233, 216, 0.14);
+    --surface-bevel-top: inset 0 20px 32px -24px rgba(239, 233, 216, 0.14);
+    --surface-depth-drop: 0 12px 28px rgba(5, 7, 15, 0.58);
+    --surface-depth-card: var(--surface-sheen-top), var(--surface-bevel-top), var(--surface-depth-drop);
+    --surface-depth-card-barred: var(--surface-bevel-top), var(--surface-depth-drop);
   }
 }
 

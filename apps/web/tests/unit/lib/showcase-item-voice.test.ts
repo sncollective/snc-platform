@@ -30,9 +30,18 @@ describe("showcase item voice fallback", () => {
     expect(resolveEventItemVoice(eventType)).toBe(expected);
   });
 
-  it("emits exact inline unit chains for mapped voices and no properties for parent", () => {
+  it("emits each unit's accent with that voice's paired on-accent ink, and nothing for parent", () => {
     expect(itemUnitStyle("tv")).toEqual({
       "--item-unit-accent": "var(--voice-tv-accent)",
+      "--item-unit-on-accent": "var(--voice-tv-on-accent)",
+    });
+    expect(itemUnitStyle("records")).toEqual({
+      "--item-unit-accent": "var(--voice-records-accent)",
+      "--item-unit-on-accent": "var(--voice-records-on-accent)",
+    });
+    expect(itemUnitStyle("studio")).toEqual({
+      "--item-unit-accent": "var(--voice-studio-accent)",
+      "--item-unit-on-accent": "var(--voice-studio-on-accent)",
     });
     expect(itemUnitStyle("parent")).toBeUndefined();
   });

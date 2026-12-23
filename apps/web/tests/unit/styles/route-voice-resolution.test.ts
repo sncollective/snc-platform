@@ -14,6 +14,7 @@ const COLOR_ALIASES = [
   "accent-subtle",
   "on-accent",
   "accent2",
+  "accent-border",
 ] as const;
 const RADIUS_ALIASES = ["radius", "radius-sm", "radius-md", "radius-lg", "radius-xl"] as const;
 

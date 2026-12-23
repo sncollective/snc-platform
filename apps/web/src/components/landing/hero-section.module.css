@@ -1,8 +1,28 @@
+/*
+ * The hero band is the page's lead frame. Spine stripe: a 5px accent rail up the left edge as
+ * an absolutely positioned ::before, clipped by overflow: hidden, so it would still follow the
+ * corners cleanly if the band ever took a radius (a border-left pinches at rounded corners).
+ * Depth is the shared tactile card shadow.
+ */
 .hero {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   background: linear-gradient(180deg, var(--color-bg) 0%, var(--color-bg-elevated) 100%);
   padding: var(--space-xl) var(--space-md);
+  box-shadow: var(--surface-depth-card);
   text-align: center;
+}
+
+.hero::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 5px;
+  background: var(--color-accent);
+  pointer-events: none;
 }
 
 @media (min-width: 768px) {

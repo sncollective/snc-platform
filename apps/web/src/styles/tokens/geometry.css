@@ -3,4 +3,6 @@
 :root {
   --radius-circle: 50%;
   --radius-pill: 999px;
+  /* Catalog-imprint corner for small type badges and chips: a crisp 2px in every voice. */
+  --radius-imprint: 2px;
 }
