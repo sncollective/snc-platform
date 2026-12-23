@@ -79,7 +79,7 @@ const { uploadContentLibraryImage } = await import("../lib/content-library.js");
 ## Common Violations
 - **Importing the constant from `@snc/shared` or the schema entry in root-loaded code**: the
   whole schema module and full `zod` land in `index-*.js`. Verify with a build:
-  `grep -c 'ZodObject' apps/web/.output/public/assets/index-*.js` must stay at 0, and a
+  `grep -cE '[^$]ZodObject' apps/web/.output/public/assets/index-*.js` must stay at 0, and a
   source-map attribution of the root chunk must list no `packages/shared/src/*` schema module.
 - **Moving a constant without re-exporting it**: the barrel and the schema entry must keep every
   previous name (`export { ... } from "./x-constants.js"`) so existing callers stay source-compatible.

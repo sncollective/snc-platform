@@ -99,12 +99,20 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
   const mediaId = state.media?.id ?? null;
   const [statusFor, setStatusFor] = useState<string | null>(mediaId);
   const [status, setStatus] = useState<PlayerStatus>("loading");
+  // Whether the player chunk itself failed to load (the boundary's onError). A boundary that caught
+  // a rejected import renders nothing until it is remounted, so a media switch after such a failure
+  // bumps the retry key below; a normal switch never does (zero re-suspension).
+  const [chunkFailed, setChunkFailed] = useState(false);
+  // Bumping retryKey remounts the player chunk without changing the media item.
+  const [retryKey, setRetryKey] = useState(0);
   if (statusFor !== mediaId) {
     setStatusFor(mediaId);
     setStatus("loading");
+    if (chunkFailed) {
+      setChunkFailed(false);
+      setRetryKey((k) => k + 1);
+    }
   }
-  // Bumping retryKey remounts the player chunk without changing the media item.
-  const [retryKey, setRetryKey] = useState(0);
 
   // Set mini player height CSS variable for collapsed modes
   useEffect(() => {
@@ -178,9 +186,16 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
     >
       {/* No fallback element: while the chunk loads, pendingFrame holds the 16:9 frame and the
           skeleton below covers it, so the live layout's height never moves. Keyed on the retry
-          count alone: a channel switch keeps the resolved chunk mounted (the MediaPlayer inside
-          re-keys on the new item) instead of suspending again on a fresh lazy wrapper. */}
-      <PlayerChunkBoundary key={retryKey} onError={() => setStatus("error")}>
+          count alone: a channel switch keeps a resolved chunk mounted (the MediaPlayer inside
+          re-keys on the new item) instead of suspending again on a fresh lazy wrapper; only a
+          switch after a failed chunk bumps the key, so that boundary remounts. */}
+      <PlayerChunkBoundary
+        key={retryKey}
+        onError={() => {
+          setChunkFailed(true);
+          setStatus("error");
+        }}
+      >
         <Suspense fallback={null}>
           <LazyPlayerSlot
             media={media}
@@ -204,6 +219,7 @@ export function GlobalPlayer({ routeVoiceAttributes }: GlobalPlayerProps): React
             className={styles.playerErrorRetry}
             onClick={() => {
               setRetryKey((k) => k + 1);
+              setChunkFailed(false);
               setStatus("loading");
             }}
           >

@@ -460,6 +460,58 @@ describe("GlobalPlayer", () => {
     }
   });
 
+  it("remounts a failed chunk boundary on a channel switch, without waiting for Try again", async () => {
+    // The chunk download fails for the first channel. React.lazy caches that rejection for the
+    // life of its boundary, which then renders nothing; only remounting it re-requests the chunk.
+    const chunk = { available: false, loads: 0, rejections: 0 };
+    vi.doMock(INNER_CHUNK, async (importOriginal) => {
+      if (!chunk.available) {
+        chunk.rejections += 1;
+        throw new Error("Failed to fetch dynamically imported module");
+      }
+      chunk.loads += 1;
+      return importOriginal<typeof import("../../../src/components/media/global-player-inner.js")>();
+    });
+    try {
+      mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
+      vi.resetModules();
+      const { GlobalPlayer: FreshGlobalPlayer } = await import("../../../src/components/media/global-player.js");
+      const { rerender } = render(<FreshGlobalPlayer />);
+
+      // The first channel's chunk failed: the overlay shows and the real chunk was never loaded.
+      expect(await screen.findByRole("alert")).toHaveTextContent("Try again");
+      expect(screen.queryByTestId("media-player")).toBeNull();
+      expect(chunk.rejections).toBeGreaterThan(0);
+      expect(chunk.loads).toBe(0);
+
+      // The chunk is fixed, and the listener switches straight to a second channel: Try again is
+      // never pressed. The switch itself must remount the boundary, so the cached rejection dies
+      // with the old instance. On that first commit the overlay is gone and the frame is loading.
+      chunk.available = true;
+      mockUseGlobalPlayer.mockReturnValue(makeContext(SECOND_LIVE_MEDIA, "expanded").ctx);
+      rerender(<FreshGlobalPlayer />);
+
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(screen.getByRole("status", { name: "Loading stream" })).toBeTruthy();
+
+      // A fresh lazy initializer ran and reached the module: the second channel's player arrives
+      // instead of the frame hanging on a skeleton above a boundary that renders nothing.
+      expect(await screen.findByTestId("media-player")).toHaveAttribute(
+        "data-src",
+        "https://example.com/second.m3u8",
+      );
+      expect(chunk.loads).toBe(1);
+      expect(screen.queryByRole("alert")).toBeNull();
+
+      // The newly loaded player drives the second item's overlay lifecycle like any first load.
+      fireEvent.click(screen.getByTestId("fire-can-play"));
+      expect(screen.queryByRole("status", { name: "Loading stream" })).toBeNull();
+    } finally {
+      vi.doUnmock(INNER_CHUNK);
+      vi.resetModules();
+    }
+  });
+
   it("does not run a competing offline poller while expanded", async () => {
     vi.useFakeTimers();
     mockUseGlobalPlayer.mockReturnValue(makeContext(LIVE_MEDIA, "expanded").ctx);
