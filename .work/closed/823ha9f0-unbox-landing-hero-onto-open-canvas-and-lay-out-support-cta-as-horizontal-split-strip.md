@@ -2,11 +2,11 @@
 id: "823ha9f0-unbox-landing-hero-onto-open-canvas-and-lay-out-support-cta-as-horizontal-split-strip"
 title: "Unbox landing Hero onto open canvas and lay out Support CTA as horizontal split strip"
 created: "2026-12-23T03:09:47Z"
-updated: "2026-12-23T03:10:02Z"
+updated: "2026-12-23T03:27:55Z"
 workflow: "dev"
 tags: ["review"]
 surfaces: ["ui"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["design-system"]
