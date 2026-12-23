@@ -11,7 +11,7 @@ import {
   CollapsibleTrigger,
 } from "../components/ui/collapsible.js";
 import { isMinimalLaunchMode } from "../lib/config.js";
-
+import { getInitials } from "../lib/format.js";
 import { siteUrl } from "../lib/site-url.js";
 import styles from "./about.module.css";
 
@@ -30,9 +30,16 @@ interface BoardMemberContact {
   readonly email: string;
 }
 
+interface BoardMemberAvatar {
+  readonly webp: string;
+  readonly jpg: string;
+  readonly alt: string;
+}
+
 interface BoardMember {
   readonly name: string;
   readonly role: string;
+  readonly avatar?: BoardMemberAvatar;
   readonly bio?: readonly string[];
   readonly contact?: BoardMemberContact;
 }
@@ -49,6 +56,11 @@ const BOARD_MEMBERS: readonly BoardMember[] = [
   {
     name: "Madeline Cook",
     role: "Manager (Studio, Business, Press, and Booking), Artists and Repertoire",
+    avatar: {
+      webp: "/images/team/madeline-cook.webp",
+      jpg: "/images/team/madeline-cook.jpg",
+      alt: "Madeline Cook",
+    },
     bio: [
       "Madeline Cook has spent over a decade embracing the local music scene, going to shows, supporting independent artists, and being endlessly amazed by the talent in this community. She is now bringing that passion to Signal to Noise Collective as Studio Manager.",
       "Before joining S/NC, Madeline built a career in education. Those years built strong skills in communication, collaboration, organization, and managing logistics. Madeline coordinates recording sessions from the first inquiry to the final take. That means helping artists find the right time and making sure everything is ready when they arrive. New artists get a warm welcome and a walkthrough of the space, so they feel at ease and ready to create. Madeline is there to help keep things organized and on schedule, so artists can stay focused on their work. Her genuine enthusiasm and easygoing style help artists relax, connect, and create freely.",
@@ -67,8 +79,32 @@ function PersonCard({ member }: { readonly member: BoardMember }): React.ReactEl
 
   return (
     <li className={styles.personCard}>
-      <span className={styles.personName}>{member.name}</span>
-      <span className={styles.personRole}>{member.role}</span>
+      <div className={styles.personHeader}>
+        <div className={styles.personAvatar}>
+          {member.avatar ? (
+            <picture>
+              <source srcSet={member.avatar.webp} type="image/webp" />
+              <img
+                src={member.avatar.jpg}
+                alt={member.avatar.alt}
+                width={64}
+                height={64}
+                loading="lazy"
+                decoding="async"
+                className={styles.personAvatarImage}
+              />
+            </picture>
+          ) : (
+            <span className={styles.personAvatarFallback} aria-hidden="true">
+              {getInitials(member.name)}
+            </span>
+          )}
+        </div>
+        <div className={styles.personIdentity}>
+          <span className={styles.personName}>{member.name}</span>
+          <span className={styles.personRole}>{member.role}</span>
+        </div>
+      </div>
       {hasBio && member.bio && (
         <CollapsibleRoot
           open={open}

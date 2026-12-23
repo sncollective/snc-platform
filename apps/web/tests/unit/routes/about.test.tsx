@@ -23,6 +23,36 @@ describe("AboutPage Personnel section", () => {
     ).toBeInTheDocument();
   });
 
+  it("renders Madeline's portrait with a WebP source and image loading attributes", () => {
+    render(<AboutPage />);
+
+    const portrait = screen.getByRole("img", { name: "Madeline Cook" });
+    expect(portrait).toHaveAttribute("src", "/images/team/madeline-cook.jpg");
+    expect(portrait).toHaveAttribute("width", "64");
+    expect(portrait).toHaveAttribute("height", "64");
+    expect(portrait).toHaveAttribute("loading", "lazy");
+    expect(portrait).toHaveAttribute("decoding", "async");
+
+    const source = portrait.previousElementSibling;
+    expect(source?.tagName).toBe("SOURCE");
+    expect(source).toHaveAttribute("type", "image/webp");
+    expect(source).toHaveAttribute("srcset", "/images/team/madeline-cook.webp");
+  });
+
+  it("renders accessible initials placeholders and no portraits for Kevin and Doug", () => {
+    render(<AboutPage />);
+
+    for (const [name, initials] of [
+      ["Kevin Cook", "KC"],
+      ["Doug Wooldridge", "DW"],
+    ] as const) {
+      const card = screen.getByText(name).closest("li");
+      expect(card).not.toBeNull();
+      expect(within(card!).getByText(initials)).toHaveAttribute("aria-hidden", "true");
+      expect(within(card!).queryByRole("img")).toBeNull();
+    }
+  });
+
   it("renders no bio toggles for members without a bio", () => {
     render(<AboutPage />);
 
