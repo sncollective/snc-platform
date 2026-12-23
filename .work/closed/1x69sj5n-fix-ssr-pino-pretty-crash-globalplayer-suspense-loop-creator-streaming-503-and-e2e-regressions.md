@@ -2,10 +2,10 @@
 id: "1x69sj5n-fix-ssr-pino-pretty-crash-globalplayer-suspense-loop-creator-streaming-503-and-e2e-regressions"
 title: "Fix SSR pino-pretty crash, GlobalPlayer Suspense loop, creator streaming 503, and E2E regressions"
 created: "2026-12-23T20:05:21Z"
-updated: "2026-12-23T20:05:39Z"
+updated: "2026-12-23T21:43:20Z"
 tags: ["review"]
 surfaces: ["ui"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["content","creators","design-system"]
