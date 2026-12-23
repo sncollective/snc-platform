@@ -1,0 +1,2182 @@
+<!doctype html>
+<html lang="en" data-theme="dark" data-mode="proposed" data-cal="grid">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Coming Up &amp; Landing Widths | S/NC Mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ==========================================================================
+       S/NC Platform - Coming Up Calendar & Landing Widths Interactive Mockup
+       Mirrors live post-Wave-4 tokens from apps/web/src/styles/tokens/**
+       ========================================================================== */
+
+    :root,
+    [data-theme="light"] {
+      --color-bg: #EFE9D8;
+      --color-bg-elevated: #F6F2E4;
+      --color-surface: #F3EEE0;
+      --color-bg-input: #FBF9F1;
+      --color-text: #1A1714;
+      --color-text-muted: #5E564A;
+      --color-text-lead: #5E564A;
+      --color-text-caption: #5E564A;
+      --color-border: #D1CBBD;
+      --color-border-strong: #857C6E;
+
+      --color-focus: #0A5AB8;
+      --color-hover-bg: rgba(26, 23, 20, 0.045);
+      --color-selected-bg: rgba(169, 73, 0, 0.09);
+
+      --color-error: #B71C1C;
+      --color-success: #2A722E;
+
+      /* Four Voice Color Families (Light) */
+      --voice-parent-accent: #A94900;
+      --voice-parent-accent-hover: #913E00;
+      --voice-parent-accent-bg: #EEE2D6;
+      --voice-parent-accent-subtle: rgba(169, 73, 0, 0.22);
+      --voice-parent-on-accent: #FFFFFF;
+      --voice-parent-accent2: #5B6B80;
+
+      --voice-studio-accent: #7E4A2A;
+      --voice-studio-accent-hover: #653A22;
+      --voice-studio-accent-bg: #E6DAD0;
+      --voice-studio-on-accent: #FFFFFF;
+
+      --voice-tv-accent: #00695F;
+      --voice-tv-accent-hover: #005F58;
+      --voice-tv-accent-bg: #CCE5E2;
+      --voice-tv-on-accent: #FFFFFF;
+
+      --voice-records-accent: #B5302A;
+      --voice-records-accent-hover: #92261F;
+      --voice-records-accent-bg: #F0D8D6;
+      --voice-records-on-accent: #FFFFFF;
+
+      /* Wave 4 Elevation (Light: letterpress highlight + warm paper drop) */
+      --shadow-xs: 0 1px 3px rgba(26, 23, 20, 0.1);
+      --shadow-sm: 0 4px 12px rgba(26, 23, 20, 0.12);
+      --shadow-md: 0 4px 16px rgba(26, 23, 20, 0.14);
+      --surface-sheen-top: inset 0 1px 0 rgba(255, 253, 247, 0.9);
+      --surface-bevel-top: inset 0 0 0 0 transparent;
+      --surface-depth-drop: 0 2px 8px rgba(62, 42, 22, 0.08), 0 1px 2px rgba(62, 42, 22, 0.05);
+      --surface-depth-card: var(--surface-sheen-top), var(--surface-bevel-top), var(--surface-depth-drop);
+      --surface-depth-card-barred: var(--surface-bevel-top), var(--surface-depth-drop);
+
+      /* Mockup chrome */
+      --chrome-bg: rgba(246, 242, 228, 0.96);
+      --chrome-sub-bg: rgba(239, 233, 216, 0.88);
+      --chrome-border: #D1CBBD;
+      --chrome-seg-bg: #EAE3D1;
+    }
+
+    [data-theme="dark"] {
+      --color-bg: #171929;
+      --color-bg-elevated: #21253A;
+      --color-surface: #1D2036;
+      --color-bg-input: #262A46;
+      --color-text: #E8ECF2;
+      --color-text-muted: #979BAC;
+      --color-text-lead: #E8ECF2;
+      --color-text-caption: #B9BDCB;
+      --color-border: #313551;
+      --color-border-strong: #7A81A8;
+
+      --color-focus: #5BA0F5;
+      --color-hover-bg: rgba(255, 255, 255, 0.06);
+      --color-selected-bg: rgba(245, 166, 35, 0.14);
+
+      --color-error: #FF7A70;
+      --color-success: #66BB6A;
+
+      /* Four Voice Color Families (Dark) */
+      --voice-parent-accent: #F5A623;
+      --voice-parent-accent-hover: #DE9012;
+      --voice-parent-accent-bg: rgba(245, 166, 35, 0.14);
+      --voice-parent-accent-subtle: rgba(245, 166, 35, 0.30);
+      --voice-parent-on-accent: #2A1603;
+      --voice-parent-accent2: #5B6B80;
+
+      --voice-studio-accent: #E6A478;
+      --voice-studio-accent-hover: #DE9A6E;
+      --voice-studio-accent-bg: rgba(216, 143, 94, 0.16);
+      --voice-studio-on-accent: #1F0F08;
+
+      --voice-tv-accent: #4FE0D8;
+      --voice-tv-accent-hover: #38D0C7;
+      --voice-tv-accent-bg: rgba(79, 224, 216, 0.16);
+      --voice-tv-on-accent: #06201D;
+
+      --voice-records-accent: #FF9A91;
+      --voice-records-accent-hover: #FF8A80;
+      --voice-records-accent-bg: rgba(255, 107, 94, 0.16);
+      --voice-records-on-accent: #260806;
+
+      /* Wave 4 Elevation (Dark: tube-amp sheen + inner bevel + cast60 drop) */
+      --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.2);
+      --shadow-sm: 0 4px 12px rgba(0, 0, 0, 0.3);
+      --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.35);
+      --surface-sheen-top: inset 0 1px 0 rgba(239, 233, 216, 0.14);
+      --surface-bevel-top: inset 0 20px 32px -24px rgba(239, 233, 216, 0.14);
+      --surface-depth-drop: 0 12px 28px rgba(5, 7, 15, 0.58);
+      --surface-depth-card: var(--surface-sheen-top), var(--surface-bevel-top), var(--surface-depth-drop);
+      --surface-depth-card-barred: var(--surface-bevel-top), var(--surface-depth-drop);
+
+      /* Mockup chrome */
+      --chrome-bg: rgba(23, 25, 41, 0.96);
+      --chrome-sub-bg: rgba(29, 32, 54, 0.92);
+      --chrome-border: #313551;
+      --chrome-seg-bg: #171929;
+    }
+
+    :root {
+      --font-body: "Source Sans 3", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      --font-display-showcase: "Fraunces", Georgia, "Times New Roman", serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+      --color-accent: var(--voice-parent-accent);
+      --color-accent-hover: var(--voice-parent-accent-hover);
+      --color-accent-bg: var(--voice-parent-accent-bg);
+      --color-accent-subtle: var(--voice-parent-accent-subtle);
+      --color-on-accent: var(--voice-parent-on-accent);
+
+      --radius-imprint: 2px;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 12px;
+      --radius-pill: 999px;
+
+      --space-2xs: 0.125rem;
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2rem;
+      --space-2xl: 3rem;
+
+      --content-max-width: 1152px;
+      --nav-height: 64px;
+    }
+
+    /* == Base Reset == */
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      font-synthesis: none;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--color-bg);
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.5;
+      overflow-x: clip;
+    }
+
+    img,
+    svg {
+      display: block;
+      max-width: 100%;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    a:focus-visible,
+    button:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    /* ==========================================================================
+       1. Sticky Mockup Control Bar (Compact, Zero Horizontal Overflow at 390px)
+       ========================================================================== */
+
+    .mockup-chrome {
+      position: sticky;
+      top: 0;
+      z-index: 300;
+      background: var(--chrome-bg);
+      border-bottom: 1px solid var(--chrome-border);
+      backdrop-filter: blur(8px);
+    }
+
+    @media (max-width: 760px) {
+      .mockup-chrome {
+        position: static;
+      }
+    }
+
+    .mockup-chrome-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 8px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .chrome-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+      min-width: 0;
+    }
+
+    .chrome-row-top {
+      justify-content: space-between;
+    }
+
+    .chrome-brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex-wrap: wrap;
+    }
+
+    .chrome-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: var(--radius-imprint);
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+      font-size: 0.6875rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .chrome-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--color-text);
+    }
+
+    .chrome-viewport-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--color-border);
+      background: var(--color-bg-elevated);
+      color: var(--color-text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      white-space: nowrap;
+    }
+
+    .chrome-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      min-width: 0;
+    }
+
+    .ctrl-group {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 5px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .ctrl-label {
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--color-text-muted);
+      white-space: nowrap;
+    }
+
+    .seg-group {
+      display: inline-flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--color-border);
+      background: var(--chrome-seg-bg);
+      max-width: 100%;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--color-text-muted);
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1.25;
+      padding: 4px 8px;
+      border-radius: 3px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.14s, color 0.14s;
+    }
+
+    .seg-btn:hover {
+      color: var(--color-text);
+      background: var(--color-hover-bg);
+    }
+
+    .seg-btn.is-active {
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+    }
+
+    .seg-btn-num {
+      min-width: 26px;
+      padding: 4px 6px;
+      text-align: center;
+    }
+
+    .theme-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--color-border-strong);
+      background: var(--color-bg-elevated);
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: border-color 0.14s, color 0.14s;
+    }
+
+    .theme-btn:hover {
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+    }
+
+    .chrome-note {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      padding: 5px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--chrome-sub-bg);
+      border: 1px solid var(--color-border);
+      font-size: 0.75rem;
+      color: var(--color-text-muted);
+      line-height: 1.35;
+    }
+
+    .chrome-note strong {
+      color: var(--color-text);
+      font-weight: 600;
+    }
+
+    .chrome-note-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: var(--radius-imprint);
+      font-size: 0.6875rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .chrome-note-badge.is-proposed {
+      background: var(--voice-tv-accent-bg);
+      color: var(--voice-tv-accent);
+    }
+
+    .chrome-note-badge.is-current {
+      background: var(--voice-records-accent-bg);
+      color: var(--voice-records-accent);
+    }
+
+    @media (max-width: 480px) {
+      .mockup-chrome-inner {
+        padding: 8px 12px;
+      }
+
+      .seg-btn {
+        font-size: 0.72rem;
+        padding: 4px 7px;
+      }
+
+      .seg-btn-num {
+        min-width: 24px;
+        padding: 4px 5px;
+      }
+    }
+
+    /* ==========================================================================
+       2. Real S/NC Global Header
+       ========================================================================== */
+
+    .site-header {
+      height: var(--nav-height);
+      background: var(--color-bg-elevated);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .site-nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 100%;
+      max-width: var(--content-max-width);
+      margin: 0 auto;
+      padding: 0 var(--space-md);
+      gap: 16px;
+    }
+
+    .site-logo {
+      display: inline-flex;
+      align-items: center;
+      color: var(--color-text);
+      text-decoration: none;
+      flex-shrink: 0;
+      transition: color 0.15s;
+    }
+
+    .site-logo:hover {
+      color: var(--color-accent);
+    }
+
+    .site-logo svg {
+      width: 38px;
+      height: 38px;
+      padding: 2px;
+    }
+
+    .site-nav-links {
+      display: none;
+      align-items: center;
+      gap: 24px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    @media (min-width: 768px) {
+      .site-nav-links {
+        display: flex;
+      }
+    }
+
+    .site-nav-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--color-text-muted);
+      text-decoration: none;
+      font-size: 0.875rem;
+      font-weight: 500;
+      padding: 4px 0;
+      transition: color 0.15s;
+    }
+
+    .site-nav-link:hover {
+      color: var(--color-text);
+    }
+
+    .site-nav-link svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+      opacity: 0.85;
+    }
+
+    .site-nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .nav-login {
+      color: var(--color-text-muted);
+      font-size: 0.875rem;
+      font-weight: 500;
+      text-decoration: none;
+      transition: color 0.15s;
+    }
+
+    .nav-login:hover {
+      color: var(--color-text);
+    }
+
+    .nav-signup {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+      font-size: 0.875rem;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+      transition: background-color 0.15s;
+    }
+
+    .nav-signup:hover {
+      background: var(--color-accent-hover);
+    }
+
+    /* ==========================================================================
+       3. Shared Buttons & Landing Section Container
+       ========================================================================== */
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 28px;
+      background: var(--color-accent);
+      color: var(--color-on-accent);
+      border: 2px solid var(--color-accent);
+      border-radius: var(--radius-md);
+      font-family: var(--font-body);
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.25;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.15s, border-color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn-primary:hover {
+      background: var(--color-accent-hover);
+      border-color: var(--color-accent-hover);
+    }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 10px 28px;
+      background: transparent;
+      color: var(--color-accent);
+      border: 2px solid var(--color-accent);
+      border-radius: var(--radius-md);
+      font-family: var(--font-body);
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.25;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background-color 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn-outline:hover {
+      background: var(--color-accent-bg);
+    }
+
+    .landing-section {
+      max-width: var(--content-max-width);
+      margin: 0 auto;
+      padding: var(--space-2xl) var(--space-md) 0;
+    }
+
+    .landing-section-compact {
+      max-width: var(--content-max-width);
+      margin: 0 auto;
+      padding: var(--space-lg) var(--space-md) 0;
+    }
+
+    .section-heading-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 0 0 var(--space-lg) 0;
+      flex-wrap: wrap;
+    }
+
+    .section-heading {
+      font-family: var(--font-display-showcase);
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: var(--color-text);
+      margin: 0;
+      line-height: 1.25;
+    }
+
+    /* ==========================================================================
+       4. Section 1: Compact Open-Canvas Hero
+       - Current Live CSS: .hero-actions switches column -> row at 768px
+       - Proposed Fix: .hero-actions switches column -> row at 640px
+       ========================================================================== */
+
+    .hero {
+      padding: var(--space-lg) var(--space-md) var(--space-xl);
+      border-bottom: 1px solid var(--color-border);
+      text-align: center;
+    }
+
+    @media (min-width: 768px) {
+      .hero {
+        padding: var(--space-xl) var(--space-md) var(--space-2xl);
+      }
+    }
+
+    .hero-inner {
+      max-width: var(--content-max-width);
+      margin: 0 auto;
+    }
+
+    .hero-heading {
+      margin: 0;
+      color: var(--color-text);
+      font-family: var(--font-display-showcase);
+      font-size: 1.75rem;
+      font-weight: 500;
+      line-height: 1.2;
+    }
+
+    @media (min-width: 768px) {
+      .hero-heading {
+        font-size: 2.5rem;
+      }
+    }
+
+    .hero-rule {
+      width: 3.5rem;
+      height: 3px;
+      margin: var(--space-lg) auto;
+      border-radius: var(--radius-imprint);
+      background: var(--color-accent);
+    }
+
+    .hero-sub {
+      font-family: var(--font-body);
+      font-size: 1rem;
+      color: var(--color-text-lead);
+      font-weight: 500;
+      margin: 0 auto var(--space-xl);
+      max-width: 640px;
+      line-height: 1.6;
+      text-wrap: balance;
+    }
+
+    @media (min-width: 768px) {
+      .hero-sub {
+        font-size: 1.125rem;
+      }
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .hero-actions .btn-primary,
+    .hero-actions .btn-outline {
+      width: 100%;
+      max-width: 320px;
+    }
+
+    /* Current Live CSS: row starts at 768px (stacked at 700px!) */
+    [data-mode="current"] .hero-actions {
+      flex-direction: column;
+    }
+
+    @media (min-width: 768px) {
+      [data-mode="current"] .hero-actions {
+        flex-direction: row;
+      }
+
+      [data-mode="current"] .hero-actions .btn-primary,
+      [data-mode="current"] .hero-actions .btn-outline {
+        width: auto;
+        max-width: none;
+      }
+    }
+
+    /* Proposed Responsive Fix: row starts at 640px (side-by-side at 700px!) */
+    @media (min-width: 640px) {
+      [data-mode="proposed"] .hero-actions {
+        flex-direction: row;
+      }
+
+      [data-mode="proposed"] .hero-actions .btn-primary,
+      [data-mode="proposed"] .hero-actions .btn-outline {
+        width: auto;
+        max-width: none;
+      }
+    }
+
+    /* ==========================================================================
+       5. Section 2: What's On (Channels)
+       - Current Live CSS: flex strip 200-280px below 768px; auto-fit grid >=768px
+       - Proposed Fix: grid from 640px up (minmax 15rem, 1fr); 1-card cap 560px
+       ========================================================================== */
+
+    .channel-strip {
+      display: flex;
+      gap: var(--space-md);
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-border) transparent;
+      padding-bottom: var(--space-sm);
+    }
+
+    .channel-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      padding: var(--space-md);
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      text-decoration: none;
+      color: var(--color-text);
+      min-width: 200px;
+      max-width: 280px;
+      flex: 0 0 auto;
+      scroll-snap-align: start;
+      transition: border-color 0.18s, box-shadow 0.18s;
+    }
+
+    .channel-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--voice-tv-accent);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .channel-card:hover {
+      border-color: var(--voice-tv-accent);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Current Live CSS: grid only kicks in at 768px, leaving dead gap at 700px */
+    @media (min-width: 768px) {
+      [data-mode="current"] .channel-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        overflow: visible;
+        padding-bottom: 0;
+      }
+
+      [data-mode="current"] .channel-card {
+        min-width: 0;
+        max-width: none;
+        box-shadow: var(--surface-depth-card-barred);
+      }
+    }
+
+    /* Proposed Responsive Fix: lone card fills cleanly on phone; grid kicks in at 640px */
+    [data-mode="proposed"] .channel-strip[data-count="1"] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      overflow: visible;
+      padding-bottom: 0;
+    }
+
+    [data-mode="proposed"] .channel-strip[data-count="1"] .channel-card {
+      min-width: 0;
+      max-width: 560px;
+      width: 100%;
+      box-shadow: var(--surface-depth-card-barred);
+    }
+
+    @media (min-width: 640px) {
+      [data-mode="proposed"] .channel-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+        overflow: visible;
+        padding-bottom: 0;
+      }
+
+      [data-mode="proposed"] .channel-strip[data-count="1"] {
+        grid-template-columns: minmax(0, 560px);
+      }
+
+      [data-mode="proposed"] .channel-card {
+        min-width: 0;
+        max-width: none;
+        box-shadow: var(--surface-depth-card-barred);
+      }
+    }
+
+    .channel-header {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding-bottom: var(--space-xs);
+      border-bottom: 1px solid var(--color-border);
+    }
+
+    .now-playing-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: var(--radius-imprint);
+      background: var(--voice-tv-accent);
+      color: var(--voice-tv-on-accent);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      line-height: 1.35;
+    }
+
+    .channel-viewers {
+      margin-left: auto;
+      font-size: 0.75rem;
+      color: var(--color-text-muted);
+      white-space: nowrap;
+    }
+
+    .channel-info {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .channel-name {
+      font-size: 0.9375rem;
+      font-weight: 600;
+      color: var(--color-text);
+    }
+
+    .channel-track {
+      font-size: 0.875rem;
+      color: var(--color-text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ==========================================================================
+       6. Section 3: Coming Up (Calendar Centerpiece)
+       - Live Vertical Stack (data-cal="stack"): exact live event-card.module.css
+       - Wave 4 Grid (data-cal="grid"): #9 card depth + #3 solid imprint voice badge
+         + 1fr (<768px or count=1) / 2-col (>=768px when count>=2)
+       ========================================================================== */
+
+    .coming-up-section.is-hidden {
+      display: none;
+    }
+
+    .event-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+    }
+
+    [data-cal="grid"] .event-list {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-md);
+    }
+
+    @media (min-width: 768px) {
+      [data-cal="grid"] .event-list[data-count="2"],
+      [data-cal="grid"] .event-list[data-count="3"],
+      [data-cal="grid"] .event-list[data-count="4"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      /* Odd 3-event count: promote soonest event full-width as "Next Up" so Row 2 pairs edge-to-edge */
+      [data-cal="grid"] .event-list[data-count="3"] .event-card:first-child {
+        grid-column: 1 / -1;
+      }
+    }
+
+    .event-card {
+      position: relative;
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-md);
+      padding: var(--space-md);
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      min-width: 0;
+      transition: border-color 0.18s, box-shadow 0.18s;
+    }
+
+    /* Voice bindings per event type */
+    .event-card[data-voice="records"] {
+      --item-unit-accent: var(--voice-records-accent);
+      --item-unit-on-accent: var(--voice-records-on-accent);
+    }
+
+    .event-card[data-voice="studio"] {
+      --item-unit-accent: var(--voice-studio-accent);
+      --item-unit-on-accent: var(--voice-studio-on-accent);
+    }
+
+    .event-card[data-voice="parent"] {
+      --item-unit-accent: var(--voice-parent-accent);
+      --item-unit-on-accent: var(--voice-parent-on-accent);
+    }
+
+    /* Wave 4 Grid card polish: #9 card depth + voice hover cue */
+    [data-cal="grid"] .event-card {
+      box-shadow: var(--surface-depth-card);
+      height: 100%;
+    }
+
+    [data-cal="grid"] .event-card:hover {
+      border-color: var(--item-unit-accent, var(--color-accent));
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Date Badge */
+    .date-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 48px;
+      padding: var(--space-xs) var(--space-sm);
+      background: var(--color-accent-bg);
+      border-radius: var(--radius-sm);
+      flex-shrink: 0;
+    }
+
+    [data-cal="grid"] .date-badge {
+      min-width: 52px;
+      padding: 6px 8px;
+      border: 1px solid var(--color-accent-subtle);
+    }
+
+    .date-month {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--color-accent);
+      letter-spacing: 0.05em;
+      line-height: 1;
+      text-transform: uppercase;
+    }
+
+    .date-day {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--color-text);
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Event Info */
+    .event-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .event-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 8px;
+    }
+
+    /* Live Vertical Stack: plain uppercase voice-colored text */
+    .event-type-tag {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--item-unit-accent, var(--color-text-muted));
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      line-height: 1.3;
+    }
+
+    /* Wave 4 Grid: crisp #3 solid imprint voice pill */
+    [data-cal="grid"] .event-type-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: var(--radius-imprint);
+      background: var(--item-unit-accent, var(--color-accent));
+      color: var(--item-unit-on-accent, var(--color-on-accent));
+      font-size: 0.7rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      line-height: 1.35;
+    }
+
+    .event-creator {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--color-text-muted);
+    }
+
+    .event-title {
+      font-family: var(--font-body);
+      font-size: 1rem;
+      font-weight: 600;
+      margin: 0;
+      line-height: 1.3;
+      color: var(--color-text);
+    }
+
+    .event-location {
+      display: inline-flex;
+      align-items: flex-start;
+      align-self: flex-start;
+      gap: 4px;
+      font-size: 0.875rem;
+      color: var(--color-text-muted);
+      text-decoration: none;
+      text-underline-offset: 0.15em;
+      max-width: 100%;
+    }
+
+    .event-location svg {
+      width: 14px;
+      height: 14px;
+      margin-top: 3px;
+      flex-shrink: 0;
+    }
+
+    .event-location span {
+      overflow-wrap: anywhere;
+    }
+
+    .event-location:hover,
+    .event-location:focus-visible {
+      text-decoration: underline;
+      color: var(--color-text);
+    }
+
+    /* Right-side action: Bell reminder toggle or Tickets external link */
+    .remind-btn {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface);
+      color: var(--color-text-muted);
+      cursor: pointer;
+      transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+    }
+
+    .remind-btn:hover {
+      color: var(--color-accent);
+      border-color: var(--color-accent);
+    }
+
+    .remind-btn.is-reminded {
+      color: var(--color-accent);
+      background: var(--color-accent-bg);
+      border-color: var(--color-accent);
+    }
+
+    .remind-btn svg {
+      width: 16px;
+      height: 16px;
+    }
+
+    .event-action-link {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 36px;
+      padding: 4px 10px;
+      border: 1px solid var(--color-border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--color-surface);
+      color: var(--color-text-muted);
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: color 0.15s, background-color 0.15s, border-color 0.15s;
+    }
+
+    .event-action-link svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    .event-action-link:hover {
+      color: var(--color-accent);
+      border-color: var(--color-accent);
+      background: var(--color-accent-bg);
+    }
+
+    @media (max-width: 480px) {
+      .event-card {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: start;
+        gap: 10px 12px;
+        padding: 12px;
+      }
+
+      .date-badge,
+      [data-cal="grid"] .date-badge {
+        grid-row: 1 / span 2;
+        min-width: 44px;
+        padding: 5px 6px;
+      }
+
+      .date-day {
+        font-size: 1.125rem;
+      }
+
+      .event-action-link,
+      .remind-btn {
+        grid-column: 2;
+        justify-self: start;
+      }
+
+      .event-action-link {
+        padding: 4px 10px;
+        font-size: 0.8125rem;
+      }
+    }
+
+    /* Compact Empty Band (Events = 0) */
+    .empty-band {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      padding: var(--space-md) var(--space-lg);
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      color: var(--color-text-muted);
+      font-size: 0.875rem;
+    }
+
+    .empty-band-left {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      min-width: 0;
+    }
+
+    .empty-icon {
+      flex-shrink: 0;
+      width: 18px;
+      height: 18px;
+      color: var(--color-accent);
+    }
+
+    .empty-text {
+      margin: 0;
+    }
+
+    .empty-option-btn {
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px dashed var(--color-border-strong);
+      background: var(--color-surface);
+      color: var(--color-text-muted);
+      font-family: var(--font-body);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.14s, color 0.14s;
+    }
+
+    .empty-option-btn:hover {
+      border-color: var(--color-accent);
+      color: var(--color-accent);
+    }
+
+    /* ==========================================================================
+       7. Section 4: Creators
+       - Current Live CSS: hardcoded flex 0 0 232px strip at all widths!
+       - Proposed Fix: scroll-snap <640px; 2-col grid >=640px; auto-fit >=1024px
+       ========================================================================== */
+
+    .creators-track {
+      display: flex;
+      gap: var(--space-md);
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-border) transparent;
+      padding-bottom: var(--space-sm);
+    }
+
+    .creator-slot {
+      flex: 0 0 232px;
+      width: 232px;
+      display: flex;
+      scroll-snap-align: start;
+    }
+
+    /* Proposed Responsive Fix: tablet 2-col grid -> desktop auto-fit filling edge-to-edge */
+    @media (min-width: 640px) {
+      [data-mode="proposed"] .creators-track {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        overflow: visible;
+        padding-bottom: 0;
+      }
+
+      [data-mode="proposed"] .creator-slot {
+        flex: none;
+        width: auto;
+        min-width: 0;
+      }
+
+      [data-mode="proposed"] .creator-card {
+        box-shadow: var(--surface-depth-card-barred);
+      }
+    }
+
+    @media (min-width: 1024px) {
+      [data-mode="proposed"] .creators-track {
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      }
+    }
+
+    .creator-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 100%;
+      height: 100%;
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      transition: box-shadow 0.2s, border-color 0.2s;
+    }
+
+    /* Wave 4 #4: top sleeve bar */
+    .creator-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--creator-voice, var(--color-accent));
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .creator-card:hover {
+      box-shadow: var(--shadow-md);
+      border-color: var(--creator-voice, var(--color-accent));
+    }
+
+    .creator-card-link {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1 1 auto;
+      padding: var(--space-lg) var(--space-md);
+      text-decoration: none;
+      color: var(--color-text);
+      width: 100%;
+    }
+
+    /* Wave 4 #4: crisp avatar ring */
+    .creator-avatar-wrap {
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      overflow: hidden;
+      flex-shrink: 0;
+      margin-bottom: var(--space-md);
+      box-shadow:
+        0 0 0 2px var(--color-bg-elevated),
+        0 0 0 4px var(--creator-ring, var(--color-accent-subtle));
+    }
+
+    .creator-avatar-wrap svg {
+      width: 100%;
+      height: 100%;
+    }
+
+    .creator-info {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1 1 auto;
+      gap: var(--space-xs);
+      text-align: center;
+      width: 100%;
+    }
+
+    .creator-name {
+      margin: 0;
+      font-family: var(--font-body);
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--color-text);
+    }
+
+    .creator-bio {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--color-text-muted);
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .creator-count {
+      margin-top: var(--space-xs);
+      font-size: 0.75rem;
+      color: var(--color-text-muted);
+    }
+
+    /* ==========================================================================
+       8. Section 5: Support the Collective (Live Option 1 Action-Well Strip)
+       ========================================================================== */
+
+    .support-panel {
+      position: relative;
+      overflow: hidden;
+      background: var(--color-bg-elevated);
+      border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+      box-shadow: var(--surface-depth-card);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: center;
+      gap: var(--space-lg);
+      padding: var(--space-lg) var(--space-md) var(--space-lg) var(--space-xl);
+    }
+
+    .support-panel::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 5px;
+      background: var(--color-accent);
+      pointer-events: none;
+    }
+
+    @media (min-width: 768px) {
+      .support-panel {
+        grid-template-columns: minmax(0, 1.35fr) minmax(260px, 0.85fr);
+        gap: var(--space-xl);
+        padding: var(--space-xl) var(--space-xl) var(--space-xl) var(--space-2xl);
+      }
+    }
+
+    .support-copy {
+      min-width: 0;
+    }
+
+    .support-heading {
+      margin: 0;
+      font-family: var(--font-display-showcase);
+      font-size: 1.5rem;
+      font-weight: 600;
+      color: var(--color-text);
+      line-height: 1.25;
+    }
+
+    .support-rule {
+      width: 2.75rem;
+      height: 3px;
+      border-radius: var(--radius-imprint);
+      background: var(--color-accent);
+      margin: var(--space-sm) 0 var(--space-md);
+    }
+
+    .support-text {
+      margin: 0;
+      max-width: 58ch;
+      font-size: 0.975rem;
+      line-height: 1.6;
+      color: var(--color-text-muted);
+    }
+
+    .support-action-well {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      min-width: 0;
+      padding: var(--space-md);
+      background: var(--color-bg);
+      border: 1px solid var(--color-border);
+      border-radius: var(--radius-md);
+    }
+
+    @media (min-width: 768px) {
+      .support-action-well {
+        padding: var(--space-lg);
+      }
+    }
+
+    .support-action-well .btn-primary {
+      width: 100%;
+    }
+
+    .support-highlights {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+
+    .support-highlights li {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      font-size: 0.875rem;
+      color: var(--color-text-muted);
+    }
+
+    .support-highlights li::before {
+      content: "";
+      flex-shrink: 0;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--color-accent);
+    }
+
+    /* ==========================================================================
+       9. Real S/NC Site Footer
+       ========================================================================== */
+
+    .site-footer {
+      margin-top: 56px;
+      padding: 0 var(--space-md) 36px;
+      color: var(--color-text-muted);
+      font-size: 0.875rem;
+    }
+
+    .site-footer-divider {
+      border: none;
+      border-top: 1px solid var(--color-border);
+      margin: 0 auto 24px;
+      max-width: var(--content-max-width);
+    }
+
+    .site-footer-content {
+      text-align: center;
+      max-width: var(--content-max-width);
+      margin: 0 auto;
+    }
+
+    .site-footer-tagline {
+      font-family: var(--font-display-showcase);
+      font-size: 1.125rem;
+      font-weight: 500;
+      color: var(--color-text-muted);
+    }
+
+    .site-footer-links,
+    .site-footer-copy {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 0.75rem;
+    }
+
+    .site-footer-copy {
+      margin-top: 4px;
+    }
+
+    .site-footer-links a,
+    .site-footer-copy a {
+      color: var(--color-text-muted);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .site-footer-links a:hover,
+    .site-footer-copy a:hover {
+      color: var(--color-accent);
+    }
+  </style>
+</head>
+<body>
+  <!-- Interactive Mockup Control Bar -->
+  <aside class="mockup-chrome" aria-label="Mockup controls">
+    <div class="mockup-chrome-inner">
+      <div class="chrome-row chrome-row-top">
+        <div class="chrome-brand">
+          <span class="chrome-pill">S/NC Mockup</span>
+          <span class="chrome-title">Coming Up &amp; Landing Widths</span>
+          <span id="viewportReadout" class="chrome-viewport-tag">1280px</span>
+        </div>
+        <button type="button" id="themeToggleBtn" class="theme-btn">Light Mode</button>
+      </div>
+
+      <div class="chrome-controls">
+        <div class="ctrl-group">
+          <span class="ctrl-label">Layout</span>
+          <div class="seg-group" role="group" aria-label="Layout mode">
+            <button type="button" class="seg-btn" data-set-mode="proposed">Proposed Responsive Fix</button>
+            <button type="button" class="seg-btn" data-set-mode="current">Current Live CSS</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="ctrl-label">Coming Up</span>
+          <div class="seg-group" role="group" aria-label="Coming Up style">
+            <button type="button" class="seg-btn" data-set-cal="grid">Wave 4 Grid</button>
+            <button type="button" class="seg-btn" data-set-cal="stack">Live Stack</button>
+            <button type="button" class="seg-btn" data-set-cal="hide">Hide When Empty</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="ctrl-label">Events</span>
+          <div class="seg-group" role="group" aria-label="Events count">
+            <button type="button" class="seg-btn seg-btn-num" data-set-events="0">0</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-events="1">1</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-events="2">2</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-events="3">3</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-events="4">4</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="ctrl-label">Creators</span>
+          <div class="seg-group" role="group" aria-label="Creators count">
+            <button type="button" class="seg-btn seg-btn-num" data-set-creators="2">2</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-creators="3">3</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-creators="4">4</button>
+          </div>
+        </div>
+
+        <div class="ctrl-group">
+          <span class="ctrl-label">Channels</span>
+          <div class="seg-group" role="group" aria-label="Channels count">
+            <button type="button" class="seg-btn seg-btn-num" data-set-channels="1">1</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-channels="2">2</button>
+            <button type="button" class="seg-btn seg-btn-num" data-set-channels="3">3</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="statusNote" class="chrome-note" aria-live="polite"></div>
+    </div>
+  </aside>
+
+  <!-- Real S/NC Global Header -->
+  <header class="site-header">
+    <nav class="site-nav-inner" aria-label="Main navigation">
+      <a href="#top" class="site-logo" aria-label="Signal to Noise Collective home" onclick="return false">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1080" fill="currentColor" aria-hidden="true">
+          <g>
+            <path d="M1007.862,536.312c-13.919-6.618-27.654-13.913-42.361-17.996c-37.419-11.17-82.768,2.264-103.06,36.825c-39.202,68.014,17.836,144.841,94.268,129.792c32.729-5.368,56.6-35.569,87.258-44.176c32.514-8.992,46.427,17.483,27.42,43.025c-20.838,29.74-56.865,46.503-92.106,52.627c-75.165,13.089-166.302-10.799-198.841-84.432c-16.129-36.605-13.537-80.4,6.622-114.975c44.611-76.269,153.472-92.213,230.77-61.636c22.531,8.481,54.581,31.607,56.632,52.848c1.715,13.869-10.343,22.359-27.559,20.858c-13.361-1.119-26.076-6.696-38.191-12.358L1007.862,536.312z"/>
+            <path d="M286.099,751.074c-45.212,61.163-90.884,122.677-145.252,175.994c-18.573,17.968-38.499,35.307-61.786,47.34c-29.854,16.298-64.143,16.819-68.211-19.372c-3.267-38.169,12.485-73.666,33.275-105.752c5.133-7.416,22.557-35.908,29.349-40.911c1.553-0.983,3.248-1.542,4.88-0.818c6.438,4.408-9.324,34.89,3.944,49.05c29.733,31.73,86.794-31.798,107.429-51.169c75.062-77.285,133.598-166.361,197.453-252.209c91.333-123.642,209.203-246.614,331.191-341.296c84.732-65.765,175.101-126.059,261.151-115.852c116.551,30.437,6.088,256.167-48.175,310.83c-22.494,21.139-24.324-5.518-23.664-34.519c5.369-105.574-55.65-127.986-147.599-99.019C544.37,362.525,419.805,572.785,286.099,751.074z"/>
+            <path d="M119.688,688.672c-32.987-5.336-59.554-31.345-93.251-33.264c-45.976,1.237-23.305,45.257,2.761,59.022c37.287,22.211,105.989,33.913,161.08,21.283c23.96-5.493,45.301-19.044,60.831-38.098c6.829-8.378,6.829-8.378,20.197-25.241c18.609-23.474,1.571-51.71-19.281-67.154c-36.94-26.518-82.804-27.683-124.416-42.089c-14.399-5.397-30.282-15.283-31.07-26.611c0.046-14.772,19.121-22.911,31.954-23.863c30.075-2.761,56.919,13.77,85.024,21.529c18.24,6.736,52.785,2.001,42.534-24.706c-8.419-19.204-31.404-31.263-51.058-38.083c-71.872-25.398-225.789-7.388-196.429,89.054c11.062,25.973,34.864,38.181,61.544,47.156c36.254,13.258,77.547,13.167,108.97,36.87c13.732,10.876,12.327,28.292-2.864,36.932c-15.477,9.116-37.598,10.627-55.609,7.434L119.688,688.672z"/>
+            <path d="M679.363,526.813c0.26-21.528-7.517-52.113-33.883-52.394c-40.956,4.159-33.613,53.709-34.284,87.756c-1.032,38.483,5.397,98.592-40.733,37.951c-18.419-23.425-36.804-49.817-54.954-73.705c-2.928-3.664-6.75-8.242-11.514-8.279c-4.573-0.211-9.672,5.546-12.858,9.67c-28.318,35.818-55.401,72.821-82.027,109.757c-3.545,4.978-6.731,10.343-8.533,16.133c-4.868,22.351-4.225,65.29,16.949,78.695c20.931,13.21,43.399-6.947,46.388-28.296c4.271-24.083,2.26-41.281,2.812-68.404c0.548-26.892,8.368-50.052,27.919-29.599c37.447,39.176,63.476,84.39,103.857,117.912c19.918,16.216,56.453,24.055,72.197-1.578c12.437-21.524,7.888-48.354,8.947-72.258c-0.074-40.476,0.38-82.153-0.25-122.46L679.363,526.813z"/>
+            <path d="M912.365,767.806c-3.464,1.629-6.406,4.802-8.945,7.888c-29.693,37.148-69.871,63.915-116.069,73.856c-157.574,22.634-318.241,25.136-477.138,16.779c-19.793-1.32-39.587-3.129-59.346-5.281c-7.444-1.299-19.191,2.164-20.056,9.348c-0.454,3.418,2.52,6.092,7.24,8.316c30.22,13.589,62.319,23.607,94.545,31.477c140.879,33.21,289.219,32.141,430.637,2.876c71.196-12.531,137.213-64.146,157.767-134.24c2.388-7.047-0.306-14.686-7.948-11.325L912.365,767.806z"/>
+            <path d="M554.611,280.988c-75.805-12.098-153.615-10.562-229.28,2.29c-73.824,8.358-144.351,57.858-166.686,130.626c-2.22,7.338-4.82,15.649-0.652,18.979c6.472,5.615,17.777-0.193,22.803-6.482c52.333-57.75,110.069-73.685,184.878-82.163c63.448-10.51,128.315-17.713,190.941-32.689c8.052-1.926,15.457-5.976,21.435-11.703c2.125-2.036,4.133-4.179,6.016-6.313c5.35-7.42-6.147-7.946-14.951-9.956c-4.531-0.875-9.059-1.69-13.604-2.439L554.611,280.988z"/>
+          </g>
+        </svg>
+      </a>
+      <ul class="site-nav-links">
+        <li><a href="#whats-on" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>Feed</a></li>
+        <li><a href="#creators" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Creators</a></li>
+        <li><a href="#whats-on" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/></svg>Live</a></li>
+        <li><a href="#coming-up" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>Studio</a></li>
+        <li><a href="#support" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>Merch</a></li>
+        <li><a href="#support" class="site-nav-link" onclick="return false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>About</a></li>
+      </ul>
+      <div class="site-nav-right">
+        <a href="#login" class="nav-login" onclick="return false">Log in</a>
+        <a href="#signup" class="nav-signup" onclick="return false">Sign up</a>
+      </div>
+    </nav>
+  </header>
+
+  <main id="top">
+    <!-- 1. Compact Open-Canvas Hero -->
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="hero-inner">
+        <h1 id="hero-heading" class="hero-heading">Signal to Noise Collective</h1>
+        <div class="hero-rule" aria-hidden="true"></div>
+        <p class="hero-sub">A platform cooperative offering media services to creators and connecting artists to fans.</p>
+        <div class="hero-actions">
+          <a href="#support" class="btn-primary" onclick="return false">Subscribe</a>
+          <a href="#whats-on" class="btn-outline" onclick="return false">Browse Free Content</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. What's On -->
+    <section id="whats-on" class="landing-section" aria-labelledby="whats-on-heading">
+      <div class="section-heading-row">
+        <h2 id="whats-on-heading" class="section-heading">What's On</h2>
+      </div>
+      <div id="channelStrip" class="channel-strip" data-count="2"></div>
+    </section>
+
+    <!-- 3. Coming Up (Calendar Section) -->
+    <section id="coming-up" class="landing-section coming-up-section" aria-labelledby="coming-up-heading">
+      <div class="section-heading-row">
+        <h2 id="coming-up-heading" class="section-heading">Coming Up</h2>
+      </div>
+      <div id="comingUpBody"></div>
+    </section>
+
+    <!-- 4. Creators -->
+    <section id="creators" class="landing-section" aria-labelledby="creators-heading">
+      <div class="section-heading-row">
+        <h2 id="creators-heading" class="section-heading">Creators</h2>
+      </div>
+      <div id="creatorsTrack" class="creators-track" role="region" aria-label="Creators" tabindex="0"></div>
+    </section>
+
+    <!-- 5. Support the Collective (Live Option 1 Action-Well Strip for edge reference) -->
+    <section id="support" class="landing-section" aria-labelledby="support-heading">
+      <div class="support-panel">
+        <div class="support-copy">
+          <h2 id="support-heading" class="support-heading">Support the Collective</h2>
+          <div class="support-rule" aria-hidden="true"></div>
+          <p class="support-text">We're growing a catalogue of interesting content such as interviews, behind-the-scenes footage, and fan interactions as well as offering subscribers early access to events, releases, products and promotions. However, in our startup phase we're instead offering a pay-what-you-want founder subscription if you're eager to support our mission. We don't know yet the full range of benefits this will include, but it will provide you the opportunity to help decide what content and services we focus on next.</p>
+        </div>
+        <div class="support-action-well">
+          <a href="#support" class="btn-primary" onclick="return false">Become a Founder Supporter</a>
+          <ul class="support-highlights" aria-label="Founder Supporter highlights">
+            <li>Pay what you want</li>
+            <li>Monthly or one-time</li>
+            <li>Founder badge</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Real S/NC Footer -->
+  <footer class="site-footer">
+    <hr class="site-footer-divider">
+    <div class="site-footer-content">
+      <div class="site-footer-tagline">Signal to Noise Collective</div>
+      <div class="site-footer-links">
+        <a href="#top" onclick="return false">About</a>
+        <span>&middot;</span>
+        <a href="#top" onclick="return false">Studio</a>
+        <span>&middot;</span>
+        <a href="#top" onclick="return false">Pricing</a>
+        <span>&middot;</span>
+        <a href="#top" onclick="return false">Privacy</a>
+        <span>&middot;</span>
+        <a href="#top" onclick="return false">Terms</a>
+      </div>
+      <div class="site-footer-copy">
+        <span>Northern Colorado Creator Cooperative</span>
+        <span>&middot;</span>
+        <a href="https://s-nc.org" onclick="return false">s-nc.org</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var CHANNELS = [
+        {
+          id: "ch-1",
+          name: "S/NC TV",
+          viewers: "34 watching",
+          show: "Room A Evening Session: Animal Future (Live Set)"
+        },
+        {
+          id: "ch-2",
+          name: "S/NC Classics",
+          viewers: "19 watching",
+          show: "Northern Colorado Co-op Showcase Archive Rotation"
+        },
+        {
+          id: "ch-3",
+          name: "Maya Chen Live",
+          viewers: "12 watching",
+          show: "Modular Synth Patch Lab & Ambient Drift"
+        }
+      ];
+
+      var EVENTS = [
+        {
+          id: "ev-1",
+          month: "JAN",
+          day: "18",
+          voice: "records",
+          typeLabel: "SHOW",
+          creatorName: "Animal Future",
+          title: "Survived By Album Release Show",
+          location: "Washington's, Fort Collins, CO",
+          source: "bandsintown",
+          actionLabel: "Tickets"
+        },
+        {
+          id: "ev-2",
+          month: "JAN",
+          day: "24",
+          voice: "studio",
+          typeLabel: "RECORDING SESSION",
+          creatorName: "Maya Chen",
+          title: "Live Modular Set & Q&A in Room A",
+          location: "S/NC Studio, Fort Collins, CO",
+          source: "calendar"
+        },
+        {
+          id: "ev-3",
+          month: "FEB",
+          day: "02",
+          voice: "records",
+          typeLabel: "SHOW",
+          creatorName: "Sam Okafor",
+          title: "Spoken Word & Beats Night",
+          location: "The Coast, Fort Collins, CO",
+          source: "bandsintown",
+          actionLabel: "Tickets"
+        },
+        {
+          id: "ev-4",
+          month: "FEB",
+          day: "14",
+          voice: "parent",
+          typeLabel: "OTHER",
+          creatorName: "Signal to Noise",
+          title: "Co-op Listening Party & Open House",
+          location: "S/NC Studio, Fort Collins, CO",
+          source: "calendar"
+        }
+      ];
+
+      var CREATORS = [
+        {
+          id: "cr-1",
+          name: "Sam Okafor",
+          initials: "SO",
+          bio: "Spoken word artist, beatmaker, and live host weaving Fort Collins stories into vinyl-warm sessions.",
+          posts: "6 posts",
+          voiceVar: "var(--voice-records-accent)",
+          bgA: "#472126",
+          bgB: "#8E312E",
+          ink: "#FCEEEB"
+        },
+        {
+          id: "cr-2",
+          name: "Jordan Ellis",
+          initials: "JE",
+          bio: "Indie folk songwriter and studio engineer capturing acoustic arrangements and late-night mixes.",
+          posts: "5 posts",
+          voiceVar: "var(--voice-studio-accent)",
+          bgA: "#422B1E",
+          bgB: "#7E4A2A",
+          ink: "#FBF1E8"
+        },
+        {
+          id: "cr-3",
+          name: "Maya Chen",
+          initials: "MC",
+          bio: "Modular synth composer and tape archivist producing quadraphonic sessions and live broadcast stems.",
+          posts: "4 posts",
+          voiceVar: "var(--voice-tv-accent)",
+          bgA: "#103D3A",
+          bgB: "#00695F",
+          ink: "#E5FAF7"
+        },
+        {
+          id: "cr-4",
+          name: "Animal Future",
+          initials: "AF",
+          bio: "Northern Colorado shoegaze and post-punk quartet recording live studio sets and album drops.",
+          posts: "3 posts",
+          voiceVar: "var(--voice-parent-accent)",
+          bgA: "#4A2A0A",
+          bgB: "#A94900",
+          ink: "#FFF4E3"
+        }
+      ];
+
+      var remindedState = {
+        "ev-2": true,
+        "ev-4": false
+      };
+
+      var params = new URLSearchParams(window.location.search);
+
+      function clampChoice(value, allowed, fallback) {
+        return allowed.indexOf(value) >= 0 ? value : fallback;
+      }
+
+      var state = {
+        theme: clampChoice(params.get("theme"), ["dark", "light"], "dark"),
+        mode: clampChoice(params.get("mode"), ["proposed", "current"], "proposed"),
+        cal: clampChoice(params.get("cal"), ["grid", "stack", "hide"], "grid"),
+        events: Number(clampChoice(params.get("events"), ["0", "1", "2", "3", "4"], "3")),
+        creators: Number(clampChoice(params.get("creators"), ["2", "3", "4"], "4")),
+        channels: Number(clampChoice(params.get("channels"), ["1", "2", "3"], "2"))
+      };
+
+      var ICONS = {
+        calendar: '<svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/></svg>',
+        pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
+        external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+        bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+        bellRing: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/><path d="M22 8c0-2.3-.8-4.3-2-6"/></svg>'
+      };
+
+      function esc(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function creatorAvatarSvg(creator) {
+        var gradId = "grad-" + creator.id;
+        return (
+          '<svg viewBox="0 0 80 80" role="img" aria-label="' + esc(creator.name) + ' avatar">' +
+            '<defs><linearGradient id="' + gradId + '" x1="0" y1="0" x2="1" y2="1">' +
+              '<stop offset="0%" stop-color="' + creator.bgA + '"/>' +
+              '<stop offset="100%" stop-color="' + creator.bgB + '"/>' +
+            '</linearGradient></defs>' +
+            '<rect width="80" height="80" fill="url(#' + gradId + ')"/>' +
+            '<circle cx="62" cy="18" r="20" fill="rgba(255,255,255,0.08)"/>' +
+            '<circle cx="16" cy="68" r="18" fill="rgba(0,0,0,0.16)"/>' +
+            '<text x="40" y="47" text-anchor="middle" fill="' + creator.ink + '" font-family="Fraunces, Georgia, serif" font-size="25" font-weight="600" letter-spacing="1">' + esc(creator.initials) + '</text>' +
+          '</svg>'
+        );
+      }
+
+      function renderChannels() {
+        var strip = document.getElementById("channelStrip");
+        var list = CHANNELS.slice(0, state.channels);
+        strip.setAttribute("data-count", String(list.length));
+        strip.innerHTML = list.map(function (ch) {
+          return (
+            '<a href="#whats-on" class="channel-card" onclick="return false">' +
+              '<div class="channel-header">' +
+                '<span class="now-playing-badge">NOW PLAYING</span>' +
+                '<span class="channel-viewers">' + esc(ch.viewers) + '</span>' +
+              '</div>' +
+              '<div class="channel-info">' +
+                '<span class="channel-name">' + esc(ch.name) + '</span>' +
+                '<span class="channel-track">' + esc(ch.show) + '</span>' +
+              '</div>' +
+            '</a>'
+          );
+        }).join("");
+      }
+
+      function renderComingUp() {
+        var section = document.getElementById("coming-up");
+        var body = document.getElementById("comingUpBody");
+        var list = EVENTS.slice(0, state.events);
+        var hideSection = state.events === 0 && state.cal === "hide";
+
+        section.classList.toggle("is-hidden", hideSection);
+        section.classList.toggle("landing-section-compact", state.events === 0);
+        section.classList.toggle("landing-section", state.events > 0);
+
+        if (hideSection) {
+          body.innerHTML = "";
+          return;
+        }
+
+        if (list.length === 0) {
+          body.innerHTML = (
+            '<div class="empty-band">' +
+              '<div class="empty-band-left">' +
+                ICONS.calendar +
+                '<p class="empty-text">No upcoming events scheduled.</p>' +
+              '</div>' +
+              '<button type="button" class="empty-option-btn" id="inlineHideEmptyBtn">Preview: Hide section when empty</button>' +
+            '</div>'
+          );
+          var btn = document.getElementById("inlineHideEmptyBtn");
+          if (btn) {
+            btn.addEventListener("click", function () {
+              state.cal = "hide";
+              syncAll();
+            });
+          }
+          return;
+        }
+
+        var cardsHtml = list.map(function (ev) {
+          var isExternal = ev.source === "bandsintown";
+          var isReminded = Boolean(remindedState[ev.id]);
+          var actionHtml = isExternal
+            ? (
+              '<a href="#coming-up" class="event-action-link" onclick="return false" aria-label="' + esc(ev.actionLabel) + ' for ' + esc(ev.title) + '">' +
+                ICONS.external +
+                '<span>' + esc(ev.actionLabel) + '</span>' +
+              '</a>'
+            )
+            : (
+              '<button type="button" class="remind-btn' + (isReminded ? ' is-reminded' : '') + '" data-toggle-remind="' + esc(ev.id) + '" aria-pressed="' + String(isReminded) + '" aria-label="' + (isReminded ? 'Remove reminder for ' : 'Remind me about ') + esc(ev.title) + '">' +
+                (isReminded ? ICONS.bellRing : ICONS.bell) +
+              '</button>'
+            );
+
+          return (
+            '<article class="event-card" data-voice="' + esc(ev.voice) + '">' +
+              '<div class="date-badge">' +
+                '<span class="date-month">' + esc(ev.month) + '</span>' +
+                '<span class="date-day">' + esc(ev.day) + '</span>' +
+              '</div>' +
+              '<div class="event-info">' +
+                '<div class="event-meta">' +
+                  '<span class="event-type-tag">' + esc(ev.typeLabel) + '</span>' +
+                  '<span class="event-creator">' + esc(ev.creatorName) + '</span>' +
+                '</div>' +
+                '<h3 class="event-title">' + esc(ev.title) + '</h3>' +
+                '<a href="#coming-up" class="event-location" onclick="return false">' +
+                  ICONS.pin +
+                  '<span>' + esc(ev.location) + '</span>' +
+                '</a>' +
+              '</div>' +
+              actionHtml +
+            '</article>'
+          );
+        }).join("");
+
+        body.innerHTML = '<div class="event-list" data-count="' + String(list.length) + '">' + cardsHtml + '</div>';
+
+        body.querySelectorAll("[data-toggle-remind]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var id = btn.getAttribute("data-toggle-remind");
+            remindedState[id] = !remindedState[id];
+            renderComingUp();
+          });
+        });
+      }
+
+      function renderCreators() {
+        var track = document.getElementById("creatorsTrack");
+        var list = CREATORS.slice(0, state.creators);
+        track.setAttribute("data-count", String(list.length));
+        track.innerHTML = list.map(function (cr) {
+          return (
+            '<div class="creator-slot">' +
+              '<div class="creator-card" style="--creator-voice:' + cr.voiceVar + ';--creator-ring:color-mix(in srgb,' + cr.voiceVar + ' 42%, transparent)">' +
+                '<a href="#creators" class="creator-card-link" onclick="return false">' +
+                  '<div class="creator-avatar-wrap">' + creatorAvatarSvg(cr) + '</div>' +
+                  '<div class="creator-info">' +
+                    '<h3 class="creator-name">' + esc(cr.name) + '</h3>' +
+                    '<p class="creator-bio">' + esc(cr.bio) + '</p>' +
+                    '<span class="creator-count">' + esc(cr.posts) + '</span>' +
+                  '</div>' +
+                '</a>' +
+              '</div>' +
+            '</div>'
+          );
+        }).join("");
+      }
+
+      function updateStatusNote() {
+        var w = window.innerWidth;
+        var readout = document.getElementById("viewportReadout");
+        if (readout) {
+          readout.textContent = w + "px";
+        }
+        var note = document.getElementById("statusNote");
+        if (!note) return;
+
+        var modePill = state.mode === "proposed"
+          ? '<span class="chrome-note-badge is-proposed">Proposed Fix</span>'
+          : '<span class="chrome-note-badge is-current">Current Live CSS</span>';
+
+        var modeDetail = state.mode === "proposed"
+          ? "Hero buttons row at 640px &middot; What's On grid at 640px (1-card cap 560px) &middot; Creators grid at 640px / auto-fit at 1024px"
+          : "Hero buttons stacked below 768px &middot; What's On fixed 200-280px strip below 768px &middot; Creators fixed 232px flex strip at all widths";
+
+        var calDetail = state.events === 0 && state.cal === "hide"
+          ? "Coming Up: hidden at 0 events"
+          : state.cal === "stack"
+            ? "Coming Up: Live Vertical Stack"
+            : "Coming Up: Wave 4 Grid (2-col from 768px)";
+
+        note.innerHTML = modePill + "<span>" + modeDetail + " &middot; <strong>" + calDetail + "</strong></span>";
+      }
+
+      function syncUrl() {
+        try {
+          var next = new URLSearchParams();
+          next.set("theme", state.theme);
+          next.set("mode", state.mode);
+          next.set("events", String(state.events));
+          next.set("cal", state.cal);
+          next.set("creators", String(state.creators));
+          next.set("channels", String(state.channels));
+          window.history.replaceState(null, "", "?" + next.toString());
+        } catch (_) {}
+      }
+
+      function syncControls() {
+        var root = document.documentElement;
+        root.setAttribute("data-theme", state.theme);
+        root.setAttribute("data-mode", state.mode);
+        root.setAttribute("data-cal", state.cal === "stack" ? "stack" : "grid");
+
+        var themeBtn = document.getElementById("themeToggleBtn");
+        if (themeBtn) {
+          themeBtn.textContent = state.theme === "dark" ? "Light Mode" : "Dark Mode";
+        }
+
+        document.querySelectorAll("[data-set-mode]").forEach(function (btn) {
+          var active = btn.getAttribute("data-set-mode") === state.mode;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+
+        document.querySelectorAll("[data-set-cal]").forEach(function (btn) {
+          var active = btn.getAttribute("data-set-cal") === state.cal;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+
+        document.querySelectorAll("[data-set-events]").forEach(function (btn) {
+          var active = Number(btn.getAttribute("data-set-events")) === state.events;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+
+        document.querySelectorAll("[data-set-creators]").forEach(function (btn) {
+          var active = Number(btn.getAttribute("data-set-creators")) === state.creators;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+
+        document.querySelectorAll("[data-set-channels]").forEach(function (btn) {
+          var active = Number(btn.getAttribute("data-set-channels")) === state.channels;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", String(active));
+        });
+      }
+
+      function syncAll() {
+        syncControls();
+        renderChannels();
+        renderComingUp();
+        renderCreators();
+        updateStatusNote();
+        syncUrl();
+      }
+
+      document.getElementById("themeToggleBtn").addEventListener("click", function () {
+        state.theme = state.theme === "dark" ? "light" : "dark";
+        syncAll();
+      });
+
+      document.querySelectorAll("[data-set-mode]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.mode = btn.getAttribute("data-set-mode");
+          syncAll();
+        });
+      });
+
+      document.querySelectorAll("[data-set-cal]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var nextCal = btn.getAttribute("data-set-cal");
+          state.cal = nextCal;
+          if (nextCal === "hide") {
+            state.events = 0;
+          }
+          syncAll();
+        });
+      });
+
+      document.querySelectorAll("[data-set-events]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.events = Number(btn.getAttribute("data-set-events"));
+          if (state.events > 0 && state.cal === "hide") {
+            state.cal = "grid";
+          }
+          syncAll();
+        });
+      });
+
+      document.querySelectorAll("[data-set-creators]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.creators = Number(btn.getAttribute("data-set-creators"));
+          syncAll();
+        });
+      });
+
+      document.querySelectorAll("[data-set-channels]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          state.channels = Number(btn.getAttribute("data-set-channels"));
+          syncAll();
+        });
+      });
+
+      window.addEventListener("resize", updateStatusNote);
+
+      syncAll();
+    })();
+  </script>
+</body>
+</html>
