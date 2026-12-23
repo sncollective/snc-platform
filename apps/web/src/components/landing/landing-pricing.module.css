@@ -2,14 +2,17 @@
 
 /*
  * The callout is an elevated panel and the page's closing editorial frame. Spine stripe: a 5px
- * accent rail up the left edge as an absolutely positioned ::before, clipped by the panel's
- * radius through overflow: hidden. Depth is the shared tactile card shadow.
+ * accent rail up the left edge as an absolutely positioned ::before, clipped by the panel through
+ * overflow: hidden. Its left corners are square so the rail ends at a clean 90 degrees rather than
+ * pinching into crescents inside a rounded corner. Depth is the shared tactile card shadow.
  */
 .sectionElevated {
   position: relative;
   overflow: hidden;
   background: var(--color-bg-elevated);
   border-radius: var(--radius-lg);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
   box-shadow: var(--surface-depth-card);
 }
 

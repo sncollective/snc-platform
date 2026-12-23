@@ -284,6 +284,24 @@ describe("CreatorHeader", () => {
     expect(screen.queryByText("★ Subscribed")).toBeNull();
   });
 
+  // ── Brand scope ──
+
+  it("scopes a validated brand color to the header so the sleeve ring and top rule resolve against it", () => {
+    const creator = makeMockCreatorProfileResponse({ brandColor: "#e9c46a" });
+    const { container } = render(<CreatorHeader creator={creator} />);
+    const header = container.querySelector("header");
+    expect(header).toHaveAttribute("data-creator-brand", "");
+    expect(header).toHaveStyle({ "--creator-brand": "#e9c46a" });
+  });
+
+  it("omits the brand scope when the creator has no brand color", () => {
+    const creator = makeMockCreatorProfileResponse({ brandColor: null });
+    const { container } = render(<CreatorHeader creator={creator} />);
+    const header = container.querySelector("header");
+    expect(header).not.toHaveAttribute("data-creator-brand");
+    expect(header).not.toHaveAttribute("style");
+  });
+
   it("places every profile action in one wrapping row", () => {
     mockUseSession.mockReturnValue({ data: null });
     const creator = makeMockCreatorProfileResponse({ handle: "alice-music", hasPressKit: true });

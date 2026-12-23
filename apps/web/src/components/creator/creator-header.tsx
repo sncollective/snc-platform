@@ -57,8 +57,20 @@ export function CreatorHeader({
 
   const isAuthenticated = session.data !== null && session.data !== undefined;
 
+  // A validated preset scopes the sleeve to the creator: the header carries the brand so the ring,
+  // halo and top rule re-resolve against it (see --creator-brand-ring); without one the route accent stands in.
+  const hasBrand = creator.brandColor !== null;
+
   return (
-    <header className={styles.header}>
+    <header
+      className={styles.header}
+      data-creator-brand={hasBrand ? "" : undefined}
+      style={
+        hasBrand
+          ? ({ "--creator-brand": creator.brandColor } as React.CSSProperties)
+          : undefined
+      }
+    >
       {/* Banner */}
       <div className={styles.bannerWrapper}>
         <OptionalImage

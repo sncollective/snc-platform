@@ -742,11 +742,14 @@ describe("brand token contrast matrix", () => {
   it.each(MODES)("keeps the %s Studio brass chip and the route accent pair AA-safe as fills", (mode) => {
     const tokens = tokensForMode(mode);
 
-    // The brass chip wears --color-accent2 (the Studio's brass) under the near-black ink the
-    // Studio signature chip already pairs with it.
-    expect(contrast(color(tokens, "--voice-studio-accent2"), color(tokens, "--color-media-bg"))).toBeGreaterThanOrEqual(
-      4.5,
-    );
+    // The brass chip wears --color-accent under --color-on-accent, which on /studio is the copper
+    // under its paired ink: the same solid pair as the page's primary CTA. The previous brass
+    // fill under near-black read muddy on paper, so the small uppercase label now clears 6:1 in
+    // both modes, well past AA.
+    expect(
+      contrast(color(tokens, "--voice-studio-on-accent"), color(tokens, "--voice-studio-accent")),
+      "Studio brass chip",
+    ).toBeGreaterThanOrEqual(6);
     // Solid imprint pills (showcase type badges, the channel card's playout pill) are the same
     // accent/on-accent pairs the voices already guarantee; restate it for the fallback pair too.
     for (const voice of VOICE_NAMES) {
@@ -783,6 +786,47 @@ describe("brand token contrast matrix", () => {
     expect(creator.get("--creator-brand-halo")).toBe(
       "color-mix(in srgb, var(--creator-brand-ring) 26%, transparent)",
     );
+  });
+
+  it("re-declares the sleeve ring and halo on the creator scope in every mode", () => {
+    // A custom property resolves where it is declared, so a preset set on [data-creator-brand]
+    // only reaches the ring and halo if the scope itself re-declares both, with the formulas the
+    // root uses: the ring cut halfway into the ink on paper, the pure brand on cast60, and the halo
+    // a quarter of whichever ring the scope resolved.
+    const file = "color/creator.css";
+    const css = readTokenFile(file);
+    const halo = "color-mix(in srgb, var(--creator-brand-ring) 26%, transparent)";
+    const lightScope = css.match(/(?:^|\n)\[data-creator-brand\]\s*\{([^}]*)\}/)?.[1];
+    expect(lightScope, "light creator scope").toBeDefined();
+    const scopes: readonly (readonly [name: string, scope: Map<string, string>, ring: string | undefined])[] = [
+      [
+        "light",
+        declarations(lightScope ?? ""),
+        modeDeclarations(file, "light").get("--creator-brand-ring"),
+      ],
+      [
+        "explicit dark",
+        declarations(cssRule(css, '[data-theme="dark"] [data-creator-brand]', file)),
+        modeDeclarations(file, "dark").get("--creator-brand-ring"),
+      ],
+      [
+        "system dark",
+        declarations(cssRule(css, ":root:not([data-theme]) [data-creator-brand]", file)),
+        noAttributeDarkDeclarations(file).get("--creator-brand-ring"),
+      ],
+    ];
+
+    for (const [name, scope, rootRing] of scopes) {
+      expect(rootRing, `${name} root ring`).toBeDefined();
+      expect(scope.get("--creator-brand-ring"), `${name} scope ring`).toBe(rootRing);
+      expect(scope.get("--creator-brand-halo"), `${name} scope halo`).toBe(halo);
+    }
+    // The light and explicit-dark scopes apply whatever the system prefers, so neither sits under
+    // the system-dark query; the fallback scope only exists inside it.
+    const systemDarkQuery = css.indexOf("@media (prefers-color-scheme: dark)");
+    expect(css.indexOf('[data-theme="dark"] [data-creator-brand]')).toBeLessThan(systemDarkQuery);
+    expect(css.indexOf("\n[data-creator-brand] {")).toBeLessThan(systemDarkQuery);
+    expect(css.slice(systemDarkQuery)).toContain(":root:not([data-theme]) [data-creator-brand]");
   });
 
   it.each(MODES)("keeps the calendar view toggle active hover AA-safe in %s mode", (mode) => {

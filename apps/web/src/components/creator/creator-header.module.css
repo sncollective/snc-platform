@@ -9,8 +9,10 @@
 
 /*
  * Sleeve accent, top rule: a 3px line in the creator's brand along the top of the banner, as a
- * clipped ::before above the image (never under the pointer). The brand is --creator-brand: the
- * validated curated preset when one is set, otherwise the route accent.
+ * clipped ::before above the image (never under the pointer). It wears --creator-brand-ring: on
+ * cast60 that is the brand itself, on paper the brand cut halfway into the body ink so a light
+ * preset still clears 3:1 against the banner edge. The header's [data-creator-brand] scope
+ * resolves it against the validated preset when one is set, otherwise the route accent.
  */
 .bannerWrapper {
   position: relative;
@@ -27,7 +29,7 @@
   left: 0;
   right: 0;
   height: 3px;
-  background: var(--creator-brand);
+  background: var(--creator-brand-ring);
   pointer-events: none;
   z-index: 1;
 }

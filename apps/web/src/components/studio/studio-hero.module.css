@@ -67,7 +67,8 @@
 /*
  * A quiet aside, not an alert: soft accent field, small label, one sentence. The accent runs up
  * its left edge as a clipped ::before spine rather than a border-left, which pinches at the two
- * rounded corners; the padding reserves the spine's room.
+ * rounded corners; the padding reserves the spine's room, and the left corners stay square so the
+ * rail ends at a clean 90 degrees.
  */
 .demoNote {
   position: relative;
@@ -79,6 +80,8 @@
   margin: var(--space-sm) 0 0;
   padding: var(--space-sm) var(--space-md) var(--space-sm) calc(var(--space-md) + 4px);
   border-radius: var(--radius-sm);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
   background: var(--color-accent-bg);
 }
 

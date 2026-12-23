@@ -42,14 +42,16 @@ function RegisterPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>Create your S/NC account</h1>
-      <RegisterForm returnTo={returnTo} />
-      <p className={styles.altLink}>
-        Already have an account?{" "}
-        <Link to="/login" {...(returnTo !== undefined ? { search: { returnTo } } : {})}>
-          Log in
-        </Link>
-      </p>
+      <div className={styles.card}>
+        <h1 className={styles.heading}>Create your S/NC account</h1>
+        <RegisterForm returnTo={returnTo} />
+        <p className={styles.altLink}>
+          Already have an account?{" "}
+          <Link to="/login" {...(returnTo !== undefined ? { search: { returnTo } } : {})}>
+            Log in
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

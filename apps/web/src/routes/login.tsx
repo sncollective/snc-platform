@@ -65,17 +65,19 @@ function LoginPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>Log in to S/NC</h1>
-      <LoginForm returnTo={returnTo} />
-      <p className={styles.altLink}>
-        Don&apos;t have an account?{" "}
-        <Link
-          to="/register"
-          {...(returnTo !== undefined ? { search: { returnTo } } : {})}
-        >
-          Sign up
-        </Link>
-      </p>
+      <div className={styles.card}>
+        <h1 className={styles.heading}>Log in to S/NC</h1>
+        <LoginForm returnTo={returnTo} />
+        <p className={styles.altLink}>
+          Don&apos;t have an account?{" "}
+          <Link
+            to="/register"
+            {...(returnTo !== undefined ? { search: { returnTo } } : {})}
+          >
+            Sign up
+          </Link>
+        </p>
+      </div>
     </div>
   );
 }

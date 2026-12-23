@@ -110,16 +110,18 @@
 }
 
 /*
- * Brass chip: shown only on a release the Studio itself recorded. The route's brass
- * (--color-accent2) under the near-black ink the Studio signature chip already pairs with it.
+ * Brass chip: shown only on a release the Studio itself recorded. It wears the route accent under
+ * its paired on-accent ink, the solid pair the page's primary CTA and step badges already use, so
+ * the small uppercase label reads crisp in both modes: 7.2:1 on paper (light ink on deep copper),
+ * 8.8:1 on cast60 (dark ink on bright copper).
  */
 .brassChip {
   display: inline-flex;
   align-items: center;
   padding: var(--space-2xs) var(--space-xs);
   border-radius: var(--radius-imprint);
-  background: var(--color-accent2);
-  color: var(--color-media-bg);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
   font-family: var(--font-body);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-semibold);

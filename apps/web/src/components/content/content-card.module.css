@@ -229,7 +229,8 @@
 /*
  * Without a thumbnail the accent runs up the left edge as a 3px spine, clipped by the card's
  * radius. The padding reserves the room the spine occupies so the text keeps its place; a
- * border-left here would pinch at both rounded corners.
+ * border-left here would pinch at both rounded corners. A showcase item wears its unit voice and
+ * falls back to the route accent, like its top bar, pill and hover edge.
  */
 .cardNoThumbnail {
   padding-left: 3px;
@@ -247,7 +248,7 @@
 }
 
 .showcaseItem.cardNoThumbnail::after {
-  background: var(--item-unit-accent, var(--color-border));
+  background: var(--item-unit-accent, var(--color-accent));
 }
 
 .noThumbnailHeader {

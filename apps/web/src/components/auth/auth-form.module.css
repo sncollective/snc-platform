@@ -8,6 +8,35 @@
 }
 
 /*
+ * Elevated card frame around the auth content, keeping the 400px form column: the max-width is that
+ * column plus the card's own padding, the spine's clearance and its border. The accent runs up the
+ * left edge as a clipped ::before spine, never a border-left, which pinches at rounded corners. The
+ * left corners are square so the rail ends at a clean 90 degrees; only the right corners round.
+ */
+.card {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: calc(400px + var(--space-lg) * 2 + 7px);
+  padding: var(--space-lg) var(--space-lg) var(--space-lg) calc(var(--space-lg) + 5px);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+  box-shadow: var(--surface-depth-card);
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 5px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+/*
  * Parent-voice display heading (the Fraunces showcase face, as on /about), sized so the longest
  * title stays on one line above the 400px form on desktop.
  */
@@ -51,10 +80,11 @@
   text-decoration: none;
 }
 
+/* Set on the page's recessed stock so the notice still reads as a set-in box inside the card. */
 .sentNotice {
   margin: 0;
   padding: var(--space-sm) var(--space-md);
-  background: var(--color-bg-elevated);
+  background: var(--color-bg);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-sm);
   color: var(--color-text);

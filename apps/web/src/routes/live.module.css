@@ -163,7 +163,8 @@
  * Channel bar: the broadcast monitor frame under the player. Crisp 2px radius and a bezel edge
  * in the TV accent cut into the border (the route voice resolves both on /live), closed along the
  * top by a single-color 3px accent rule as a clipped ::before. No SMPTE strip: one color only.
- * The bar takes the barred depth so no sheen shows under the rule.
+ * The bar takes the barred depth so no sheen shows under the rule, and its top padding clears the
+ * rule by a full step so the channel selector never sits a pixel under it.
  */
 .streamInfo {
   position: relative;
@@ -173,7 +174,7 @@
   align-items: center;
   gap: var(--space-md);
   min-width: 0;
-  padding: var(--space-xs) var(--space-md);
+  padding: calc(var(--space-xs) + 3px) var(--space-md) var(--space-xs);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-accent-border);
   border-radius: var(--radius-md);

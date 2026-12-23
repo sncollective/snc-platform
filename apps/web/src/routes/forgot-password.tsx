@@ -33,12 +33,14 @@ function ForgotPasswordPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>Reset your password</h1>
-      <ForgotPasswordForm />
-      <p className={styles.altLink}>
-        Remember your password?{" "}
-        <Link to="/login">Log in</Link>
-      </p>
+      <div className={styles.card}>
+        <h1 className={styles.heading}>Reset your password</h1>
+        <ForgotPasswordForm />
+        <p className={styles.altLink}>
+          Remember your password?{" "}
+          <Link to="/login">Log in</Link>
+        </p>
+      </div>
     </div>
   );
 }

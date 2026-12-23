@@ -17,7 +17,8 @@
 /*
  * The block is an editorial callout: the accent runs up its left edge as a clipped ::before
  * spine (a border-left would pinch at the two rounded corners), and the padding reserves the
- * spine's room. Depth is the shared tactile card shadow.
+ * spine's room. The left corners stay square so the rail ends at a clean 90 degrees. Depth is the
+ * shared tactile card shadow.
  */
 .block {
   position: relative;
@@ -29,6 +30,8 @@
   padding: var(--space-lg) var(--space-lg) var(--space-lg) calc(var(--space-lg) + 4px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
   background: var(--color-bg-elevated);
   box-shadow: var(--surface-depth-card);
 }

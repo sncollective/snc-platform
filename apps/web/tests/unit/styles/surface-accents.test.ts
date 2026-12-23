@@ -26,6 +26,9 @@ const LIVE_ROUTE = "routes/live.module.css";
 const CHAT_PANEL = "components/chat/chat-panel.module.css";
 const CREATOR_HEADER = "components/creator/creator-header.module.css";
 const GLOBAL_PLAYER = "components/media/global-player.module.css";
+const AUTH_FORM = "components/auth/auth-form.module.css";
+const PRIVACY_ROUTE = "routes/privacy.module.css";
+const LANDING_PRICING = "components/landing/landing-pricing.module.css";
 
 type Surface = readonly [file: string, barOwner: string, clippingFrame: string];
 
@@ -47,18 +50,35 @@ const TOP_BAR_SURFACES: readonly Surface[] = [
 /** Editorial frames that draw a left spine: `::before`, or `::after` where `::before` is taken. */
 const SPINE_SURFACES: readonly (readonly [file: string, owner: string, pseudo: string, frame: string])[] = [
   ["components/landing/hero-section.module.css", ".hero", "::before", ".hero"],
-  ["components/landing/landing-pricing.module.css", ".sectionElevated", "::before", ".sectionElevated"],
+  [LANDING_PRICING, ".sectionElevated", "::before", ".sectionElevated"],
   [CONTENT_CARD, ".cardNoThumbnail", "::after", ".card"],
   [SERVICE_SECTION, ".pricing", "::before", ".pricing"],
   [PHILOSOPHY, ".block", "::before", ".block"],
   [STUDIO_HERO, ".demoNote", "::before", ".demoNote"],
+  [PRIVACY_ROUTE, ".statement", "::before", ".statement"],
+  [AUTH_FORM, ".card", "::before", ".card"],
+];
+
+/*
+ * Left-spined callout boxes. A rail clipped inside a rounded top-left or bottom-left corner has
+ * its ends pinched into crescents, so every callout frame squares its left corners and rounds only
+ * the right pair. (The landing hero carries no radius at all; a thumbnail-less card is a media
+ * frame, not a callout.)
+ */
+const SQUARE_LEFT_CORNER_FRAMES: readonly (readonly [file: string, frame: string])[] = [
+  [LANDING_PRICING, ".sectionElevated"],
+  [SERVICE_SECTION, ".pricing"],
+  [PHILOSOPHY, ".block"],
+  [STUDIO_HERO, ".demoNote"],
+  [PRIVACY_ROUTE, ".statement"],
+  [AUTH_FORM, ".card"],
 ];
 
 const FLAIR_FILES = [
   CONTENT_CARD,
   CHANNEL_CARD,
   "components/landing/hero-section.module.css",
-  "components/landing/landing-pricing.module.css",
+  LANDING_PRICING,
   SERVICE_SECTION,
   SELECTED_WORK,
   PHILOSOPHY,
@@ -67,6 +87,8 @@ const FLAIR_FILES = [
   CHAT_PANEL,
   CREATOR_HEADER,
   GLOBAL_PLAYER,
+  PRIVACY_ROUTE,
+  AUTH_FORM,
 ] as const;
 
 function read(file: string): string {
@@ -104,6 +126,18 @@ function outranks(left: Specificity, right: Specificity): boolean {
     if ((left[index] ?? 0) !== (right[index] ?? 0)) return (left[index] ?? 0) > (right[index] ?? 0);
   }
   return false;
+}
+
+/** True when a frame's left corners are square: both left radii declared 0, or a four-value radius that opens and closes with 0. */
+function hasSquareLeftCorners(frameRules: string): boolean {
+  if (
+    /border-top-left-radius:\s*0;/.test(frameRules) &&
+    /border-bottom-left-radius:\s*0;/.test(frameRules)
+  ) {
+    return true;
+  }
+  const radii = frameRules.match(/border-radius:\s*([^;]+);/)?.[1]?.trim().split(/\s+/);
+  return radii?.length === 4 && radii[0] === "0" && radii[3] === "0";
 }
 
 describe("surface accents", () => {
@@ -158,6 +192,11 @@ describe("surface accents", () => {
     expect(spine).toMatch(/background:\s*var\(--(?:item-unit-accent|color-accent)/);
   });
 
+  it.each(SQUARE_LEFT_CORNER_FRAMES)("ends the %s %s spine rail at square left corners", (file, frame) => {
+    const frameRules = ruleBodies(read(file), frame).join("\n");
+    expect(hasSquareLeftCorners(frameRules), `${file} ${frame} left corners`).toBe(true);
+  });
+
   it("draws no accent bar as a border, and keeps the excluded flourishes off", () => {
     for (const file of FLAIR_FILES) {
       const css = read(file);
@@ -199,9 +238,10 @@ describe("surface accents", () => {
   });
 
   it("dresses the Studio brass chip and the channel card's playout pill as solid voice pairs", () => {
+    // The chip takes the accent under its paired ink, the pair the page's primary CTA already uses.
     const chip = rule(read(SELECTED_WORK), ".brassChip", SELECTED_WORK);
-    expect(chip).toContain("background: var(--color-accent2)");
-    expect(chip).toContain("color: var(--color-media-bg)");
+    expect(chip).toContain("background: var(--color-accent)");
+    expect(chip).toContain("color: var(--color-on-accent)");
     expect(chip).toContain("border-radius: var(--radius-imprint)");
 
     const channelCard = read(CHANNEL_CARD);
@@ -224,7 +264,10 @@ describe("surface accents", () => {
   it("gives the creator sleeve a brand top rule, ring and halo, and no background wash", () => {
     const css = read(CREATOR_HEADER);
 
-    expect(rule(css, ".bannerWrapper::before", CREATOR_HEADER)).toContain("background: var(--creator-brand)");
+    // The rule wears the ring: on paper that is the brand cut halfway into the ink so it clears 3:1.
+    expect(rule(css, ".bannerWrapper::before", CREATOR_HEADER)).toContain(
+      "background: var(--creator-brand-ring)",
+    );
     const avatar = rule(css, ".avatarWrapper", CREATOR_HEADER);
     // The positioned banner would otherwise paint over the static avatar that overlaps it.
     expect(avatar).toContain("position: relative");
