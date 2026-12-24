@@ -210,6 +210,10 @@ jobs:
         run: |
           bun run --filter @snc/api seed:demo
           bun run --filter @snc/api seed:press
+          # Reuse these test-only values in the three e2e passes without
+          # duplicating secret-shaped literals throughout the workflow.
+          echo "BETTER_AUTH_SECRET=$BETTER_AUTH_SECRET" >> "$GITHUB_ENV"
+          echo "SRS_CALLBACK_SECRET=$SRS_CALLBACK_SECRET" >> "$GITHUB_ENV"
         env:
           ALLOW_DEMO_SEED: "true"
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
@@ -219,24 +223,67 @@ jobs:
           # apps/e2e/playwright.config.ts.
           SRS_CALLBACK_SECRET: e2e-srs-callback-secret-minimum-32-chars
 
-      - name: Run e2e tests
-        run: bun run --filter @snc/e2e test
+      # Each pass rebuilds the production Nitro bundle with its own flags, then
+      # starts only that suite's API and built web server. Keeping the passes
+      # sequential avoids competing Vite dev servers and tsx watchers.
+      - name: Build & run E2E (main — desktop + mobile)
+        run: |
+          bun run --filter @snc/web build
+          bun run --filter @snc/e2e test
         env:
           CI: "true"
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
-          BETTER_AUTH_SECRET: e2e-test-secret-that-is-at-least-thirty-two-chars-long
-          BETTER_AUTH_URL: http://localhost:3101
-          CORS_ORIGIN: http://localhost:3101
-          FEATURE_SUBSCRIPTION: "false"
-          FEATURE_MERCH: "false"
-          FEATURE_BOOKING: "false"
-          FEATURE_EMISSIONS: "false"
-          FEATURE_FEDERATION: "false"
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          E2E_SUITE: main
+          PLAYWRIGHT_HTML_REPORT: playwright-report/main
+          VITE_FEATURE_SUBSCRIPTION: "false"
+          VITE_FEATURE_MERCH: "false"
+          VITE_FEATURE_BOOKING: "false"
+          VITE_FEATURE_EMISSIONS: "false"
+          VITE_FEATURE_FEDERATION: "false"
+          VITE_LAUNCH_MODE: full
           # Playout/streaming/live specs skip in CI — the test-e2e job doesn't
           # provision the Liquidsoap+SRS media stack those specs require (they
           # assert on real HLS segments + Liquidsoap-driven nowPlaying). The
           # guard lives in apps/e2e/tests/helpers/playout-stack.ts; drop this
           # flag if CI ever provisions the media stack.
+          E2E_PLAYOUT: "skip"
+
+      - name: Build & run E2E (minimal launch mode)
+        run: |
+          bun run --filter @snc/web build
+          bun run --filter @snc/e2e test
+        env:
+          CI: "true"
+          DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          E2E_SUITE: minimal
+          PLAYWRIGHT_HTML_REPORT: playwright-report/minimal
+          VITE_FEATURE_SUBSCRIPTION: "false"
+          VITE_FEATURE_MERCH: "false"
+          VITE_FEATURE_BOOKING: "false"
+          VITE_FEATURE_EMISSIONS: "false"
+          VITE_FEATURE_FEDERATION: "false"
+          VITE_LAUNCH_MODE: minimal
+          E2E_PLAYOUT: "skip"
+
+      - name: Build & run E2E (Founder Supporter)
+        run: |
+          bun run --filter @snc/web build
+          bun run --filter @snc/e2e test
+        env:
+          CI: "true"
+          DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
+          NODE_OPTIONS: "--max-old-space-size=4096"
+          E2E_SUITE: founder
+          PLAYWRIGHT_HTML_REPORT: playwright-report/founder
+          VITE_FEATURE_SUBSCRIPTION: "true"
+          VITE_FEATURE_MERCH: "false"
+          VITE_FEATURE_BOOKING: "false"
+          VITE_FEATURE_EMISSIONS: "false"
+          VITE_FEATURE_FEDERATION: "false"
+          VITE_LAUNCH_MODE: full
+          VITE_SITE_URL: http://localhost:3105
           E2E_PLAYOUT: "skip"
 
       - name: Upload test report

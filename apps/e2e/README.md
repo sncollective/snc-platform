@@ -18,66 +18,76 @@ The `chromium-founder` project is the one exception to the shared stack: it star
 and web server of its own, because its journeys need the subscription flag on (see
 [Projects and web servers](#projects-and-web-servers)).
 
+## Suite selection and serving modes
+
+`E2E_SUITE` limits both Playwright projects and their servers:
+
+- `all` (default) preserves the complete local workflow and its project dependency order.
+- `main` runs `setup`, `chromium`, `mobile`, and `chromium-playout`. Against the normal local
+  staging stack it starts no auxiliary servers and uses `http://localhost:3082` directly.
+- `minimal` runs `setup` and only `chromium-minimal`, with the minimal web server on `:3003`
+  locally or the built-web origin on `:3103`.
+- `founder` runs only `chromium-founder`, without the shared auth setup. Its API and web server
+  use `:3005`/`:3006` locally or `:3104`/`:3105` in built-web mode.
+
+The console is quiet by default (the HTML and triage reporters); pass `--reporter=line` or
+`--reporter=list` to see progress. An invalid `E2E_SUITE` fails configuration immediately.
+
+CI runs `main`, `minimal`, and `founder` as three sequential build-and-test passes. Each pass
+builds `@snc/web` with that suite's feature flags and launch mode, then starts one non-watching
+API and one built Nitro server. `apps/e2e/scripts/e2e-web-proxy.mjs` launches the Nitro entry, waits for
+its internal port, and only then opens the public Playwright port. It routes `/api` and
+`/uploads` to the API, everything else to Nitro, and tunnels API HTTP upgrades such as
+`/api/chat/ws`. The main, minimal, and Founder public origins are `:3101`, `:3103`, and `:3105`;
+their internal Nitro ports are `:3111`, `:3113`, and `:3115`. Each pass writes its HTML report
+to `playwright-report/<suite>`.
+
+For the same production-bundle architecture locally, build `@snc/web` with the desired flags and
+set `E2E_USE_BUILT_WEB=true` together with a scoped `E2E_SUITE`. Fresh built-web APIs use
+`:3100` (or `:3104` for Founder) and local runs set `E2E_DISABLE_WORKERS=true` so they do not
+consume the PM2 stack's queues or playout. Every Playwright-started fresh API uses direct
+non-watching tsx startup rather than `tsx watch`.
+
 ## Projects and web servers
 
-The suite runs as Playwright projects, in this order: `setup` (the auth storage states),
-`chromium` and `mobile` (every spec, in parallel), then `chromium-playout` and `chromium-minimal`
-once both of those have finished, and `chromium-founder` last. The console is quiet by default
-(the HTML and triage reporters); pass `--reporter=line` or `--reporter=list` to see progress.
+With `E2E_SUITE=all`, projects retain their dependency order: `setup` creates the auth storage
+states; `chromium` and `mobile` run next; `chromium-playout` and `chromium-minimal` follow; and
+`chromium-founder` runs last. Scoped suites remove unrelated projects and dependencies rather
+than starting their servers unused.
 
-`chromium-minimal` covers the minimal launch surface (`tests/minimal-launch-mode.spec.ts`). The
-launch mode is fixed into the bundle by `VITE_LAUNCH_MODE` when Vite builds, so neither the staging
-stack nor CI's web server can serve it: the config starts one dedicated Vite dev server for that
-project, in every environment, and the project is its only client (`workers: 1`). The server
-listens on `http://localhost:3003` locally and `:3103` in CI, proxies `/api` to the same API as the
-other projects (`VITE_API_URL` for the browser's requests, `API_INTERNAL_URL` for the server's
-own), takes the staging feature-flag posture and `VITE_LAUNCH_MODE=minimal`, and keeps its own Vite
-dependency cache (`VITE_CACHE_DIR=node_modules/.vite-minimal`, read by `apps/web/vite.config.ts`)
-so it never contends with the `web-staging` process started from the same root. Locally a server
-an interrupted run left on the port is reused; CI starts fresh. Because its pages share the
-API's per-client auth bucket with every other project's, it runs after the desktop and mobile
-suites rather than alongside them.
+`chromium` still runs every non-specialized spec, so desktop coverage is unchanged. `mobile`
+(Pixel 7) runs a targeted matrix of 12 responsive, navigation, and public-journey specs:
+`responsive/no-horizontal-scroll`, `navigation`, `landing`, `content-detail`, `creator-profile`,
+`creator-press-kit`, `creator-manage-press-photos`, `join-follower`, `studio-inquiry`,
+`mailing-list`, `auth-flow`, and `accessibility`.
 
-`chromium-founder` covers the Founder Supporter journeys (`tests/founder-supporter.spec.ts`):
-the logged-out support choice that survives registration, the Founder badge in the account
-menu and both settings pages, the preference editor, the admin Founders view, and the badge on
-a live chat message. Those pages need the subscription flag on at runtime and at build time,
-which neither the staging stack nor CI's flag-off servers provide, so the config starts a pair
-of its own in every environment, and the project is their only client (`workers: 1`):
+`chromium-minimal` covers `tests/minimal-launch-mode.spec.ts` with one browser worker. Launch
+mode is fixed by `VITE_LAUNCH_MODE` at build time. Ordinary local runs therefore start a
+dedicated Vite server on `:3003`, using the staging API, `VITE_LAUNCH_MODE=minimal`, and its own
+`VITE_CACHE_DIR=node_modules/.vite-minimal`; built-web runs instead use the minimal Nitro build
+behind the proxy on `:3103`.
 
-- **API** on `http://localhost:3005` locally and `:3104` in CI, started with
-  `FEATURE_SUBSCRIPTION=true` and `FOUNDER_SUBSCRIPTION_ENABLED=true`, the e2e profiles every
-  e2e API runs with, and `E2E_DISABLE_WORKERS=true`. That switch, honoured only under the
-  test-control profile outside production, keeps this second instance from starting pg-boss
-  or the Liquidsoap playout startup: it shares the primary API's database and must not consume
-  its queues or write the shared playout config. Its browser-facing origins (`CORS_ORIGIN`,
-  `BETTER_AUTH_URL`) name the paired web server, as the browser reaches auth through the
-  web server's `/api` proxy.
-- **Web** on `http://localhost:3006` locally and `:3105` in CI: a Vite dev server with
-  `VITE_FEATURE_SUBSCRIPTION=true` and `VITE_LAUNCH_MODE=full`, proxying `/api` to that API and
-  keeping its own Vite cache (`VITE_CACHE_DIR=node_modules/.vite-founder`, read by
-  `apps/web/vite.config.ts`).
+`chromium-founder` covers `tests/founder-supporter.spec.ts`: the logged-out support choice,
+Founder badges and preferences, the admin Founders view, and a live-chat badge. Its paired API
+starts with `FEATURE_SUBSCRIPTION=true`, `FOUNDER_SUBSCRIPTION_ENABLED=true`, the e2e profiles,
+and `E2E_DISABLE_WORKERS=true`; its browser-facing `CORS_ORIGIN`, `BETTER_AUTH_URL`, and
+`FRONTEND_URL` all name the paired web origin. Ordinary local runs use a Vite server with
+`VITE_FEATURE_SUBSCRIPTION=true`, `VITE_LAUNCH_MODE=full`, and its own Vite cache. Built-web runs
+compile those flags into Nitro and use the proxy instead.
 
-Both reuse a server an interrupted local run left on the port; CI starts fresh. Every
-journey signs in and registers against the paired web server's own address (never the
-`auth/*.json` storage states, which belong to `:3082`), so nothing couples the two stacks'
-sessions. Each journey registers one throwaway `e2e-founder-*@example.com` account and removes
-it, with its Founder rows, through `DELETE /api/test-control/founder-supporter` before and
-after (`reservedFounderAddress`, `seedFounderSupporter` and `cleanupFounderSupporter` in
-`tests/helpers/test-control.ts`); the seed runs the real checkout handler over a synthetic
-settled Stripe session, so no Stripe credentials are involved. `founder-supporter.spec.ts` is
-excluded from every other project, so the flag-off suites and the minimal surface stay as they
-were.
+Every Founder journey registers and signs in against the paired origin directly, never the
+shared `auth/*.json` states. Each journey creates one throwaway `e2e-founder-*@example.com`
+account and removes it with its Founder rows through
+`DELETE /api/test-control/founder-supporter` before and after (`reservedFounderAddress`,
+`seedFounderSupporter`, and `cleanupFounderSupporter` in `tests/helpers/test-control.ts`). The
+seed runs the real checkout handler over a synthetic settled Stripe session, so no Stripe
+credentials are involved.
 
-The live-chat journey has two further preconditions and skips, naming the reason, where either
-is missing (`tests/helpers/live-creator-broadcast.ts`): the media stack, since `/live` opens its
-chat panel only while a creator is on air (CI skips it with `E2E_PLAYOUT=skip` like the other
-playout specs), and a test RTMP publish, which needs `ffmpeg` on `PATH` and brings Maya's
-creator channel on air under a temporary stream key. The page also needs a web server that
-carries `/api/chat/ws` upgrades to the API: the Vite dev server does so where `VITE_API_URL` is
-configured (its `server.proxy` entry in `apps/web/vite.config.ts`), and the staging Caddy does
-so everywhere. The broadcast helper revokes the key and waits for the unpublish to settle when
-the journey ends.
+The live-chat journey also needs the media stack and a test RTMP publish; it skips with a named
+reason where either is missing (`tests/helpers/live-creator-broadcast.ts`). CI sets
+`E2E_PLAYOUT=skip`. Where enabled, `ffmpeg` must be on `PATH`; the helper brings Maya's channel
+on air under a temporary stream key, then revokes the key and waits for unpublish. Vite, staging
+Caddy, and the built-web proxy all carry the required `/api/chat/ws` upgrade to the API.
 
 ## Deterministic fixtures and clocks
 
@@ -102,11 +112,14 @@ Journey specs that read mail or mutate seeded demo state share these helpers und
 
 ## Failure artifacts and triage
 
-Playwright keeps artifacts only for failing tests, so artifact volume remains bounded by the number of failures rather than by the whole suite:
+Playwright bounds artifact volume by test outcome. CI records trace and video on the first
+retry (`on-first-retry`), so a passing first attempt records neither while a flake retains
+diagnostics for its retry. Local runs retain both only on failure. Screenshots remain
+`only-on-failure` everywhere:
 
-- trace: `retain-on-failure`
+- trace: `on-first-retry` in CI; `retain-on-failure` locally
 - screenshot: `only-on-failure`
-- video: `retain-on-failure`
+- video: `on-first-retry` in CI; `retain-on-failure` locally
 
 Each run also writes agent-readable triage files under `apps/e2e/test-results/`:
 
