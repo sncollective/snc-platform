@@ -2,10 +2,10 @@
 id: "njv98fad-optimize-ci-e2e-with-built-nitro-sequential-suites-on-first-retry-and-targeted-mobile-matrix"
 title: "Optimize CI E2E with built Nitro, sequential suites, on-first-retry, and targeted mobile matrix"
 created: "2026-12-24T00:02:11Z"
-updated: "2026-12-24T00:02:11Z"
+updated: "2026-12-24T00:52:50Z"
 tags: ["review"]
 surfaces: ["code","e2e"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["ops"]
