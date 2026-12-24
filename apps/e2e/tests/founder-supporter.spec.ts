@@ -229,11 +229,13 @@ test.describe("Founder Supporter", () => {
     // The settings index: the badge, the join date, and the way to the preference editor.
     // Scoped to that summary block: the closed account menu also holds a (hidden) badge.
     await page.goto("/settings/");
+    await waitForHydration(page);
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
     const summary = page.getByText(/^Founder since /).locator("..");
     await expect(summary.getByText(FOUNDER_BADGE, { exact: true })).toBeVisible();
     await summary.getByRole("link", { name: "View or change your preference" }).click();
     await expect(page).toHaveURL(isPath("/settings/subscriptions"));
+    await waitForHydration(page);
 
     // The subscriptions page: the Founder Supporter card with the stored preference prefilled.
     const supporter = page.getByRole("region", { name: "Founder Supporter", exact: true });
@@ -282,6 +284,7 @@ test.describe("Founder Supporter", () => {
     const founderContext = await signedInContext(browser, origin, founder);
     const founderPage = await founderContext.newPage();
     await founderPage.goto("/settings/subscriptions");
+    await waitForHydration(founderPage);
     const supporter = founderPage.getByRole("region", { name: "Founder Supporter", exact: true });
     await supporter.getByRole("radio", preferenceRadio(PREFERENCE.artistsRepertoire)).check();
     await supporter.getByRole("button", { name: "Save preference" }).click();

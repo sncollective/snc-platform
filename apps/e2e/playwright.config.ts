@@ -67,7 +67,7 @@ const FOUNDER_API_URL = `http://localhost:${FOUNDER_API_PORT}`;
 const FOUNDER_WEB_URL = `http://localhost:${FOUNDER_WEB_PORT}`;
 const MAIN_API_URL = USE_BUILT_WEB ? "http://localhost:3100" : "http://localhost:3000";
 const MAIN_WEB_URL = USE_BUILT_WEB ? "http://localhost:3101" : "http://localhost:3082";
-const ACTIVE_BASE_URL = E2E_SUITE === "minimal"
+const ACTIVE_BASE_URL = USE_BUILT_WEB && E2E_SUITE === "minimal"
   ? MINIMAL_LAUNCH_BASE_URL
   : E2E_SUITE === "founder"
     ? FOUNDER_WEB_URL
@@ -176,7 +176,7 @@ function builtWebServer(proxyPort: number, webInternalPort: number, apiUrl: stri
 
 const MAIN_PROXY = builtWebServer(3101, 3111, "http://127.0.0.1:3100");
 const MINIMAL_PROXY = builtWebServer(3103, 3113, "http://127.0.0.1:3100");
-const FOUNDER_PROXY = builtWebServer(3105, 3115, FOUNDER_API_URL);
+const FOUNDER_PROXY = builtWebServer(3105, 3115, `http://127.0.0.1:${FOUNDER_API_PORT}`);
 const FOUNDER_API_SERVER = {
   command: API_COMMAND,
   port: FOUNDER_API_PORT,

@@ -61,12 +61,25 @@ export function createProxyServer({ apiUrl, webUrl }) {
       headers: forwardedHeaders(request),
     }, (upstreamResponse) => {
       response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
+      upstreamResponse.on("aborted", () => {
+        if (!response.destroyed) response.destroy();
+      });
+      upstreamResponse.on("error", () => {
+        if (!response.destroyed) response.destroy();
+      });
+      upstreamResponse.on("close", () => {
+        if (!upstreamResponse.complete && !response.writableEnded && !response.destroyed) {
+          response.destroy();
+        }
+      });
       upstreamResponse.pipe(response);
     });
 
-    upstreamRequest.on("error", (error) => {
+    // Destroying the client response must not surface an unhandled error event.
+    response.on("error", () => upstreamRequest.destroy());
+    upstreamRequest.on("error", () => {
       if (response.headersSent) {
-        response.destroy(error);
+        response.destroy();
         return;
       }
 
@@ -198,7 +211,10 @@ async function main() {
 
   if (!apiUrl) throw new Error("E2E_API_URL is required (for example http://127.0.0.1:3100)");
   // Validate before spawning Nitro so a malformed upstream cannot orphan it.
-  new URL(apiUrl);
+  const parsedApiUrl = new URL(apiUrl);
+  if (parsedApiUrl.protocol !== "http:") {
+    throw new Error(`E2E proxy upstreams must use http: URLs, received ${parsedApiUrl.protocol}`);
+  }
   if (!existsSync(nitroEntry)) {
     throw new Error(
       `Built Nitro entry not found at ${nitroEntry}. Build @snc/web first, or set E2E_NITRO_ENTRY.`,
@@ -237,6 +253,11 @@ async function main() {
 
   process.once("SIGTERM", () => void stop(0));
   process.once("SIGINT", () => void stop(0));
+  void nitroExit.then(({ code, signal }) => {
+    if (stopping) return;
+    console.error(`Nitro exited unexpectedly (code=${code}, signal=${signal})`);
+    void stop(1);
+  });
 
   try {
     await Promise.race([
@@ -257,11 +278,6 @@ async function main() {
     return;
   }
 
-  nitro.once("exit", (code, signal) => {
-    if (stopping) return;
-    console.error(`Nitro exited unexpectedly (code=${code}, signal=${signal})`);
-    void stop(1);
-  });
 }
 
 const invokedPath = process.argv[1] ? pathToFileURL(path.resolve(process.argv[1])).href : null;

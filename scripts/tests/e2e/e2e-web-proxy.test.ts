@@ -182,6 +182,34 @@ describe("createProxyServer", () => {
     expect(await response.text()).toBe("Bad Gateway\n");
   });
 
+  it("terminates the client when an upstream disconnects before content-length completes", async () => {
+    const api = net.createServer((socket) => {
+      socket.once("data", () => {
+        socket.write(
+          "HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: keep-alive\r\n\r\npartial",
+        );
+        socket.destroy();
+      });
+    });
+    const web = http.createServer((_request, response) => response.end("web"));
+    const apiPort = await listen(api);
+    const webPort = await listen(web);
+    const proxyPort = await listenNodeProxy(origin(apiPort), origin(webPort));
+
+    const outcome = await Promise.race([
+      fetch(`${origin(proxyPort)}/api/partial`).then(async (response) => {
+        expect(response.status).toBe(200);
+        await response.text();
+        return "completed";
+      }).catch((error: unknown) => `error:${error instanceof Error ? error.message : String(error)}`),
+      Bun.sleep(2_000).then(() => "timeout"),
+    ]);
+
+    expect(outcome).not.toBe("timeout");
+    expect(outcome).not.toBe("completed");
+    expect(outcome).toStartWith("error:");
+  });
+
   it("tunnels API upgrade frames in both directions", async () => {
     // Raw TCP avoids a Bun 1.3 node:http mock-server upgrade defect: its 101
     // response never reaches even a direct client. The proxy itself remains
@@ -243,5 +271,49 @@ describe("createProxyServer", () => {
       await Bun.sleep(5);
     }
     expect(received.toString("utf8")).toBe("client-to-api-and-back");
+  });
+
+  it("forwards upgrade head bytes pipelined with the request headers", async () => {
+    let resolveHead!: (head: string) => void;
+    const headReceived = new Promise<string>((resolve) => {
+      resolveHead = resolve;
+    });
+    const api = net.createServer((socket) => {
+      let upgraded = false;
+      let requestBytes = Buffer.alloc(0);
+      socket.on("data", (chunk) => {
+        requestBytes = Buffer.concat([requestBytes, chunk]);
+        const headerEnd = requestBytes.indexOf("\r\n\r\n");
+        if (headerEnd === -1) return;
+        if (!upgraded) {
+          upgraded = true;
+          socket.write(
+            "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: e2e-test\r\n\r\n",
+          );
+        }
+        const head = requestBytes.subarray(headerEnd + 4).toString("utf8");
+        if (head.length > 0) resolveHead(head);
+      });
+    });
+    const web = http.createServer((_request, response) => response.end("web"));
+    const apiPort = await listen(api);
+    const webPort = await listen(web);
+    const proxyPort = await listenNodeProxy(origin(apiPort), origin(webPort));
+    const client = net.connect(proxyPort, "127.0.0.1");
+    sockets.push(client);
+
+    await new Promise<void>((resolve, reject) => {
+      client.once("connect", resolve);
+      client.once("error", reject);
+    });
+    client.write(
+      `GET /api/chat/ws HTTP/1.1\r\nHost: 127.0.0.1:${proxyPort}\r\nConnection: Upgrade\r\nUpgrade: e2e-test\r\n\r\npipelined-upgrade-head`,
+    );
+
+    const outcome = await Promise.race([
+      headReceived,
+      Bun.sleep(2_000).then(() => "timeout"),
+    ]);
+    expect(outcome).toBe("pipelined-upgrade-head");
   });
 });
