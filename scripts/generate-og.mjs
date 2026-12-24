@@ -20,7 +20,7 @@ const variants = [
   {
     file: "default.png",
     name: "Signal to Noise Collective",
-    subtitle: "A platform cooperative offering media services to connect content creators with fans.",
+    subtitle: "A platform cooperative offering media services to creators and connecting artists to fans.",
     domain: "s-nc.org",
     accent: "#F5A623",
   },
