@@ -2,9 +2,9 @@
 id: "cb7kfxkg-compliance-privacy-and-security-governance-landscape-soc-2-gdpr-colorado-cpa-pci-dss-dmca"
 title: "Compliance, privacy, and security governance landscape (SOC 2, GDPR, Colorado CPA, PCI-DSS, DMCA)"
 created: "2026-12-26T13:40:51Z"
-updated: "2026-12-26T14:54:45Z"
+updated: "2026-12-26T14:57:54Z"
 workflow: "research"
-stage: "coordinating"
+stage: "done"
 kind: "campaign"
 artifacts: [".research/studies/snc-compliance-and-security-governance-roadmap.md"]
 ---
