@@ -145,6 +145,43 @@ describe("submitStudioInquiry", () => {
     }, logger);
   });
 
+  it.each(["an error result", "a rejection"] as const)(
+    "keeps the inquiry successful and logs no PII when newsletter signup fails with %s",
+    async (failureMode) => {
+      mockInsertReturning.mockResolvedValueOnce([{
+        ...row,
+        newsletterOptIn: true,
+        newsletterConsentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+        newsletterPolicyVersion: PRIVACY_POLICY_VERSION,
+      }]);
+      const failure = new Error(`Mailing-list failure for ${input.email}`);
+      if (failureMode === "an error result") {
+        mockSubscribeToMailingList.mockResolvedValue({ ok: false, error: failure });
+      } else {
+        mockSubscribeToMailingList.mockRejectedValue(failure);
+      }
+      const { submitStudioInquiry } = await setupService();
+
+      const result = await submitStudioInquiry({
+        ...input,
+        newsletterOptIn: true,
+        newsletterConsentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+      }, logger);
+
+      expect(result.ok).toBe(true);
+      expect(logger.error).toHaveBeenCalledOnce();
+      expect(logger.error).toHaveBeenCalledWith({
+        event: "studio_newsletter_signup_failed",
+        inquiryId: record.id,
+      });
+      expect(JSON.stringify([
+        ...logger.info.mock.calls,
+        ...logger.warn.mock.calls,
+        ...logger.error.mock.calls,
+      ])).not.toContain(input.email);
+    },
+  );
+
   it("normalizes blanks, deduplicates services, and strips demo interest when disabled", async () => {
     mockConfig.STUDIO_FREE_DEMO_ENABLED = false;
     const { submitStudioInquiry } = await setupService();

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { eq, inArray, sql as drizzleSql } from "drizzle-orm";
+import { asc, eq, inArray, sql as drizzleSql } from "drizzle-orm";
 import { Hono } from "hono";
 
 import {
@@ -159,6 +159,69 @@ describe("studio inquiry persistence constraints", () => {
       policyVersion: PRIVACY_POLICY_VERSION,
       consentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
     });
+  });
+
+  it("does not expose or resend double opt-in to an existing active subscriber", async () => {
+    const email = `studio-integration-${randomUUID()}@example.test`;
+    const subscriberId = randomUUID();
+    const now = new Date();
+    await db.insert(mailingListSubscribers).values({
+      id: subscriberId,
+      email: email.toUpperCase(),
+      name: "Existing Listener",
+      status: "active",
+      confirmedAt: now,
+      lastConfirmationSentAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await db.insert(mailingListConsentEvents).values([
+      {
+        id: randomUUID(),
+        subscriberId,
+        eventType: "requested",
+        source: "web_subscribe",
+        policyVersion: PRIVACY_POLICY_VERSION,
+        consentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+        createdAt: new Date(now.getTime() - 2_000),
+      },
+      {
+        id: randomUUID(),
+        subscriberId,
+        eventType: "confirmed",
+        source: "email_confirm",
+        policyVersion: PRIVACY_POLICY_VERSION,
+        consentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+        createdAt: new Date(now.getTime() - 1_000),
+      },
+    ]);
+    const stateOfSubscriber = async () => {
+      const [subscriberRows, events] = await Promise.all([
+        db.select().from(mailingListSubscribers).where(eq(mailingListSubscribers.id, subscriberId)),
+        db.select().from(mailingListConsentEvents)
+          .where(eq(mailingListConsentEvents.subscriberId, subscriberId))
+          .orderBy(asc(mailingListConsentEvents.createdAt), asc(mailingListConsentEvents.id)),
+      ]);
+      return { subscriber: subscriberRows[0], events };
+    };
+    const before = await stateOfSubscriber();
+    mockIsEmailConfigured.mockReturnValue(true);
+
+    const res = await app.request("/api/studio/inquiries", jsonRequest("POST", {
+      name: "A Different Submitter",
+      email,
+      services: ["recording"],
+      newsletterOptIn: true,
+      newsletterConsentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+    }));
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ success: true });
+    expect(await stateOfSubscriber()).toEqual(before);
+    // The two ordinary Studio emails may be sent, but no mailing-list confirmation is.
+    expect(mockSendEmail).toHaveBeenCalledTimes(2);
+    const subjects = mockSendEmail.mock.calls.map(([options]) => (options as { subject: string }).subject);
+    expect(subjects).not.toContain("Confirm your subscription to S/NC updates");
   });
 
   it.each([

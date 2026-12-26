@@ -91,10 +91,12 @@ receipt is confirmed.
    matching active jobs to drain, then delete the matching non-active job rows and verify that
    no matching rows remain. Other queues may carry a user id without an email, so search both
    fields rather than only `notification/send`.
-5. **Delete accounts.** After the export and queue cleanup, delete each resolved `users` row by
-   id in a reviewed transaction. Foreign keys cascade account-owned sessions, consent captures,
-   notification state, and other dependent records. Verify the resolved user ids and email no
-   longer have matching rows before closing the request.
+5. **Delete accounts.** After the export and queue cleanup, resolve any
+   `content_asset_grants.granted_by_user_id` rows for the account by revoking or reassigning those
+   grants in the same reviewed transaction. That foreign key uses `NO ACTION`, so an outstanding
+   grant otherwise blocks deletion. Delete each resolved `users` row by id. Foreign keys cascade
+   account-owned sessions, consent captures, notification state, and other dependent records.
+   Verify the resolved user ids and email no longer have matching rows before closing the request.
 6. **Retain only anonymized financial history.** `founder_contributions.user_id` is set to
    `NULL` by account deletion. Keep the contribution amount, currency, status, timestamps, and
    Stripe references as the anonymized financial ledger; do not delete those ledger rows as part

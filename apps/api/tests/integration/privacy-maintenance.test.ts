@@ -16,7 +16,7 @@ const NOW = new Date("2026-12-26T12:00:00.000Z");
 const USER_ID = `privacy-maintenance-${randomUUID()}`;
 const EMAIL_PREFIX = `privacy-maintenance-${randomUUID()}`;
 const QUEUE = `privacy/test-${randomUUID()}`;
-const SUBSCRIBER_IDS = ["expired", "boundary", "fresh", "active", "unsubscribed", "resent"].map((label) => `${EMAIL_PREFIX}-${label}`);
+const SUBSCRIBER_IDS = ["expired", "boundary", "fresh", "active", "unsubscribed", "resent", "legacy"].map((label) => `${EMAIL_PREFIX}-${label}`);
 const SESSION_IDS = ["expired", "boundary", "future"].map((label) => `${EMAIL_PREFIX}-session-${label}`);
 const VERIFICATION_IDS = ["expired", "boundary", "future", "queued"].map((label) => `${EMAIL_PREFIX}-verification-${label}`);
 
@@ -66,6 +66,8 @@ beforeAll(async () => {
 beforeEach(clearRows);
 
 afterAll(async () => {
+  await boss.offWork(QUEUE);
+  await boss.deleteQueue(QUEUE);
   await boss.stop();
   await clearRows();
   await db.delete(users).where(eq(users.id, USER_ID));
@@ -80,6 +82,7 @@ describe("expired-record privacy maintenance", () => {
       { id: SUBSCRIBER_IDS[3]!, email: `${EMAIL_PREFIX}-active@example.test`, name: "Active", status: "active", confirmedAt: NOW, createdAt: new Date(NOW.getTime() - 72 * 60 * 60 * 1_000) },
       { id: SUBSCRIBER_IDS[4]!, email: `${EMAIL_PREFIX}-unsubscribed@example.test`, name: "Unsubscribed", status: "unsubscribed", unsubscribedAt: NOW, createdAt: new Date(NOW.getTime() - 72 * 60 * 60 * 1_000) },
       { id: SUBSCRIBER_IDS[5]!, email: `${EMAIL_PREFIX}-resent@example.test`, name: "Resent", status: "pending", lastConfirmationSentAt: NOW, createdAt: new Date(NOW.getTime() - 72 * 60 * 60 * 1_000) },
+      { id: SUBSCRIBER_IDS[6]!, email: `${EMAIL_PREFIX}-legacy@example.test`, name: "Legacy", status: "pending", lastConfirmationSentAt: null, createdAt: new Date(NOW.getTime() - 72 * 60 * 60 * 1_000) },
     ]);
     await db.insert(sessions).values([
       { id: SESSION_IDS[0]!, userId: USER_ID, token: `${SESSION_IDS[0]}-token`, expiresAt: new Date(NOW.getTime() - 1), createdAt: NOW, updatedAt: NOW },
@@ -94,9 +97,9 @@ describe("expired-record privacy maintenance", () => {
 
     const counts = await cleanupExpiredRecords(NOW);
 
-    expect(counts).toEqual({ pendingMailingListSubscribers: 1, sessions: 2, verifications: 2 });
+    expect(counts).toEqual({ pendingMailingListSubscribers: 2, sessions: 2, verifications: 2 });
     const remaining = await remainingIds();
-    expect([...remaining.subscribers].sort()).toEqual(SUBSCRIBER_IDS.slice(1).sort());
+    expect([...remaining.subscribers].sort()).toEqual(SUBSCRIBER_IDS.slice(1, -1).sort());
     expect(remaining.sessions).toEqual([SESSION_IDS[2]]);
     expect(remaining.verifications).toEqual([VERIFICATION_IDS[2]]);
   });
