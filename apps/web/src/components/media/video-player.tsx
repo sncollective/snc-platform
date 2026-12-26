@@ -5,6 +5,7 @@ import "@vidstack/react/player/styles/default/layouts/video.css";
 import type { PlayerSrc } from "@vidstack/react";
 
 import { useVidstackModules } from "../../hooks/use-vidstack-modules.js";
+import { configureFirstPartyHls } from "../../lib/vidstack-hls.js";
 import styles from "./video-player.module.css";
 
 // ── Public Types ──
@@ -25,7 +26,7 @@ export function VideoPlayer({ src, poster, mimeType }: VideoPlayerProps) {
     return <div className={styles.skeleton} />;
   }
 
-  const { MediaPlayer, MediaProvider } = modules.core;
+  const { isHLSProvider, MediaPlayer, MediaProvider } = modules.core;
   const { DefaultVideoLayout, defaultLayoutIcons } = modules.layouts;
 
   return (
@@ -36,6 +37,7 @@ export function VideoPlayer({ src, poster, mimeType }: VideoPlayerProps) {
         }
         aspectRatio="16/9"
         crossOrigin=""
+        onProviderChange={(provider) => configureFirstPartyHls(provider, isHLSProvider)}
         {...(poster !== undefined ? { poster } : {})}
       >
         <MediaProvider />

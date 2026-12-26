@@ -10,6 +10,8 @@ const policy = (overrides: Partial<Parameters<typeof buildContentSecurityPolicy>
     siteUrl: "https://s-nc.org",
     imgProxyUrl: undefined,
     mediaUrl: undefined,
+    storageUrl: undefined,
+    shopifyStoreDomain: undefined,
     ...overrides,
   });
 
@@ -27,25 +29,52 @@ describe("production Content-Security-Policy", () => {
     expect(value).not.toContain("script-src 'self' 'unsafe-inline'");
   });
 
-  it("admits only configured image and media origins besides first-party and local object URLs", () => {
+  it("admits configured image, HLS fetch/playback and direct-upload origins without their paths", () => {
     const value = policy({
       imgProxyUrl: "https://images.s-nc.org/unsafe/path",
       mediaUrl: "https://stream.s-nc.tv/live/channel.m3u8",
+      storageUrl: "https://storage.s-nc.org/presigned/upload",
     });
 
     expect(value).toContain("img-src 'self' data: blob: https://images.s-nc.org");
     expect(value).toContain("media-src 'self' blob: https://stream.s-nc.tv");
+    // hls.js uses fetch/XHR for playlists and segments; presigned uploads use PUT XHR to S3.
+    expect(value).toContain(
+      "connect-src 'self' wss://s-nc.org wss://s-nc.tv https://stream.s-nc.tv https://storage.s-nc.org https://api.stripe.com https://hooks.stripe.com",
+    );
     expect(value).not.toContain("https://images.s-nc.org/unsafe/path");
     expect(value).not.toContain("https://stream.s-nc.tv/live/channel.m3u8");
+    expect(value).not.toContain("https://storage.s-nc.org/presigned/upload");
+  });
+
+  it("admits Shopify product images only when a merch store is configured", () => {
+    expect(policy()).not.toContain("https://cdn.shopify.com");
+    expect(policy({ shopifyStoreDomain: "store.myshopify.com" })).toContain(
+      "img-src 'self' data: blob: https://cdn.shopify.com",
+    );
+  });
+
+  it("matches websocket security to each configured site's HTTP scheme", () => {
+    const value = policy({ siteUrl: "http://localhost:3000" });
+
+    expect(value).toContain("ws://localhost:3000");
+    expect(value).not.toContain("wss://localhost:3000");
+    expect(value).toContain("wss://s-nc.org");
+    expect(value).not.toContain("ws://s-nc.org");
   });
 
   it("keeps first-party websocket access and ignores malformed or non-HTTP configured origins", () => {
-    const value = policy({ imgProxyUrl: "javascript:alert(1)", mediaUrl: "not a URL" });
+    const value = policy({
+      imgProxyUrl: "javascript:alert(1)",
+      mediaUrl: "not a URL",
+      storageUrl: "file:///tmp/upload",
+    });
 
     expect(value).toContain("wss://s-nc.org");
     expect(value).toContain("wss://s-nc.tv");
     expect(value).toContain("img-src 'self' data: blob:;");
     expect(value).toContain("media-src 'self' blob:;");
     expect(value).not.toContain("javascript:");
+    expect(value).not.toContain("file:");
   });
 });

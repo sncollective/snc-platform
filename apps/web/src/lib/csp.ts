@@ -3,6 +3,8 @@ interface ContentSecurityPolicyOptions {
   readonly siteUrl: string;
   readonly imgProxyUrl: string | undefined;
   readonly mediaUrl: string | undefined;
+  readonly storageUrl: string | undefined;
+  readonly shopifyStoreDomain: string | undefined;
 }
 
 const STRIPE_SCRIPT_ORIGIN = "https://js.stripe.com";
@@ -12,6 +14,7 @@ const STRIPE_FRAME_ORIGINS = [
   "https://checkout.stripe.com",
 ] as const;
 const STRIPE_CONNECT_ORIGINS = ["https://api.stripe.com", "https://hooks.stripe.com"] as const;
+const SHOPIFY_IMAGE_ORIGIN = "https://cdn.shopify.com";
 const PUBLIC_SITE_ORIGINS = ["https://s-nc.org", "https://s-nc.tv"] as const;
 
 /** Return only an HTTP(S) origin, never a path or arbitrary CSP source expression. */
@@ -38,21 +41,24 @@ export const buildContentSecurityPolicy = ({
   siteUrl,
   imgProxyUrl,
   mediaUrl,
+  storageUrl,
+  shopifyStoreDomain,
 }: ContentSecurityPolicyOptions): string => {
   const siteOrigins = unique([httpOrigin(siteUrl), ...PUBLIC_SITE_ORIGINS]);
-  const webSocketOrigins = siteOrigins.flatMap((origin) => {
-    const host = new URL(origin).host;
-    return [`ws://${host}`, `wss://${host}`];
+  const webSocketOrigins = siteOrigins.map((origin) => {
+    const url = new URL(origin);
+    return `${url.protocol === "https:" ? "wss" : "ws"}://${url.host}`;
   });
+  const shopifyImageOrigin = shopifyStoreDomain ? SHOPIFY_IMAGE_ORIGIN : undefined;
 
   const directives = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' ${STRIPE_SCRIPT_ORIGIN}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
-    `img-src ${unique(["'self'", "data:", "blob:", httpOrigin(imgProxyUrl)]).join(" ")}`,
+    `img-src ${unique(["'self'", "data:", "blob:", httpOrigin(imgProxyUrl), shopifyImageOrigin]).join(" ")}`,
     `media-src ${unique(["'self'", "blob:", httpOrigin(mediaUrl)]).join(" ")}`,
-    `connect-src ${unique(["'self'", ...webSocketOrigins, ...STRIPE_CONNECT_ORIGINS]).join(" ")}`,
+    `connect-src ${unique(["'self'", ...webSocketOrigins, httpOrigin(mediaUrl), httpOrigin(storageUrl), ...STRIPE_CONNECT_ORIGINS]).join(" ")}`,
     `frame-src ${STRIPE_FRAME_ORIGINS.join(" ")}`,
     "worker-src 'self' blob:",
     "object-src 'none'",

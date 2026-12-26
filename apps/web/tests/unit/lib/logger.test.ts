@@ -37,7 +37,7 @@ async function freshSsrLogger(): Promise<() => unknown> {
 
 // ── Tests ──
 
-describe("getSsrLogger", () => {
+describe("SSR logger construction", () => {
   beforeEach(() => {
     vi.resetModules();
     vi.stubEnv("LOG_LEVEL", "debug");
@@ -77,6 +77,17 @@ describe("getSsrLogger", () => {
 
     expect(pinoOptions()).toEqual([{ ...PLAIN_OPTIONS, transport: { target: expected, options: PRETTY_OPTIONS } }]);
     expect(typeof (logger as { warn: unknown }).warn).toBe("function");
+  });
+
+  it("uses plain JSON when an injected destination is supplied in development", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    const { createSsrLogger } = await import(LOGGER_MODULE);
+    const destination = { write: vi.fn() };
+
+    createSsrLogger(destination);
+
+    expect(mockPino).toHaveBeenCalledWith(PLAIN_OPTIONS, destination);
+    expect(mockPino).toHaveBeenCalledTimes(1);
   });
 
   it("falls back to the plain JSON logger when the pretty transport cannot be built, and keeps that logger", async () => {

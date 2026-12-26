@@ -5,12 +5,13 @@ import "@vidstack/react/player/styles/default/theme.css";
 import "@vidstack/react/player/styles/default/layouts/video.css";
 import "@vidstack/react/player/styles/default/layouts/audio.css";
 
-import { MediaPlayer, MediaProvider } from "@vidstack/react";
+import { isHLSProvider, MediaPlayer, MediaProvider } from "@vidstack/react";
 import type { PlayerSrc } from "@vidstack/react";
 import { DefaultAudioLayout, DefaultVideoLayout, defaultLayoutIcons } from "@vidstack/react/player/layouts/default";
 import type { DefaultVideoLayoutProps } from "@vidstack/react/player/layouts/default";
 
 import type { MediaMetadata } from "../../contexts/global-player-context.js";
+import { configureFirstPartyHls } from "../../lib/vidstack-hls.js";
 
 // ── Public Types ──
 
@@ -61,6 +62,7 @@ export function GlobalPlayerInner({
       {...(isAudio ? { viewType: "audio" as const } : { aspectRatio: "16/9" })}
       onCanPlay={onCanPlay}
       onError={onError}
+      onProviderChange={(provider) => configureFirstPartyHls(provider, isHLSProvider)}
     >
       <MediaProvider />
       {isAudio ? (

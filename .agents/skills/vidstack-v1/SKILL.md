@@ -5,7 +5,7 @@ description: >
   MediaPlayer, MediaProvider, useMediaState, useMediaPlayer, vidstack, video player,
   audio player, HLS, DASH, media playback, captions, streaming, picture-in-picture.
 user-invocable: false
-updated: 2026-04-16
+updated: 2026-12-26
 ---
 
 # Vidstack React Reference
@@ -348,9 +348,14 @@ Do not reference `@vidstack/player` (old package name), `usePlayer()` (removed),
 `<vds-*>` web components (different package). Always verify against types in
 `node_modules/@vidstack/react/types/vidstack-react.d.ts`.
 
-**HLS/DASH auto-loading:**
+**HLS/DASH auto-loading and CSP:**
 Vidstack lazy-loads `hls.js` and `dash.js` automatically when it encounters HLS/DASH sources.
-Do NOT install or import `hls.js` directly — vidstack manages the dependency internally.
+Its default HLS loader injects `https://cdn.jsdelivr.net/npm/hls.js@^1.5.0/dist/hls.min.js`,
+which the production CSP intentionally does not admit. Both platform `MediaPlayer` paths instead
+handle `onProviderChange` with `configureFirstPartyHls` from
+`apps/web/src/lib/vidstack-hls.ts`: for an HLS provider, that assigns `provider.library = () => import("hls.js")`, so Vidstack still owns the
+HLS lifecycle while Vite serves the library as a first-party chunk. Do not instantiate `Hls`
+manually or weaken `script-src` for the CDN default.
 
 **Layout imports are separate entry points:**
 `DefaultVideoLayout` comes from `@vidstack/react/player/layouts/default`, NOT from `@vidstack/react`.
@@ -449,8 +454,14 @@ const hls = new Hls()
 hls.loadSource(url)
 hls.attachMedia(videoEl)
 
-// Good — vidstack auto-detects and lazy-loads hls.js
-<MediaPlayer src={{ src: hlsUrl, type: 'application/x-mpegurl' }}>
+// Good — Vidstack owns playback; the provider loads the bundled hls.js chunk.
+import { isHLSProvider, MediaPlayer, MediaProvider } from '@vidstack/react'
+import { configureFirstPartyHls } from '../lib/vidstack-hls.js'
+
+<MediaPlayer
+  src={{ src: hlsUrl, type: 'application/x-mpegurl' }}
+  onProviderChange={(provider) => configureFirstPartyHls(provider, isHLSProvider)}
+>
   <MediaProvider />
 </MediaPlayer>
 ```

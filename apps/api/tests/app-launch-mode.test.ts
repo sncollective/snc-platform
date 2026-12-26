@@ -56,11 +56,8 @@ afterEach(() => {
   vi.resetModules();
 });
 
-const GATED_PROBES = [
-  "/api/uploads/probe",
-  "/api/chat/probe",
-  "/api/tusd/probe",
-] as const;
+const GATED_ROUTE_PREFIXES = ["/api/uploads", "/api/chat", "/api/tusd"] as const;
+const GATED_PROBES = GATED_ROUTE_PREFIXES.map((prefix) => `${prefix}/probe`);
 
 describe("API launch-mode route gating", () => {
   it("mounts uploads, tusd hooks and chat in full mode", async () => {
@@ -77,7 +74,7 @@ describe("API launch-mode route gating", () => {
   it("returns 404 for every gated route in minimal mode without reaching its handler", async () => {
     const app = await buildApp("minimal");
 
-    for (const path of GATED_PROBES) {
+    for (const path of [...GATED_ROUTE_PREFIXES, ...GATED_PROBES]) {
       const response = await app.request(path, { method: "POST" });
       expect(response.status).toBe(404);
     }

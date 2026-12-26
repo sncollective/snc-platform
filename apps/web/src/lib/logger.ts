@@ -55,8 +55,9 @@ function buildLoggerOptions(): pino.LoggerOptions {
  * Uses the same credential redaction as the API logger in every environment.
  */
 export function createSsrLogger(destination?: pino.DestinationStream): pino.Logger {
-  const options = buildLoggerOptions();
-  return destination ? pino(options, destination) : pino(options);
+  // Pino rejects a transport combined with an explicit destination. Test/injected streams always
+  // use plain JSON; only the process-owned logger opts into the development pretty transport.
+  return destination ? pino(plainLoggerOptions(), destination) : pino(buildLoggerOptions());
 }
 
 /**
