@@ -958,9 +958,11 @@ describe("landing upcoming events merge (real DB)", () => {
     fake.outcomes.set("id_15532000", { kind: "events", raw: [rawEvent("soon", `${dayAfterTomorrow}T19:00:00`)] });
     await connect(creatorId, "Animal Future", ARTIST_KEY);
 
-    const all = await request("/api/events/upcoming").then(readJson);
-    expect(all.items).toHaveLength(2);
-    const [first, second] = all.items as [Record<string, unknown>, Record<string, unknown>];
+    const all = await request("/api/events/upcoming?limit=20").then(readJson);
+    const allItems = all.items as Array<Record<string, unknown>>;
+    const ours = allItems.filter((item) => item.creatorId === creatorId);
+    expect(ours).toHaveLength(2);
+    const [first, second] = ours as [Record<string, unknown>, Record<string, unknown>];
     expect(first).toMatchObject({
       source: "bandsintown",
       title: "Show soon",
@@ -977,10 +979,13 @@ describe("landing upcoming events merge (real DB)", () => {
     });
     expect(second).toMatchObject({ source: "calendar", id: calendarEventId, title: "Platform calendar show", reminded: false });
     expect(String(first.startAt) < String(second.startAt)).toBe(true);
+    for (let i = 1; i < allItems.length; i++) {
+      expect(String(allItems[i - 1]?.startAt) <= String(allItems[i]?.startAt)).toBe(true);
+    }
 
     const limited = await request("/api/events/upcoming?limit=1").then(readJson);
     expect(limited.items).toHaveLength(1);
-    expect((limited.items as Array<Record<string, unknown>>)[0]).toMatchObject({ source: "bandsintown" });
+    expect((limited.items as Array<Record<string, unknown>>)[0]).toEqual(allItems[0]);
   });
 
   it("excludes shows of inactive creators and refuses a reminder on a Bandsintown show id", async () => {
