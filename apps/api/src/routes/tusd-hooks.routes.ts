@@ -1,7 +1,7 @@
 import { CopyObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { Hono } from "hono";
 
-import { AppError, UploadPurposeSchema } from "@snc/shared";
+import { AppError, NotFoundError, UploadPurposeSchema } from "@snc/shared";
 import type {
   TusdHookRequest,
   TusdHookResponse,
@@ -127,7 +127,7 @@ async function handlePreCreate(
   const { Upload } = body.Event;
   if (
     !Upload.SizeIsDeferred
-    && (!Number.isSafeInteger(Upload.Size) || Upload.Size < 0)
+    && (!Number.isSafeInteger(Upload.Size) || Upload.Size <= 0)
   ) {
     return rejectUpload(400, "Invalid declared upload size");
   }
@@ -147,13 +147,13 @@ async function handlePreCreate(
   return {};
 }
 
-/** Best-effort removal of a validated tus upload and its metadata sidecar. */
-async function deleteTusUpload(tusKey: string, tusId: string): Promise<void> {
+/** Best-effort removal of validated tus objects, logging each failure. */
+async function deleteTusObjects(keys: readonly string[], tusId: string): Promise<void> {
   const client = s3Client;
   const bucket = s3Bucket;
   if (!client || !bucket) return;
 
-  await Promise.all([tusKey, `${tusKey}.info`].map(async (key) => {
+  await Promise.all(keys.map(async (key) => {
     try {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
     } catch (error) {
@@ -163,6 +163,11 @@ async function deleteTusUpload(tusKey: string, tusId: string): Promise<void> {
       );
     }
   }));
+}
+
+/** Best-effort removal of a validated tus upload and its metadata sidecar. */
+async function deleteTusUpload(tusKey: string, tusId: string): Promise<void> {
+  await deleteTusObjects([tusKey, `${tusKey}.info`], tusId);
 }
 
 /**
@@ -175,13 +180,15 @@ async function deleteTusUpload(tusKey: string, tusId: string): Promise<void> {
  * Nothing is copied until the purpose is one tus serves, the storage key is a
  * tusd upload object in the configured bucket, the forwarded session is valid,
  * and the caller may write to the target resource. The canonical key is derived
- * from caller metadata, so copying first would let one creator overwrite
- * another's media. Once the key and bucket are validated, an authorization,
- * validation, or completion refusal also removes the rejected tus source and
- * sidecar; unsafe keys and foreign buckets are never deleted.
+ * from caller metadata, so the tus source is HEAD-checked and validated before
+ * copying; an invalid source can never overwrite existing canonical media. Once
+ * the key and bucket are validated, an authorization, validation, or completion
+ * refusal also removes the rejected tus source and sidecar; unsafe keys and
+ * foreign buckets are never deleted. Unexpected infrastructure failures retain
+ * the source so a later hook delivery can retry the completion.
  *
- * @throws When an unexpected ownership or completion failure remains after
- *   best-effort tus source cleanup (for example the database is unreachable).
+ * @throws When ownership or completion fails unexpectedly (for example the
+ *   database is unreachable), leaving the tus source available for retry.
  */
 async function handlePostFinish(body: TusdHookRequest): Promise<void> {
   const { Upload } = body.Event;
@@ -252,14 +259,54 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
 
   const hydrated = await hydrateAuthContext(session);
 
+  let ownership: Awaited<ReturnType<typeof verifyOwnership>>;
   try {
-    await verifyOwnership(purpose, resourceId, hydrated.user.id, hydrated.roles as string[]);
+    ownership = await verifyOwnership(
+      purpose,
+      resourceId,
+      hydrated.user.id,
+      hydrated.roles as string[],
+    );
   } catch (error) {
-    await deleteTusUpload(tusKey, Upload.ID);
     if (!(error instanceof AppError)) throw error;
+    await deleteTusUpload(tusKey, Upload.ID);
     rootLogger.warn(
       { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: error.code },
       "tusd post-finish: caller may not write to the upload target",
+    );
+    return;
+  }
+
+  const headResult = await storage.head(tusKey);
+  if (!headResult.ok) {
+    if (headResult.error instanceof NotFoundError) {
+      await deleteTusObjects([`${tusKey}.info`], Upload.ID);
+      rootLogger.info(
+        { tusId: Upload.ID, tusKey },
+        "tusd post-finish: tus source is absent; removed its sidecar",
+      );
+      return;
+    }
+    rootLogger.error(
+      { tusId: Upload.ID, tusKey, code: headResult.error.code },
+      "tusd post-finish: failed to inspect tus source; retained for retry",
+    );
+    return;
+  }
+
+  try {
+    validateUpload(
+      purpose,
+      headResult.value.contentType,
+      headResult.value.size,
+      ownership.contentType,
+    );
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    await deleteTusUpload(tusKey, Upload.ID);
+    rootLogger.warn(
+      { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: error.code },
+      "tusd post-finish: stored upload rejected",
     );
     return;
   }
@@ -289,8 +336,8 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
       logger: rootLogger,
     });
   } catch (error) {
-    await deleteTusUpload(tusKey, Upload.ID);
     if (!(error instanceof AppError)) throw error;
+    await deleteTusUpload(tusKey, Upload.ID);
     rootLogger.warn(
       { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: error.code },
       "tusd post-finish: upload completion rejected",

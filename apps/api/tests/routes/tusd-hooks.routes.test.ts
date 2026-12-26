@@ -130,6 +130,11 @@ const ctx = setupRouteTest({
     mockLoggerInfo.mockReset();
     mockLoggerWarn.mockReset();
     mockS3Send.mockReset();
+    mockStorage.head.mockReset();
+    mockStorage.head.mockResolvedValue({
+      ok: true,
+      value: { size: 1024, contentType: "video/mp4" },
+    });
     MockCopyObjectCommand.mockClear();
     MockDeleteObjectCommand.mockClear();
 
@@ -428,14 +433,14 @@ describe("tusd hook routes", () => {
       );
     });
 
-    it("cleans up the tus object before surfacing an unexpected ownership failure", async () => {
+    it("retains the tus object when ownership fails unexpectedly", async () => {
       mockVerifyOwnership.mockRejectedValueOnce(new Error("connection terminated"));
 
       const res = await postHook(makePostFinishBody());
 
       expect(res.status).toBe(500);
       expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
-      expect(MockDeleteObjectCommand).toHaveBeenCalledTimes(2);
+      expect(MockDeleteObjectCommand).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -659,11 +664,11 @@ describe("tusd hook routes", () => {
       expect(json.HTTPResponse?.StatusCode).toBe(400);
     });
 
-    it("rejects an invalid declared size unless tus deferred the size", async () => {
+    it.each([-1, 0])("rejects invalid declared size %d unless tus deferred the size", async (size) => {
       const res = await ctx.app.request("/api/tusd/hooks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(makePreCreateBody({ size: -1 })),
+        body: JSON.stringify(makePreCreateBody({ size })),
       });
       const json = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
 
@@ -801,6 +806,77 @@ describe("tusd hook routes", () => {
       );
     });
 
+    it("rejects an invalid stored object without copying it to the canonical path", async () => {
+      mockStorage.head.mockResolvedValueOnce({
+        ok: true,
+        value: { size: 1024, contentType: "audio/mpeg" },
+      });
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(200);
+      expect(MockCopyObjectCommand).not.toHaveBeenCalled();
+      expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+      expect(MockDeleteObjectCommand).toHaveBeenCalledWith({
+        Bucket: "snc-uploads",
+        Key: "tus/upload-abc123",
+      });
+      expect(MockDeleteObjectCommand).toHaveBeenCalledWith({
+        Bucket: "snc-uploads",
+        Key: "tus/upload-abc123.info",
+      });
+    });
+
+    it("rejects an oversized stored audio object before copying it", async () => {
+      const { MAX_FILE_SIZES } = await import("@snc/shared");
+      mockVerifyOwnership.mockResolvedValueOnce({ contentType: "audio" });
+      mockStorage.head.mockResolvedValueOnce({
+        ok: true,
+        value: { size: MAX_FILE_SIZES.audio + 1, contentType: "audio/mpeg" },
+      });
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(200);
+      expect(MockCopyObjectCommand).not.toHaveBeenCalled();
+      expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+      expect(MockDeleteObjectCommand).toHaveBeenCalledTimes(2);
+    });
+
+    it("removes only the sidecar when the tus source no longer exists", async () => {
+      const { NotFoundError } = await import("@snc/shared");
+      mockStorage.head.mockResolvedValueOnce({
+        ok: false,
+        error: new NotFoundError("File not found"),
+      });
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(200);
+      expect(MockCopyObjectCommand).not.toHaveBeenCalled();
+      expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+      expect(MockDeleteObjectCommand).toHaveBeenCalledOnce();
+      expect(MockDeleteObjectCommand).toHaveBeenCalledWith({
+        Bucket: "snc-uploads",
+        Key: "tus/upload-abc123.info",
+      });
+    });
+
+    it("retains the tus source when storage metadata cannot be read", async () => {
+      const { AppError } = await import("@snc/shared");
+      mockStorage.head.mockResolvedValueOnce({
+        ok: false,
+        error: new AppError("S3_ERROR", "Storage unavailable", 503),
+      });
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(200);
+      expect(MockCopyObjectCommand).not.toHaveBeenCalled();
+      expect(MockDeleteObjectCommand).not.toHaveBeenCalled();
+      expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+    });
+
     it("deletes the tus source when completion rejects the upload", async () => {
       const { ValidationError } = await import("@snc/shared");
       mockCompleteUploadFlow.mockRejectedValueOnce(new ValidationError("File too large"));
@@ -813,6 +889,15 @@ describe("tusd hook routes", () => {
         expect.objectContaining({ code: "VALIDATION_ERROR" }),
         "tusd post-finish: upload completion rejected",
       );
+    });
+
+    it("retains the tus source when completion fails unexpectedly", async () => {
+      mockCompleteUploadFlow.mockRejectedValueOnce(new Error("database unavailable"));
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(500);
+      expect(MockDeleteObjectCommand).not.toHaveBeenCalled();
     });
 
     it("logs error and skips completion when the S3 copy fails", async () => {

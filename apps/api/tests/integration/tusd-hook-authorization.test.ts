@@ -30,11 +30,15 @@ const touchedKeys = new Set<string>([canonicalKey]);
 
 const ORIGINAL = "original media owned by the creator";
 
-const put = async (key: string, text: string): Promise<void> => {
+const put = async (
+  key: string,
+  text: string,
+  contentType = "video/mp4",
+): Promise<void> => {
   touchedKeys.add(key);
   const body = new Blob([text]);
   const result = await storage.upload(key, body.stream(), {
-    contentType: "video/mp4",
+    contentType,
     contentLength: body.size,
   });
   if (!result.ok) throw result.error;
@@ -48,9 +52,12 @@ const read = async (key: string): Promise<string | null> => {
 };
 
 /** A fresh tusd-shaped object key holding `text`, as tusd leaves it after an upload. */
-const stageTusUpload = async (text: string): Promise<string> => {
+const stageTusUpload = async (
+  text: string,
+  contentType = "video/mp4",
+): Promise<string> => {
   const key = `tus/${randomUUID().replaceAll("-", "")}`;
-  await put(key, text);
+  await put(key, text, contentType);
   await put(`${key}.info`, JSON.stringify({ Size: text.length }));
   return key;
 };
@@ -241,6 +248,19 @@ describe("tusd hooks against real authorization and storage", () => {
     expect(await read(`${tusKey}.info`)).toBeNull();
     expect(await mediaKeyInDatabase()).toBe(canonicalKey);
     expect(res.status).toBe(200);
+  });
+
+  it("rejects an owner's invalid stored object before replacing canonical media", async () => {
+    const tusKey = await stageTusUpload("not a video", "audio/mpeg");
+    signInAs(ownerUserId);
+
+    const res = await postFinish(tusKey);
+
+    expect(res.status).toBe(200);
+    expect(await read(canonicalKey)).toBe(ORIGINAL);
+    expect(await mediaKeyInDatabase()).toBe(canonicalKey);
+    expect(await read(tusKey)).toBeNull();
+    expect(await read(`${tusKey}.info`)).toBeNull();
   });
 
   it("does not delete or copy an object outside the tus prefix, even for the owner", async () => {

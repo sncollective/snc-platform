@@ -200,7 +200,7 @@ The S3 client uses `forcePathStyle: true` for Garage compatibility. A single `S3
 | Category | Limit |
 |----------|-------|
 | video | 20 GB |
-| audio | 100 MB |
+| audio | 500 MB |
 | image | 10 MB |
 
 Thumbnails always use image constraints regardless of content type.
