@@ -234,6 +234,8 @@ describe("seed-demo production guard", () => {
       NODE_ENV: "production",
       DATABASE_URL: "postgres://test:test@localhost:5432/test",
       BETTER_AUTH_SECRET: "test-secret-that-is-at-least-thirty-two-characters",
+      BETTER_AUTH_URL: "https://s-nc.org",
+      CORS_ORIGIN: "https://s-nc.org",
       SRS_CALLBACK_SECRET: "test-srs-callback-secret-minimum-32-chars",
       GARAGE_ADMIN_TOKEN: "test-garage-admin-token",
       PLAYOUT_CALLBACK_SECRET: "test-playout-callback-secret-minimum-32-chars",

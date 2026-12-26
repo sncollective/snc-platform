@@ -17,9 +17,10 @@ import type { GlobalPlayerState } from "../../../src/contexts/global-player-cont
 
 // ── Hoisted Mocks ──
 
-const { mockUseLoaderData, mockUseRouteContext, mockUseRouterState } = vi.hoisted(() => ({
+const { mockUseLoaderData, mockUseRouteContext, mockUseRouter, mockUseRouterState } = vi.hoisted(() => ({
   mockUseLoaderData: vi.fn(),
   mockUseRouteContext: vi.fn(),
+  mockUseRouter: vi.fn(),
   mockUseRouterState: vi.fn(),
 }));
 
@@ -29,6 +30,7 @@ vi.mock("@tanstack/react-router", () =>
     outlet: true,
     useLoaderData: mockUseLoaderData,
     useRouteContext: mockUseRouteContext,
+    useRouter: mockUseRouter,
     useRouterState: mockUseRouterState,
     extras: {
       HeadContent: () => null,
@@ -184,6 +186,7 @@ let rootOptions: {
   errorComponent: React.ComponentType<ErrorComponentProps>;
   beforeLoad: () => Promise<unknown>;
   loader: (ctx: { context: unknown }) => unknown;
+  headers?: (ctx: { ssr?: { nonce?: string } }) => Record<string, string> | undefined;
 };
 
 beforeAll(async () => {
@@ -209,6 +212,7 @@ beforeEach(() => {
   mockUseSession.mockReturnValue({ data: null, isPending: true, error: null });
   mockUseLoaderData.mockReturnValue({ authState: SERVER_AUTH });
   mockUseRouteContext.mockReturnValue({ authState: SERVER_AUTH });
+  mockUseRouter.mockReturnValue({ options: { ssr: {} } });
   mockUseRouterState.mockImplementation((options?: { select?: (state: unknown) => unknown }) =>
     options?.select ? options.select({ location: { pathname: "/" } }) : { location: { pathname: "/" } },
   );
@@ -442,6 +446,17 @@ describe("RootLayout", () => {
       // Every tab-bar clearance (main, footer, player) resolves this property from the shell.
       expect(shell(container)?.style.getPropertyValue("--tab-bar-height")).toBe("0px");
     });
+  });
+
+  it("uses the request nonce on both the CSP and first-paint bootstrap script", () => {
+    const nonce = "test-request-nonce";
+    mockUseRouter.mockReturnValue({ options: { ssr: { nonce } } });
+
+    const headers = rootOptions.headers?.({ ssr: { nonce } });
+    const markup = renderToString(<RootDocument><div>Page</div></RootDocument>);
+
+    expect(headers?.["Content-Security-Policy"]).toContain(`'nonce-${nonce}'`);
+    expect(markup).toContain(`<script nonce="${nonce}">`);
   });
 
   it("preserves bootstrap-owned appearance attributes through hydration", async () => {

@@ -2,6 +2,7 @@ import {
   createRootRoute,
   HeadContent,
   Scripts,
+  useRouter,
   useRouterState,
 } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
@@ -13,6 +14,7 @@ import { logClientError } from "../lib/client-logger.js";
 import { installGlobalErrorHandlers } from "../lib/global-error-handlers.js";
 import { resolveRouteVoice, RouteVoiceOutlet } from "../lib/route-voice/route-voice.js";
 import { APPEARANCE_BOOTSTRAP_SCRIPT } from "../lib/appearance/appearance-bootstrap.js";
+import { buildContentSecurityPolicy } from "../lib/csp.js";
 import { AppearanceControllerLifecycle } from "../lib/appearance/appearance.js";
 import { useRouteAnnouncer } from "../hooks/use-route-announcer.js";
 import type { AuthState } from "../lib/auth.js";
@@ -59,6 +61,16 @@ export const Route = createRootRoute({
   loader: ({ context }): { authState: AuthState } => ({ authState: context.authState }),
   errorComponent: RootErrorFallback,
   notFoundComponent: NotFoundPage,
+  headers: ({ ssr }) => ssr?.nonce === undefined
+    ? undefined
+    : {
+        "Content-Security-Policy": buildContentSecurityPolicy({
+          nonce: ssr.nonce,
+          siteUrl: siteUrl(),
+          imgProxyUrl: process.env["IMGPROXY_URL"],
+          mediaUrl: process.env["SRS_HLS_URL"],
+        }),
+      },
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -238,11 +250,13 @@ function AppShell({ serverAuth }: { readonly serverAuth?: AuthState }) {
 }
 
 export function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+  const nonce = useRouter().options.ssr?.nonce;
+
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        {/* If CSP blocks this inline script, token CSS paints the system mode until hydration. */}
-        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP_SCRIPT }} />
+        {/* The production CSP admits this first-paint script with the request's nonce. */}
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP_SCRIPT }} />
         <HeadContent />
       </head>
       <body>

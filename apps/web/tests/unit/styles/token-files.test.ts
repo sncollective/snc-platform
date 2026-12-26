@@ -115,7 +115,9 @@ describe("design token composition", () => {
 
   it("gives first-paint appearance ownership to the bootstrap before HeadContent", () => {
     const rootRoute = readFileSync(ROOT_ROUTE, "utf-8");
-    const bootstrap = rootRoute.indexOf("<script dangerouslySetInnerHTML");
+    const bootstrap = rootRoute.indexOf(
+      "dangerouslySetInnerHTML={{ __html: APPEARANCE_BOOTSTRAP_SCRIPT }}",
+    );
     const headContent = rootRoute.indexOf("<HeadContent />");
 
     expect(rootRoute).toContain('<html lang="en" suppressHydrationWarning>');

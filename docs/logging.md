@@ -1,10 +1,10 @@
 # Logging
 
-The API uses [Pino](https://getpino.io/) for structured JSON logging. Every log line is machine-parseable. In development, `pino-pretty` makes them human-readable too.
+The API uses [Pino](https://getpino.io/) for structured JSON logging. Every log line is machine-parseable. In development, `pino-pretty` makes them human-readable too. The Web SSR logger uses the same JSON format and redaction paths.
 
 ## Setup
 
-One root logger, configured in `logging/logger.ts`. Log level comes from the `LOG_LEVEL` env var. Sensitive headers (`authorization`, `cookie`, `x-api-key`) are automatically redacted — they show up as `[REDACTED]` in output, as are the photo-worker signature headers, the Bandsintown `apiKey` and `app_id` fields wherever they are nested, and email unsubscribe tokens (`unsubscribeToken` at any depth, and `token` under `req.body` or `req.query`), as well as mailing-list confirmation tokens (`confirmToken` at any depth; a confirmation request's own token arrives as `req.body.token`, already covered).
+One API root logger, configured in `logging/logger.ts`, and one lazily constructed Web SSR logger share their credential-redaction contract. Log level comes from the `LOG_LEVEL` env var. Sensitive headers (`authorization`, `cookie`, `x-api-key`) are automatically redacted — they show up as `[REDACTED]` in output, as are the photo-worker signature headers, `password`, `secret`, `accessToken` and `refreshToken` fields at the top level or one level deep (plus `req.query.secret`), the Bandsintown `apiKey` and `app_id` fields, and email unsubscribe tokens (`unsubscribeToken`, and `token` under `req.body` or `req.query`), as well as mailing-list confirmation tokens (`confirmToken`; a confirmation request's own token arrives as `req.body.token`, already covered).
 
 Redaction is keyed on field names and cannot see inside a string, so a secret must never be interpolated into a message or a URL field. The Bandsintown client follows this rule by construction: a failed transport request is mapped to a fixed error code without reading the thrown message, which quotes the full request URL including `app_id`, and a sync failure is logged as `{ creatorId, code }` only.
 

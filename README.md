@@ -302,8 +302,9 @@ bun run --filter @snc/e2e test
 |----------|---------|-------------|
 | `PORT` | `3000` | API server port |
 | `LOG_LEVEL` | `info` | pino log level (`fatal`, `error`, `warn`, `info`, `debug`, `trace`) |
-| `CORS_ORIGIN` | `http://localhost:3080` | Allowed CORS origin(s), comma-separated. The first is the web address embedded in emails (invite and unsubscribe links) |
-| `BETTER_AUTH_URL` | `http://localhost:3080` | Auth service base URL |
+| `LAUNCH_MODE` | `full` | API launch surface (`full` or `minimal`). Minimal returns 404 for `/api/uploads/*`, `/api/chat/*` and `/api/tusd/*`; pair it with the web build's `VITE_LAUNCH_MODE` |
+| `CORS_ORIGIN` | `http://localhost:3080` | Allowed CORS origin(s), comma-separated. The first is the web address embedded in emails (invite and unsubscribe links). Loopback origins are refused in production |
+| `BETTER_AUTH_URL` | `http://localhost:3080` | Auth service base URL; loopback origins are refused in production |
 | `STORAGE_TYPE` | `local` | Storage backend (`local` or `s3`) |
 | `STORAGE_LOCAL_DIR` | `./uploads` | Upload directory for local storage |
 | `S3_ENDPOINT` | — | S3-compatible endpoint URL (required when `STORAGE_TYPE=s3`) |
@@ -315,6 +316,7 @@ bun run --filter @snc/e2e test
 | `IMGPROXY_URL` | — | imgproxy base URL (imgproxy disabled without it); `.env.example` sets it to the compose service (`http://localhost:8081`), so image derivatives are on in dev |
 | `IMGPROXY_KEY` | — | Hex-encoded imgproxy HMAC key; required with `IMGPROXY_SALT` when imgproxy is enabled in production. Unset in dev, where URLs are unsigned |
 | `IMGPROXY_SALT` | — | Hex-encoded imgproxy HMAC salt; required with `IMGPROXY_KEY` when imgproxy is enabled in production |
+| `IMGPROXY_ALLOWED_SOURCES` | `s3://snc-storage/` in `.env.example` | imgproxy source allowlist; set to `s3://<bucket>/` for the deployment's bucket so the proxy cannot fetch arbitrary sources |
 | `STRIPE_SECRET_KEY` | — | Stripe API key (billing returns 503 without it) |
 | `STRIPE_WEBHOOK_SECRET` | — | Stripe webhook secret (billing returns 503 without it) |
 | `SHOPIFY_STORE_DOMAIN` | — | Shopify `.myshopify.com` domain (merch returns 503 without it) |
@@ -358,7 +360,7 @@ Outside production the API serves an OpenAPI 3.1 document at `/api/openapi.json`
 
 | Group | Base Path | Auth | Description |
 |-------|-----------|------|-------------|
-| Health | `GET /health` | Public | Health check |
+| Health | `GET /health`, `GET /api/health` | Public | Health check |
 | Auth | `/api/auth/*` | Public | Sign up, sign in, sign out (Better Auth) |
 | Me | `GET /api/me`, `/api/me/founder` | Authenticated | Current user + session + roles + patron/Founder status; the caller's Founder preference and contribution history |
 | Admin | `/api/admin/*` | Admin | User management, role assignment |

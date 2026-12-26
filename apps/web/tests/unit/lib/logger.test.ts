@@ -3,6 +3,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { createRequire } from "node:module";
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { LOG_REDACTION_CENSOR, LOG_REDACTION_PATHS } from "@snc/shared/logging-constants";
 
 // ── Hoisted Mocks ──
 
@@ -15,7 +16,11 @@ vi.mock("pino", () => ({ default: mockPino }));
 const LOGGER_MODULE = "../../../src/lib/logger.js";
 
 /** `LOG_LEVEL` is stubbed so the options under test do not depend on the developer's shell. */
-const PLAIN_OPTIONS = { level: "debug", name: "web-ssr" };
+const PLAIN_OPTIONS = {
+  level: "debug",
+  name: "web-ssr",
+  redact: { paths: [...LOG_REDACTION_PATHS], censor: LOG_REDACTION_CENSOR },
+};
 
 const PRETTY_OPTIONS = { colorize: true, translateTime: "SYS:standard", ignore: "hostname,pid" };
 

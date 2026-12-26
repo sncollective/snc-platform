@@ -31,6 +31,7 @@
     "./founder-constants": "./src/founder-constants.ts",
     "./invite": "./src/invite.ts",
     "./join": "./src/join.ts",
+    "./logging-constants": "./src/logging-constants.ts",
     "./mailing-list": "./src/mailing-list.ts",
     "./media-processing": "./src/media-processing.ts",
     "./merch": "./src/merch.ts",

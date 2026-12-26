@@ -29,6 +29,17 @@
 # (API_INTERNAL_URL, cookies only), the tusd hook callbacks and the SRS HTTP
 # callbacks. Header parsing cannot authenticate a proxy, so network exposure is
 # the boundary.
+#
+# Minimal launch: set both LAUNCH_MODE=minimal (API runtime) and
+# VITE_LAUNCH_MODE=minimal (web build), then uncomment `import minimal_launch_api_gates`
+# in both site blocks. In each site, replace the `/uploads/*` tusd proxy handle with:
+#   @minimal_tusd path /uploads /uploads/*
+#   handle @minimal_tusd { respond 404 }
+# Keep the always-on `/api/tusd/*` 404 blocks. The API remains fail-closed even if
+# a proxy change is missed.
+#
+# Restrict imgproxy to the platform bucket with IMGPROXY_ALLOWED_SOURCES=s3://<bucket>/
+# in the imgproxy service environment (the repository compose file wires this variable).
 
 # ── Global options ───────────────────────────────────────────────
 {
@@ -38,6 +49,8 @@
 }
 
 # ── Shared security headers ──────────────────────────────────────
+# Web HTML CSP is emitted by the SSR server because its per-request nonce must match
+# TanStack Start's streamed hydration scripts. Do not overwrite it with a static header here.
 # Import in every site block: `import security_headers`
 (security_headers) {
 	header {
@@ -64,10 +77,25 @@
 	}
 }
 
+# ── Optional minimal-launch API gates ─────────────────────────────
+# Import in both site blocks only for minimal launch. Exact prefixes and descendants
+# are blocked; all launch/auth/direct-link endpoints continue through the /api/* proxy.
+(minimal_launch_api_gates) {
+	@minimal_uploads path /api/uploads /api/uploads/*
+	handle @minimal_uploads {
+		respond 404
+	}
+	@minimal_chat path /api/chat /api/chat/*
+	handle @minimal_chat {
+		respond 404
+	}
+}
+
 # ── Platform (s-nc.org) ───────────────────────────────────────────
 s-nc.org {
 	import security_headers
 	import access_log
+	# import minimal_launch_api_gates
 
 	# TLS — Caddy auto-provisions Let's Encrypt certs.
 	# Explicit protocol range for defense-in-depth.
@@ -128,6 +156,7 @@ s-nc.org {
 s-nc.tv {
 	import security_headers
 	import access_log
+	# import minimal_launch_api_gates
 
 	tls {
 		protocols tls1.2 tls1.3

@@ -38,6 +38,8 @@ const BASE_ENV = {
 const PRODUCTION_ENV = {
   ...BASE_ENV,
   NODE_ENV: "production",
+  CORS_ORIGIN: "https://s-nc.org",
+  BETTER_AUTH_URL: "https://s-nc.org",
   GARAGE_ADMIN_TOKEN: TEST_GARAGE_ADMIN_TOKEN,
   PLAYOUT_CALLBACK_SECRET: TEST_PLAYOUT_CALLBACK_SECRET,
   SRS_CALLBACK_SECRET: TEST_SRS_CALLBACK_SECRET,
@@ -51,6 +53,7 @@ describe("parseConfig", () => {
 
     expect(result).toStrictEqual({
       NODE_ENV: "development",
+      LAUNCH_MODE: "full",
       DATABASE_URL: TEST_DATABASE_URL,
       PORT: 3000,
       LOG_LEVEL: "info",
@@ -551,6 +554,45 @@ describe("parseConfig", () => {
     const result = parseConfig({ ...BASE_ENV, TEST_CONTROL_PROFILE: "e2e" });
 
     expect(result.TEST_CONTROL_PROFILE).toBe("e2e");
+  });
+
+  it("refuses the e2e test-control profile when NODE_ENV=production", () => {
+    expect(() =>
+      parseConfig({ ...PRODUCTION_ENV, TEST_CONTROL_PROFILE: "e2e" }),
+    ).toThrow("TEST_CONTROL_PROFILE=e2e is forbidden when NODE_ENV=production");
+  });
+
+  it.each([
+    "http://localhost:3080",
+    "http://127.0.0.1:3080",
+    "http://[::1]:3080",
+  ])("refuses a loopback BETTER_AUTH_URL in production: %s", (BETTER_AUTH_URL) => {
+    expect(() => parseConfig({ ...PRODUCTION_ENV, BETTER_AUTH_URL }))
+      .toThrow("BETTER_AUTH_URL must not use a loopback origin when NODE_ENV=production");
+  });
+
+  it("checks every comma-separated CORS origin for loopback hosts in production", () => {
+    for (const loopback of ["https://localhost:3080", "http://127.0.0.1:3080"]) {
+      expect(() => parseConfig({
+        ...PRODUCTION_ENV,
+        CORS_ORIGIN: `https://s-nc.org, ${loopback}`,
+      })).toThrow("CORS_ORIGIN must not use a loopback origin when NODE_ENV=production");
+    }
+
+    expect(parseConfig({
+      ...PRODUCTION_ENV,
+      CORS_ORIGIN: "https://s-nc.org, https://s-nc.tv",
+    }).CORS_ORIGIN).toBe("https://s-nc.org, https://s-nc.tv");
+  });
+
+  it("defaults the API to the full launch surface", () => {
+    expect(parseConfig(BASE_ENV).LAUNCH_MODE).toBe("full");
+    expect(parseConfig(PRODUCTION_ENV).LAUNCH_MODE).toBe("full");
+  });
+
+  it("accepts minimal launch mode explicitly and rejects unknown modes", () => {
+    expect(parseConfig({ ...PRODUCTION_ENV, LAUNCH_MODE: "minimal" }).LAUNCH_MODE).toBe("minimal");
+    expect(() => parseConfig({ ...BASE_ENV, LAUNCH_MODE: "Minimal" })).toThrow();
   });
 
   it("throws ZodError when TEST_CONTROL_PROFILE is invalid", () => {

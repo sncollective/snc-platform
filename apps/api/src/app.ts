@@ -153,6 +153,23 @@ app.get(
 );
 
 app.get(
+  "/api/health",
+  describeRoute({
+    description: "Health check endpoint",
+    tags: ["system"],
+    responses: {
+      200: {
+        description: "Service is healthy",
+        content: {
+          "application/json": { schema: resolver(HealthResponse) },
+        },
+      },
+    },
+  }),
+  (c) => c.json({ status: "ok" as const }),
+);
+
+app.get(
   "/health/pdf",
   describeRoute({
     description: "Chromium PDF renderer readiness check",
@@ -181,7 +198,7 @@ if (config.FEATURE_SOCIAL_MASTODON) {
   app.route("/api/auth/mastodon", mastodonAuthRoutes);
 }
 
-// Always-on routes (auth, me, uploads)
+// Always-on routes (auth, account, public signup and opt-out).
 app.route("/api/auth", authRoutes);
 app.route("/api/me", meRoutes);
 app.route("/api/me/creators", meCreatorsRoutes);
@@ -191,8 +208,13 @@ app.route("/api/me/notifications", notificationPreferencesRoutes);
 app.route("/api/email", emailUnsubscribeRoutes);
 // Public: an anonymous signup, and a signed confirmation link that never mutates on GET.
 app.route("/api/mailing-list", mailingListRoutes);
-app.route("/api/uploads", uploadRoutes);
-app.route("/api/tusd", tusdHookRoutes);
+
+// Minimal launch serves no media uploads or chat. Leaving these sub-apps unmounted
+// makes both their exact prefixes and descendants indistinguishable from unknown routes.
+if (config.LAUNCH_MODE !== "minimal") {
+  app.route("/api/uploads", uploadRoutes);
+  app.route("/api/tusd", tusdHookRoutes);
+}
 
 if (config.TEST_CONTROL_PROFILE === "e2e" && process.env.NODE_ENV !== "production") {
   app.route("/api/test-control", testControlRoutes);
@@ -240,8 +262,11 @@ app.route("/api/streaming/connect", streamingConnectRoutes);
 app.route("/api/sse", sseRoutes);
 // Chat registers its WebSocket route at module scope, so load it only after
 // initWebSocket(app). Awaiting the import makes a load failure reject startup.
-const { chatRoutes } = await import("./routes/chat.routes.js");
-app.route("/api/chat", chatRoutes);
+// Minimal launch does not even load the chat module.
+if (config.LAUNCH_MODE !== "minimal") {
+  const { chatRoutes } = await import("./routes/chat.routes.js");
+  app.route("/api/chat", chatRoutes);
+}
 app.route("/api/notifications", notificationInboxRoutes);
 app.route("/api/playout", playoutRoutes);
 app.route("/api/playout", playoutChannelRoutes);

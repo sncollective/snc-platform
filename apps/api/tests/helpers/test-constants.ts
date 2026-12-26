@@ -42,6 +42,7 @@ export const makeTestConfig = (overrides?: Partial<Config>): Config => (({
   DATABASE_URL: TEST_DATABASE_URL,
   PORT: 3000,
   LOG_LEVEL: "info" as const,
+  LAUNCH_MODE: "full",
   CORS_ORIGIN: "http://localhost:3080",
   BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
   BETTER_AUTH_URL: "http://localhost:3080",

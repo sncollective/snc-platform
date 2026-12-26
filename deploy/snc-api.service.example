@@ -12,6 +12,7 @@ User=APP_USER
 Group=APP_USER
 WorkingDirectory=APP_DIR/apps/api
 EnvironmentFile=APP_DIR/.env
+Environment=NODE_ENV=production
 ExecStart=/usr/bin/node --import tsx src/index.ts
 Restart=on-failure
 RestartSec=5

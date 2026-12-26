@@ -1,5 +1,6 @@
 import pino from "pino";
 import type { DestinationStream } from "pino";
+import { LOG_REDACTION_CENSOR, LOG_REDACTION_PATHS } from "@snc/shared/logging-constants";
 
 import { config } from "../config.js";
 import type { Config } from "../config.js";
@@ -14,34 +15,8 @@ const buildLoggerOptions = (cfg: Pick<Config, "LOG_LEVEL">): pino.LoggerOptions 
   const opts: pino.LoggerOptions = {
     level: cfg.LOG_LEVEL,
     redact: {
-      paths: [
-        "req.headers.authorization",
-        "req.headers.cookie",
-        'req.headers["x-api-key"]',
-        'req.headers["x-photo-worker-signature"]',
-        'req.headers["x-photo-worker-response-signature"]',
-        'req.headers["x-photo-worker-secret"]',
-        'req.headers["x-photo-worker-nonce"]',
-        'req.headers["x-photo-worker-content-sha256"]',
-        // Bandsintown credentials: the per-artist API key in a request body or nested
-        // object, and the `app_id` query parameter of any logged URL.
-        "apiKey",
-        "*.apiKey",
-        "req.body.apiKey",
-        "app_id",
-        "*.app_id",
-        // Email unsubscribe tokens: a signed token opts its holder out, so it is treated like
-        // a credential wherever it is logged (request body, query string, nested object).
-        "req.body.token",
-        "req.query.token",
-        "*.unsubscribeToken",
-        "unsubscribeToken",
-        // A mailing-list confirmation token activates a subscription for whoever holds it, and
-        // the e2e token helper returns it beside the unsubscribe token: both are redacted alike.
-        "*.confirmToken",
-        "confirmToken",
-      ],
-      censor: "[REDACTED]",
+      paths: [...LOG_REDACTION_PATHS],
+      censor: LOG_REDACTION_CENSOR,
     },
   };
 

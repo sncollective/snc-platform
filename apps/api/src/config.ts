@@ -11,10 +11,24 @@ const booleanFlag = z
   .default("true")
   .transform((v) => v === "true");
 
+const isLoopbackUrl = (raw: string): boolean => {
+  try {
+    const hostname = new URL(raw).hostname;
+    return hostname === "localhost"
+      || hostname.endsWith(".localhost")
+      || hostname === "::1"
+      || hostname === "[::1]"
+      || hostname.startsWith("127.");
+  } catch {
+    return false;
+  }
+};
+
 // ── Public Types ──
 
 export const ENV_SCHEMA = z.object({
   NODE_ENV: z.string().optional(),
+  LAUNCH_MODE: z.enum(["full", "minimal"]).default("full"),
   DATABASE_URL: z.string().min(1),
   PORT: z.coerce.number().int().default(3000),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
@@ -198,6 +212,30 @@ export const ENV_SCHEMA = z.object({
       code: "custom",
       path: ["AUTH_RATE_LIMIT_PROFILE"],
       message: "AUTH_RATE_LIMIT_PROFILE=e2e is forbidden when NODE_ENV=production",
+    });
+  }
+
+  if (cfg.TEST_CONTROL_PROFILE === "e2e") {
+    ctx.addIssue({
+      code: "custom",
+      path: ["TEST_CONTROL_PROFILE"],
+      message: "TEST_CONTROL_PROFILE=e2e is forbidden when NODE_ENV=production",
+    });
+  }
+
+  if (cfg.CORS_ORIGIN.split(",").some((origin) => isLoopbackUrl(origin.trim()))) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["CORS_ORIGIN"],
+      message: "CORS_ORIGIN must not use a loopback origin when NODE_ENV=production",
+    });
+  }
+
+  if (isLoopbackUrl(cfg.BETTER_AUTH_URL)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["BETTER_AUTH_URL"],
+      message: "BETTER_AUTH_URL must not use a loopback origin when NODE_ENV=production",
     });
   }
 

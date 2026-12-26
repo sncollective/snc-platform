@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 
 import pino from "pino";
+import { LOG_REDACTION_CENSOR, LOG_REDACTION_PATHS } from "@snc/shared/logging-constants";
 
 // ── Private State ──
 
@@ -12,6 +13,10 @@ function plainLoggerOptions(): pino.LoggerOptions {
   return {
     level: process.env.LOG_LEVEL ?? "info",
     name: "web-ssr",
+    redact: {
+      paths: [...LOG_REDACTION_PATHS],
+      censor: LOG_REDACTION_CENSOR,
+    },
   };
 }
 
@@ -46,6 +51,15 @@ function buildLoggerOptions(): pino.LoggerOptions {
 // ── Public API ──
 
 /**
+ * Build an SSR logger, optionally writing to an injected destination for tests.
+ * Uses the same credential redaction as the API logger in every environment.
+ */
+export function createSsrLogger(destination?: pino.DestinationStream): pino.Logger {
+  const options = buildLoggerOptions();
+  return destination ? pino(options, destination) : pino(options);
+}
+
+/**
  * SSR-side pino logger for server functions. Built on first call rather than at import, so this
  * module is side-effect free: the client build drops it, and `pino` with it, wherever no
  * server-only code references it. Only `createServerFn` handlers and the server branch of an
@@ -61,7 +75,7 @@ export function getSsrLogger(): pino.Logger {
   if (logger !== null) return logger;
 
   try {
-    logger = pino(buildLoggerOptions());
+    logger = createSsrLogger();
   } catch {
     logger = pino(plainLoggerOptions());
   }

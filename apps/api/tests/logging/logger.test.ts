@@ -125,6 +125,43 @@ describe("createRootLogger", () => {
     expect(JSON.stringify(logged)).not.toMatch(/top-level-confirm|nested-confirm/);
   });
 
+  it("redacts passwords, secrets and access/refresh tokens at top level and in nested objects", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({
+      password: "top-password",
+      secret: "top-secret",
+      accessToken: "top-access",
+      refreshToken: "top-refresh",
+      req: { query: { secret: "query-secret", page: "2" } },
+      auth: {
+        password: "nested-password",
+        secret: "nested-secret",
+        accessToken: "nested-access",
+        refreshToken: "nested-refresh",
+        provider: "kept",
+      },
+    }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    expect(logged.password).toBe("[REDACTED]");
+    expect(logged.secret).toBe("[REDACTED]");
+    expect(logged.accessToken).toBe("[REDACTED]");
+    expect(logged.refreshToken).toBe("[REDACTED]");
+    expect(logged.req.query).toEqual({ secret: "[REDACTED]", page: "2" });
+    expect(logged.auth).toEqual({
+      password: "[REDACTED]",
+      secret: "[REDACTED]",
+      accessToken: "[REDACTED]",
+      refreshToken: "[REDACTED]",
+      provider: "kept",
+    });
+    expect(JSON.stringify(logged)).not.toMatch(
+      /top-password|top-secret|top-access|top-refresh|query-secret|nested-password|nested-secret|nested-access|nested-refresh/,
+    );
+  });
+
   it("does not redact a token under an unrelated key: redaction is by path, which is why routes log ids only", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

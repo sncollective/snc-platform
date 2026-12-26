@@ -338,6 +338,7 @@ jobs:
           set_env_line VITE_FEATURE_BOOKING "$FEATURE_BOOKING"
           set_env_line VITE_FEATURE_EMISSIONS "$FEATURE_EMISSIONS"
           set_env_line VITE_FEATURE_FEDERATION "$FEATURE_FEDERATION"
+          set_env_line LAUNCH_MODE "$LAUNCH_MODE"
           set_env_line VITE_LAUNCH_MODE "$LAUNCH_MODE"
           echo "::endgroup::"
 
