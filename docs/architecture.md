@@ -40,7 +40,8 @@ flowchart LR
         SMTP["SMTP relay<br/>transactional + marketing email"]
         Stripe["Stripe<br/>checkout, billing, webhooks"]
         Shopify["Shopify<br/>products and checkout"]
-        Social["Mastodon, Twitch, YouTube<br/>OAuth + RTMP simulcast"]
+        Social["Google, Apple, Twitch, YouTube OAuth<br/>Mastodon OAuth only when<br/>FEATURE_SOCIAL_MASTODON=true"]
+        Simulcast["Twitch and YouTube<br/>RTMP / RTMPS simulcast"]
         Other["Seafile OIDC, Bandsintown<br/>ActivityPub peers when enabled"]
     end
 
@@ -48,7 +49,7 @@ flowchart LR
     Caddy -->|"HTML and assets"| Web
     Caddy -->|"/api/* and /health<br/>public /api/tusd/* stops at Caddy"| API
     Caddy -->|"/uploads/*"| TUSD
-    Caddy -->|"/live/*.m3u8 and *.ts"| SRS
+    Caddy -->|"viewer /live/*.m3u8 and *.ts (HLS)"| SRS
 
     Web -->|"API_INTERNAL_URL<br/>cookie-only SSR calls"| API
     API <-->|"Drizzle queries + pg-boss"| PG
@@ -67,7 +68,6 @@ flowchart LR
     Liquidsoap -->|"bearer-authenticated pool,<br/>metadata, and state callbacks"| API
     API -->|"bearer-authenticated Harbor control"| Liquidsoap
     Garage -->|"playout media"| Liquidsoap
-    SRS -->|"viewer HLS"| Browser
 
     API -->|"HMAC-signed source images and masks"| Photo
     Photo -->|"signed, bounded image artifacts"| API
@@ -78,7 +78,7 @@ flowchart LR
     Browser -->|"hosted checkout"| Stripe
     API -->|"Storefront API"| Shopify
     API <-->|"OAuth identity / account flows"| Social
-    SRS -->|"RTMP / RTMPS simulcast"| Social
+    SRS -->|"RTMP / RTMPS simulcast"| Simulcast
     API <-->|"configured integrations"| Other
 ```
 
@@ -94,7 +94,9 @@ flowchart LR
 - **Storage writes and reads are different paths.** Small files and multipart parts can go
   directly to Garage with short-lived presigned URLs; tusd handles large resumable uploads. The
   API authorizes and validates completion. Content media reads pass through access-checked API
-  proxy routes, while imgproxy reads only the configured bucket for image derivatives.
+  proxy routes, while imgproxy reads only the configured bucket for image derivatives. Browser-facing
+  Garage S3 (`storage.s-nc.org`) and imgproxy derivative endpoints terminate TLS at their own public
+  edge sites, separate from private Garage Admin (`:3903`) and the internal service control planes.
 - **Streaming splits editorial control from media transport.** Liquidsoap chooses and encodes the
   program, SRS ingests and distributes it, and the API validates publishers, persists channel
   state, and supplies authenticated control and forwarding decisions. The API does not transcode
@@ -127,10 +129,11 @@ These are current deployment and application invariants, not optional hardening 
 4. **Production HTML uses a nonce-based CSP.** The web SSR server emits a per-request
    `Content-Security-Policy` and applies the nonce to streamed hydration and appearance scripts.
    The policy defaults to first-party resources and adds only configured imgproxy, HLS, storage,
-   Stripe, and conditional Shopify origins; development leaves CSP off for Vite HMR. Caddy does
-   not replace it with a static policy.
+   Stripe, and conditional Shopify origins; development leaves CSP off for Vite HMR. Vidstack loads
+   `hls.js` through the bundled first-party import in `apps/web/src/lib/vidstack-hls.ts`, not an
+   external CDN script. Caddy does not replace the nonce-based policy with a static one.
 5. **Private-network exposure is part of authentication.** Only Caddy and explicitly authorized
-   internal callers — web SSR, tusd, and SRS — may reach the API origin. Private VLAN/host
+   internal callers — web SSR, tusd, SRS, and Liquidsoap — may reach the API origin. Private VLAN/host
    firewalls must enforce this and isolate Garage Admin, SRS API, Liquidsoap Harbor, imgproxy,
    and Photo Worker control planes. Header parsing and shared secrets cannot compensate for an
    origin or control plane exposed to untrusted networks.
@@ -188,7 +191,7 @@ flowchart TB
         SMTP["SMTP recipients<br/>address, name/content, signed opt-out links"]
         StripeOut["Stripe<br/>customer/checkout data and payment records"]
         AdminOut["Admin browser / encrypted export channel<br/>user lists and mailing-list CSV<br/>names, emails, live unsubscribe links"]
-        OIDC["Configured identity and social providers<br/>Seafile claims, Mastodon/Twitch/YouTube OAuth"]
+        OIDC["Configured identity and social providers<br/>Seafile claims; Google, Apple, Twitch, YouTube OAuth<br/>Mastodon OAuth when FEATURE_SOCIAL_MASTODON=true"]
         Logs["Operational logs<br/>structured IDs/IP; redaction, no deliberate<br/>email, token, password, or free-form PII sink"]
     end
 
@@ -224,7 +227,6 @@ flowchart TB
     API <-->|"configured account integrations"| OIDC
     API --> Logs
     Web --> Logs
-    Photo -->|"processed artifacts persisted by API"| Garage
 ```
 
 ### Retention and egress qualifications
