@@ -475,6 +475,7 @@ Domain-specific documentation lives in `docs/`:
 
 | Document | Description |
 |----------|-------------|
+| [Architecture](docs/architecture.md) | System trust boundaries, service topology, and PII data flows |
 | [Admin](docs/admin.md) | User management and role assignment |
 | [Auth](docs/auth.md) | Authentication, sessions, OIDC provider, roles |
 | [Calendar](docs/calendar.md) | Cooperative calendar, iCal feed |
