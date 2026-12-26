@@ -7,6 +7,12 @@ import { ApiServerError } from "./errors.js";
 import { extractErrorMessage } from "./fetch-utils.js";
 import { getSsrLogger } from "./logger.js";
 
+const FORBIDDEN_API_PREFIXES = [
+  "/api/tusd/",
+  "/api/streaming/callbacks/",
+  "/api/test-control/",
+] as const;
+
 interface MeResponseBody {
   readonly user: unknown;
   readonly roles?: unknown[];
@@ -46,6 +52,64 @@ function forwardCookies(): HeadersInit {
   return headers;
 }
 
+/** Resolve a caller-supplied server-function endpoint onto the configured API origin. */
+function resolveApiEndpoint(endpoint: string, baseUrl: string): URL {
+  const invalid = (): never => {
+    throw new ApiServerError("Invalid API endpoint", 400, "INVALID_API_ENDPOINT");
+  };
+
+  if (
+    typeof endpoint !== "string" ||
+    !endpoint.startsWith("/api/") ||
+    endpoint.startsWith("//") ||
+    endpoint.includes("@") ||
+    endpoint.includes("\\") ||
+    endpoint.includes("://") ||
+    /[\u0000-\u0020\u007f]/.test(endpoint)
+  ) {
+    return invalid();
+  }
+
+  const rawPath = endpoint.split(/[?#]/, 1)[0] ?? "";
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(rawPath);
+  } catch {
+    return invalid();
+  }
+  if (
+    decodedPath.includes("@") ||
+    decodedPath.includes("\\") ||
+    decodedPath.split("/").some((segment) => segment === "..")
+  ) {
+    return invalid();
+  }
+
+  let base: URL;
+  let resolved: URL;
+  try {
+    base = new URL(baseUrl);
+    resolved = new URL(endpoint, base);
+  } catch {
+    return invalid();
+  }
+  let decodedResolvedPath: string;
+  try {
+    decodedResolvedPath = decodeURIComponent(resolved.pathname);
+  } catch {
+    return invalid();
+  }
+  if (
+    resolved.origin !== base.origin ||
+    !resolved.pathname.startsWith("/api/") ||
+    decodedResolvedPath.includes("\\") ||
+    FORBIDDEN_API_PREFIXES.some((prefix) => decodedResolvedPath.startsWith(prefix))
+  ) {
+    return invalid();
+  }
+  return resolved;
+}
+
 /**
  * Server-side API fetch. Runs exclusively on the server — during SSR it
  * executes directly; during client navigation TanStack Start calls it
@@ -57,7 +121,8 @@ function forwardCookies(): HeadersInit {
 export const fetchApiServer = createServerFn({ method: "GET" })
   .validator((endpoint: string) => endpoint)
   .handler(async ({ data: endpoint }) => {
-    const res = await fetch(`${getServerBaseUrl()}${endpoint}`, {
+    const url = resolveApiEndpoint(endpoint, getServerBaseUrl());
+    const res = await fetch(url.toString(), {
       headers: forwardCookies(),
     });
     if (!res.ok) {

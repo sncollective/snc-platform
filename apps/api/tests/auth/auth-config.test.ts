@@ -4,6 +4,11 @@ import { TEST_CONFIG } from "../helpers/test-constants.js";
 
 // ── Captured Auth Config ──
 
+type EmailOtpOptions = {
+  readonly expiresIn?: number;
+  readonly storeOTP?: "plain" | "hashed" | "encrypted";
+};
+
 type AuthOptions = {
   emailAndPassword: {
     enabled: boolean;
@@ -21,6 +26,7 @@ type AuthOptions = {
 
 const mockSendEmail = vi.fn();
 const mockBetterAuth = vi.fn((options: AuthOptions) => ({ options }));
+const mockEmailOTP = vi.fn((options: EmailOtpOptions) => ({ id: "email-otp", options }));
 
 /**
  * Load the auth module with Better Auth mocked, so the options it was configured
@@ -38,7 +44,7 @@ const setupAuthModule = async (): Promise<AuthOptions> => {
     oauthProvider: vi.fn(() => ({ id: "oauth-provider" })),
   }));
   vi.doMock("better-auth/plugins/email-otp", () => ({
-    emailOTP: vi.fn(() => ({ id: "email-otp" })),
+    emailOTP: mockEmailOTP,
   }));
   vi.doMock("../../src/db/connection.js", () => ({ db: {} }));
   vi.doMock("../../src/config.js", () => ({
@@ -72,6 +78,16 @@ afterEach(() => {
 });
 
 // ── Tests ──
+
+describe("email OTP configuration", () => {
+  it("stores hashed codes for the ten minutes promised by the email copy", async () => {
+    await setupAuthModule();
+
+    expect(mockEmailOTP).toHaveBeenCalledWith(
+      expect.objectContaining({ expiresIn: 600, storeOTP: "hashed" }),
+    );
+  });
+});
 
 describe("email verification configuration", () => {
   it("keeps credential sign-in open to unverified users on the setting sign-in reads", async () => {

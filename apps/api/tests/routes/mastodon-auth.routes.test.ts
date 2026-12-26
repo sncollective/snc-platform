@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
+import { makeSignature } from "better-auth/crypto";
+
 import { setupRouteTest } from "../helpers/route-test-factory.js";
-import { TEST_CONFIG } from "../helpers/test-constants.js";
+import { TEST_BETTER_AUTH_SECRET, TEST_CONFIG } from "../helpers/test-constants.js";
 
 // ── Mock State ──
 
 const mockStartMastodonAuth = vi.fn();
 const mockHandleMastodonCallback = vi.fn();
+let mastodonEnabled = true;
+let betterAuthUrl = "http://localhost:3080";
 
 // ── Test Context ──
 
@@ -14,6 +18,18 @@ const ctx = setupRouteTest({
   mockAuth: false,
   mockRole: false,
   mocks: () => {
+    vi.doMock("../../src/config.js", () => ({
+      config: {
+        ...TEST_CONFIG,
+        get BETTER_AUTH_URL() {
+          return betterAuthUrl;
+        },
+        get FEATURE_SOCIAL_MASTODON() {
+          return mastodonEnabled;
+        },
+      },
+      parseOrigins: (raw: string) => raw.split(",").map((origin) => origin.trim()).filter(Boolean),
+    }));
     vi.doMock("../../src/services/mastodon-auth.js", () => ({
       startMastodonAuth: mockStartMastodonAuth,
       handleMastodonCallback: mockHandleMastodonCallback,
@@ -26,6 +42,8 @@ const ctx = setupRouteTest({
     app.route("/api/auth/mastodon", mastodonAuthRoutes);
   },
   beforeEach: () => {
+    mastodonEnabled = true;
+    betterAuthUrl = "http://localhost:3080";
     mockStartMastodonAuth.mockResolvedValue({
       ok: true,
       value: {
@@ -49,6 +67,24 @@ const ctx = setupRouteTest({
 // ── Tests ──
 
 describe("Mastodon auth routes", () => {
+  it("returns 404 without service work when the feature is disabled", async () => {
+    mastodonEnabled = false;
+
+    const start = await ctx.app.request("/api/auth/mastodon/start", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ instanceDomain: "mastodon.social" }),
+    });
+    const callback = await ctx.app.request(
+      "/api/auth/mastodon/callback?code=auth-code&state=csrf-state",
+    );
+
+    expect(start.status).toBe(404);
+    expect(callback.status).toBe(404);
+    expect(mockStartMastodonAuth).not.toHaveBeenCalled();
+    expect(mockHandleMastodonCallback).not.toHaveBeenCalled();
+  });
+
   describe("POST /api/auth/mastodon/start", () => {
     it("returns authorization URL for valid instance domain", async () => {
       const res = await ctx.app.request("/api/auth/mastodon/start", {
@@ -152,9 +188,34 @@ describe("Mastodon auth routes", () => {
       const location = res.headers.get("location");
       expect(location).toBeTruthy();
 
+      const expectedValue = `test-session-token.${await makeSignature(
+        "test-session-token",
+        TEST_BETTER_AUTH_SECRET,
+      )}`;
       const setCookie = res.headers.get("set-cookie");
-      expect(setCookie).toContain("better-auth.session_token=");
+      expect(setCookie).toContain(
+        `better-auth.session_token=${encodeURIComponent(expectedValue)}`,
+      );
       expect(setCookie).toContain("HttpOnly");
+    });
+
+    it("uses Better Auth's signed secure cookie name on HTTPS", async () => {
+      betterAuthUrl = "https://s-nc.org";
+
+      const res = await ctx.app.request(
+        "/api/auth/mastodon/callback?code=auth-code&state=csrf-state",
+      );
+
+      const expectedValue = `test-session-token.${await makeSignature(
+        "test-session-token",
+        TEST_BETTER_AUTH_SECRET,
+      )}`;
+      const setCookie = res.headers.get("set-cookie");
+      expect(res.status).toBe(302);
+      expect(setCookie).toContain(
+        `__Secure-better-auth.session_token=${encodeURIComponent(expectedValue)}`,
+      );
+      expect(setCookie).toContain("Secure");
     });
 
     it("returns 400 for missing code", async () => {

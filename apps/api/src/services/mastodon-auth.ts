@@ -1,7 +1,8 @@
 import { randomUUID, randomBytes } from "node:crypto";
+import { lookup } from "node:dns/promises";
 
 import { and, eq } from "drizzle-orm";
-import { AppError, ok, err } from "@snc/shared";
+import { AppError, isPublicIpAddress, ok, err } from "@snc/shared";
 import type { Result } from "@snc/shared";
 
 import { db } from "../db/connection.js";
@@ -62,17 +63,51 @@ const getMastodonRedirectUri = (): string =>
  * stays a logged structured field; echoing it would put caller text in the client response.
  */
 const UNREACHABLE_INSTANCE_MESSAGE = "Could not reach the Mastodon instance";
+const MASTODON_FETCH_TIMEOUT_MS = 10_000;
+
+/** Refuse instances whose complete DNS answer is not ordinary public unicast. */
+async function assertPublicInstance(instanceDomain: string): Promise<Result<void>> {
+  let addresses: string[];
+  try {
+    const answer = await lookup(instanceDomain, { all: true });
+    addresses = answer.map((entry) => entry.address);
+  } catch (e) {
+    rootLogger.warn(
+      { instanceDomain, error: e instanceof Error ? e.message : String(e) },
+      "Mastodon instance DNS resolution failed",
+    );
+    return err(new AppError("MASTODON_UNREACHABLE", UNREACHABLE_INSTANCE_MESSAGE, 502));
+  }
+
+  if (addresses.length > 0 && addresses.every(isPublicIpAddress)) return ok(undefined);
+
+  rootLogger.warn(
+    { instanceDomain },
+    "Mastodon instance refused because it did not resolve only to public addresses",
+  );
+  return err(new AppError(
+    "MASTODON_INSTANCE_NOT_PUBLIC",
+    "Mastodon instance must resolve to a public address",
+    400,
+  ));
+}
 
 // ── Public API ──
 
 /**
  * Look up or register an OAuth app for a Mastodon instance.
  * Caches app credentials in the mastodon_apps table to avoid re-registration.
+ * Refuses private, loopback, link-local, shared and other non-public DNS answers
+ * before any cache read or provider request; provider fetches reject redirects
+ * and time out after ten seconds.
  */
 export async function getOrRegisterApp(
   instanceDomain: string,
   redirectUri: string,
 ): Promise<Result<MastodonAppRegistration>> {
+  const publicInstance = await assertPublicInstance(instanceDomain);
+  if (!publicInstance.ok) return publicInstance;
+
   // Check DB cache first
   const [existing] = await db
     .select()
@@ -95,6 +130,8 @@ export async function getOrRegisterApp(
         scopes: "read:accounts",
         website: config.BETTER_AUTH_URL,
       }),
+      redirect: "error",
+      signal: AbortSignal.timeout(MASTODON_FETCH_TIMEOUT_MS),
     });
   } catch (e) {
     rootLogger.error({ instanceDomain, error: e instanceof Error ? e.message : String(e) }, "Mastodon app registration fetch failed");
@@ -184,6 +221,8 @@ export async function handleMastodonCallback(
         code,
         scope: "read:accounts",
       }),
+      redirect: "error",
+      signal: AbortSignal.timeout(MASTODON_FETCH_TIMEOUT_MS),
     });
   } catch (e) {
     rootLogger.error({ instanceDomain, error: e instanceof Error ? e.message : String(e) }, "Mastodon token exchange fetch failed");
@@ -201,6 +240,8 @@ export async function handleMastodonCallback(
   try {
     profileResponse = await fetch(`https://${instanceDomain}/api/v1/accounts/verify_credentials`, {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
+      redirect: "error",
+      signal: AbortSignal.timeout(MASTODON_FETCH_TIMEOUT_MS),
     });
   } catch (e) {
     rootLogger.error({ instanceDomain, error: e instanceof Error ? e.message : String(e) }, "Mastodon profile fetch failed");
@@ -213,7 +254,6 @@ export async function handleMastodonCallback(
 
   const profile = (await profileResponse.json()) as MastodonAccount;
   const providerAccountId = `${profile.username}@${instanceDomain}`;
-  const emailPlaceholder = `${profile.username}@${instanceDomain}`;
 
   // Check for existing linked account
   const [existingAccount] = await db
@@ -238,31 +278,23 @@ export async function handleMastodonCallback(
       .set({ accessToken: tokenData.access_token, updatedAt: now })
       .where(eq(accounts.id, existingAccount.id));
   } else {
-    // Check if a user with the placeholder email already exists
-    const [existingUser] = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, emailPlaceholder));
-
+    // A Mastodon username is not proof of control over the matching email address.
+    // Always create a distinct user with a random reserved-domain placeholder;
+    // only the verified provider-account link above may select an existing user.
+    const newUserId = randomUUID();
+    const emailPlaceholder = `mastodon+${randomUUID()}@users.invalid`;
     const now = new Date();
-
-    if (existingUser) {
-      userId = existingUser.id;
-    } else {
-      // Create a new user
-      const newUserId = randomUUID();
-      const displayName = profile.display_name || profile.username;
-      await db.insert(users).values({
-        id: newUserId,
-        name: displayName,
-        email: emailPlaceholder,
-        emailVerified: false,
-        image: profile.avatar ?? null,
-        createdAt: now,
-        updatedAt: now,
-      });
-      userId = newUserId;
-    }
+    const displayName = profile.display_name || profile.username;
+    await db.insert(users).values({
+      id: newUserId,
+      name: displayName,
+      email: emailPlaceholder,
+      emailVerified: false,
+      image: profile.avatar ?? null,
+      createdAt: now,
+      updatedAt: now,
+    });
+    userId = newUserId;
 
     // Create the account link
     await db.insert(accounts).values({

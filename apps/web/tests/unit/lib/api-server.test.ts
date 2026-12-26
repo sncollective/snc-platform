@@ -100,6 +100,32 @@ describe("fetchApiServer", () => {
     });
   });
 
+  it.each([
+    "@attacker.com/x",
+    "//attacker.com/x",
+    "http://evil/x",
+    "/../health",
+    "/api/content/../me",
+    "/api/content/%2e%2e/me",
+    "/api/tusd/hooks",
+    "/api/./tusd/hooks",
+    "/api/tusd%2fhooks",
+    "/api/streaming/callbacks/srs",
+    "/api/test-control/seed",
+    "/api/content\\@attacker.com",
+  ])("rejects unsafe endpoint %s without making a request", async (endpoint) => {
+    const mockFetch = vi.mocked(globalThis.fetch);
+
+    await expect(
+      capturedHandlers.fetchApiServer!({ data: endpoint }),
+    ).rejects.toMatchObject({
+      name: "ApiServerError",
+      statusCode: 400,
+      code: "INVALID_API_ENDPOINT",
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it("throws on non-ok response with error message", async () => {
     mockGetRequestHeader.mockReturnValue(undefined);
     const mockFetch = vi.mocked(globalThis.fetch);

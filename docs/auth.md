@@ -6,7 +6,7 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 ### Server-side (API)
 
-1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), a JWT plugin (RS256 JWKS), and the OIDC provider plugin. The email OTP plugin is configured with `disableSignUp: false`, so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
+1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), a JWT plugin (RS256 JWKS), and the OIDC provider plugin. The email OTP plugin stores only hashed codes, expires them after ten minutes (`expiresIn: 600`, matching the email copy), and sets `disableSignUp: false` so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
 
 2. **Session validation** happens in Hono middleware. Three middleware variants cover all cases:
    - `requireAuth` (`middleware/require-auth.ts`) — resolves the session from request headers via `auth.api.getSession()`, hydrates user/session/roles onto the Hono context, and throws `UnauthorizedError` (401) if no valid session exists.
@@ -65,6 +65,8 @@ All auth endpoints are handled by Better Auth's built-in handler via a catch-all
 | GET | `/api/streaming/connect/twitch/callback`, `/api/streaming/connect/youtube/callback` | None (state-bound) | Complete the connect flow, auto-create the simulcast destination, redirect to the creator's streaming page. |
 | POST | `/api/auth/mastodon/start` | None | Start a Mastodon sign-in for an instance domain; returns the authorization URL. |
 | GET | `/api/auth/mastodon/callback` | None (state-bound) | Complete the Mastodon sign-in, create or link the account, set the session cookie. |
+
+The two Mastodon endpoints are available only when `FEATURE_SOCIAL_MASTODON=true`; the flag defaults to `false`, and disabled routes return 404 before validation, start-specific limiting or provider work. When enabled, the service resolves every instance hostname and refuses the flow unless every answer is public unicast. App registration, token exchange and profile fetches reject redirects and have ten-second timeouts. A callback selects an existing user only through its exact `mastodon` account link; it never treats the synthesized `username@instance` identity as proof of an existing email account. New identities receive a random `mastodon+<uuid>@users.invalid` placeholder with `emailVerified: false`. The response uses Better Auth's HMAC-signed session-cookie value and the `__Secure-better-auth.session_token` name on HTTPS.
 
 ## Rate limiting
 
@@ -158,7 +160,7 @@ The streaming-connect flow (`apps/api/src/services/streaming-connect.ts`) and th
 |--------|------|-------|
 | `id` | text PK | |
 | `identifier` | text | e.g. email address |
-| `value` | text | OTP or verification token |
+| `value` | text | Hashed OTP or verification token |
 | `expires_at` | timestamptz | |
 
 ### `user_roles` (custom)
@@ -181,6 +183,8 @@ Composite primary key on `(user_id, role)`.
 |----------|----------|-------------|
 | `BETTER_AUTH_SECRET` | Yes | Signing secret for sessions and tokens. Min 32 characters. |
 | `BETTER_AUTH_URL` | Yes | Base URL of the API server (e.g. `http://localhost:3080`). Used as the JWT issuer prefix. |
+| `FEATURE_SOCIAL_MASTODON` | No | `false` by default. Set to `true` to enable the custom Mastodon sign-in routes; set `VITE_SOCIAL_MASTODON=true` at web build time as well to show its button. |
+| `MASTODON_REDIRECT_URI` | No | Explicit Mastodon OAuth callback URL. Defaults to `${BETTER_AUTH_URL}/api/auth/mastodon/callback`. |
 | `CORS_ORIGIN` | Yes | Comma-separated allowed origins for CORS and Better Auth `trustedOrigins`. |
 | `SEAFILE_OIDC_CLIENT_ID` | No | Client ID for the Seafile OIDC integration. When absent, the OIDC provider has no trusted clients. |
 | `SEAFILE_OIDC_CLIENT_SECRET` | No | Client secret for Seafile. Min 32 characters when provided. |
@@ -201,7 +205,7 @@ The first `X-Forwarded-For` value is never used: a client can prepend arbitrary 
 Limiters key on `getClientIp(c) ?? "unknown"`: requests with neither header share **one bucket per limiter**, failing closed instead of receiving a fresh bucket per request. Where headerless requests come from matters:
 
 - **Through Caddy, a headerless browser request is a misconfiguration.** Caddy always sets both headers on `/api/*`. The API origin (`APP_IP:3000` in production) must not be publicly reachable: only Caddy and explicitly authorized internal machine callers — the web SSR server, the tusd hook callbacks, and the SRS HTTP callbacks — may connect to it. A client that can reach the origin directly can supply arbitrary forwarding headers, and no amount of header parsing closes that path. There is no `TRUST_PROXY` switch: it would neither authenticate the proxy nor protect a reachable origin.
-- **Direct internal calls are expected to be headerless.** In production the TanStack Start SSR server runs separately from the API and calls it at `API_INTERNAL_URL`, bypassing public Caddy. `forwardCookies()` in `apps/web/src/lib/api-server.ts` forwards only the incoming `cookie` header — never `X-Forwarded-For` or `X-Real-IP` — so `fetchApiServer()` and `fetchAuthStateServer()` requests arrive without a client address:
+- **Direct internal calls are expected to be headerless.** In production the TanStack Start SSR server runs separately from the API and calls it at `API_INTERNAL_URL`, bypassing public Caddy. `forwardCookies()` in `apps/web/src/lib/api-server.ts` forwards only the incoming `cookie` header — never `X-Forwarded-For` or `X-Real-IP` — so `fetchApiServer()` and `fetchAuthStateServer()` requests arrive without a client address. Because `fetchApiServer()` is also a public TanStack server-function boundary, it accepts only same-origin `/api/` paths without userinfo, schemes, backslashes or traversal segments, and refuses the tusd, streaming-callback and test-control subtrees before making any request:
   - `GET /api/invites/:token` from the invite route loader. This is why the lookup has no limiter.
   - `GET /api/join/:handleOrId` from the join route loader. These calls share the join-page limiter's single `"unknown"` bucket at 60/minute: an internal budget shared by all join-page loads, not per-visitor protection.
   - `GET /api/me` from `fetchAuthStateServer()`, which is unlimited.
@@ -236,11 +240,11 @@ If a CDN or another proxy is put in front of Caddy, revisit both Caddy's `truste
   | Sign-in OTP (`email-otp`) | Proves control of the mailbox: verifying the code marks the account `emailVerified` and signs it in. |
   | Completing a creator join (`completeJoin()` in `apps/api/src/services/join.ts`) | **Required** — the service refuses unverified users before following or recording consent. |
   | Accepting an invite (`acceptInvite()` in `apps/api/src/services/invites.ts`) | Not required beyond the 256-bit invite token; the signed-in user's email must match the invited address. |
-  | Mastodon sign-in | Creates the account with a placeholder `username@instance` address recorded as **not** verified; it is an external identity, not a verified email. |
+  | Mastodon sign-in | Creates a separate account with a random reserved-domain placeholder recorded as **not** verified; it never links by matching that placeholder to an existing user's email. Returning sign-ins require an existing `mastodon` account link. |
 
   Verification stays optional because the sign-in OTP paths already prove mailbox control, the join gate covers the one place that needs it, the invite and registration UI has no mandatory-verification step (the registration form goes straight into the app), and SMTP is optional with send failures logged rather than fatal — a global mandate without a delivery and recovery flow could lock credential users out. Revisit only with a product decision that verified credential identities are required before ordinary sign-in, or before adding further privileged actions; such a change needs verification/resend UX and targeted invite tests, not a one-line global flip.
 
-- **Password reset and capture-flow sign-in via OTP** — the `emailOTP` plugin handles the `forget-password` flow by sending a one-time reset code via email, avoiding magic-link infrastructure. The same plugin also sends `sign-in` codes; with `disableSignUp: false`, verifying a sign-in OTP signs in an existing account or creates a new account. That behavior is used by anonymous email-capture surfaces such as creator join pages and the live-page "notify me" flow before they record follow/notification consent.
+- **Password reset and capture-flow sign-in via OTP** — the `emailOTP` plugin handles the `forget-password` flow by sending a one-time reset code via email, avoiding magic-link infrastructure. Codes expire after ten minutes and only their hashes are stored in `verifications`. The same plugin also sends `sign-in` codes; with `disableSignUp: false`, verifying a sign-in OTP signs in an existing account or creates a new account. That behavior is used by anonymous email-capture surfaces such as creator join pages and the live-page "notify me" flow before they record follow/notification consent.
 
 ## Gotchas
 

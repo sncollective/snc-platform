@@ -7,10 +7,14 @@ import { OAUTH_STATE_MAX_ENTRIES } from "../../src/lib/oauth-state-store.js";
 const mockDbSelect = vi.fn();
 const mockDbInsert = vi.fn();
 const mockDbUpdate = vi.fn();
+const mockDnsLookup = vi.fn();
 
 // ── Setup Factory ──
 
 const setupService = async () => {
+  mockDnsLookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
+  vi.doMock("node:dns/promises", () => ({ lookup: mockDnsLookup }));
+
   vi.doMock("../../src/db/connection.js", () => ({
     db: {
       select: mockDbSelect,
@@ -154,6 +158,13 @@ describe("getOrRegisterApp", () => {
       expect(result.value.client_id).toBe("new-id");
       expect(result.value.client_secret).toBe("new-secret");
     }
+    expect(vi.mocked(globalThis.fetch)).toHaveBeenCalledWith(
+      "https://mastodon.social/api/v1/apps",
+      expect.objectContaining({
+        redirect: "error",
+        signal: expect.any(AbortSignal),
+      }),
+    );
 
     vi.unstubAllGlobals();
   });
@@ -208,6 +219,27 @@ describe("getOrRegisterApp", () => {
 // ── startMastodonAuth ──
 
 describe("startMastodonAuth", () => {
+  it.each(["127.0.0.1", "10.0.0.8", "169.254.1.1", "100.64.0.1"])(
+    "refuses an instance resolving to non-public address %s before database or network work",
+    async (address) => {
+      const { startMastodonAuth } = await setupService();
+      mockDnsLookup.mockResolvedValue([{ address, family: 4 }]);
+      const fetchMock = vi.fn();
+      vi.stubGlobal("fetch", fetchMock);
+
+      const result = await startMastodonAuth("private.example");
+
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error.code).toBe("MASTODON_INSTANCE_NOT_PUBLIC");
+        expect(result.error.statusCode).toBe(400);
+      }
+      expect(mockDbSelect).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+      vi.unstubAllGlobals();
+    },
+  );
+
   it("returns authorization URL with state", async () => {
     const { startMastodonAuth } = await setupService();
 
@@ -344,27 +376,30 @@ describe("handleMastodonCallback", () => {
     vi.unstubAllGlobals();
   });
 
-  it("creates new user and session on successful callback", async () => {
+  it("creates a separate user when the synthesized Mastodon email matches an existing account", async () => {
     const { startMastodonAuth, handleMastodonCallback } = await setupService();
 
-    // Use select call sequence: first for getOrRegisterApp (register → no cached app),
-    // then for callback: getOrRegisterApp (no cached app), then accounts lookup, then users lookup
+    // Two app-cache reads precede the linked-account lookup. The vulnerable fourth read
+    // finds a credential user whose email matches the unverified Mastodon placeholder.
     let selectCallCount = 0;
     mockDbSelect.mockImplementation(() => {
       selectCallCount++;
       // Call 1 (startMastodonAuth → getOrRegisterApp): return cached app
       // Call 2 (handleMastodonCallback → getOrRegisterApp): return cached app
-      // Call 3 (accounts lookup): return empty (no existing account)
-      // Call 4 (users lookup): return empty (no existing user)
+      // Call 3 (accounts lookup): return empty (no existing linked account).
       if (selectCallCount <= 2) {
         return buildSelectChain([
           { instanceDomain: "mastodon.social", clientId: "app-id", clientSecret: "app-secret" },
         ]);
       }
-      return buildSelectChain([]);
+      if (selectCallCount === 3) return buildSelectChain([]);
+      return buildSelectChain([{ id: "existing-credential-user", email: "testuser@mastodon.social" }]);
     });
 
-    mockDbInsert.mockReturnValue(buildInsertNoReturnChain());
+    const userInsertValues = vi.fn().mockResolvedValue([]);
+    mockDbInsert
+      .mockImplementationOnce(() => ({ values: userInsertValues }))
+      .mockImplementation(() => buildInsertNoReturnChain());
 
     vi.stubGlobal(
       "fetch",
@@ -397,11 +432,17 @@ describe("handleMastodonCallback", () => {
     const result = await handleMastodonCallback("auth-code", startResult.value.state);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.userId).toBeTruthy();
+      expect(result.value.userId).not.toBe("existing-credential-user");
       expect(result.value.sessionToken).toBeTruthy();
       expect(result.value.sessionId).toBeTruthy();
       expect(result.value.expiresAt).toBeInstanceOf(Date);
     }
+    expect(userInsertValues).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: expect.not.stringMatching(/^testuser@mastodon\.social$/),
+        emailVerified: false,
+      }),
+    );
 
     vi.unstubAllGlobals();
   });

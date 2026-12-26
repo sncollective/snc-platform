@@ -73,7 +73,11 @@ export const ENV_SCHEMA = z.object({
   // Social Login — Twitch (login only — basic profile scopes)
   TWITCH_CLIENT_ID: z.string().optional(),
   TWITCH_CLIENT_SECRET: z.string().optional(),
-  // Social Login — Mastodon (custom per-instance OAuth)
+  // Social Login — Mastodon (custom per-instance OAuth, opt-in on every environment)
+  FEATURE_SOCIAL_MASTODON: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
   MASTODON_REDIRECT_URI: z.string().url().optional(),
   // Auth rate-limit profile. Default stays production-strict; e2e must opt in explicitly.
   AUTH_RATE_LIMIT_PROFILE: z.enum(["strict", "e2e"]).default("strict"),

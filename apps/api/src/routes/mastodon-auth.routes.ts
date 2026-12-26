@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
+import { NotFoundError } from "@snc/shared";
+import { makeSignature } from "better-auth/crypto";
 
 import { validator } from "../lib/validator.js";
 import { config } from "../config.js";
@@ -61,6 +63,13 @@ const MastodonStartResponseSchema = z.object({
 /** Mastodon OAuth login routes — start flow and handle callback. */
 export const mastodonAuthRoutes = new Hono<AuthEnv>();
 
+// This custom flow stays fail-closed even if a future composition root mounts it
+// unconditionally. The gate precedes validation, start-specific limiting and provider work.
+mastodonAuthRoutes.use("*", async (_c, next) => {
+  if (!config.FEATURE_SOCIAL_MASTODON) throw new NotFoundError("Not found");
+  await next();
+});
+
 const mastodonStartLimiter = rateLimiter({
   windowMs: 60_000,
   max: getScopedRateLimitMax(config, OAUTH_START_RATE_LIMIT_MAX),
@@ -116,10 +125,14 @@ mastodonAuthRoutes.get(
 
     const { sessionToken, expiresAt } = result.value;
 
-    // Set the session cookie in the same format Better Auth uses
+    // Better Auth verifies `${token}.${HMAC-SHA256(token, secret)}` and expects
+    // the __Secure- name on HTTPS. Use its signer rather than a parallel format.
+    const signature = await makeSignature(sessionToken, config.BETTER_AUTH_SECRET);
+    const signedToken = encodeURIComponent(`${sessionToken}.${signature}`);
     const cookieDomain = new URL(config.BETTER_AUTH_URL).hostname;
     const isSecure = config.BETTER_AUTH_URL.startsWith("https://");
-    const cookieValue = `better-auth.session_token=${sessionToken}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${isSecure ? "; Secure" : ""}${cookieDomain !== "localhost" ? `; Domain=${cookieDomain}` : ""}`;
+    const cookieName = `${isSecure ? "__Secure-" : ""}better-auth.session_token`;
+    const cookieValue = `${cookieName}=${signedToken}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${isSecure ? "; Secure" : ""}${cookieDomain !== "localhost" ? `; Domain=${cookieDomain}` : ""}`;
 
     c.header("Set-Cookie", cookieValue);
     return c.redirect(config.BETTER_AUTH_URL, 302);

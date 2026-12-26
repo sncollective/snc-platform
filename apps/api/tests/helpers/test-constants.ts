@@ -65,6 +65,7 @@ export const makeTestConfig = (overrides?: Partial<Config>): Config => (({
   FEATURE_MERCH: true,
   FEATURE_BOOKING: true,
   FEATURE_EMISSIONS: true,
+  FEATURE_SOCIAL_MASTODON: false,
   STUDIO_FREE_DEMO_ENABLED: true,
   FOUNDER_SUBSCRIPTION_ENABLED: true,
   E2E_DISABLE_WORKERS: false,

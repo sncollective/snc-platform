@@ -167,6 +167,8 @@ export const auth = betterAuth({
       },
     }),
     emailOTP({
+      expiresIn: 600,
+      storeOTP: "hashed",
       // OTP sign-in auto-creates the account (the load-bearing behavior for the
       // email-capture / notify-me capture flows). Explicit for clarity.
       disableSignUp: false,

@@ -71,6 +71,7 @@ describe("parseConfig", () => {
       FEATURE_MERCH: true,
       FEATURE_BOOKING: true,
       FEATURE_EMISSIONS: true,
+      FEATURE_SOCIAL_MASTODON: false,
       MEDIA_TEMP_DIR: "/tmp/snc-media",
       MEDIA_FFMPEG_CONCURRENCY: 2,
       PHOTO_WORKER_ALLOW_INSECURE_HTTP: false,
