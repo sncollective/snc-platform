@@ -10,6 +10,7 @@ import {
   getAuthStrictRateLimitMax,
   getScopedRateLimitMax,
   getSrsCallbackRateLimitMax,
+  INVITE_LOOKUP_RATE_LIMIT_MAX,
   INVITE_MUTATION_RATE_LIMIT_MAX,
   OAUTH_CALLBACK_RATE_LIMIT_MAX,
   OAUTH_START_RATE_LIMIT_MAX,
@@ -69,6 +70,7 @@ describe("getScopedRateLimitMax", () => {
     ["OAuth callback", OAUTH_CALLBACK_RATE_LIMIT_MAX, 60],
     ["upload", UPLOAD_RATE_LIMIT_MAX, 300],
     ["chat REST", CHAT_REST_RATE_LIMIT_MAX, 120],
+    ["invite lookup", INVITE_LOOKUP_RATE_LIMIT_MAX, 30],
     ["invite mutation", INVITE_MUTATION_RATE_LIMIT_MAX, 10],
     ["email unsubscribe", EMAIL_UNSUBSCRIBE_RATE_LIMIT_MAX, 30],
   ] as const;

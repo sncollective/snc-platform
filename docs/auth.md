@@ -82,9 +82,9 @@ Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message
 | `POST /api/streaming/connect/twitch/start` and `/youtube/start` | 10 | One bucket shared by both platforms, ahead of `requireAuth`, validation, permission queries, and state allocation. |
 | `GET /api/streaming/connect/twitch/callback` and `/youtube/callback` | 60 | One bucket shared by both platforms, ahead of query validation, so invalid-state callbacks cannot force unlimited work. |
 | `/api/uploads/*` | 300 | Router-wide, ahead of authentication; generous enough for multipart signing while bounding storage operations. |
-| `/api/chat/*` | 120 | Router-wide; covers REST reads, moderation calls, and the WebSocket **upgrade request**, not individual WebSocket messages (message-rate limiting is not provided by this limiter). |
+| `/api/chat/*` | 120 | Router-wide; covers REST reads, moderation calls, and the WebSocket **upgrade request**. Individual WebSocket frames have the separate per-connection budgets below. |
 | `POST /api/invites` and `POST /api/invites/:token/accept` | 10 | One bucket shared by both mutations, ahead of authentication, invite creation, email sending, and role/membership changes. |
-| `GET /api/invites/:token` | none | Deliberate — see below. |
+| `GET /api/invites/:token` | 30 | Public token lookup, independently of the mutation bucket. Successful and error responses are `Cache-Control: no-store`. |
 | `GET /api/join/:handleOrId` | 60 | Join-page payload; a fixed value that no profile relaxes. |
 | `/api/streaming/callbacks/*` (SRS) | 30 | `1_000` under `TEST_CONTROL_PROFILE=e2e`. |
 | `GET /api/sse` | 30 | Per subscription request; a reconnect counts again. |
@@ -96,13 +96,14 @@ Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message
 The profile-aware caps resolve through `getAuthStrictRateLimitMax()` and `getScopedRateLimitMax()` in `apps/api/src/middleware/rate-limit.ts`:
 
 - `AUTH_RATE_LIMIT_PROFILE=strict` (default) applies the limits in the table.
-- `AUTH_RATE_LIMIT_PROFILE=e2e` raises the strict and general auth buckets and the OAuth start/callback, upload, chat, invite-mutation and mailing-list caps to `1_000` per minute. It is set only for the PM2 development API (`ecosystem.config.cjs`) and the CI Playwright web server so browser/setup traffic is never throttled.
+- `AUTH_RATE_LIMIT_PROFILE=e2e` raises the strict and general auth buckets and the OAuth start/callback, upload, chat, invite-lookup, invite-mutation and mailing-list caps to `1_000` per minute. It is set only for the PM2 development API (`ecosystem.config.cjs`) and the CI Playwright web server so browser/setup traffic is never throttled.
 - `NODE_ENV=production` together with `AUTH_RATE_LIMIT_PROFILE=e2e` is a startup configuration error: `apps/api/src/config.ts` refuses to load, so "production stays strict" is enforced rather than merely a deployment convention. The join-page limit is a fixed value and is not relaxed by any profile.
 
-Two scoping decisions are deliberate:
+One global scoping decision is deliberate:
 
 - **No global `/api/*` limiter.** One budget would mix unrelated browser, upload, SSE, WebSocket-upgrade, internal SSR, and machine-callback traffic, couple NAT-shared users and e2e runs, and still not stop volumetric attacks. Limits are scoped to the route groups above.
-- **Public invite lookup has no application limiter.** The invite route loader calls the API directly (see [Client IP, proxies and the SSR boundary](#client-ip-proxies-and-the-ssr-boundary)) without client-IP headers, so a per-IP limiter on `GET /api/invites/:token` would put every invite-page load into one shared bucket and let unrelated visitors lock each other out. The 256-bit token is the capability, and the route keeps its token hashing and non-enumerating 404. If lookup-specific abuse ever justifies a limiter, define an SSR-aware client identity or a separate internal-call policy first.
+
+A chat WebSocket upgrade with an `Origin` header succeeds only when that origin exactly matches one of the configured `CORS_ORIGIN` entries; other browser origins receive 403. Headerless upgrades remain available to non-browser clients. Once connected, each socket may send 10 message frames per 10 seconds and 10 join frames per 60 seconds. These baseline budgets apply even when a room's slow mode is disabled, and a refused frame performs no room or database work.
 
 ## OAuth state stores
 
@@ -185,7 +186,7 @@ Composite primary key on `(user_id, role)`.
 | `BETTER_AUTH_URL` | Yes | Base URL of the API server (e.g. `http://localhost:3080`). Used as the JWT issuer prefix. |
 | `FEATURE_SOCIAL_MASTODON` | No | `false` by default. Set to `true` to enable the custom Mastodon sign-in routes; set `VITE_SOCIAL_MASTODON=true` at web build time as well to show its button. |
 | `MASTODON_REDIRECT_URI` | No | Explicit Mastodon OAuth callback URL. Defaults to `${BETTER_AUTH_URL}/api/auth/mastodon/callback`. |
-| `CORS_ORIGIN` | Yes | Comma-separated allowed origins for CORS and Better Auth `trustedOrigins`. |
+| `CORS_ORIGIN` | Yes | Comma-separated allowed origins for CORS, Better Auth `trustedOrigins`, and browser WebSocket upgrade `Origin` validation. |
 | `SEAFILE_OIDC_CLIENT_ID` | No | Client ID for the Seafile OIDC integration. When absent, the OIDC provider has no trusted clients. |
 | `SEAFILE_OIDC_CLIENT_SECRET` | No | Client secret for Seafile. Min 32 characters when provided. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | No | SMTP credentials for sending verification, password reset OTP, and sign-in OTP emails. Email features degrade gracefully when absent. |
@@ -206,7 +207,7 @@ Limiters key on `getClientIp(c) ?? "unknown"`: requests with neither header shar
 
 - **Through Caddy, a headerless browser request is a misconfiguration.** Caddy always sets both headers on `/api/*`. The API origin (`APP_IP:3000` in production) must not be publicly reachable: only Caddy and explicitly authorized internal machine callers — the web SSR server, the tusd hook callbacks, and the SRS HTTP callbacks — may connect to it. A client that can reach the origin directly can supply arbitrary forwarding headers, and no amount of header parsing closes that path. There is no `TRUST_PROXY` switch: it would neither authenticate the proxy nor protect a reachable origin.
 - **Direct internal calls are expected to be headerless.** In production the TanStack Start SSR server runs separately from the API and calls it at `API_INTERNAL_URL`, bypassing public Caddy. `forwardCookies()` in `apps/web/src/lib/api-server.ts` forwards only the incoming `cookie` header — never `X-Forwarded-For` or `X-Real-IP` — so `fetchApiServer()` and `fetchAuthStateServer()` requests arrive without a client address. Because `fetchApiServer()` is also a public TanStack server-function boundary, it accepts only same-origin `/api/` paths without userinfo, schemes, backslashes or traversal segments, and refuses the tusd, streaming-callback and test-control subtrees before making any request:
-  - `GET /api/invites/:token` from the invite route loader. This is why the lookup has no limiter.
+  - `GET /api/invites/:token` from the invite route loader. These calls share the invite lookup limiter's single `"unknown"` bucket at 30/minute: an internal budget shared by all invite-page loads, not per-visitor protection.
   - `GET /api/join/:handleOrId` from the join route loader. These calls share the join-page limiter's single `"unknown"` bucket at 60/minute: an internal budget shared by all join-page loads, not per-visitor protection.
   - `GET /api/me` from `fetchAuthStateServer()`, which is unlimited.
   - SRS posts its HTTP callbacks to the origin directly as well, so they share the SRS callback limiter's `"unknown"` bucket.

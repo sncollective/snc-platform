@@ -79,6 +79,7 @@ export const makeCheckoutSessionCompletedEvent = (
       id: "cs_test_xxxxxxxxxxxx",
       customer: "cus_test_xxxxxxxxxxxx",
       subscription: "sub_test_xxxxxxxxxxxx",
+      payment_status: "paid",
       metadata: { userId: "user_test_xxx", planId: "plan_test_platform_monthly" },
       status: "complete",
     },

@@ -1,48 +1,76 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 
+import { chainablePromise } from "../helpers/db-mock-utils.js";
+
+// ── Fixtures ──
+
+type InviteFixture = {
+  id: string;
+  type: "creator_owner" | "team_member";
+  email: string;
+  payload: Record<string, unknown>;
+  expiresAt: Date;
+  acceptedAt: Date | null;
+  tokenHash: string;
+  createdBy: string;
+  createdAt: Date;
+};
+
+const makeInvite = (overrides?: Partial<InviteFixture>): InviteFixture => ({
+  id: "inv-1",
+  type: "creator_owner",
+  email: "invitee@example.com",
+  payload: { displayName: "My Creator" },
+  expiresAt: new Date(Date.now() + 60_000),
+  acceptedAt: null,
+  tokenHash: "hash",
+  createdBy: "admin",
+  createdAt: new Date(),
+  ...overrides,
+});
+
 // ── Module Setup ──
 
 const setupModule = async (overrides?: {
   emailConfigured?: boolean;
-  existingInvite?: Record<string, unknown> | null;
+  existingInvite?: InviteFixture | null;
   existingUser?: { email: string } | null;
+  claimSucceeds?: boolean;
 }) => {
   const emailConfigured = overrides?.emailConfigured ?? true;
   const existingInvite = overrides?.existingInvite ?? null;
   const existingUser = overrides?.existingUser ?? { email: "invitee@example.com" };
 
-  // ── DB mocks ──
-
-  const mockInsertValues = vi.fn().mockResolvedValue(undefined);
+  const mockOnConflictDoNothing = vi.fn().mockResolvedValue(undefined);
+  const mockInsertValues = vi.fn(() =>
+    chainablePromise(undefined, { onConflictDoNothing: mockOnConflictDoNothing }),
+  );
   const mockInsert = vi.fn(() => ({ values: mockInsertValues }));
-
-  const mockInsertConflictValues = vi.fn(() => ({
-    onConflictDoNothing: vi.fn().mockResolvedValue(undefined),
-  }));
-  const mockInsertConflict = vi.fn(() => ({ values: mockInsertConflictValues }));
 
   const mockSelectWhere = vi.fn();
   const mockSelectFrom = vi.fn(() => ({ where: mockSelectWhere }));
   const mockSelect = vi.fn(() => ({ from: mockSelectFrom }));
+  mockSelectWhere.mockResolvedValueOnce(existingInvite ? [existingInvite] : []);
+  mockSelectWhere.mockResolvedValueOnce(existingUser ? [existingUser] : []);
 
-  const mockUpdateSetWhere = vi.fn().mockResolvedValue(undefined);
+  const mockUpdateReturning = vi.fn().mockResolvedValue(
+    (overrides?.claimSucceeds ?? existingInvite !== null) && existingInvite
+      ? [{ id: existingInvite.id }]
+      : [],
+  );
+  const mockUpdateSetWhere = vi.fn(() => ({ returning: mockUpdateReturning }));
   const mockUpdateSet = vi.fn(() => ({ where: mockUpdateSetWhere }));
   const mockUpdate = vi.fn(() => ({ set: mockUpdateSet }));
 
-  // Default: inviteTokens select returns existingInvite or []
-  mockSelectWhere.mockResolvedValueOnce(existingInvite ? [existingInvite] : []);
-  // Default: users select returns existingUser or []
-  if (existingUser !== null) {
-    mockSelectWhere.mockResolvedValueOnce([existingUser]);
-  } else {
-    mockSelectWhere.mockResolvedValueOnce([]);
-  }
-
-  const mockDb = {
+  const mockTx = {
     select: mockSelect,
     insert: mockInsert,
     update: mockUpdate,
   };
+  const mockTransaction = vi.fn(
+    async (fn: (tx: typeof mockTx) => Promise<unknown>) => fn(mockTx),
+  );
+  const mockDb = { ...mockTx, transaction: mockTransaction };
 
   vi.doMock("../../src/config.js", () => ({
     config: {
@@ -50,26 +78,14 @@ const setupModule = async (overrides?: {
       BETTER_AUTH_URL: "https://app.example.com",
     },
   }));
-
   vi.doMock("../../src/db/connection.js", () => ({ db: mockDb }));
-
   vi.doMock("../../src/db/schema/invite.schema.js", () => ({
-    inviteTokens: {
-      tokenHash: {},
-      acceptedAt: {},
-      expiresAt: {},
-      id: {},
-    },
+    inviteTokens: { tokenHash: {}, acceptedAt: {}, expiresAt: {}, id: {} },
   }));
-
   vi.doMock("../../src/db/schema/creator.schema.js", () => ({
-    creatorProfiles: {
-      handle: {},
-      id: {},
-    },
+    creatorProfiles: { handle: {}, id: {} },
     creatorMembers: {},
   }));
-
   vi.doMock("../../src/db/schema/user.schema.js", () => ({
     users: { id: {}, email: {} },
   }));
@@ -79,7 +95,6 @@ const setupModule = async (overrides?: {
     isEmailConfigured: () => emailConfigured,
     sendEmail: mockSendEmail,
   }));
-
   vi.doMock("../../src/email/templates/invite.js", () => ({
     formatInviteEmail: vi.fn().mockReturnValue({
       subject: "Test invite",
@@ -94,9 +109,7 @@ const setupModule = async (overrides?: {
   }));
 
   const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-  vi.doMock("../../src/logging/logger.js", () => ({
-    rootLogger: mockLogger,
-  }));
+  vi.doMock("../../src/logging/logger.js", () => ({ rootLogger: mockLogger }));
 
   const module = await import("../../src/services/invites.js");
 
@@ -105,20 +118,17 @@ const setupModule = async (overrides?: {
     mockDb,
     mockInsert,
     mockInsertValues,
-    mockInsertConflict,
-    mockInsertConflictValues,
-    mockSelect,
+    mockOnConflictDoNothing,
     mockSelectWhere,
     mockUpdate,
-    mockUpdateSet,
     mockUpdateSetWhere,
+    mockUpdateReturning,
+    mockTransaction,
     mockSendEmail,
     mockGenerateUniqueSlug,
     mockLogger,
   };
 };
-
-// ── Tests ──
 
 afterEach(() => {
   vi.resetModules();
@@ -143,7 +153,7 @@ describe("createInvite", () => {
 
   it("inserts hashed token and sends email for creator_owner invite", async () => {
     const { createInvite, mockInsert, mockInsertValues, mockSendEmail, mockLogger } =
-      await setupModule({ emailConfigured: true });
+      await setupModule();
 
     const result = await createInvite(
       { type: "creator_owner", email: "invitee@example.com", displayName: "My Creator" },
@@ -166,7 +176,6 @@ describe("createInvite", () => {
     expect(mockSendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "invitee@example.com" }),
     );
-    // An invite is transactional: it must not opt in to the List-Unsubscribe headers.
     expect(mockSendEmail.mock.calls[0]![0]).not.toHaveProperty("unsubscribeUrl");
     expect(mockLogger.info).toHaveBeenCalledWith(
       {
@@ -180,7 +189,7 @@ describe("createInvite", () => {
   });
 
   it("inserts hashed token for team_member invite", async () => {
-    const { createInvite, mockInsertValues } = await setupModule({ emailConfigured: true });
+    const { createInvite, mockInsertValues } = await setupModule();
 
     const result = await createInvite(
       { type: "team_member", email: "member@example.com", creatorId: "creator-1", role: "editor" },
@@ -200,118 +209,58 @@ describe("createInvite", () => {
 
 describe("validateInvite", () => {
   it("returns INVITE_INVALID when token not found", async () => {
-    const { validateInvite } = await setupModule({ existingInvite: null });
+    const { validateInvite } = await setupModule();
 
     const result = await validateInvite("invalid-token");
 
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe("INVITE_INVALID");
-      expect(result.error.statusCode).toBe(404);
-    }
+    if (!result.ok) expect(result.error.code).toBe("INVITE_INVALID");
   });
 
   it("returns invite details for a valid token", async () => {
-    const now = new Date(Date.now() + 60_000);
-    const invite = {
-      id: "inv-1",
-      type: "creator_owner",
-      email: "invitee@example.com",
-      payload: { displayName: "My Creator" },
-      expiresAt: now,
-      acceptedAt: null,
-      tokenHash: "hash",
-      createdBy: "admin",
-      createdAt: new Date(),
-    };
-
+    const invite = makeInvite();
     const { validateInvite } = await setupModule({ existingInvite: invite });
 
     const result = await validateInvite("raw-token");
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.id).toBe("inv-1");
-      expect(result.value.type).toBe("creator_owner");
-      expect(result.value.email).toBe("invitee@example.com");
+      expect(result.value).toMatchObject({
+        id: "inv-1",
+        type: "creator_owner",
+        email: "invitee@example.com",
+      });
     }
   });
 });
 
 describe("acceptInvite", () => {
   it("returns INVITE_INVALID when token not found", async () => {
-    const { acceptInvite } = await setupModule({ existingInvite: null });
+    const { acceptInvite, mockTransaction } = await setupModule();
 
     const result = await acceptInvite("bad-token", "user-1");
 
     expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe("INVITE_INVALID");
-    }
+    if (!result.ok) expect(result.error.code).toBe("INVITE_INVALID");
+    expect(mockTransaction).toHaveBeenCalledOnce();
   });
 
-  it("returns INVITE_EMAIL_MISMATCH when user email does not match", async () => {
-    const now = new Date(Date.now() + 60_000);
-    const invite = {
-      id: "inv-1",
-      type: "creator_owner",
-      email: "owner@example.com",
-      payload: { displayName: "Test" },
-      expiresAt: now,
-      acceptedAt: null,
-      tokenHash: "h",
-      createdBy: "admin",
-      createdAt: new Date(),
-    };
+  it("returns INVITE_EMAIL_MISMATCH without claiming the invite when the user email differs", async () => {
+    const invite = makeInvite({ email: "owner@example.com" });
+    const { acceptInvite, mockLogger, mockUpdate, mockInsert } = await setupModule({
+      existingInvite: invite,
+      existingUser: { email: "different@example.com" },
+    });
 
-    // Override mockSelectWhere: first call returns invite, second returns different user email
-    const mockSelectWhere = vi.fn()
-      .mockResolvedValueOnce([invite])
-      .mockResolvedValueOnce([{ email: "different@example.com" }]);
-
-    vi.doMock("../../src/config.js", () => ({
-      config: { SMTP_HOST: "smtp.example.com", BETTER_AUTH_URL: "https://app.example.com" },
-    }));
-    vi.doMock("../../src/db/connection.js", () => ({
-      db: {
-        select: vi.fn(() => ({ from: vi.fn(() => ({ where: mockSelectWhere })) })),
-        insert: vi.fn(() => ({ values: vi.fn().mockResolvedValue(undefined) })),
-        update: vi.fn(() => ({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue(undefined) })) })),
-      },
-    }));
-    vi.doMock("../../src/db/schema/invite.schema.js", () => ({
-      inviteTokens: { tokenHash: {}, acceptedAt: {}, expiresAt: {}, id: {} },
-    }));
-    vi.doMock("../../src/db/schema/creator.schema.js", () => ({
-      creatorProfiles: { handle: {}, id: {} },
-      creatorMembers: {},
-    }));
-    vi.doMock("../../src/db/schema/user.schema.js", () => ({
-      users: { id: {}, email: {} },
-    }));
-    vi.doMock("../../src/email/send.js", () => ({
-      isEmailConfigured: () => true,
-      sendEmail: vi.fn().mockResolvedValue(undefined),
-    }));
-    vi.doMock("../../src/email/templates/invite.js", () => ({
-      formatInviteEmail: vi.fn().mockReturnValue({ subject: "x", html: "x", text: "x" }),
-    }));
-    vi.doMock("../../src/services/slug.js", () => ({
-      generateUniqueSlug: vi.fn().mockResolvedValue("slug"),
-    }));
-    const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: mockLogger,
-    }));
-
-    const { acceptInvite: accept } = await import("../../src/services/invites.js");
-    const result = await accept("raw-token", "user-1");
+    const result = await acceptInvite("raw-token", "user-1");
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe("INVITE_EMAIL_MISMATCH");
       expect(result.error.statusCode).toBe(403);
     }
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
     expect(mockLogger.warn).toHaveBeenCalledWith(
       {
         event: "invite_email_mismatch",
@@ -323,66 +272,73 @@ describe("acceptInvite", () => {
     );
   });
 
-  it("creates creator profile and membership for creator_owner invite", async () => {
-    const now = new Date(Date.now() + 60_000);
-    const invite = {
-      id: "inv-1",
-      type: "creator_owner",
-      email: "invitee@example.com",
-      payload: { displayName: "My Creator" },
-      expiresAt: now,
-      acceptedAt: null,
-      tokenHash: "h",
-      createdBy: "admin",
-      createdAt: new Date(),
-    };
+  it("rejects a duplicate acceptance when the atomic conditional claim returns no row", async () => {
+    const invite = makeInvite();
+    const { acceptInvite, mockInsert, mockLogger } = await setupModule({
+      existingInvite: invite,
+      claimSucceeds: false,
+    });
 
-    const mockInsertValues = vi.fn().mockResolvedValue(undefined);
-    const mockInsert = vi.fn(() => ({ values: mockInsertValues }));
-    const mockUpdateSetWhere = vi.fn().mockResolvedValue(undefined);
-    const mockUpdateSet = vi.fn(() => ({ where: mockUpdateSetWhere }));
-    const mockUpdate = vi.fn(() => ({ set: mockUpdateSet }));
-    const mockSelectWhere = vi.fn()
+    const result = await acceptInvite("raw-token", "user-1");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.code).toBe("INVITE_INVALID");
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(mockLogger.info).not.toHaveBeenCalledWith(
+      expect.objectContaining({ event: "invite_accepted" }),
+      expect.any(String),
+    );
+  });
+
+  it("allows only one of two concurrent creator_owner acceptances to create a profile", async () => {
+    const invite = makeInvite();
+    const user = { email: invite.email };
+    const {
+      acceptInvite,
+      mockSelectWhere,
+      mockUpdateReturning,
+      mockInsertValues,
+    } = await setupModule({ existingInvite: invite });
+
+    // Both requests validate before either claims. The claim itself is atomic:
+    // the first update wins and the second observes the now-accepted token.
+    mockSelectWhere.mockReset();
+    mockSelectWhere
       .mockResolvedValueOnce([invite])
-      .mockResolvedValueOnce([{ email: "invitee@example.com" }]);
+      .mockResolvedValueOnce([invite])
+      .mockResolvedValueOnce([user])
+      .mockResolvedValueOnce([user]);
+    let claimed = false;
+    mockUpdateReturning.mockImplementation(async () => {
+      if (claimed) return [];
+      claimed = true;
+      return [{ id: invite.id }];
+    });
 
-    vi.doMock("../../src/config.js", () => ({
-      config: { SMTP_HOST: "smtp.example.com", BETTER_AUTH_URL: "https://app.example.com" },
-    }));
-    vi.doMock("../../src/db/connection.js", () => ({
-      db: {
-        select: vi.fn(() => ({ from: vi.fn(() => ({ where: mockSelectWhere })) })),
-        insert: mockInsert,
-        update: mockUpdate,
-      },
-    }));
-    vi.doMock("../../src/db/schema/invite.schema.js", () => ({
-      inviteTokens: { tokenHash: {}, acceptedAt: {}, expiresAt: {}, id: {} },
-    }));
-    vi.doMock("../../src/db/schema/creator.schema.js", () => ({
-      creatorProfiles: { handle: {}, id: {} },
-      creatorMembers: {},
-    }));
-    vi.doMock("../../src/db/schema/user.schema.js", () => ({
-      users: { id: {}, email: {} },
-    }));
-    vi.doMock("../../src/email/send.js", () => ({
-      isEmailConfigured: () => true,
-      sendEmail: vi.fn().mockResolvedValue(undefined),
-    }));
-    vi.doMock("../../src/email/templates/invite.js", () => ({
-      formatInviteEmail: vi.fn().mockReturnValue({ subject: "x", html: "x", text: "x" }),
-    }));
-    vi.doMock("../../src/services/slug.js", () => ({
-      generateUniqueSlug: vi.fn().mockResolvedValue("my-creator"),
-    }));
-    const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: mockLogger,
-    }));
+    const results = await Promise.all([
+      acceptInvite("raw-token", "user-1"),
+      acceptInvite("raw-token", "user-1"),
+    ]);
 
-    const { acceptInvite: accept } = await import("../../src/services/invites.js");
-    const result = await accept("raw-token", "user-1");
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    const rejected = results.find((result) => !result.ok);
+    expect(rejected).toBeDefined();
+    if (rejected && !rejected.ok) expect(rejected.error.code).toBe("INVITE_INVALID");
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
+  });
+
+  it("creates creator profile and membership inside the claim transaction", async () => {
+    const invite = makeInvite();
+    const {
+      acceptInvite,
+      mockTransaction,
+      mockInsert,
+      mockInsertValues,
+      mockUpdateSetWhere,
+      mockLogger,
+    } = await setupModule({ existingInvite: invite });
+
+    const result = await acceptInvite("raw-token", "user-1");
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -400,78 +356,32 @@ describe("acceptInvite", () => {
         "Invite accepted",
       );
     }
-    // insert called for creatorProfiles and creatorMembers and inviteTokens update
+    expect(mockTransaction).toHaveBeenCalledOnce();
     expect(mockInsert).toHaveBeenCalledTimes(2);
-    expect(mockUpdate).toHaveBeenCalled();
+    expect(mockInsertValues).toHaveBeenCalledTimes(2);
+    expect(mockUpdateSetWhere).toHaveBeenCalledOnce();
   });
 
-  it("adds team member for team_member invite (idempotent via onConflictDoNothing)", async () => {
-    const now = new Date(Date.now() + 60_000);
-    const invite = {
+  it("adds a team member idempotently after winning the conditional claim", async () => {
+    const invite = makeInvite({
       id: "inv-2",
       type: "team_member",
       email: "member@example.com",
       payload: { creatorId: "creator-1", role: "editor" },
-      expiresAt: now,
-      acceptedAt: null,
-      tokenHash: "h2",
-      createdBy: "owner",
-      createdAt: new Date(),
-    };
+    });
+    const { acceptInvite, mockInsert, mockOnConflictDoNothing, mockLogger } = await setupModule({
+      existingInvite: invite,
+      existingUser: { email: "member@example.com" },
+    });
 
-    const mockInsertOnConflict = vi.fn().mockResolvedValue(undefined);
-    const mockInsertValues = vi.fn(() => ({ onConflictDoNothing: mockInsertOnConflict }));
-    const mockInsert = vi.fn(() => ({ values: mockInsertValues }));
-    const mockUpdateSetWhere = vi.fn().mockResolvedValue(undefined);
-    const mockUpdateSet = vi.fn(() => ({ where: mockUpdateSetWhere }));
-    const mockUpdate = vi.fn(() => ({ set: mockUpdateSet }));
-    const mockSelectWhere = vi.fn()
-      .mockResolvedValueOnce([invite])
-      .mockResolvedValueOnce([{ email: "member@example.com" }]);
-
-    vi.doMock("../../src/config.js", () => ({
-      config: { SMTP_HOST: "smtp.example.com", BETTER_AUTH_URL: "https://app.example.com" },
-    }));
-    vi.doMock("../../src/db/connection.js", () => ({
-      db: {
-        select: vi.fn(() => ({ from: vi.fn(() => ({ where: mockSelectWhere })) })),
-        insert: mockInsert,
-        update: mockUpdate,
-      },
-    }));
-    vi.doMock("../../src/db/schema/invite.schema.js", () => ({
-      inviteTokens: { tokenHash: {}, acceptedAt: {}, expiresAt: {}, id: {} },
-    }));
-    vi.doMock("../../src/db/schema/creator.schema.js", () => ({
-      creatorProfiles: { handle: {}, id: {} },
-      creatorMembers: {},
-    }));
-    vi.doMock("../../src/db/schema/user.schema.js", () => ({
-      users: { id: {}, email: {} },
-    }));
-    vi.doMock("../../src/email/send.js", () => ({
-      isEmailConfigured: () => true,
-      sendEmail: vi.fn().mockResolvedValue(undefined),
-    }));
-    vi.doMock("../../src/email/templates/invite.js", () => ({
-      formatInviteEmail: vi.fn().mockReturnValue({ subject: "x", html: "x", text: "x" }),
-    }));
-    vi.doMock("../../src/services/slug.js", () => ({
-      generateUniqueSlug: vi.fn().mockResolvedValue("slug"),
-    }));
-    const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-    vi.doMock("../../src/logging/logger.js", () => ({
-      rootLogger: mockLogger,
-    }));
-
-    const { acceptInvite: accept } = await import("../../src/services/invites.js");
-    const result = await accept("raw-token", "user-2");
+    const result = await acceptInvite("raw-token", "user-2");
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.type).toBe("team_member");
-      expect(result.value.creatorId).toBe("creator-1");
+      expect(result.value).toEqual({ type: "team_member", creatorId: "creator-1" });
     }
+    expect(mockInsert).toHaveBeenCalledOnce();
+    expect(mockOnConflictDoNothing).toHaveBeenCalledOnce();
     expect(mockLogger.info).toHaveBeenCalledWith(
       {
         event: "invite_accepted",
@@ -483,8 +393,5 @@ describe("acceptInvite", () => {
       },
       "Invite accepted",
     );
-    expect(mockInsert).toHaveBeenCalledOnce(); // only creatorMembers insert
-    expect(mockInsertOnConflict).toHaveBeenCalled();
-    expect(mockUpdate).toHaveBeenCalled(); // invite marked as accepted
   });
 });

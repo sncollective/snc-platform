@@ -21,7 +21,7 @@ import {
   getScopedRateLimitMax,
   rateLimiter,
 } from "../middleware/rate-limit.js";
-import { config } from "../config.js";
+import { config, parseOrigins } from "../config.js";
 import type { OptionalAuthEnv } from "../middleware/optional-auth.js";
 import {
   createMessage,
@@ -61,13 +61,18 @@ import {
   getReactionsForMessage,
   getReactionsBatch,
 } from "../services/chat-reactions.js";
-import { upgradeWebSocket } from "../ws.js";
-import { ERROR_400, ERROR_429 } from "../lib/openapi-errors.js";
+import { createWebSocketOriginGuard, upgradeWebSocket } from "../ws.js";
+import { ERROR_400, ERROR_403, ERROR_429 } from "../lib/openapi-errors.js";
 import { rootLogger } from "../logging/logger.js";
 
 // ── Param Schemas ──
 
 const RoomIdParam = z.object({ roomId: z.string().min(1) });
+
+const WS_MESSAGE_WINDOW_MS = 10_000;
+const WS_MESSAGE_MAX = 10;
+const WS_JOIN_WINDOW_MS = 60_000;
+const WS_JOIN_MAX = 10;
 
 // ── Private Helpers ──
 
@@ -86,6 +91,26 @@ const runChatTask = (ws: WSContext, task: Promise<unknown>): void => {
   });
 };
 
+/** Create a fixed-window frame budget whose state belongs to one WebSocket connection. */
+const createConnectionRateLimit = (
+  windowMs: number,
+  max: number,
+): (() => boolean) => {
+  let windowStartedAt: number | null = null;
+  let count = 0;
+
+  return () => {
+    const now = Date.now();
+    if (windowStartedAt === null || now - windowStartedAt >= windowMs) {
+      windowStartedAt = now;
+      count = 0;
+    }
+    if (count >= max) return false;
+    count++;
+    return true;
+  };
+};
+
 // ── Public API ──
 
 /** WebSocket chat room management and history. */
@@ -97,6 +122,9 @@ const chatRestLimiter = rateLimiter({
   windowMs: 60_000,
   max: getScopedRateLimitMax(config, CHAT_REST_RATE_LIMIT_MAX),
 });
+const chatWebSocketOriginGuard = createWebSocketOriginGuard(
+  parseOrigins(config.CORS_ORIGIN),
+);
 chatRoutes.use("*", chatRestLimiter);
 
 // ── REST: Get Active Rooms ──
@@ -164,11 +192,18 @@ chatRoutes.get(
   describeRoute({
     description: "Chat room WebSocket (upgrade request)",
     tags: ["chat"],
-    responses: { 200: { description: "WebSocket upgrade" }, 429: ERROR_429 },
+    responses: {
+      200: { description: "WebSocket upgrade" },
+      403: ERROR_403,
+      429: ERROR_429,
+    },
   }),
+  chatWebSocketOriginGuard,
   optionalAuth,
   upgradeWebSocket((c) => {
     const user = c.get("user");
+    const allowMessage = createConnectionRateLimit(WS_MESSAGE_WINDOW_MS, WS_MESSAGE_MAX);
+    const allowJoin = createConnectionRateLimit(WS_JOIN_WINDOW_MS, WS_JOIN_MAX);
 
     const client: ChatClient = {
       ws: null as unknown as WSContext,
@@ -197,6 +232,11 @@ chatRoutes.get(
 
         switch (parsed.type) {
           case "join": {
+            if (!allowJoin()) {
+              sendError(ws, "RATE_LIMIT_EXCEEDED", "Too many room joins; please wait before joining again");
+              return;
+            }
+
             joinRoom(parsed.roomId, client);
 
             // Send current presence state to the joining client
@@ -276,6 +316,11 @@ chatRoutes.get(
           }
 
           case "message": {
+            if (!allowMessage()) {
+              sendError(ws, "RATE_LIMIT_EXCEEDED", "Too many messages; please wait before sending again");
+              return;
+            }
+
             if (!client.userId || !client.userName) {
               sendError(ws, "UNAUTHORIZED", "Authentication required to send messages");
               return;

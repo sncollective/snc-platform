@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 
@@ -22,6 +22,7 @@ const mockUnbanUser = vi.fn();
 const mockSetSlowMode = vi.fn();
 const mockAddReaction = vi.fn();
 const mockRemoveReaction = vi.fn();
+const mockJoinRoom = vi.fn();
 const mockLoggerError = vi.fn();
 
 type ChatWsHandlers = {
@@ -35,15 +36,17 @@ const ctx = setupRouteTest({
   mockRole: false,
   mocks: () => {
     // Mock ws.ts to avoid importing @hono/node-ws (which requires real HTTP server)
-    vi.doMock("../../src/ws.js", () => ({
-      upgradeWebSocket: (factory: ChatWsFactory) => {
-        chatWsFactory = factory;
-        return async (_c: unknown, next: () => Promise<void>) => {
-          await next();
-        };
-      },
-      injectWebSocket: vi.fn(),
-    }));
+    vi.doMock("../../src/ws.js", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/ws.js")>();
+      return {
+        ...actual,
+        upgradeWebSocket: (factory: ChatWsFactory) => {
+          chatWsFactory = factory;
+          return async (c: any) => c.json({ upgraded: true });
+        },
+        injectWebSocket: vi.fn(),
+      };
+    });
     vi.doMock("../../src/logging/logger.js", () => ({
       rootLogger: { error: mockLoggerError, debug: vi.fn() },
     }));
@@ -56,7 +59,7 @@ const ctx = setupRouteTest({
       closeStreamRoom: vi.fn(),
     }));
     vi.doMock("../../src/services/chat-rooms.js", () => ({
-      joinRoom: vi.fn(),
+      joinRoom: mockJoinRoom,
       leaveRoom: vi.fn(),
       leaveAllRooms: vi.fn(),
       broadcastToRoom: vi.fn(),
@@ -380,6 +383,71 @@ describe("chat routes", () => {
         error: { code: "RATE_LIMIT_EXCEEDED" },
       });
       expect(mockGetActiveRooms).toHaveBeenCalledTimes(120);
+    });
+  });
+
+  describe("WebSocket upgrade Origin validation", () => {
+    it("rejects a browser upgrade from an origin outside CORS_ORIGIN", async () => {
+      const res = await ctx.app.request("/api/chat/ws", {
+        headers: { Origin: "https://attacker.example" },
+      });
+
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({
+        error: { code: "WEBSOCKET_ORIGIN_FORBIDDEN" },
+      });
+    });
+
+    it.each([undefined, "http://localhost:3080"])(
+      "allows the upgrade when Origin is %s",
+      async (origin) => {
+        const res = await ctx.app.request("/api/chat/ws", {
+          headers: origin === undefined ? {} : { Origin: origin },
+        });
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ upgraded: true });
+      },
+    );
+  });
+
+  describe("WebSocket per-connection limits", () => {
+    it("refuses the eleventh message in ten seconds even when room slow mode is disabled", () => {
+      mockCreateMessage.mockResolvedValue({ ok: true, value: makeMessage() });
+      const handlers = chatWsFactory?.({ get: () => ctx.auth.user });
+      const ws = { send: vi.fn() };
+      const data = JSON.stringify({ type: "message", roomId: "room-1", content: "hello" });
+
+      for (let i = 0; i < 11; i++) {
+        handlers?.onMessage({ data }, ws);
+      }
+
+      expect(mockCreateMessage).toHaveBeenCalledTimes(10);
+      expect(ws.send).toHaveBeenCalledWith(JSON.stringify({
+        type: "error",
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many messages; please wait before sending again",
+      }));
+    });
+
+    it("refuses the eleventh join in sixty seconds before any room or database work", () => {
+      const handlers = chatWsFactory?.({ get: () => ctx.auth.user });
+      const ws = { send: vi.fn() };
+      const data = JSON.stringify({ type: "join", roomId: "room-1" });
+
+      for (let i = 0; i < 11; i++) {
+        handlers?.onMessage({ data }, ws);
+      }
+
+      expect(mockJoinRoom).toHaveBeenCalledTimes(10);
+      expect(mockCanModerateRoom).toHaveBeenCalledTimes(10);
+      expect(mockGetRoomState).toHaveBeenCalledTimes(10);
+      expect(mockGetMessageHistory).toHaveBeenCalledTimes(10);
+      expect(ws.send).toHaveBeenCalledWith(JSON.stringify({
+        type: "error",
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many room joins; please wait before joining again",
+      }));
     });
   });
 

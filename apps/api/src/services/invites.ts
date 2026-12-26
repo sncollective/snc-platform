@@ -140,100 +140,126 @@ export const validateInvite = async (
 };
 
 /**
- * Accept an invite. Creates creator profile (for owner invites) or adds
- * team member (for team invites). Marks invite as accepted.
+ * Accept an invite atomically. A conditional update claims the unused token before
+ * any creator profile or membership write, so only one concurrent request can succeed;
+ * a database failure rolls the claim and all acceptance writes back together.
  *
  * @returns err with INVITE_EMAIL_MISMATCH (403) if the accepting user's email
- *   does not match the invite, or INVITE_INVALID (404) if the token is invalid.
+ *   does not match the invite, or INVITE_INVALID (404) if the token is invalid,
+ *   expired, or was claimed by another request.
  */
 export const acceptInvite = async (
   rawToken: string,
   userId: string,
 ): Promise<Result<{ type: InviteType; creatorId: string }, AppError>> => {
-  const validateResult = await validateInvite(rawToken);
-  if (!validateResult.ok) return validateResult;
+  const tokenHash = hashToken(rawToken);
 
-  const invite = validateResult.value;
+  return db.transaction(async (tx) => {
+    const [invite] = await tx
+      .select()
+      .from(inviteTokens)
+      .where(
+        and(
+          eq(inviteTokens.tokenHash, tokenHash),
+          isNull(inviteTokens.acceptedAt),
+          gt(inviteTokens.expiresAt, new Date()),
+        ),
+      );
 
-  // Verify the accepting user's email matches the invite
-  const [user] = await db
-    .select({ email: users.email })
-    .from(users)
-    .where(eq(users.id, userId));
+    if (!invite) {
+      return err(new AppError("INVITE_INVALID", "Invite is invalid, expired, or already used", 404));
+    }
 
-  if (!user || user.email !== invite.email) {
-    rootLogger.warn(
+    // Verify identity before claiming so a mismatched user never consumes the invite.
+    const [user] = await tx
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId));
+
+    if (!user || user.email !== invite.email) {
+      rootLogger.warn(
+        {
+          event: "invite_email_mismatch",
+          actorId: userId,
+          inviteId: invite.id,
+          inviteType: invite.type,
+        },
+        "Invite email mismatch",
+      );
+      return err(
+        new AppError("INVITE_EMAIL_MISMATCH", "This invite was sent to a different email address", 403),
+      );
+    }
+
+    const [claimed] = await tx
+      .update(inviteTokens)
+      .set({ acceptedAt: new Date() })
+      .where(
+        and(
+          eq(inviteTokens.id, invite.id),
+          isNull(inviteTokens.acceptedAt),
+          gt(inviteTokens.expiresAt, new Date()),
+        ),
+      )
+      .returning({ id: inviteTokens.id });
+
+    if (!claimed) {
+      return err(new AppError("INVITE_INVALID", "Invite is invalid, expired, or already used", 404));
+    }
+
+    let creatorId: string;
+    let role: "owner" | "editor" | "viewer";
+
+    if (invite.type === "creator_owner") {
+      const payload = invite.payload as { displayName: string };
+      creatorId = randomUUID();
+      role = "owner";
+      const handle = await generateUniqueSlug(payload.displayName, {
+        table: creatorProfiles,
+        slugColumn: creatorProfiles.handle,
+        maxLength: 30,
+        fallbackPrefix: "creator",
+      });
+
+      await tx.insert(creatorProfiles).values({
+        id: creatorId,
+        displayName: payload.displayName,
+        handle,
+        status: "inactive",
+      });
+
+      await tx.insert(creatorMembers).values({
+        creatorId,
+        userId,
+        role: "owner",
+      });
+    } else {
+      const payload = invite.payload as { creatorId: string; role: string };
+      creatorId = payload.creatorId;
+      role = payload.role as "owner" | "editor" | "viewer";
+
+      await tx
+        .insert(creatorMembers)
+        .values({
+          creatorId: payload.creatorId,
+          userId,
+          role,
+        })
+        .onConflictDoNothing(); // Already a member — no-op
+    }
+
+    rootLogger.info(
       {
-        event: "invite_email_mismatch",
+        event: "invite_accepted",
         actorId: userId,
         inviteId: invite.id,
         inviteType: invite.type,
-      },
-      "Invite email mismatch",
-    );
-    return err(
-      new AppError("INVITE_EMAIL_MISMATCH", "This invite was sent to a different email address", 403),
-    );
-  }
-
-  let creatorId: string;
-  let role: "owner" | "editor" | "viewer";
-
-  if (invite.type === "creator_owner") {
-    const payload = invite.payload as { displayName: string };
-    creatorId = randomUUID();
-    role = "owner";
-    const handle = await generateUniqueSlug(payload.displayName, {
-      table: creatorProfiles,
-      slugColumn: creatorProfiles.handle,
-      maxLength: 30,
-      fallbackPrefix: "creator",
-    });
-
-    await db.insert(creatorProfiles).values({
-      id: creatorId,
-      displayName: payload.displayName,
-      handle,
-      status: "inactive",
-    });
-
-    await db.insert(creatorMembers).values({
-      creatorId,
-      userId,
-      role: "owner",
-    });
-  } else {
-    const payload = invite.payload as { creatorId: string; role: string };
-    creatorId = payload.creatorId;
-    role = payload.role as "owner" | "editor" | "viewer";
-
-    await db
-      .insert(creatorMembers)
-      .values({
-        creatorId: payload.creatorId,
-        userId,
+        creatorId,
         role,
-      })
-      .onConflictDoNothing(); // Already a member — no-op
-  }
+      },
+      "Invite accepted",
+    );
 
-  // Mark invite as accepted
-  await db
-    .update(inviteTokens)
-    .set({ acceptedAt: new Date() })
-    .where(eq(inviteTokens.id, invite.id));
-
-  rootLogger.info(
-    {
-      event: "invite_accepted",
-      actorId: userId,
-      inviteId: invite.id,
-      inviteType: invite.type,
-      creatorId,
-      role,
-    },
-    "Invite accepted",
-  );
-
-  return ok({ type: invite.type, creatorId });
+    return ok({ type: invite.type, creatorId });
+  });
 };

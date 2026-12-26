@@ -38,7 +38,8 @@ const SECONDS_TO_MS = 1000;
 
 /**
  * Handle `checkout.session.completed` for a fixed-plan checkout — create a new
- * user_subscriptions row.
+ * user_subscriptions row only after Stripe reports `payment_status === "paid"`.
+ * Unpaid and asynchronous sessions are acknowledged without activating a plan.
  *
  * Extracts `userId` and `planId` from session metadata (set by
  * `createCheckoutSession` in sub-phase 7.3). The Stripe subscription ID
@@ -52,6 +53,8 @@ const handleCheckoutCompleted = async (
   tx: DbTransaction,
   data: Stripe.Checkout.Session,
 ): Promise<void> => {
+  if (data.payment_status !== "paid") return;
+
   const userId = data.metadata?.userId;
   const planId = data.metadata?.planId;
 

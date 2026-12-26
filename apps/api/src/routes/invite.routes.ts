@@ -8,6 +8,7 @@ import { validator } from "../lib/validator.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import {
   getScopedRateLimitMax,
+  INVITE_LOOKUP_RATE_LIMIT_MAX,
   INVITE_MUTATION_RATE_LIMIT_MAX,
   rateLimiter,
 } from "../middleware/rate-limit.js";
@@ -29,6 +30,11 @@ export const inviteRoutes = new Hono<AuthEnv>();
 const inviteMutationLimiter = rateLimiter({
   windowMs: 60_000,
   max: getScopedRateLimitMax(config, INVITE_MUTATION_RATE_LIMIT_MAX),
+});
+
+const inviteLookupLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, INVITE_LOOKUP_RATE_LIMIT_MAX),
 });
 
 /** Create an invite. Admin-only for creator_owner, owner-only for team_member. */
@@ -84,12 +90,18 @@ inviteRoutes.post(
 /** Validate an invite token (public — allows the accept page to render). */
 inviteRoutes.get(
   "/:token",
+  async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    await next();
+  },
+  inviteLookupLimiter,
   describeRoute({
     tags: ["invites"],
     summary: "Validate an invite token",
     responses: {
       200: { description: "Invite details" },
       404: ERROR_404,
+      429: ERROR_429,
     },
   }),
   validator("param", TokenParam),

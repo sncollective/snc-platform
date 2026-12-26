@@ -146,6 +146,7 @@ describe("GET /api/invites/:token", () => {
     ctx.auth.user = null; // unauthenticated should still work
     const res = await ctx.app.request("/api/invites/valid-token-123");
     expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
     expect(body.id).toBe("inv-1");
     expect(body.type).toBe("creator_owner");
@@ -160,6 +161,7 @@ describe("GET /api/invites/:token", () => {
     });
     const res = await ctx.app.request("/api/invites/bad-token");
     expect(res.status).toBe(404);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
     expect(body.error.code).toBe("INVITE_INVALID");
   });
@@ -271,15 +273,15 @@ describe("invite rate limiting", () => {
     expect(mockAcceptInvite).not.toHaveBeenCalled();
   });
 
-  it("leaves the public token lookup unlimited so headerless SSR page loads are never refused", async () => {
-    // The invite route loader calls API_INTERNAL_URL directly and forwards cookies only,
-    // so every SSR lookup would share a single headerless bucket if this route were limited.
-    const lookups = 80;
-
-    for (let i = 0; i < lookups; i++) {
+  it("refuses the thirty-first public token lookup in a minute without querying the invite", async () => {
+    for (let i = 0; i < 30; i++) {
       expect((await ctx.app.request("/api/invites/valid-token-123")).status).toBe(200);
     }
 
-    expect(mockValidateInvite).toHaveBeenCalledTimes(lookups);
+    const res = await ctx.app.request("/api/invites/valid-token-123");
+
+    await expectRateLimited(res);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(mockValidateInvite).toHaveBeenCalledTimes(30);
   });
 });

@@ -76,6 +76,7 @@ const USER_IDS = {
   failed: randomUUID(),
   oneTime: randomUUID(),
   refused: randomUUID(),
+  unpaidFixed: randomUUID(),
   race: randomUUID(),
 };
 const ALL_USERS = Object.values(USER_IDS);
@@ -260,6 +261,7 @@ describe("signature and fixed-plan regression", () => {
           id: `cs_it_${randomUUID().slice(0, 8)}`,
           customer: `cus_it_${randomUUID().slice(0, 8)}`,
           subscription: `sub_it_fixed_${RUN}`,
+          payment_status: "paid",
           metadata: { userId: USER_IDS.fixed, planId: FIXED_PLAN_ID },
         },
       },
@@ -274,6 +276,28 @@ describe("signature and fixed-plan regression", () => {
     const replay = await deliver(event);
     expect(replay.status).toBe(200);
     expect(await subscriptionsOf(USER_IDS.fixed)).toHaveLength(1);
+  });
+
+  it("acknowledges an unpaid fixed-plan checkout without activating a subscription", async () => {
+    const event = {
+      id: nextEventId("fixed_unpaid"),
+      type: "checkout.session.completed",
+      data: {
+        object: {
+          id: `cs_it_${randomUUID().slice(0, 8)}`,
+          customer: `cus_it_${randomUUID().slice(0, 8)}`,
+          subscription: `sub_it_fixed_unpaid_${RUN}`,
+          payment_status: "unpaid",
+          metadata: { userId: USER_IDS.unpaidFixed, planId: FIXED_PLAN_ID },
+        },
+      },
+    };
+
+    const res = await deliver(event);
+
+    expect(res.status).toBe(200);
+    expect(await subscriptionsOf(USER_IDS.unpaidFixed)).toEqual([]);
+    expect(await paymentEventExists(event.id)).toBe(true);
   });
 });
 

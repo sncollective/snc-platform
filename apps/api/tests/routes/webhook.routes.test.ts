@@ -426,6 +426,7 @@ describe("webhook routes", () => {
                 id: "cs_custom",
                 customer: "cus_custom",
                 subscription: "sub_custom",
+                payment_status: "paid",
                 metadata: { userId: "user_custom_123", planId: "plan_custom_456" },
                 status: "complete",
               },
@@ -440,6 +441,26 @@ describe("webhook routes", () => {
         });
       });
 
+      it.each(["unpaid", "no_payment_required"])(
+        "returns 200 without activating a fixed plan when payment_status is %s",
+        async (paymentStatus) => {
+          const res = await postEvent(makeCheckoutSessionCompletedEvent({
+            data: {
+              object: {
+                ...makeCheckoutSessionCompletedEvent().data.object,
+                payment_status: paymentStatus,
+              },
+            },
+          }));
+
+          expect(res.status).toBe(200);
+          expect(await res.json()).toEqual({ received: true });
+          // Only the dedupe row is written; the unpaid session must not activate a plan.
+          expect(mockInsert).toHaveBeenCalledTimes(1);
+          expect(mockRecordFounderCheckoutCompleted).not.toHaveBeenCalled();
+        },
+      );
+
       it("returns 200 without creating a subscription when metadata is missing", async () => {
         const event = makeCheckoutSessionCompletedEvent({
           data: {
@@ -447,6 +468,7 @@ describe("webhook routes", () => {
               id: "cs_no_meta",
               customer: "cus_test_xxxxxxxxxxxx",
               subscription: "sub_test_xxxxxxxxxxxx",
+              payment_status: "paid",
               metadata: {},
               status: "complete",
             },
