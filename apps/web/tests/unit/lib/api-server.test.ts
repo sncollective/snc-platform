@@ -107,11 +107,17 @@ describe("fetchApiServer", () => {
     "/../health",
     "/api/content/../me",
     "/api/content/%2e%2e/me",
+    "/api/tusd",
     "/api/tusd/hooks",
     "/api/./tusd/hooks",
+    "/api//tusd/hooks",
     "/api/tusd%2fhooks",
+    "/api/streaming/callbacks",
     "/api/streaming/callbacks/srs",
+    "/api//streaming/callbacks/on-publish",
+    "/api/test-control",
     "/api/test-control/seed",
+    "/api//test-control/status",
     "/api/content\\@attacker.com",
   ])("rejects unsafe endpoint %s without making a request", async (endpoint) => {
     const mockFetch = vi.mocked(globalThis.fetch);

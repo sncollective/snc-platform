@@ -174,9 +174,15 @@ app.get(
   },
 );
 
+// Mastodon must precede authRoutes' terminal Better Auth catch-all. Conditional
+// mounting also keeps disabled endpoints out of OpenAPI; the router retains its
+// own feature guard as defense in depth.
+if (config.FEATURE_SOCIAL_MASTODON) {
+  app.route("/api/auth/mastodon", mastodonAuthRoutes);
+}
+
 // Always-on routes (auth, me, uploads)
 app.route("/api/auth", authRoutes);
-app.route("/api/auth/mastodon", mastodonAuthRoutes);
 app.route("/api/me", meRoutes);
 app.route("/api/me/creators", meCreatorsRoutes);
 app.route("/api/me/founder", meFounderRoutes);

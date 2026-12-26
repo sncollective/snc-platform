@@ -8,9 +8,9 @@ import { extractErrorMessage } from "./fetch-utils.js";
 import { getSsrLogger } from "./logger.js";
 
 const FORBIDDEN_API_PREFIXES = [
-  "/api/tusd/",
-  "/api/streaming/callbacks/",
-  "/api/test-control/",
+  "/api/tusd",
+  "/api/streaming/callbacks",
+  "/api/test-control",
 ] as const;
 
 interface MeResponseBody {
@@ -99,11 +99,15 @@ function resolveApiEndpoint(endpoint: string, baseUrl: string): URL {
   } catch {
     return invalid();
   }
+  const forbiddenApiPath = FORBIDDEN_API_PREFIXES.some(
+    (prefix) => decodedResolvedPath === prefix || decodedResolvedPath.startsWith(`${prefix}/`),
+  );
   if (
     resolved.origin !== base.origin ||
     !resolved.pathname.startsWith("/api/") ||
+    decodedResolvedPath.includes("//") ||
     decodedResolvedPath.includes("\\") ||
-    FORBIDDEN_API_PREFIXES.some((prefix) => decodedResolvedPath.startsWith(prefix))
+    forbiddenApiPath
   ) {
     return invalid();
   }

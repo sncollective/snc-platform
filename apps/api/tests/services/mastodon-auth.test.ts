@@ -219,11 +219,11 @@ describe("getOrRegisterApp", () => {
 // ── startMastodonAuth ──
 
 describe("startMastodonAuth", () => {
-  it.each(["127.0.0.1", "10.0.0.8", "169.254.1.1", "100.64.0.1"])(
+  it.each(["127.0.0.1", "10.0.0.8", "169.254.1.1", "100.64.0.1", "::ffff:127.0.0.1"])(
     "refuses an instance resolving to non-public address %s before database or network work",
     async (address) => {
       const { startMastodonAuth } = await setupService();
-      mockDnsLookup.mockResolvedValue([{ address, family: 4 }]);
+      mockDnsLookup.mockResolvedValue([{ address, family: address.includes(":") ? 6 : 4 }]);
       const fetchMock = vi.fn();
       vi.stubGlobal("fetch", fetchMock);
 
@@ -239,6 +239,26 @@ describe("startMastodonAuth", () => {
       vi.unstubAllGlobals();
     },
   );
+
+  it("refuses a mixed public and private DNS answer before database or network work", async () => {
+    const { startMastodonAuth } = await setupService();
+    mockDnsLookup.mockResolvedValue([
+      { address: "93.184.216.34", family: 4 },
+      { address: "127.0.0.1", family: 4 },
+    ]);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await startMastodonAuth("rebinding.example");
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe("MASTODON_INSTANCE_NOT_PUBLIC");
+    }
+    expect(mockDbSelect).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 
   it("returns authorization URL with state", async () => {
     const { startMastodonAuth } = await setupService();
@@ -401,9 +421,10 @@ describe("handleMastodonCallback", () => {
       .mockImplementationOnce(() => ({ values: userInsertValues }))
       .mockImplementation(() => buildInsertNoReturnChain());
 
+    const fetchMock = vi.fn();
     vi.stubGlobal(
       "fetch",
-      vi.fn()
+      fetchMock
         .mockResolvedValueOnce({
           ok: true,
           json: async () => ({
@@ -441,6 +462,22 @@ describe("handleMastodonCallback", () => {
       expect.objectContaining({
         email: expect.not.stringMatching(/^testuser@mastodon\.social$/),
         emailVerified: false,
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "https://mastodon.social/oauth/token",
+      expect.objectContaining({
+        redirect: "error",
+        signal: expect.any(AbortSignal),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "https://mastodon.social/api/v1/accounts/verify_credentials",
+      expect.objectContaining({
+        redirect: "error",
+        signal: expect.any(AbortSignal),
       }),
     );
 

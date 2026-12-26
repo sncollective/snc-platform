@@ -197,6 +197,7 @@ describe("Mastodon auth routes", () => {
         `better-auth.session_token=${encodeURIComponent(expectedValue)}`,
       );
       expect(setCookie).toContain("HttpOnly");
+      expect(setCookie).not.toContain("Domain=");
     });
 
     it("uses Better Auth's signed secure cookie name on HTTPS", async () => {
@@ -216,6 +217,7 @@ describe("Mastodon auth routes", () => {
         `__Secure-better-auth.session_token=${encodeURIComponent(expectedValue)}`,
       );
       expect(setCookie).toContain("Secure");
+      expect(setCookie).not.toContain("Domain=");
     });
 
     it("returns 400 for missing code", async () => {

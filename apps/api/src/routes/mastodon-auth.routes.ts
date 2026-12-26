@@ -129,10 +129,10 @@ mastodonAuthRoutes.get(
     // the __Secure- name on HTTPS. Use its signer rather than a parallel format.
     const signature = await makeSignature(sessionToken, config.BETTER_AUTH_SECRET);
     const signedToken = encodeURIComponent(`${sessionToken}.${signature}`);
-    const cookieDomain = new URL(config.BETTER_AUTH_URL).hostname;
     const isSecure = config.BETTER_AUTH_URL.startsWith("https://");
     const cookieName = `${isSecure ? "__Secure-" : ""}better-auth.session_token`;
-    const cookieValue = `${cookieName}=${signedToken}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${isSecure ? "; Secure" : ""}${cookieDomain !== "localhost" ? `; Domain=${cookieDomain}` : ""}`;
+    // Match Better Auth's default host-only cookie so sign-out clears the same cookie.
+    const cookieValue = `${cookieName}=${signedToken}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${isSecure ? "; Secure" : ""}`;
 
     c.header("Set-Cookie", cookieValue);
     return c.redirect(config.BETTER_AUTH_URL, 302);
