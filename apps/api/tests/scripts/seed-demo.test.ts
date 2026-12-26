@@ -240,6 +240,7 @@ describe("seed-demo production guard", () => {
       // A complete production configuration, so the script reaches its own guard
       // instead of failing at config validation one required variable earlier.
       SIMULCAST_ENCRYPTION_KEY: TEST_SIMULCAST_ENCRYPTION_KEY,
+      TUSD_HOOK_SECRET: "test-tusd-hook-secret-minimum-32-chars",
       IMGPROXY_KEY: "test-imgproxy-key",
       IMGPROXY_SALT: "test-imgproxy-salt",
     };

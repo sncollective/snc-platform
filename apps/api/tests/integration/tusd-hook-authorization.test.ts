@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { MAX_FILE_SIZES } from "@snc/shared";
+
 import { auth } from "../../src/auth/auth.js";
 import { config } from "../../src/config.js";
 import { db } from "../../src/db/connection.js";
@@ -49,6 +51,7 @@ const read = async (key: string): Promise<string | null> => {
 const stageTusUpload = async (text: string): Promise<string> => {
   const key = `tus/${randomUUID().replaceAll("-", "")}`;
   await put(key, text);
+  await put(`${key}.info`, JSON.stringify({ Size: text.length }));
   return key;
 };
 
@@ -112,6 +115,44 @@ const postFinish = (storageKey: string): Response | Promise<Response> => {
   });
 };
 
+const preCreate = (size: number): Response | Promise<Response> => {
+  const secret = config.TUSD_HOOK_SECRET;
+  const url = secret
+    ? `/api/tusd/hooks?secret=${encodeURIComponent(secret)}`
+    : "/api/tusd/hooks";
+  return app.request(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      Type: "pre-create",
+      Event: {
+        Upload: {
+          ID: "hook-precreate-test",
+          Size: size,
+          SizeIsDeferred: false,
+          Offset: 0,
+          MetaData: {
+            purpose: "content-media",
+            resourceId: contentId,
+            filename: "video.mp4",
+            filetype: "video/mp4",
+          },
+          IsPartial: false,
+          IsFinal: false,
+          PartialUploads: null,
+          Storage: { Type: "s3store", Bucket: s3Bucket, Key: "" },
+        },
+        HTTPRequest: {
+          Method: "POST",
+          URI: "/uploads/",
+          RemoteAddr: "127.0.0.1:1",
+          Header: { Cookie: ["session=hook-test"] },
+        },
+      },
+    }),
+  });
+};
+
 const mediaKeyInDatabase = async (): Promise<string | null> => {
   const [row] = await db
     .select({ mediaKey: content.mediaKey })
@@ -166,15 +207,38 @@ afterAll(async () => {
   await db.delete(users).where(inArray(users.id, [ownerUserId, intruderUserId]));
 });
 
-describe("tusd post-finish hook against real storage", () => {
-  it("does not let a non-member overwrite a creator's media through their own upload", async () => {
+describe("tusd hooks against real authorization and storage", () => {
+  it("rejects a non-member before tusd creates an upload", async () => {
+    signInAs(intruderUserId);
+
+    const res = await preCreate(64);
+    const body = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
+
+    expect(res.status).toBe(200);
+    expect(body.RejectUpload).toBe(true);
+    expect(body.HTTPResponse?.StatusCode).toBe(403);
+  });
+
+  it("rejects declared content-media sizes above the video limit before creation", async () => {
+    signInAs(ownerUserId);
+
+    const res = await preCreate(MAX_FILE_SIZES.video + 1);
+    const body = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
+
+    expect(res.status).toBe(200);
+    expect(body.RejectUpload).toBe(true);
+    expect(body.HTTPResponse?.StatusCode).toBe(400);
+  });
+
+  it("deletes a non-member's rejected tus object without overwriting creator media", async () => {
     const tusKey = await stageTusUpload("intruder upload");
     signInAs(intruderUserId);
 
     const res = await postFinish(tusKey);
 
     expect(await read(canonicalKey)).toBe(ORIGINAL);
-    expect(await read(tusKey)).toBe("intruder upload");
+    expect(await read(tusKey)).toBeNull();
+    expect(await read(`${tusKey}.info`)).toBeNull();
     expect(await mediaKeyInDatabase()).toBe(canonicalKey);
     expect(res.status).toBe(200);
   });
@@ -198,6 +262,7 @@ describe("tusd post-finish hook against real storage", () => {
     expect(res.status).toBe(200);
     expect(await read(canonicalKey)).toBe("replacement from the owner");
     expect(await read(tusKey)).toBeNull();
+    expect(await read(`${tusKey}.info`)).toBeNull();
     expect(await mediaKeyInDatabase()).toBe(canonicalKey);
   });
 });

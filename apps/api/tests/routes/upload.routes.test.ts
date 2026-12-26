@@ -870,6 +870,25 @@ describe("upload routes", () => {
       expect(res.status).toBe(400);
     });
 
+    it("enforces the audio size limit when completing content-media", async () => {
+      const { MAX_FILE_SIZES } = await import("@snc/shared");
+      mockSelectLimit
+        .mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "audio" }]);
+      mockStorageHead.mockResolvedValueOnce(
+        ok({ size: MAX_FILE_SIZES.audio + 1, contentType: "audio/mpeg" }),
+      );
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(validBody),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockStorageDelete).toHaveBeenCalledWith(validBody.key);
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
     it("deletes old file and records new key when replacing existing upload", async () => {
       mockSelectLimit
         .mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "video" }])

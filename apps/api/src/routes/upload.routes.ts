@@ -7,8 +7,6 @@ import {
   AppError,
   NotFoundError,
   ValidationError,
-  ACCEPTED_MIME_TYPES,
-  MAX_FILE_SIZES,
 } from "@snc/shared";
 import type { UploadPurpose } from "@snc/shared";
 import {
@@ -34,6 +32,7 @@ import { config } from "../config.js";
 import { storage, s3Multipart } from "../storage/index.js";
 import {
   completeUploadFlow,
+  validateUpload,
   verifyOwnership,
   PURPOSE_KEY_PREFIX,
   PURPOSE_FIELD,
@@ -115,45 +114,6 @@ const generateKey = (
   const field = PURPOSE_FIELD[purpose];
   const sanitized = sanitizeFilename(filename);
   return `${prefix}/${resourceId}/${field}/${sanitized}`;
-};
-
-const validateUpload = (
-  purpose: UploadPurpose,
-  contentType: string,
-  size: number,
-  contentDbType?: string,
-): void => {
-  let acceptedTypes: readonly string[];
-  let maxSize: number;
-
-  if (purpose === "content-media" && contentDbType) {
-    const typeKey = contentDbType as keyof typeof ACCEPTED_MIME_TYPES;
-    acceptedTypes = ACCEPTED_MIME_TYPES[typeKey] ?? [];
-    maxSize = MAX_FILE_SIZES[typeKey as keyof typeof MAX_FILE_SIZES] ?? 0;
-  } else if (
-    purpose === "content-thumbnail" ||
-    purpose === "creator-avatar" ||
-    purpose === "creator-banner"
-  ) {
-    acceptedTypes = ACCEPTED_MIME_TYPES.image;
-    maxSize = MAX_FILE_SIZES.image;
-  } else if (purpose === "playout-media") {
-    acceptedTypes = ACCEPTED_MIME_TYPES.video;
-    maxSize = MAX_FILE_SIZES.video;
-  } else {
-    throw new ValidationError("Unknown upload purpose");
-  }
-
-  if (!acceptedTypes.includes(contentType)) {
-    throw new ValidationError(
-      `Invalid MIME type '${contentType}'. Accepted: ${acceptedTypes.join(", ")}`,
-    );
-  }
-  if (size > maxSize) {
-    throw new ValidationError(
-      `File size ${size} exceeds the ${maxSize} byte limit`,
-    );
-  }
 };
 
 // ── Public Routes ──

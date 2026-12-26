@@ -72,24 +72,28 @@ const ctx = setupRouteTest({
       hydrateAuthContext: mockHydrateAuthContext,
     }));
 
-    vi.doMock("../../src/services/upload-completion.js", () => ({
-      completeUploadFlow: mockCompleteUploadFlow,
-      verifyOwnership: mockVerifyOwnership,
-      PURPOSE_KEY_PREFIX: {
-        "content-media": "content",
-        "content-thumbnail": "content",
-        "creator-avatar": "creators",
-        "creator-banner": "creators",
-        "playout-media": "playout",
-      },
-      PURPOSE_FIELD: {
-        "content-media": "media",
-        "content-thumbnail": "thumbnail",
-        "creator-avatar": "avatar",
-        "creator-banner": "banner",
-        "playout-media": "source",
-      },
-    }));
+    vi.doMock("../../src/services/upload-completion.js", async (importOriginal) => {
+      const actual = await importOriginal<typeof import("../../src/services/upload-completion.js")>();
+      return {
+        completeUploadFlow: mockCompleteUploadFlow,
+        validateUpload: actual.validateUpload,
+        verifyOwnership: mockVerifyOwnership,
+        PURPOSE_KEY_PREFIX: {
+          "content-media": "content",
+          "content-thumbnail": "content",
+          "creator-avatar": "creators",
+          "creator-banner": "creators",
+          "playout-media": "playout",
+        },
+        PURPOSE_FIELD: {
+          "content-media": "media",
+          "content-thumbnail": "thumbnail",
+          "creator-avatar": "avatar",
+          "creator-banner": "banner",
+          "playout-media": "source",
+        },
+      };
+    });
 
     vi.doMock("../../src/storage/index.js", () => ({
       storage: mockStorage,
@@ -121,7 +125,7 @@ const ctx = setupRouteTest({
     mockHydrateAuthContext.mockReset();
     mockCompleteUploadFlow.mockReset();
     mockVerifyOwnership.mockReset();
-    mockVerifyOwnership.mockResolvedValue({});
+    mockVerifyOwnership.mockResolvedValue({ contentType: "video" });
     mockLoggerError.mockReset();
     mockLoggerInfo.mockReset();
     mockLoggerWarn.mockReset();
@@ -152,6 +156,9 @@ function makePreCreateBody(overrides?: {
   purpose?: string | typeof OMIT;
   resourceId?: string | typeof OMIT;
   cookieHeader?: string;
+  filetype?: string | typeof OMIT;
+  size?: number;
+  sizeIsDeferred?: boolean;
 }): object {
   const headers: Record<string, string[]> = {
     Cookie: [overrides?.cookieHeader ?? "session=abc123"],
@@ -160,14 +167,15 @@ function makePreCreateBody(overrides?: {
   const meta: Record<string, string> = {};
   if (overrides?.purpose !== OMIT) meta["purpose"] = (overrides?.purpose as string | undefined) ?? "content-media";
   if (overrides?.resourceId !== OMIT) meta["resourceId"] = (overrides?.resourceId as string | undefined) ?? "content-test-1";
+  if (overrides?.filetype !== OMIT) meta["filetype"] = (overrides?.filetype as string | undefined) ?? "video/mp4";
 
   return {
     Type: "pre-create",
     Event: {
       Upload: {
         ID: "tus-upload-pre-1",
-        Size: 1024,
-        SizeIsDeferred: false,
+        Size: overrides?.size ?? 1024,
+        SizeIsDeferred: overrides?.sizeIsDeferred ?? false,
         Offset: 0,
         MetaData: meta,
         IsPartial: false,
@@ -394,7 +402,7 @@ describe("tusd hook routes", () => {
       );
     });
 
-    it("leaves storage untouched when the caller may not write to the resource", async () => {
+    it("deletes the tus object and sidecar when the caller may not write to the resource", async () => {
       mockVerifyOwnership.mockRejectedValueOnce(
         new errors.ForbiddenError("Insufficient permissions"),
       );
@@ -402,7 +410,15 @@ describe("tusd hook routes", () => {
       const res = await postHook(makePostFinishBody({ resourceId: "someone-elses-content" }));
 
       expect(res.status).toBe(200);
-      expectNoSideEffects();
+      expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+      expect(MockDeleteObjectCommand).toHaveBeenCalledWith({
+        Bucket: "snc-uploads",
+        Key: "tus/upload-abc123",
+      });
+      expect(MockDeleteObjectCommand).toHaveBeenCalledWith({
+        Bucket: "snc-uploads",
+        Key: "tus/upload-abc123.info",
+      });
       expect(mockLoggerWarn).toHaveBeenCalledWith(
         expect.objectContaining({
           tusId: "tus-upload-finish-1",
@@ -412,13 +428,14 @@ describe("tusd hook routes", () => {
       );
     });
 
-    it("surfaces an unexpected ownership-check failure so tusd retries the hook", async () => {
+    it("cleans up the tus object before surfacing an unexpected ownership failure", async () => {
       mockVerifyOwnership.mockRejectedValueOnce(new Error("connection terminated"));
 
       const res = await postHook(makePostFinishBody());
 
       expect(res.status).toBe(500);
-      expectNoSideEffects();
+      expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+      expect(MockDeleteObjectCommand).toHaveBeenCalledTimes(2);
     });
 
     it.each([
@@ -446,12 +463,31 @@ describe("tusd hook routes", () => {
       expectNoSideEffects();
     });
 
-    it("refuses a purpose that tus does not serve", async () => {
+    it("cleans up a validated tus object with a purpose that tus does not serve", async () => {
       const res = await postHook(makePostFinishBody({ purpose: "creator-avatar" }));
 
       expect(res.status).toBe(200);
       expect(mockVerifyOwnership).not.toHaveBeenCalled();
-      expectNoSideEffects();
+      expect(mockCompleteUploadFlow).not.toHaveBeenCalled();
+      expect(MockDeleteObjectCommand).toHaveBeenCalledTimes(2);
+    });
+
+    it("logs cleanup failures and still attempts the sidecar deletion", async () => {
+      mockVerifyOwnership.mockRejectedValueOnce(
+        new errors.ForbiddenError("Insufficient permissions"),
+      );
+      mockS3Send
+        .mockRejectedValueOnce(new Error("delete denied"))
+        .mockResolvedValueOnce({});
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(200);
+      expect(mockS3Send).toHaveBeenCalledTimes(2);
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.objectContaining({ error: "delete denied", key: "tus/upload-abc123" }),
+        "tusd post-finish: failed to delete tus source or sidecar",
+      );
     });
   });
   // ── POST /api/tusd/hooks — pre-create ──
@@ -559,6 +595,93 @@ describe("tusd hook routes", () => {
       expect(res.status).toBe(200);
       expect(json.RejectUpload).toBe(true);
       expect(json.HTTPResponse?.StatusCode).toBe(400);
+    });
+
+    it("rejects a caller who cannot write to the target resource", async () => {
+      mockVerifyOwnership.mockRejectedValueOnce(
+        new errors.ForbiddenError("Insufficient permissions"),
+      );
+
+      const res = await ctx.app.request("/api/tusd/hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makePreCreateBody()),
+      });
+      const json = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
+
+      expect(res.status).toBe(200);
+      expect(json.RejectUpload).toBe(true);
+      expect(json.HTTPResponse?.StatusCode).toBe(403);
+      expect(mockVerifyOwnership).toHaveBeenCalledOnce();
+    });
+
+    it("rejects a missing target resource without leaking its existence", async () => {
+      const { NotFoundError } = await import("@snc/shared");
+      mockVerifyOwnership.mockRejectedValueOnce(new NotFoundError("Content not found"));
+
+      const res = await ctx.app.request("/api/tusd/hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makePreCreateBody()),
+      });
+      const json = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
+
+      expect(res.status).toBe(200);
+      expect(json.RejectUpload).toBe(true);
+      expect(json.HTTPResponse?.StatusCode).toBe(404);
+    });
+
+    it("rejects a MIME type that the content category does not allow", async () => {
+      const res = await ctx.app.request("/api/tusd/hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makePreCreateBody({ filetype: "audio/mpeg" })),
+      });
+      const json = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
+
+      expect(res.status).toBe(200);
+      expect(json.RejectUpload).toBe(true);
+      expect(json.HTTPResponse?.StatusCode).toBe(400);
+    });
+
+    it("rejects a declared content-media size above its category limit", async () => {
+      const { MAX_FILE_SIZES } = await import("@snc/shared");
+
+      const res = await ctx.app.request("/api/tusd/hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makePreCreateBody({ size: MAX_FILE_SIZES.video + 1 })),
+      });
+      const json = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
+
+      expect(res.status).toBe(200);
+      expect(json.RejectUpload).toBe(true);
+      expect(json.HTTPResponse?.StatusCode).toBe(400);
+    });
+
+    it("rejects an invalid declared size unless tus deferred the size", async () => {
+      const res = await ctx.app.request("/api/tusd/hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makePreCreateBody({ size: -1 })),
+      });
+      const json = await res.json() as { RejectUpload?: boolean; HTTPResponse?: { StatusCode: number } };
+
+      expect(res.status).toBe(200);
+      expect(json.RejectUpload).toBe(true);
+      expect(json.HTTPResponse?.StatusCode).toBe(400);
+    });
+
+    it("allows a deferred upload size with valid metadata", async () => {
+      const res = await ctx.app.request("/api/tusd/hooks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(makePreCreateBody({ size: 0, sizeIsDeferred: true })),
+      });
+      const json = await res.json() as Record<string, unknown>;
+
+      expect(res.status).toBe(200);
+      expect(json.RejectUpload).toBeUndefined();
     });
 
     it("allows valid content-media with a valid session", async () => {
@@ -675,6 +798,20 @@ describe("tusd hook routes", () => {
         expect.objectContaining({
           Key: expect.stringMatching(/^content\/content-test-1\/media\/tus-upload-finish-1\.bin$/),
         }),
+      );
+    });
+
+    it("deletes the tus source when completion rejects the upload", async () => {
+      const { ValidationError } = await import("@snc/shared");
+      mockCompleteUploadFlow.mockRejectedValueOnce(new ValidationError("File too large"));
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(200);
+      expect(MockDeleteObjectCommand).toHaveBeenCalledTimes(2);
+      expect(mockLoggerWarn).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "VALIDATION_ERROR" }),
+        "tusd post-finish: upload completion rejected",
       );
     });
 

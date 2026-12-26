@@ -4,6 +4,7 @@ import {
   UnauthorizedError,
   ValidationError,
   NotFoundError,
+  ACCEPTED_MIME_TYPES,
   MAX_FILE_SIZES,
   isLibraryAssetKey,
 } from "@snc/shared";
@@ -19,14 +20,6 @@ import { requireCreatorPermission } from "./creator-team.js";
 import { uploadLibraryAsset } from "./library.js";
 
 // ── Constants ──
-
-export const PURPOSE_CATEGORY: Record<UploadPurpose, string> = {
-  "content-media": "media",
-  "content-thumbnail": "image",
-  "creator-avatar": "image",
-  "creator-banner": "image",
-  "playout-media": "video",
-};
 
 export const PURPOSE_KEY_PREFIX: Record<UploadPurpose, string> = {
   "content-media": "content",
@@ -65,6 +58,52 @@ const RECORD_UPLOAD_DISPATCH: Record<UploadPurpose, (resourceId: string, key: st
 };
 
 // ── Public Exports ──
+
+/**
+ * Validate an upload's declared or stored MIME type and byte size against its
+ * purpose. Content media uses the verified content row's audio/video category,
+ * so the actual MIME type and size must both satisfy that category.
+ *
+ * @throws {ValidationError} When the purpose, MIME type, or size is not allowed.
+ */
+export const validateUpload = (
+  purpose: UploadPurpose,
+  contentType: string,
+  size: number,
+  contentDbType?: string,
+): void => {
+  let acceptedTypes: readonly string[];
+  let maxSize: number;
+
+  if (purpose === "content-media" && contentDbType) {
+    const typeKey = contentDbType as keyof typeof ACCEPTED_MIME_TYPES;
+    acceptedTypes = ACCEPTED_MIME_TYPES[typeKey] ?? [];
+    maxSize = MAX_FILE_SIZES[typeKey as keyof typeof MAX_FILE_SIZES] ?? 0;
+  } else if (
+    purpose === "content-thumbnail" ||
+    purpose === "creator-avatar" ||
+    purpose === "creator-banner"
+  ) {
+    acceptedTypes = ACCEPTED_MIME_TYPES.image;
+    maxSize = MAX_FILE_SIZES.image;
+  } else if (purpose === "playout-media") {
+    acceptedTypes = ACCEPTED_MIME_TYPES.video;
+    maxSize = MAX_FILE_SIZES.video;
+  } else {
+    throw new ValidationError("Unknown upload purpose");
+  }
+
+  if (!acceptedTypes.includes(contentType)) {
+    throw new ValidationError(
+      `Invalid MIME type '${contentType}'. Accepted: ${acceptedTypes.join(", ")}`,
+    );
+  }
+  if (size > maxSize) {
+    throw new ValidationError(
+      `File size ${size} exceeds the ${maxSize} byte limit`,
+    );
+  }
+};
 
 /** Params accepted by `completeUploadFlow`. */
 export interface CompleteUploadFlowParams {
@@ -136,8 +175,9 @@ export const recordUpload = async (
 };
 
 /**
- * Execute the full post-upload flow: validate key, verify ownership, HEAD-check size,
- * clean up old storage keys, record the upload in the DB, and queue processing jobs.
+ * Execute the full post-upload flow: validate key, verify ownership, HEAD-check
+ * MIME type and size, clean up old storage keys, record the upload in the DB,
+ * and queue processing jobs.
  *
  * When `skipKeyValidation` is true the expected-prefix check is bypassed — use this
  * for internal callers that have already validated the key path by other means.
@@ -157,16 +197,27 @@ export async function completeUploadFlow(params: CompleteUploadFlowParams): Prom
 
   const ownership = await verifyOwnership(body.purpose, body.resourceId, userId, roles);
 
-  const purposeCategory = PURPOSE_CATEGORY[body.purpose];
-
   const headResult = await storageProvider.head(body.key);
   if (!headResult.ok) {
     throw new ValidationError("File not found in storage — upload may have failed");
   }
-  const maxSize = MAX_FILE_SIZES[purposeCategory as keyof typeof MAX_FILE_SIZES];
-  if (headResult.value.size > maxSize) {
-    await storageProvider.delete(body.key);
-    throw new ValidationError("Uploaded file exceeds size limit");
+
+  try {
+    validateUpload(
+      body.purpose,
+      headResult.value.contentType,
+      headResult.value.size,
+      ownership.contentType,
+    );
+  } catch (error) {
+    const deleteResult = await storageProvider.delete(body.key);
+    if (!deleteResult.ok) {
+      logger.warn(
+        { error: deleteResult.error.message, key: body.key },
+        "Failed to delete rejected upload",
+      );
+    }
+    throw error;
   }
 
   let resolvedKey = body.key;

@@ -18,6 +18,7 @@ import {
   PURPOSE_FIELD,
   PURPOSE_KEY_PREFIX,
   completeUploadFlow,
+  validateUpload,
   verifyOwnership,
 } from "../services/upload-completion.js";
 import { s3Bucket, s3Client, storage } from "../storage/index.js";
@@ -69,9 +70,9 @@ function rejectUpload(statusCode: number, message: string): TusdHookResponse {
 }
 
 /**
- * Validate the tusd pre-create hook: authenticate the forwarded session,
- * verify the upload purpose is allowed via tus, and confirm resourceId
- * metadata is present. Ownership is deferred to post-finish.
+ * Validate the tusd pre-create hook before any storage is allocated: authenticate
+ * the forwarded session, authorize the target resource, and enforce the MIME
+ * type and declared-size limits shared with the direct upload flow.
  */
 async function handlePreCreate(
   body: TusdHookRequest,
@@ -108,7 +109,60 @@ async function handlePreCreate(
     return rejectUpload(400, "Missing resourceId metadata");
   }
 
+  const hydrated = await hydrateAuthContext(session);
+  let contentType: string | undefined;
+  try {
+    const ownership = await verifyOwnership(
+      purpose,
+      resourceId,
+      hydrated.user.id,
+      hydrated.roles as string[],
+    );
+    contentType = ownership.contentType;
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return rejectUpload(error.statusCode === 404 ? 404 : 403, error.message);
+  }
+
+  const { Upload } = body.Event;
+  if (
+    !Upload.SizeIsDeferred
+    && (!Number.isSafeInteger(Upload.Size) || Upload.Size < 0)
+  ) {
+    return rejectUpload(400, "Invalid declared upload size");
+  }
+
+  try {
+    validateUpload(
+      purpose,
+      Upload.MetaData["filetype"] ?? "",
+      Upload.SizeIsDeferred ? 0 : Upload.Size,
+      contentType,
+    );
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error;
+    return rejectUpload(error.statusCode, error.message);
+  }
+
   return {};
+}
+
+/** Best-effort removal of a validated tus upload and its metadata sidecar. */
+async function deleteTusUpload(tusKey: string, tusId: string): Promise<void> {
+  const client = s3Client;
+  const bucket = s3Bucket;
+  if (!client || !bucket) return;
+
+  await Promise.all([tusKey, `${tusKey}.info`].map(async (key) => {
+    try {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    } catch (error) {
+      rootLogger.warn(
+        { tusId, key, error: error instanceof Error ? error.message : String(error) },
+        "tusd post-finish: failed to delete tus source or sidecar",
+      );
+    }
+  }));
 }
 
 /**
@@ -118,15 +172,16 @@ async function handlePreCreate(
  * resolution) can treat it like any direct-S3 upload, then run the shared
  * completion flow.
  *
- * Nothing in storage is copied or deleted until every refusal has been ruled
- * out: the purpose is one tus serves, the storage key is a tusd upload object
- * in the configured bucket, the forwarded session is valid, and the caller may
- * write to the target resource. The canonical key is derived from caller
- * metadata, so copying first would let one creator overwrite another's media.
- * A refusal is logged and answered 200 so tusd does not retry it.
+ * Nothing is copied until the purpose is one tus serves, the storage key is a
+ * tusd upload object in the configured bucket, the forwarded session is valid,
+ * and the caller may write to the target resource. The canonical key is derived
+ * from caller metadata, so copying first would let one creator overwrite
+ * another's media. Once the key and bucket are validated, an authorization,
+ * validation, or completion refusal also removes the rejected tus source and
+ * sidecar; unsafe keys and foreign buckets are never deleted.
  *
- * @throws When the ownership lookup fails for a reason other than a refusal
- *   (for example the database is unreachable), so tusd retries the hook.
+ * @throws When an unexpected ownership or completion failure remains after
+ *   best-effort tus source cleanup (for example the database is unreachable).
  */
 async function handlePostFinish(body: TusdHookRequest): Promise<void> {
   const { Upload } = body.Event;
@@ -145,24 +200,6 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
   const tusKey = s3Storage.Key;
   const filename = Upload.MetaData["filename"] ?? `${Upload.ID}.bin`;
 
-  const purposeResult = UploadPurposeSchema.safeParse(rawPurpose);
-  if (!purposeResult.success || !resourceId || !tusKey) {
-    rootLogger.error(
-      { rawPurpose, resourceId, tusKey, tusId: Upload.ID },
-      "tusd post-finish: missing or invalid metadata",
-    );
-    return;
-  }
-
-  const purpose = purposeResult.data;
-  if (!TUS_PURPOSES.has(purpose)) {
-    rootLogger.error(
-      { purpose, resourceId, tusId: Upload.ID },
-      "tusd post-finish: purpose is not served by tus",
-    );
-    return;
-  }
-
   if (!s3Client || !s3Bucket) {
     rootLogger.error(
       { tusId: Upload.ID },
@@ -179,6 +216,26 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
     return;
   }
 
+  const purposeResult = UploadPurposeSchema.safeParse(rawPurpose);
+  if (!purposeResult.success || !resourceId) {
+    await deleteTusUpload(tusKey, Upload.ID);
+    rootLogger.error(
+      { rawPurpose, resourceId, tusKey, tusId: Upload.ID },
+      "tusd post-finish: missing or invalid metadata",
+    );
+    return;
+  }
+
+  const purpose = purposeResult.data;
+  if (!TUS_PURPOSES.has(purpose)) {
+    await deleteTusUpload(tusKey, Upload.ID);
+    rootLogger.error(
+      { purpose, resourceId, tusId: Upload.ID },
+      "tusd post-finish: purpose is not served by tus",
+    );
+    return;
+  }
+
   const cookieHeader = headerValue(body.Event.HTTPRequest.Header, "Cookie");
   const authHeader = headerValue(body.Event.HTTPRequest.Header, "Authorization");
 
@@ -188,6 +245,7 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
 
   const session = await auth.api.getSession({ headers });
   if (!session) {
+    await deleteTusUpload(tusKey, Upload.ID);
     rootLogger.error({ tusId: Upload.ID }, "tusd post-finish: invalid session");
     return;
   }
@@ -196,10 +254,11 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
 
   try {
     await verifyOwnership(purpose, resourceId, hydrated.user.id, hydrated.roles as string[]);
-  } catch (e) {
-    if (!(e instanceof AppError)) throw e;
+  } catch (error) {
+    await deleteTusUpload(tusKey, Upload.ID);
+    if (!(error instanceof AppError)) throw error;
     rootLogger.warn(
-      { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: e.code },
+      { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: error.code },
       "tusd post-finish: caller may not write to the upload target",
     );
     return;
@@ -213,31 +272,33 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
       CopySource: `${s3Bucket}/${tusKey}`,
       Key: canonicalKey,
     }));
-  } catch (e) {
+  } catch (error) {
     rootLogger.error(
-      { tusId: Upload.ID, tusKey, canonicalKey, error: e instanceof Error ? e.message : String(e) },
+      { tusId: Upload.ID, tusKey, canonicalKey, error: error instanceof Error ? error.message : String(error) },
       "tusd post-finish: failed to copy tus object to canonical path",
     );
     return;
   }
 
-  for (const key of [tusKey, `${tusKey}.info`]) {
-    await s3Client.send(new DeleteObjectCommand({ Bucket: s3Bucket, Key: key }))
-      .catch((e) => {
-        rootLogger.warn(
-          { tusId: Upload.ID, key, error: e instanceof Error ? e.message : String(e) },
-          "tusd post-finish: failed to delete tus source or sidecar after copy",
-        );
-      });
+  try {
+    await completeUploadFlow({
+      body: { key: canonicalKey, purpose, resourceId },
+      userId: hydrated.user.id,
+      roles: hydrated.roles as string[],
+      storage,
+      logger: rootLogger,
+    });
+  } catch (error) {
+    await deleteTusUpload(tusKey, Upload.ID);
+    if (!(error instanceof AppError)) throw error;
+    rootLogger.warn(
+      { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: error.code },
+      "tusd post-finish: upload completion rejected",
+    );
+    return;
   }
 
-  await completeUploadFlow({
-    body: { key: canonicalKey, purpose, resourceId },
-    userId: hydrated.user.id,
-    roles: hydrated.roles as string[],
-    storage,
-    logger: rootLogger,
-  });
+  await deleteTusUpload(tusKey, Upload.ID);
 
   rootLogger.info(
     { tusId: Upload.ID, tusKey, canonicalKey, purpose, resourceId },

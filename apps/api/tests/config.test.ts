@@ -17,6 +17,7 @@ const TEST_STRIPE_WEBHOOK_SECRET = "whsec_mock_webhook_secret_for_testing";
 const TEST_PLAYOUT_CALLBACK_SECRET = "test-playout-callback-secret-minimum-32-chars";
 const TEST_SRS_CALLBACK_SECRET = "test-srs-callback-secret-minimum-32-chars";
 const TEST_GARAGE_ADMIN_TOKEN = "test-garage-admin-token";
+const TEST_TUSD_HOOK_SECRET = "test-tusd-hook-secret-minimum-32-chars";
 
 /** The committed template a developer copies to `.env`, parsed the way the API loads it. */
 const ENV_TEMPLATE = parseDotenv(
@@ -41,6 +42,7 @@ const PRODUCTION_ENV = {
   PLAYOUT_CALLBACK_SECRET: TEST_PLAYOUT_CALLBACK_SECRET,
   SRS_CALLBACK_SECRET: TEST_SRS_CALLBACK_SECRET,
   SIMULCAST_ENCRYPTION_KEY: TEST_SIMULCAST_ENCRYPTION_KEY,
+  TUSD_HOOK_SECRET: TEST_TUSD_HOOK_SECRET,
 };
 
 describe("parseConfig", () => {
@@ -129,7 +131,7 @@ describe("parseConfig", () => {
     expect(parseConfig(BASE_ENV).GARAGE_ADMIN_TOKEN).toBeUndefined();
   });
 
-  it.each(["GARAGE_ADMIN_TOKEN", "PLAYOUT_CALLBACK_SECRET"] as const)(
+  it.each(["GARAGE_ADMIN_TOKEN", "PLAYOUT_CALLBACK_SECRET", "TUSD_HOOK_SECRET"] as const)(
     "requires %s at startup in production",
     (name) => {
       expect(() => parseConfig({ ...PRODUCTION_ENV, [name]: undefined })).toThrow(name);

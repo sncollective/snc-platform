@@ -80,6 +80,16 @@ describe("client-IP canonicalization behind Caddy", () => {
     }
   });
 
+  it("blocks public access to tusd hook callbacks in every production site", () => {
+    for (const site of ["s-nc.org", "s-nc.tv"]) {
+      const hookBlocks = handleBlocks(siteBlock(production, site), "/api/tusd/*");
+
+      expect(hookBlocks).toHaveLength(1);
+      expect(hookBlocks[0]).toMatch(/^\s*respond 404$/m);
+      expect(hookBlocks[0]).not.toContain("reverse_proxy");
+    }
+  });
+
   it("overwrites both headers from {remote_host} in both development API blocks", () => {
     for (const address of [":3080", ":3082"]) {
       const apiBlocks = handleBlocks(siteBlock(development, address), "/api/*");

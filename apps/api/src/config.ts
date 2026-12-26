@@ -205,6 +205,7 @@ export const ENV_SCHEMA = z.object({
     "GARAGE_ADMIN_TOKEN",
     "PLAYOUT_CALLBACK_SECRET",
     "SIMULCAST_ENCRYPTION_KEY",
+    "TUSD_HOOK_SECRET",
   ] as const) {
     if (!cfg[name]) {
       ctx.addIssue({
