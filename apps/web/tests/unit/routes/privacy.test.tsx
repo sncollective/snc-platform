@@ -36,6 +36,18 @@ describe("PrivacyPage", () => {
     expect(items).toContain(MAILING_LIST_BULLET);
   });
 
+  it("discloses functional browser storage and sign-in session metadata", () => {
+    render(<PrivacyPage />);
+
+    const collected = screen.getByRole("heading", { name: "What we collect" }).closest("section");
+    expect(collected).toHaveTextContent(
+      "Functional browser storage remembers preferences such as your theme in localStorage and holds a Founder checkout draft in sessionStorage for up to 30 minutes.",
+    );
+    expect(collected).toHaveTextContent(
+      "plus the IP address and browser user-agent stored with your sign-in session",
+    );
+  });
+
   it("names an actual person as the signer of the statement", () => {
     render(<PrivacyPage />);
 
@@ -46,7 +58,7 @@ describe("PrivacyPage", () => {
     render(<PrivacyPage />);
 
     const collected = screen.getByRole("heading", { name: "What we collect" }).closest("section");
-    for (const label of ["Accounts", "Cookies", "Creator follows and updates", "Studio inquiries", "Server logs"]) {
+    for (const label of ["Accounts", "Cookies and browser storage", "Creator follows and updates", "Studio inquiries", "Server logs and session metadata"]) {
       expect(within(collected as HTMLElement).getByText(new RegExp(`^${label}:`))).toBeInTheDocument();
     }
   });

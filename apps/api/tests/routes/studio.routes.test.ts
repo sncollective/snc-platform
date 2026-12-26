@@ -9,6 +9,8 @@ const mockSubmit = vi.fn();
 const mockList = vi.fn();
 const mockGet = vi.fn();
 const mockUpdate = vi.fn();
+const mockDelete = vi.fn();
+const mockLogger = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 const mockConfig = makeTestConfig();
 
 const record: StudioInquiryRecord = {
@@ -50,19 +52,22 @@ const ctx = setupRouteTest({
       listStudioInquiries: mockList,
       getStudioInquiryById: mockGet,
       updateStudioInquiry: mockUpdate,
+      deleteStudioInquiry: mockDelete,
     }));
+    vi.doMock("../../src/logging/logger.js", () => ({ rootLogger: mockLogger }));
   },
   mountRoute: async (app) => {
     const { studioRoutes } = await import("../../src/routes/studio.routes.js");
     app.route("/api/studio", studioRoutes);
   },
   beforeEach: () => {
-    for (const mock of [mockSubmit, mockList, mockGet, mockUpdate]) mock.mockReset();
+    for (const mock of [mockSubmit, mockList, mockGet, mockUpdate, mockDelete, mockLogger.info]) mock.mockReset();
     mockConfig.STUDIO_FREE_DEMO_ENABLED = true;
     mockSubmit.mockResolvedValue({ ok: true, value: { persisted: true, inquiry: record } });
     mockList.mockResolvedValue({ ok: true, value: { items: [record], nextCursor: null } });
     mockGet.mockResolvedValue({ ok: true, value: record });
     mockUpdate.mockResolvedValue({ ok: true, value: { ...record, status: "contacted" } });
+    mockDelete.mockResolvedValue({ ok: true, value: { deleted: true } });
   },
 });
 
@@ -108,6 +113,49 @@ describe("public studio intake routes", () => {
     }));
     expect(res.status).toBe(400);
     expect(mockSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin studio inquiry deletion", () => {
+  it("deletes an inquiry and audits the admin actor without contact details", async () => {
+    ctx.auth.roles = ["admin"];
+
+    const res = await ctx.app.request(`/api/studio/inquiries/${record.id}`, {
+      method: "DELETE",
+      headers: { "X-Forwarded-For": "203.0.113.10" },
+    });
+
+    expect(res.status).toBe(204);
+    expect(mockDelete).toHaveBeenCalledWith(record.id);
+    expect(mockLogger.info).toHaveBeenCalledWith({
+      event: "studio_inquiry_deleted",
+      actorId: "user_test123",
+      inquiryId: record.id,
+      ip: "203.0.113.10",
+    }, "Admin deleted studio inquiry");
+    expect(JSON.stringify(mockLogger.info.mock.calls)).not.toContain(record.email);
+  });
+
+  it("returns 404 for an unknown inquiry", async () => {
+    const { NotFoundError } = await import("@snc/shared");
+    ctx.auth.roles = ["admin"];
+    mockDelete.mockResolvedValueOnce({ ok: false, error: new NotFoundError("Studio inquiry not found") });
+
+    const res = await ctx.app.request(`/api/studio/inquiries/${record.id}`, { method: "DELETE" });
+
+    expect(res.status).toBe(404);
+  });
+
+  it.each([null, [] as string[], ["stakeholder"]])("refuses a caller without the admin role", async (roles) => {
+    ctx.auth.user = roles === null
+      ? null
+      : (await import("../helpers/auth-fixtures.js")).makeMockUser();
+    ctx.auth.roles = roles ?? [];
+
+    const res = await ctx.app.request(`/api/studio/inquiries/${record.id}`, { method: "DELETE" });
+
+    expect(res.status).toBe(roles === null ? 401 : 403);
+    expect(mockDelete).not.toHaveBeenCalled();
   });
 });
 

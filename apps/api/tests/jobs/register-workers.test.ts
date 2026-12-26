@@ -22,6 +22,7 @@ const mockInitialize = vi.fn().mockResolvedValue(undefined);
 const mockEnsureBroadcastConfig = vi.fn().mockResolvedValue({ ok: true, value: undefined });
 
 const setupRegisterWorkers = async () => {
+  const mockPrivacyMaintenance = vi.fn().mockResolvedValue(undefined);
   // resetAllMocks (afterEach) clears the resolved value — restore it so the boot path's
   // `if (!broadcastConfig.ok)` guard sees a Result, not undefined.
   mockEnsureBroadcastConfig.mockResolvedValue({ ok: true, value: undefined });
@@ -74,6 +75,10 @@ const setupRegisterWorkers = async () => {
     handleBandsintownRefresh: mockBandsintownRefresh,
   }));
 
+  vi.doMock("../../src/jobs/handlers/privacy-maintenance.js", () => ({
+    handlePrivacyMaintenance: mockPrivacyMaintenance,
+  }));
+
   vi.doMock("../../src/jobs/handlers/photo-treatment.js", () => ({
     handlePhotoSegment: vi.fn(),
     handlePhotoTreat: vi.fn(),
@@ -105,7 +110,11 @@ const setupRegisterWorkers = async () => {
     ensureBroadcastEditorialConfig: mockEnsureBroadcastConfig,
   }));
 
-  return { module: await import("../../src/jobs/register-workers.js"), mockBandsintownRefresh };
+  return {
+    module: await import("../../src/jobs/register-workers.js"),
+    mockBandsintownRefresh,
+    mockPrivacyMaintenance,
+  };
 };
 
 // ── Tests ──
@@ -183,6 +192,24 @@ describe("register-workers", () => {
       );
       expect(playoutCall).toBeDefined();
       expect((playoutCall as unknown[])[1]).toEqual({ localConcurrency: 1 });
+    });
+
+    it("schedules expired-record cleanup and dispatches its worker", async () => {
+      const { module, mockPrivacyMaintenance } = await setupRegisterWorkers();
+
+      await module.registerWorkers(mockBoss as never);
+
+      expect(mockCreateQueue).toHaveBeenCalledWith(JOB_QUEUES.PRIVACY_MAINTENANCE, {
+        retryLimit: 2,
+        expireInSeconds: 300,
+        deleteAfterSeconds: 60 * 60 * 24 * 7,
+      });
+      expect(mockSchedule).toHaveBeenCalledWith(JOB_QUEUES.PRIVACY_MAINTENANCE, "0 4 * * *", {});
+      const worker = mockWork.mock.calls.find(([queue]) => queue === JOB_QUEUES.PRIVACY_MAINTENANCE);
+      expect(worker?.[1]).toEqual({ localConcurrency: 1 });
+      const job = { id: "privacy-job-1" };
+      await (worker?.[2] as (jobs: unknown[]) => Promise<void>)([job]);
+      expect(mockPrivacyMaintenance).toHaveBeenCalledWith([job]);
     });
 
     it("schedules the Bandsintown show refresh every 15 minutes", async () => {

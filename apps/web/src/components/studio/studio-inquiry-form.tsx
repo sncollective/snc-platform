@@ -289,13 +289,21 @@ export function StudioInquiryForm({
             </select>
           </div>
           <label className={styles.consent}>
-            <input type="checkbox" name="newsletterOptIn" />
+            <input
+              type="checkbox"
+              name="newsletterOptIn"
+              aria-describedby="inquiry-newsletter-confirmation"
+            />
             <span>
               {CONSENT_TEXT.beforePrivacyPolicyLink}
               <Link to="/privacy" className={styles.privacyLink}>{CONSENT_TEXT.privacyPolicyLinkText}</Link>
               {CONSENT_TEXT.afterPrivacyPolicyLink}
             </span>
           </label>
+          <span id="inquiry-newsletter-confirmation" className={formStyles.fieldHint}>
+            If you opt in, look for a separate confirmation email. Your subscription starts only
+            after you confirm it.
+          </span>
         </fieldset>
 
         <div

@@ -11,5 +11,6 @@ describe("JOB_QUEUES", () => {
     expect(JOB_QUEUES.EXTRACT_THUMBNAIL).toBe("media/extract-thumbnail");
     expect(JOB_QUEUES.VOD_REMUX).toBe("media/vod-remux");
     expect(JOB_QUEUES.PLAYOUT_INGEST).toBe("playout/ingest");
+    expect(JOB_QUEUES.PRIVACY_MAINTENANCE).toBe("privacy/cleanup-expired-records");
   });
 });

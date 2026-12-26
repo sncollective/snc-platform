@@ -12,6 +12,10 @@ import type { StudioInquiryStatus } from "@snc/shared";
 
 import { auth } from "../../src/auth/auth.js";
 import { db, sql } from "../../src/db/connection.js";
+import {
+  mailingListConsentEvents,
+  mailingListSubscribers,
+} from "../../src/db/schema/mailing-list.schema.js";
 import { studioInquiries } from "../../src/db/schema/studio.schema.js";
 import { userRoles, users } from "../../src/db/schema/user.schema.js";
 import { errorHandler } from "../../src/middleware/error-handler.js";
@@ -90,6 +94,7 @@ const inquiryValues = (overrides: {
 });
 
 const cleanup = async (): Promise<void> => {
+  await db.delete(mailingListSubscribers).where(drizzleSql`lower(${mailingListSubscribers.email}) LIKE ${EMAIL_PATTERN}`);
   await db.delete(studioInquiries).where(drizzleSql`lower(${studioInquiries.email}) LIKE ${EMAIL_PATTERN}`);
   await db.delete(users).where(inArray(users.id, USER_IDS));
 };
@@ -111,6 +116,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await db.delete(mailingListSubscribers).where(drizzleSql`lower(${mailingListSubscribers.email}) LIKE ${EMAIL_PATTERN}`);
   await db.delete(studioInquiries).where(drizzleSql`lower(${studioInquiries.email}) LIKE ${EMAIL_PATTERN}`);
   mockSendEmail.mockReset();
   mockSendEmail.mockResolvedValue(undefined);
@@ -142,6 +148,17 @@ describe("studio inquiry persistence constraints", () => {
       newsletterPolicyVersion: PRIVACY_POLICY_VERSION,
       notifiedAt: null,
     });
+    const [subscriber] = await db.select().from(mailingListSubscribers).where(eq(mailingListSubscribers.email, email));
+    if (!subscriber) throw new Error("Expected a pending mailing-list subscriber");
+    expect(subscriber).toMatchObject({ status: "pending", name: "Jane Smith" });
+    const events = await db.select().from(mailingListConsentEvents).where(eq(mailingListConsentEvents.subscriberId, subscriber.id));
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      eventType: "requested",
+      source: "web_subscribe",
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+    });
   });
 
   it.each([
@@ -167,6 +184,31 @@ describe("studio inquiry persistence constraints", () => {
     `;
     expect(rows).toHaveLength(1);
     expect(rows[0]?.indexdef).toContain("lower(email)");
+  });
+});
+
+describe("admin inquiry deletion", () => {
+  it("lets only an admin erase an inquiry", async () => {
+    const [seeded] = await db.insert(studioInquiries).values(inquiryValues()).returning();
+    if (!seeded) throw new Error("Failed to seed inquiry");
+
+    signInAs(STAKEHOLDER_ID);
+    expect((await app.request(`/api/studio/inquiries/${seeded.id}`, { method: "DELETE" })).status).toBe(403);
+    signInAs(MEMBER_ID);
+    expect((await app.request(`/api/studio/inquiries/${seeded.id}`, { method: "DELETE" })).status).toBe(403);
+    signInAs(null);
+    expect((await app.request(`/api/studio/inquiries/${seeded.id}`, { method: "DELETE" })).status).toBe(401);
+
+    signInAs(ADMIN_ID);
+    const deleted = await app.request(`/api/studio/inquiries/${seeded.id}`, { method: "DELETE" });
+    expect(deleted.status).toBe(204);
+    expect(await db.select({ id: studioInquiries.id }).from(studioInquiries).where(eq(studioInquiries.id, seeded.id))).toEqual([]);
+  });
+
+  it("returns 404 to an admin for an unknown id", async () => {
+    signInAs(ADMIN_ID);
+    const res = await app.request(`/api/studio/inquiries/${randomUUID()}`, { method: "DELETE" });
+    expect(res.status).toBe(404);
   });
 });
 

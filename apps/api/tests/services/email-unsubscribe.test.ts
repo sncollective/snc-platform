@@ -20,6 +20,7 @@ const SUBSCRIBERS = { table: "mailing_list_subscribers" };
 const PREFERENCES = { table: "notification_preferences" };
 const CONSENT_LOG = { table: "consent_log" };
 const CONSENT_EVENTS = { table: "mailing_list_consent_events" };
+const STUDIO_INQUIRIES = { table: "studio_inquiries" };
 
 interface Inserted {
   readonly table: unknown;
@@ -91,6 +92,7 @@ const setupModule = async (scenario: Scenario) => {
     mailingListSubscribers: SUBSCRIBERS,
     mailingListConsentEvents: CONSENT_EVENTS,
   }));
+  vi.doMock("../../src/db/schema/studio.schema.js", () => ({ studioInquiries: STUDIO_INQUIRIES }));
 
   const { unsubscribeFromAllEmails } = await import("../../src/services/email-unsubscribe.js");
   return { ...db, unsubscribeFromAllEmails };
@@ -178,7 +180,7 @@ describe("unsubscribeFromAllEmails", () => {
       });
       expect(mockTransaction).toHaveBeenCalledTimes(1);
       expect(tablesOf(inserted)).toEqual(["notification_preferences", "consent_log", "mailing_list_consent_events"]);
-      expect(updates).toEqual([
+      expect(updates.filter((row) => row.table === SUBSCRIBERS)).toEqual([
         {
           table: SUBSCRIBERS,
           values: { status: "unsubscribed", unsubscribedAt: expect.any(Date), updatedAt: expect.any(Date) },
@@ -205,7 +207,27 @@ describe("unsubscribeFromAllEmails", () => {
 
       expect(result).toMatchObject({ ok: true, value: { applied: true } });
       expect(tablesOf(inserted)).toEqual(["notification_preferences", "consent_log"]);
-      expect(updates).toEqual([]);
+      expect(updates.filter((row) => row.table === SUBSCRIBERS)).toEqual([]);
+    });
+
+    it("clears Studio newsletter opt-in and its consent evidence for the same address", async () => {
+      const { unsubscribeFromAllEmails, updates } = await setupModule({
+        accounts: [{ id: USER_ID, email: EMAIL.toUpperCase() }],
+        subscriber: null,
+      });
+
+      const result = await unsubscribeFromAllEmails(signUnsubscribeToken(USER_ID, KEY_SOURCE), "one_click_unsubscribe");
+
+      expect(result).toMatchObject({ ok: true, value: { applied: true } });
+      expect(updates).toContainEqual({
+        table: STUDIO_INQUIRIES,
+        values: {
+          newsletterOptIn: false,
+          newsletterConsentTextVersion: null,
+          newsletterPolicyVersion: null,
+          updatedAt: expect.any(Date),
+        },
+      });
     });
 
     it("writes nothing for a user that no longer exists, and still reports success", async () => {
@@ -289,7 +311,7 @@ describe("unsubscribeFromAllEmails", () => {
         value: { userId: null, subscriberId: SUBSCRIBER_ID, applied: true },
       });
       expect(inserted).toEqual([]);
-      expect(updates).toEqual([]);
+      expect(updates.filter((row) => row.table === SUBSCRIBERS)).toEqual([]);
     });
 
     it("writes nothing for a subscriber that no longer exists, and still reports success", async () => {

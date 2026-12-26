@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION, PRIVACY_POLICY_VERSION } from "@snc/shared";
 import type { CreateStudioInquiry, StudioInquiryRecord } from "@snc/shared";
 
 import { makeTestConfig } from "../helpers/test-constants.js";
@@ -8,6 +9,9 @@ const mockInsertValues = vi.fn();
 const mockInsertReturning = vi.fn();
 const mockSelectWhere = vi.fn();
 const mockUpdateWhere = vi.fn();
+const mockDeleteWhere = vi.fn();
+const mockDeleteReturning = vi.fn();
+const mockSubscribeToMailingList = vi.fn();
 const mockSendEmail = vi.fn();
 const mockIsEmailConfigured = vi.fn();
 const mockConfig = makeTestConfig({
@@ -64,7 +68,11 @@ const setupService = async () => {
       insert: vi.fn(() => ({ values: mockInsertValues })),
       select: vi.fn(() => ({ from: vi.fn(() => ({ where: mockSelectWhere })) })),
       update: vi.fn(() => ({ set: vi.fn(() => ({ where: mockUpdateWhere })) })),
+      delete: vi.fn(() => ({ where: mockDeleteWhere })),
     },
+  }));
+  vi.doMock("../../src/services/mailing-list.js", () => ({
+    subscribeToMailingList: mockSubscribeToMailingList,
   }));
   vi.doMock("../../src/email/send.js", () => ({
     sendEmail: mockSendEmail,
@@ -81,6 +89,9 @@ beforeEach(() => {
   mockInsertReturning.mockResolvedValue([row]);
   mockSelectWhere.mockResolvedValue([{ count: 1 }]);
   mockUpdateWhere.mockResolvedValue(undefined);
+  mockDeleteWhere.mockReturnValue({ returning: mockDeleteReturning });
+  mockDeleteReturning.mockResolvedValue([{ id: record.id }]);
+  mockSubscribeToMailingList.mockResolvedValue({ ok: true });
   mockIsEmailConfigured.mockReturnValue(false);
   mockSendEmail.mockResolvedValue(undefined);
 });
@@ -105,7 +116,33 @@ describe("submitStudioInquiry", () => {
     expect(result.ok).toBe(true);
     expect(mockInsertValues).toHaveBeenCalledOnce();
     expect(mockSendEmail).not.toHaveBeenCalled();
+    expect(mockSubscribeToMailingList).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledWith({ event: "studio_inquiry_email_skipped", inquiryId: record.id });
+  });
+
+  it("starts double opt-in with the exact Studio consent copy when requested", async () => {
+    mockInsertReturning.mockResolvedValueOnce([{
+      ...row,
+      newsletterOptIn: true,
+      newsletterConsentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+      newsletterPolicyVersion: PRIVACY_POLICY_VERSION,
+    }]);
+    const { submitStudioInquiry } = await setupService();
+
+    const result = await submitStudioInquiry({
+      ...input,
+      newsletterOptIn: true,
+      newsletterConsentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+    }, logger);
+
+    expect(result.ok).toBe(true);
+    expect(mockSubscribeToMailingList).toHaveBeenCalledWith({
+      name: input.name,
+      email: input.email,
+      consent: true,
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+    }, logger);
   });
 
   it("normalizes blanks, deduplicates services, and strips demo interest when disabled", async () => {
@@ -173,5 +210,25 @@ describe("submitStudioInquiry", () => {
       inquiryId: record.id,
       reason: "recipient_daily_cap",
     });
+  });
+});
+
+describe("deleteStudioInquiry", () => {
+  it("deletes a known inquiry", async () => {
+    const { deleteStudioInquiry } = await setupService();
+
+    const result = await deleteStudioInquiry(record.id);
+
+    expect(result).toEqual({ ok: true, value: { deleted: true } });
+    expect(mockDeleteWhere).toHaveBeenCalledOnce();
+  });
+
+  it("returns NotFoundError when no row was deleted", async () => {
+    mockDeleteReturning.mockResolvedValue([]);
+    const { deleteStudioInquiry } = await setupService();
+
+    const result = await deleteStudioInquiry(record.id);
+
+    expect(result).toMatchObject({ ok: false, error: { statusCode: 404 } });
   });
 });

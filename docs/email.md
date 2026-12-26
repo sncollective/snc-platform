@@ -137,8 +137,8 @@ no query.
 
 `unsubscribeFromAllEmails()` in `apps/api/src/services/email-unsubscribe.ts` verifies the token and
 touches nothing unless it holds. Whichever kind of token it is, the row it names is read under a
-lock to resolve an address, and one transaction then opts that address out of **both** email
-stores, matched on `lower(email)`:
+lock to resolve an address, and one transaction then opts that address out of account and
+mailing-list email and clears Studio newsletter intent, matched on `lower(email)`:
 
 1. for every account with the address, `enabled = false` on `notification_preferences` for every
    event type in `NOTIFICATION_EVENT_TYPES` on the `email` channel (a disabled row is created where
@@ -149,11 +149,16 @@ stores, matched on `lower(email)`:
 2. for the mailing-list subscriber with the address, `status = 'unsubscribed'` with
    `unsubscribed_at` set, and one `mailing_list_consent_events` row with the same `source`, unless
    the subscriber is already `unsubscribed`, in which case nothing is appended: that history
-   records transitions, and this one already happened.
+   records transitions, and this one already happened;
+3. for every matching Studio inquiry still carrying newsletter consent, `newsletter_opt_in` is
+   set to `false` and `newsletter_consent_text_version` and `newsletter_policy_version` are
+   cleared together, preserving the inquiry's consent-evidence constraint.
 
-"Unsubscribe from all emails" is therefore true for a person present in both stores, whichever
-link they used. All writes commit together or not at all. Each accepted request appends its own
-`consent_log` row: a user who opts out again after re-enabling leaves a second row behind. The
+"Unsubscribe from all emails" is therefore true for a person present in both account and
+mailing-list stores, whichever link they used, and Studio inquiry flags cannot drift back to an
+opt-in after that withdrawal. All writes commit together or not at all. Each accepted request
+appends its own `consent_log` row: a user who opts out again after re-enabling leaves a second
+row behind. The
 row the token named is locked for the transaction (key-share for an account, update for a
 subscriber), so an account deleted mid-request reads as absent instead of failing the foreign keys.
 
@@ -252,6 +257,16 @@ it predates the opt-out, and only a link from a signup made after it may reactiv
 Malformed, tampered, expired and superseded links, and links for a subscriber who no longer
 exists, are all the same `400 VALIDATION_ERROR` with the fixed message "Invalid or expired
 confirmation link"; the reason exists for logs only.
+
+### Studio inquiry opt-in
+
+A Studio inquiry with `newsletterOptIn` also passes the submitted name, email address (matched
+case-insensitively), current privacy-policy version, and Studio consent-text version through
+`subscribeToMailingList()`. The same pending/active/unsubscribed rules and confirmation cooldown
+apply, and the confirmation token carries the Studio copy the visitor actually accepted. The
+inquiry always keeps its uniform public success response, whether the address is new, already
+known, or a confirmation email cannot be sent. The form tells the visitor that a separate
+confirmation is required before the subscription starts.
 
 ### Managing the list
 

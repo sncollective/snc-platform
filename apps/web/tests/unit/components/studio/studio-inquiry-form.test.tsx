@@ -110,7 +110,9 @@ describe("StudioInquiryForm", () => {
     await fillRequiredFields(user);
     await user.click(screen.getByLabelText("Mixing"));
     await user.selectOptions(screen.getByLabelText("Project format / goal"), "ep");
-    await user.click(screen.getByRole("checkbox", { name: /occasional S\/NC Studio news/ }));
+    const newsletter = screen.getByRole("checkbox", { name: /occasional S\/NC Studio news/ });
+    expect(newsletter).toHaveAccessibleDescription(/separate confirmation email/);
+    await user.click(newsletter);
     await user.click(screen.getByRole("button", { name: "Send Inquiry" }));
 
     await waitFor(() => expect(mockApiMutate).toHaveBeenCalledWith("/api/studio/inquiries", {

@@ -71,7 +71,11 @@ describe("POST /api/creators/:creatorId/follow", () => {
       method: "POST",
     });
     expect(res.status).toBe(204);
-    expect(mockFollowCreator).toHaveBeenCalledWith("user_test123", "creator-1");
+    expect(mockFollowCreator).toHaveBeenCalledWith("user_test123", "creator-1", {
+      policyVersion: "2026-12-21",
+      consentTextVersion: "join-email-contact-v1",
+      source: "follow:creator-1",
+    });
   });
 
   it("returns 401 when unauthenticated", async () => {

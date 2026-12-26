@@ -32,6 +32,7 @@ import {
   notificationPreferences,
 } from "../../src/db/schema/notification.schema.js";
 import { channels } from "../../src/db/schema/streaming.schema.js";
+import { studioInquiries } from "../../src/db/schema/studio.schema.js";
 import { users } from "../../src/db/schema/user.schema.js";
 import { getFrontendBaseUrl } from "../../src/lib/route-utils.js";
 import {
@@ -75,6 +76,7 @@ const ML_BOTH_ID = `${PREFIX}-ml-both`;
 const ML_CASE_ID = `${PREFIX}-ml-case`;
 const ML_DELETED_ID = `${PREFIX}-ml-deleted`;
 const ML_SUBSCRIBER_IDS = [ML_BOTH_ID, ML_CASE_ID, ML_DELETED_ID];
+const STUDIO_INQUIRY_ID = randomUUID();
 const CREATOR_ID = `${PREFIX}-creator`;
 const CHANNEL_ID = `${PREFIX}-channel`;
 const emailOf = (userId: string): string => `${userId}@snc-test.invalid`;
@@ -213,6 +215,7 @@ const seedActiveSubscriber = async (id: string, email: string, now: Date): Promi
 };
 
 const cleanup = async (): Promise<void> => {
+  await db.delete(studioInquiries).where(eq(studioInquiries.id, STUDIO_INQUIRY_ID));
   await db.delete(mailingListSubscribers).where(inArray(mailingListSubscribers.id, ML_SUBSCRIBER_IDS));
   // Preferences, follows, audit rows and inbox notifications cascade from the users;
   // notify subscriptions cascade from the channel.
@@ -245,6 +248,7 @@ beforeEach(async () => {
   await seedUsers();
   await db.delete(notificationPreferences).where(inArray(notificationPreferences.userId, USER_IDS));
   await db.delete(consentLog).where(inArray(consentLog.userId, USER_IDS));
+  await db.delete(studioInquiries).where(eq(studioInquiries.id, STUDIO_INQUIRY_ID));
   await db.delete(mailingListSubscribers).where(inArray(mailingListSubscribers.id, ML_SUBSCRIBER_IDS));
 });
 
@@ -419,6 +423,16 @@ describe("unified unsubscribe across both stores (real DB)", () => {
     // The subscriber row is stored in upper case and the account in lower, so only a
     // case-insensitive match on the address reaches the account.
     await seedActiveSubscriber(ML_CASE_ID, email.toUpperCase(), now);
+    await db.insert(studioInquiries).values({
+      id: STUDIO_INQUIRY_ID,
+      name: "Studio Person",
+      email: email.toUpperCase(),
+      preferredContactMethod: "email",
+      services: ["recording"],
+      newsletterOptIn: true,
+      newsletterConsentTextVersion: "studio-newsletter-v1",
+      newsletterPolicyVersion: PRIVACY_POLICY_VERSION,
+    });
     await db.insert(notificationPreferences).values({ userId: MATCHED_CASE_USER_ID, eventType: "go_live", channel: "email", enabled: true });
     const token = signMailingListUnsubscribeToken(ML_CASE_ID, config);
 
@@ -436,6 +450,12 @@ describe("unified unsubscribe across both stores (real DB)", () => {
     });
     expect(await preferencesOf(MATCHED_CASE_USER_ID)).toEqual(ALL_DISABLED);
     expect(await consentRowsOf(MATCHED_CASE_USER_ID)).toEqual([{ ...WITHDRAWAL_ROW, source: "web_unsubscribe" }]);
+    const [inquiry] = await db.select().from(studioInquiries).where(eq(studioInquiries.id, STUDIO_INQUIRY_ID));
+    expect(inquiry).toMatchObject({
+      newsletterOptIn: false,
+      newsletterConsentTextVersion: null,
+      newsletterPolicyVersion: null,
+    });
   });
 
   it("a v: 2 token for a subscriber who was deleted answers 200 and writes nothing, even for a matching account", async () => {

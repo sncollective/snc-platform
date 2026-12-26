@@ -19,7 +19,6 @@ import type {
   MailingListConsentSource,
   MailingListSubscriberItem,
   Result,
-  SubscribeMailingListRequest,
 } from "@snc/shared";
 
 import { config } from "../config.js";
@@ -74,6 +73,15 @@ const CSV_FORMULA_PREFIX = /^[\s]*[=+\-@\t\r]/;
 // ── Types ──
 
 type MailingListLogger = Pick<Logger, "info" | "warn" | "error">;
+
+/** Validated signup fields; studio inquiries may carry their own registered consent copy. */
+export interface MailingListSubscriptionInput {
+  readonly name: string;
+  readonly email: string;
+  readonly consent: true;
+  readonly policyVersion: string;
+  readonly consentTextVersion: string;
+}
 
 export interface MailingListSubscribeOutcome {
   readonly submitted: true;
@@ -257,7 +265,7 @@ export const renderMailingListCsv = (rows: readonly MailingListExportRow[]): str
  *   half-written). Only `submitted` is ever echoed to the caller.
  */
 export const subscribeToMailingList = async (
-  input: SubscribeMailingListRequest,
+  input: MailingListSubscriptionInput,
   logger: MailingListLogger = rootLogger,
   nowMs: number = Date.now(),
 ): Promise<Result<MailingListSubscribeOutcome, AppError>> => {

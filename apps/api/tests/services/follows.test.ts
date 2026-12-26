@@ -2,6 +2,8 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 
 // ── Module Setup ──
 
+const mockConsentLogTable = { tableName: "consent_log" };
+
 const setupModule = async () => {
   // For resolveAudience: two separate innerJoin queries, each ending in .where()
   // followers: select().from().innerJoin(users).where()
@@ -45,6 +47,9 @@ const setupModule = async () => {
 
   vi.doMock("../../src/config.js", () => ({ config: {} }));
   vi.doMock("../../src/db/connection.js", () => ({ db: mockDb }));
+  vi.doMock("../../src/db/schema/consent.schema.js", () => ({
+    consentLog: mockConsentLogTable,
+  }));
   vi.doMock("../../src/db/schema/notification.schema.js", () => ({
     creatorFollows: { userId: {}, creatorId: {} },
   }));
@@ -61,6 +66,7 @@ const setupModule = async () => {
   return {
     ...module,
     mockInsert,
+    mockInsertValues,
     mockInsertOnConflictDoNothing,
     mockDelete,
     mockDeleteWhere,
@@ -93,12 +99,34 @@ describe("follows service", () => {
     });
 
     it("is idempotent — returns ok even on conflict (no-op)", async () => {
-      const { followCreator, mockInsertOnConflictDoNothing } = await setupModule();
+      const { followCreator, mockInsert, mockInsertOnConflictDoNothing } = await setupModule();
       mockInsertOnConflictDoNothing.mockResolvedValueOnce(undefined);
 
       const result = await followCreator("user-1", "creator-1");
 
       expect(result.ok).toBe(true);
+      expect(mockInsert).toHaveBeenCalledOnce();
+    });
+
+    it("appends a consent capture when the direct-follow route supplies it", async () => {
+      const { followCreator, mockInsert, mockInsertValues } = await setupModule();
+      const consent = {
+        policyVersion: "2026-12-21",
+        consentTextVersion: "join-email-contact-v1",
+        source: "follow:creator-1",
+      };
+
+      const result = await followCreator("user-1", "creator-1", consent);
+
+      expect(result.ok).toBe(true);
+      expect(mockInsert).toHaveBeenCalledTimes(2);
+      expect(mockInsert).toHaveBeenNthCalledWith(2, mockConsentLogTable);
+      expect(mockInsertValues).toHaveBeenNthCalledWith(2, {
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+        userId: "user-1",
+        consentType: "email-contact",
+        ...consent,
+      });
     });
   });
 

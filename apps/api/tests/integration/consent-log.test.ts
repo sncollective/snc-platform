@@ -29,6 +29,7 @@ import {
 import { channels } from "../../src/db/schema/streaming.schema.js";
 import { users } from "../../src/db/schema/user.schema.js";
 import { errorHandler } from "../../src/middleware/error-handler.js";
+import { followRoutes } from "../../src/routes/follow.routes.js";
 import { joinRoutes } from "../../src/routes/join.routes.js";
 import { notifyRoutes } from "../../src/routes/notify.routes.js";
 
@@ -36,6 +37,7 @@ import { notifyRoutes } from "../../src/routes/notify.routes.js";
 
 const testApp = new Hono();
 testApp.onError(errorHandler);
+testApp.route("/api/creators", followRoutes);
 testApp.route("/api/join", joinRoutes);
 testApp.route("/api/notify-when-live", notifyRoutes);
 
@@ -124,6 +126,23 @@ afterAll(async () => {
 // ── Tests ──
 
 describe("consent_log consent_text_version integration", () => {
+  it("records the current consent versions on a direct creator follow", async () => {
+    signInAs(USER_ID);
+
+    const res = await testApp.request(`/api/creators/${CREATOR_ID}/follow`, { method: "POST" });
+
+    expect(res.status).toBe(204);
+    const rows = await db.select().from(consentLog).where(eq(consentLog.userId, USER_ID));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      userId: USER_ID,
+      consentType: "email-contact",
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
+      source: `follow:${CREATOR_ID}`,
+    });
+  });
+
   it("records CURRENT_JOIN_CONSENT_TEXT_VERSION on POST /api/join/:creatorId/complete", async () => {
     signInAs(USER_ID);
 

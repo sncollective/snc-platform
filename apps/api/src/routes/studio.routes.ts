@@ -19,6 +19,7 @@ import {
   ERROR_404,
   ERROR_429,
 } from "../lib/openapi-errors.js";
+import { getClientIp } from "../lib/request-helpers.js";
 import { validator } from "../lib/validator.js";
 import { rootLogger } from "../logging/logger.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
@@ -26,6 +27,7 @@ import { rateLimiter } from "../middleware/rate-limit.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { requireRole } from "../middleware/require-role.js";
 import {
+  deleteStudioInquiry,
   getStudioInquiryById,
   listStudioInquiries,
   submitStudioInquiry,
@@ -123,6 +125,41 @@ studioRoutes.get(
     const result = await getStudioInquiryById(c.req.valid("param").id);
     if (!result.ok) throw result.error;
     return c.json({ inquiry: result.value });
+  },
+);
+
+studioRoutes.delete(
+  "/inquiries/:id",
+  requireAuth,
+  requireRole("admin"),
+  describeRoute({
+    description: "Permanently delete a studio inquiry for an erasure request",
+    tags: ["studio"],
+    responses: {
+      204: { description: "Studio inquiry deleted" },
+      400: ERROR_400,
+      401: ERROR_401,
+      403: ERROR_403,
+      404: ERROR_404,
+    },
+  }),
+  validator("param", IdParam),
+  async (c) => {
+    const id = c.req.valid("param").id;
+    const result = await deleteStudioInquiry(id);
+    if (!result.ok) throw result.error;
+
+    const logger = c.var?.logger ?? rootLogger;
+    logger.info(
+      {
+        event: "studio_inquiry_deleted",
+        actorId: c.get("user").id,
+        inquiryId: id,
+        ip: getClientIp(c),
+      },
+      "Admin deleted studio inquiry",
+    );
+    return c.body(null, 204);
   },
 );
 

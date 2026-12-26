@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
+
 import { eq, and, sql } from "drizzle-orm";
 import type { Result, AppError } from "@snc/shared";
 import { ok } from "@snc/shared";
 
 import { db } from "../db/connection.js";
+import { consentLog } from "../db/schema/consent.schema.js";
 import { creatorFollows } from "../db/schema/notification.schema.js";
 import { userSubscriptions, subscriptionPlans } from "../db/schema/subscription.schema.js";
 import { users } from "../db/schema/user.schema.js";
@@ -20,17 +23,36 @@ export interface AudienceMember {
   name: string;
 }
 
+interface FollowConsent {
+  readonly policyVersion: string;
+  readonly consentTextVersion: string;
+  readonly source: string;
+}
+
 // ── Public API ──
 
-/** Follow a creator. Idempotent — no-op if already following. */
+/**
+ * Follow a creator, idempotently ignoring an existing follow. When consent is supplied,
+ * append its immutable capture after the follow; callers with their own consent flow omit it.
+ */
 export const followCreator = async (
   userId: string,
   creatorId: string,
+  consent?: FollowConsent,
 ): Promise<Result<void, AppError>> => {
   await db
     .insert(creatorFollows)
     .values({ userId, creatorId })
     .onConflictDoNothing();
+
+  if (consent) {
+    await db.insert(consentLog).values({
+      id: randomUUID(),
+      userId,
+      consentType: "email-contact",
+      ...consent,
+    });
+  }
 
   return ok(undefined);
 };

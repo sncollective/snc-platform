@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 
 import { NOTIFICATION_EVENT_TYPES, PRIVACY_POLICY_VERSION, err, ok } from "@snc/shared";
 import type { Result } from "@snc/shared";
@@ -13,6 +13,7 @@ import {
   mailingListSubscribers,
 } from "../db/schema/mailing-list.schema.js";
 import { notificationPreferences } from "../db/schema/notification.schema.js";
+import { studioInquiries } from "../db/schema/studio.schema.js";
 import { users } from "../db/schema/user.schema.js";
 import { InvalidUnsubscribeTokenError, verifyUnsubscribeToken } from "../lib/unsubscribe-token.js";
 
@@ -126,11 +127,33 @@ const optOutMailingListByEmail = async (
   return true;
 };
 
+/**
+ * Clear the newsletter opt-in on every studio inquiry with the address. The consent versions
+ * are cleared with the flag to preserve the schema's consent-evidence invariant.
+ */
+const optOutStudioInquiriesByEmail = async (
+  tx: DbTransaction,
+  email: string,
+): Promise<void> => {
+  await tx
+    .update(studioInquiries)
+    .set({
+      newsletterOptIn: false,
+      newsletterConsentTextVersion: null,
+      newsletterPolicyVersion: null,
+      updatedAt: new Date(),
+    })
+    .where(and(
+      sql`lower(${studioInquiries.email}) = lower(${email})`,
+      eq(studioInquiries.newsletterOptIn, true),
+    ));
+};
+
 // ── Public API ──
 
 /**
- * Opt an address out of every email, account notifications and mailing list alike, in one
- * transaction.
+ * Opt an address out of every email, account notifications, mailing list and studio newsletter
+ * alike, in one transaction.
  *
  * Verifies the token first and touches nothing unless its signature and expiry hold. A
  * `v: 1` user token and a `v: 2` mailing-list token are handled the same way from the
@@ -138,8 +161,9 @@ const optOutMailingListByEmail = async (
  * every account with that address has `enabled = false` set on every event type on the
  * `email` channel and one `consent_log` withdrawal row appended, and every mailing-list
  * subscriber with that address is set `unsubscribed` with one `'unsubscribed'` consent event
- * appended. "Unsubscribe from all emails" is therefore true for a person present in both
- * stores, whichever link they used. All writes commit together or not at all. An account
+ * appended, and matching studio inquiries have `newsletter_opt_in` and its consent versions
+ * cleared. "Unsubscribe from all emails" is therefore true for a person present in any of
+ * these stores, whichever link they used. All writes commit together or not at all. An account
  * opted out again after re-enabling leaves a second withdrawal row behind.
  *
  * When the row the token names no longer exists, the address cannot be resolved, so nothing is
@@ -188,6 +212,7 @@ export const unsubscribeFromAllEmails = async (
 
     accountApplied = await optOutAccountsByEmail(tx, email, source);
     mailingListApplied = await optOutMailingListByEmail(tx, email, source);
+    await optOutStudioInquiriesByEmail(tx, email);
   });
 
   return ok({

@@ -32,6 +32,7 @@ import { toISO, toISOOrNull } from "../lib/response-helpers.js";
 import { getFrontendBaseUrl } from "../lib/route-utils.js";
 import { rootLogger } from "../logging/logger.js";
 import type { Logger } from "../logging/logger.js";
+import { subscribeToMailingList } from "./mailing-list.js";
 
 export const STUDIO_CONFIRMATION_CAP_24H = 2;
 
@@ -102,9 +103,10 @@ const normalizeOptionalText = (value: string | undefined): string | null => {
 };
 
 /**
- * Persist a public studio inquiry, then make best-effort notification and confirmation
- * email deliveries. A filled honeypot returns success without writing or sending. SMTP
- * absence or failure never drops a persisted lead; logs contain identifiers, not PII.
+ * Persist a public studio inquiry, start double opt-in when newsletter consent was given,
+ * then make best-effort notification and confirmation email deliveries. A filled honeypot
+ * returns success without writing or sending. SMTP absence or failure never drops a persisted
+ * lead; logs contain identifiers, not PII.
  */
 export async function submitStudioInquiry(
   input: CreateStudioInquiry,
@@ -145,6 +147,24 @@ export async function submitStudioInquiry(
   }).returning();
   if (!row) return err(new AppError("INTERNAL_ERROR", "Studio inquiry insert returned no row", 500));
   const record = toRecord(row);
+
+  const newsletterConsentTextVersion = record.newsletterConsentTextVersion;
+  if (record.newsletterOptIn && newsletterConsentTextVersion !== null) {
+    try {
+      const subscription = await subscribeToMailingList({
+        name: record.name,
+        email: record.email,
+        consent: true,
+        policyVersion: PRIVACY_POLICY_VERSION,
+        consentTextVersion: newsletterConsentTextVersion,
+      }, logger);
+      if (!subscription.ok) throw subscription.error;
+    } catch {
+      // The inquiry is already durable. Its success response stays independent of list state
+      // and mail delivery, so it cannot reveal whether the address was already subscribed.
+      logger.error({ event: "studio_newsletter_signup_failed", inquiryId: record.id });
+    }
+  }
 
   if (!isEmailConfigured()) {
     logger.warn({ event: "studio_inquiry_email_skipped", inquiryId: record.id });
@@ -264,4 +284,20 @@ export async function updateStudioInquiry(
   if (patch.internalNotes !== undefined) changes.internalNotes = patch.internalNotes;
   const [row] = await db.update(studioInquiries).set(changes).where(eq(studioInquiries.id, id)).returning();
   return row ? ok(toRecord(row)) : err(new NotFoundError("Studio inquiry not found"));
+}
+
+/**
+ * Permanently delete one studio inquiry for an erasure request. Unknown ids return
+ * NotFoundError; audit logging belongs to the admin route so it can record the actor and IP.
+ */
+export async function deleteStudioInquiry(
+  id: string,
+): Promise<Result<{ readonly deleted: true }, AppError>> {
+  const deleted = await db
+    .delete(studioInquiries)
+    .where(eq(studioInquiries.id, id))
+    .returning({ id: studioInquiries.id });
+  return deleted.length > 0
+    ? ok({ deleted: true as const })
+    : err(new NotFoundError("Studio inquiry not found"));
 }

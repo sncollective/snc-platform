@@ -11,6 +11,7 @@ import { handleNotificationSend } from "./handlers/notification-send.js";
 import { handleEventReminderDispatch } from "./handlers/event-reminder.js";
 import { handlePlayoutQueueCleanup } from "./handlers/playout-queue-cleanup.js";
 import { handleCleanupIncompleteUploads } from "./handlers/cleanup-incomplete-uploads.js";
+import { handlePrivacyMaintenance } from "./handlers/privacy-maintenance.js";
 import { handleBandsintownRefresh } from "./handlers/bandsintown-sync.js";
 import type { ProbeJobData } from "./handlers/probe-codec.js";
 import type { TranscodeJobData } from "./handlers/transcode.js";
@@ -33,7 +34,7 @@ import { probePhotoWorker } from "../services/photo-treatment-bridge.js";
 // ── Public API ──
 
 /**
- * Create queues and register all media processing workers with pg-boss.
+ * Create queues and register background workers and scheduled maintenance with pg-boss.
  * Called after boss.start() during server initialization.
  */
 export const registerWorkers = async (boss: PgBoss): Promise<void> => {
@@ -157,6 +158,15 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
     "0 3 * * *",
     { olderThanSecs: 86400 },
   );
+
+  await boss.createQueue(JOB_QUEUES.PRIVACY_MAINTENANCE, {
+    retryLimit: 2,
+    expireInSeconds: 300,
+    deleteAfterSeconds: 60 * 60 * 24 * 7,
+  });
+  await boss.work(JOB_QUEUES.PRIVACY_MAINTENANCE, { localConcurrency: 1 }, (jobs) =>
+    handlePrivacyMaintenance(jobs as [Job]));
+  await boss.schedule(JOB_QUEUES.PRIVACY_MAINTENANCE, "0 4 * * *", {});
 
   rootLogger.info(
     { concurrency, queues: Object.values(JOB_QUEUES) },

@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION, PRIVACY_POLICY_VERSION } from "@snc/shared";
+
 import { validator } from "../lib/validator.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { optionalAuth } from "../middleware/optional-auth.js";
@@ -58,7 +60,12 @@ followRoutes.post(
   async (c) => {
     const { creatorId } = c.req.valid("param");
     const user = c.get("user");
-    await followCreator(user.id, creatorId);
+    const result = await followCreator(user.id, creatorId, {
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
+      source: `follow:${creatorId}`,
+    });
+    if (!result.ok) throw result.error;
     return c.body(null, 204);
   },
 );

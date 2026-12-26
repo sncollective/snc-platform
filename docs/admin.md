@@ -59,6 +59,53 @@ The `Role` type is derived from the `ROLES` constant: `["stakeholder", "admin"] 
 - `AssignRoleRequestSchema` / `RevokeRoleRequestSchema` — `{ role: Role }`
 - `AdminUserResponseSchema` — `{ user: AdminUser }`
 
+## Privacy deletion and export runbook
+
+Until the self-serve privacy request form is available, requests arrive at
+`admin@s-nc.org`. An admin verifies the requester through an existing trusted contact channel,
+records the minimum request metadata needed for follow-up, and never asks for a password,
+session token, or unsubscribe token. Resolve every matching `users.id`, Studio inquiry id, and
+`mailing_list_subscribers.id` case-insensitively by email before producing an export. Exports
+contain PII: deliver them through an approved encrypted channel and remove local copies after
+receipt is confirmed.
+
+1. **Export the requested records.** Query `users`, `studio_inquiries`, and
+   `mailing_list_subscribers` by normalized email and export only the matching rows. Include the
+   related `consent_log` and `mailing_list_consent_events` history. The admin mailing-list CSV
+   export contains active subscribers only and includes live unsubscribe links, so it is not a
+   substitute for a request-specific export. Inspect `pgboss.job` as well: `notification/send`
+   payloads can contain `data.userId`, `data.email`, and `data.name`.
+2. **Delete Studio inquiries.** With an admin session, call
+   `DELETE /api/studio/inquiries/:id` for each matching inquiry. It returns `204`, or `404` when
+   the id is unknown, and emits a `studio_inquiry_deleted` audit event with the actor, inquiry id,
+   and client IP. This endpoint is admin-only; stakeholders can triage inquiries but cannot
+   erase them.
+3. **Delete mailing-list records.** Use the admin mailing-list page or call
+   `DELETE /api/admin/mailing-list/:id`. Deleting `mailing_list_subscribers` cascades to that
+   subscriber's consent events. Use the unsubscribe action instead when the request is only to
+   stop email; every one-click or web unsubscribe also clears matching Studio newsletter opt-in
+   flags and their consent-version fields.
+4. **Drain and erase queued PII.** Before deleting an account, find matching `pgboss.job` rows
+   by `data->>'userId'` and a case-insensitive `data->>'email'` comparison. Do not delete an
+   active job while its worker can still send or write. Stop the relevant workers or wait for
+   matching active jobs to drain, then delete the matching non-active job rows and verify that
+   no matching rows remain. Other queues may carry a user id without an email, so search both
+   fields rather than only `notification/send`.
+5. **Delete accounts.** After the export and queue cleanup, delete each resolved `users` row by
+   id in a reviewed transaction. Foreign keys cascade account-owned sessions, consent captures,
+   notification state, and other dependent records. Verify the resolved user ids and email no
+   longer have matching rows before closing the request.
+6. **Retain only anonymized financial history.** `founder_contributions.user_id` is set to
+   `NULL` by account deletion. Keep the contribution amount, currency, status, timestamps, and
+   Stripe references as the anonymized financial ledger; do not delete those ledger rows as part
+   of ordinary account erasure. A request that also covers payment-provider records requires a
+   separate Stripe review and is not completed by the local account deletion alone.
+
+A daily pg-boss job (`privacy/cleanup-expired-records`, 04:00) independently deletes expired
+`sessions` and `verifications`, plus `pending` mailing-list subscribers whose latest confirmation
+email (or legacy creation timestamp) is more than 48 hours old. Active and unsubscribed
+mailing-list records are not removed by this maintenance job.
+
 ## Configuration
 
 No configuration gates the admin domain: there is no feature flag, API key or secret to set. Access is decided per request from the requesting user's roles.

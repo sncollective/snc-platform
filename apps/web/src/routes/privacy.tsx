@@ -56,9 +56,11 @@ function PrivacyPage(): React.ReactElement {
               with).
             </li>
             <li>
-              <strong>Cookies:</strong> We only use strictly-necessary session cookies to
-              keep you signed in. We do not use analytics, advertising, or third-party
-              tracking cookies.
+              <strong>Cookies and browser storage:</strong> We only use strictly-necessary
+              session cookies to keep you signed in. Functional browser storage remembers
+              preferences such as your theme in <code>localStorage</code> and holds a Founder
+              checkout draft in <code>sessionStorage</code> for up to 30 minutes. We do not use
+              analytics, advertising, or third-party tracking cookies or storage.
             </li>
             <li>
               <strong>Creator follows and updates:</strong> Your email address, the
@@ -81,9 +83,10 @@ function PrivacyPage(): React.ReactElement {
               subscription status identifiers, never raw payment card numbers.
             </li>
             <li>
-              <strong>Server logs:</strong> Standard web and API request/error logs (such
-              as IP address, user-agent, and timestamp) used strictly to keep services
-              reliable and prevent abuse.
+              <strong>Server logs and session metadata:</strong> Standard web and API
+              request/error logs (such as IP address, user-agent, and timestamp), plus the IP
+              address and browser user-agent stored with your sign-in session, used strictly to
+              keep services reliable, secure your account, and prevent abuse.
             </li>
           </ul>
         </section>
