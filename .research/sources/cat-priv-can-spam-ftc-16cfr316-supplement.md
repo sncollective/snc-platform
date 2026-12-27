@@ -1,0 +1,33 @@
+---
+kind: source
+fetched: 2026-12-27T21:23:03Z
+version: "16 CFR Part 316 (FTC Can-SPAM Rule), eCFR current as of 2026-12-22 (Title 16 last amended 2026-11-18)"
+source_url: https://www.ecfr.gov/current/title-16/chapter-I/subchapter-B/part-316
+status: active
+provenance: source-direct
+---
+
+# FTC Can-SPAM Rule — 16 CFR Part 316: mixed-content test (§ 316.3(a)(3)), transactional content (§ 316.3(c)) and warning labels (§ 316.4)
+
+Regulations issued by the Federal Trade Commission under 15 U.S.C. § 7711 to implement CAN-SPAM.
+Fetched 2026-12-27 UTC from the Office of the Federal Register's eCFR (HTTP 200, `text/html`,
+101,429 bytes); raw copy at `.research/reference/input/cat-priv/raw/ecfr-16cfr316.html`. eCFR
+line-wraps are reflowed and eCFR footnote anchors are elided as `[...]`; wording is verbatim. This card complements
+`compliance-privacy-can-spam-ftc-16cfr316.md`, whose spans (§ 316.3(a)(1)–(2), (b), § 316.2(m),
+(p), § 316.5) are reused rather than re-quoted. The eCFR page's "up to date as of" stamp on the
+fetch date is recorded in the raw file.
+
+<span id="s1"></span>
+> (3) If an electronic mail message contains both the commercial advertisement or promotion of a commercial product or service as well as other content that is not transactional or relationship content as set forth in paragraph (c) of this section, then the “primary purpose” of the message shall be deemed to be commercial if: (i) A recipient reasonably interpreting the subject line of the electronic mail message would likely conclude that the message contains the commercial advertisement or promotion of a commercial product or service; or (ii) A recipient reasonably interpreting the body of the message would likely conclude that the primary purpose of the message is the commercial advertisement or promotion of a commercial product or service. Factors illustrative of those relevant to this interpretation include the placement of content that is the commercial advertisement or promotion of a commercial product or service, in whole or in substantial part, at the beginning of the body of the message; the proportion of the message dedicated to such content; and how color, graphics, type size, and style are used to highlight commercial content.
+
+Scope: 16 CFR § 316.3(a)(3). Establishes the FTC's test for mixed messages that combine commercial content with *non-transactional* other content (e.g., a newsletter with an advertisement): the subject-line test plus a body test weighing placement, proportion and visual emphasis. Together with § 316.3(a)(1)–(2) (existing card s1) this is the complete "primary purpose" machinery.
+
+<span id="s2"></span>
+> (c) Transactional or relationship content of email messages under the CAN-SPAM Act is content: (1) To facilitate, complete, or confirm a commercial transaction that the recipient has previously agreed to enter into with the sender; (2) To provide warranty information, product recall information, or safety or security information with respect to a commercial product or service used or purchased by the recipient; (3) With respect to a subscription, membership, account, loan, or comparable ongoing commercial relationship involving the ongoing purchase or use by the recipient of products or services offered by the sender, to provide — (i) Notification concerning a change in the terms or features; (ii) Notification of a change in the recipient's standing or status; or (iii) At regular periodic intervals, account balance information or other type of account statement; (4) To provide information directly related to an employment relationship or related benefit plan in which the recipient is currently involved, participating, or enrolled; or (5) To deliver goods or services, including product updates or upgrades, that the recipient is entitled to receive under the terms of a transaction that the recipient has previously agreed to enter into with the sender.
+
+Scope: 16 CFR § 316.3(c)(1)–(5). The FTC's regulatory restatement of the transactional/relationship categories, used by the § 316.3(a) tests to decide which content counts as transactional.
+
+<span id="s3"></span>
+> § 316.4 Requirement to place warning labels on commercial electronic mail that contains sexually oriented material. [...] (a) Any person who initiates, to a protected computer, the transmission of a commercial electronic mail message that includes sexually oriented material must: (1) Exclude sexually oriented materials from the subject heading for the electronic mail message and include in the subject heading the phrase “SEXUALLY-EXPLICIT: ” in capital letters as the first nineteen (19) characters at the beginning of the subject line; [...] (2) Provide that the content of the message that is initially viewable by the recipient, when the message is opened by any recipient and absent any further actions by the recipient, include only the following information: (i) The phrase “SEXUALLY-EXPLICIT: ” in a clear and conspicuous manner; [...] (ii) Clear and conspicuous identification that the message is an advertisement or solicitation; (iii) Clear and conspicuous notice of the opportunity of a recipient to decline to receive further commercial electronic mail messages from the sender; (iv) A functioning return electronic mail address or other Internet-based mechanism, clearly and conspicuously displayed, that (A) A recipient may use to submit, in a manner specified in the message, a reply electronic mail message or other form of Internet-based communication requesting not to receive future commercial electronic mail messages from that sender at the electronic mail address where the message was received; and (B) Remains capable of receiving such messages or communications for no less than 30 days after the transmission of the original message; (v) Clear and conspicuous display of a valid physical postal address of the sender; and (vi) Any needed instructions on how to access, or activate a mechanism to access, the sexually oriented material, preceded by a clear and conspicuous statement that to avoid viewing the sexually oriented material, a recipient should delete the email message without following such instructions. (b) Prior affirmative consent. Paragraph (a) does not apply to the transmission of an electronic mail message if the recipient has given prior affirmative consent to receipt of the message.
+
+Scope: 16 CFR § 316.4(a)(1)–(2), (b). Prescribes the marks required by 15 U.S.C. § 7704(d) (statute card s7): the "SEXUALLY-EXPLICIT: " subject prefix and a initially-viewable block limited to the warning, the ad label, the opt-out notice and mechanism (30-day availability), the postal address and access instructions — unless the recipient gave prior affirmative consent.
