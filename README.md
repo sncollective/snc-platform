@@ -88,7 +88,7 @@ CI workflows live at `.forgejo/workflows/`. `test-and-build.yml` runs on pushes 
 - **Bun** >= 1.3.0
 - **Docker** (the dev service stack: PostgreSQL, Garage S3, SRS, Liquidsoap, imgproxy, Mailpit, tusd and Caddy)
 - **Caddy** needs no host install: it runs as a compose service and is the unified `:3080` entry point (without it, the API is on `:3000` and web on `:3001`)
-- **NextUp** (`nextup`) — the work-tracking CLI behind `.work/`; every commit is preceded by `nextup validate` (see `AGENTS.md`)
+- **NextUp** (`nextup`) — the project's work-tracking CLI; every commit is preceded by `nextup validate` (see `AGENTS.md`)
 
 Dev services run under **PM2** (`pm2 status` / `pm2 logs api|web`); `bash scripts/dev/start-dev.sh` boots everything idempotently (pre-commit hooks + Caddy + docker stack + Garage init + PM2 servers). Dev email is captured by Mailpit at `http://localhost:8025` — nothing real is delivered.
 
@@ -490,6 +490,9 @@ Domain-specific documentation lives in `docs/`:
 | [Incident Response](docs/ops/incident-response.md) | Operations runbook: roles, severity, playbooks, forensic preservation, breach notification decision tree |
 | [Access and Vendor Register](docs/ops/access-and-vendor-register.md) | Operations runbook: privileged access inventory, quarterly review, offboarding, third-party register |
 | [Data and Log Inventory](docs/ops/data-and-log-inventory.md) | Operations runbook: records of processing, log and key inventories, remediation SLA, risk register, privacy-request log |
+| [PCI SAQ A Compliance](docs/ops/pci-saq-a-compliance.md) | Operations runbook: Stripe Checkout scope, payment-page CSP/script inventory, quarterly ASV scans, annual SAQ A and AOC evidence |
+| [DPIAs and Data Protection Risk Assessments](docs/ops/dpia-and-risk-assessments.md) | Operations runbook: GDPR/Colorado triggers, assessment template, review and retention, supervised-minors launch gate |
+| [Host Hardening and Log Shipping](docs/ops/host-hardening-and-log-shipping.md) | Operations runbook: Proxmox/LXC CIS baseline, separate Loki/rsyslog sink, tamper alerts, shared/edge rate-limiter migration |
 | [Streaming](docs/streaming.md) | SRS + Liquidsoap streaming/playout architecture |
 | [Mark Usage](docs/mark-usage.md) | S/NC logo mark: provisional usage rules (clear-space, variants, min-size) |
 | [UX Decisions](docs/ux-decisions.md) | How UX tradeoffs get surfaced and decided |

@@ -212,6 +212,19 @@ allows it.
 | Findings carried to the risk register (ids) | |
 | Signed off by / date | |
 
+### Related compliance and infrastructure cadence
+
+The same compliance evidence store holds these reviews. Each entry records the reviewer, completion
+date, evidence location, findings, and next due date; the linked runbook is the procedure of record.
+
+| Control / evidence | Cadence | Procedure |
+|---|---|---|
+| External ASV scan of every merchant payment redirect hostname, with remediation and passing rescan | Before live monetization, at least every three months, and after a material payment-edge change | [PCI SAQ A compliance](pci-saq-a-compliance.md#quarterly-external-asv-scanning) |
+| S/NC merchant SAQ A/AOC and Stripe's service-provider AOC; dates and offline evidence references | Initially before live monetization, annually, and whenever the payment integration changes; Stripe's relied-on assessment must remain within 12 months | [Annual Stripe SAQ A and AOC procedure](pci-saq-a-compliance.md#annual-stripe-saq-a-and-aoc-procedure) |
+| Proxmox/LXC CIS v8.1 IG1 baseline, firewall reachability, account reconciliation, and exception review | Monthly patch/service checks; quarterly full review; on material change; annual rebuild test | [Host hardening checklist](host-hardening-and-log-shipping.md#proxmox-ve-and-lxc-cis-v81-ig1-checklist) |
+| Loki/rsyslog source credentials, ingestion heartbeat, alert delivery, append-only archive and read-back test | Continuous alerting; quarterly access, tamper, notification and archive tests | [Separate log-sink architecture](host-hardening-and-log-shipping.md#separate-log-sink-architecture) |
+| DPIA/Colorado/minors assessment register, DPO applicability, open conditions and destruction dates | At design intake, at least annually while active, on material risk/processing change, and after a relevant incident | [DPIAs and data protection risk assessments](dpia-and-risk-assessments.md#required-workflow) |
+
 ## Offboarding and immediate revocation
 
 On a departure, or the moment a person's credential is suspected compromised. The
@@ -263,7 +276,7 @@ process failure; the row is created before the first byte of personal data is se
 | Vendor | Service | Role | Criticality | Personal data received | Contract / DPA status | Security evidence (type, date obtained) | Incident contact | Offboarding path |
 |---|---|---|---|---|---|---|---|---|
 | Production SMTP relay *(name: record)* | Transactional and marketing email delivery (`SMTP_HOST`/`SMTP_USER` in `.env`; Mailpit is development only and never deployed) | Processor | High — sign-in, password-reset and confirmation mail stop without it | Recipient name and address, rendered message content (titles, creator names, signed unsubscribe and confirmation links), sender address; the relay's own delivery logs | *record* — the relay's service terms and data-processing terms, acceptance date | *record* — the relay's most recent security report or trust page, date | *record* — abuse and security addresses | Unset `SMTP_HOST` (sending stops, the site stays up), export nothing, request log deletion per contract, close the account |
-| Stripe | Checkout, subscriptions, Founder contributions, webhooks | Processor for end-customer transaction data; independent controller for the merchant account and its own legal and fraud purposes; the platform never stores card numbers | High — billing | Name, email, billing details, payment instruments entered on Stripe-hosted pages; customer, subscription, checkout-session and invoice identifiers stored locally; webhook payloads | *record* — Stripe Services Agreement and Data Processing Addendum, acceptance date | *record* — Stripe's SOC 2 / ISO 27001 report from its trust center, date | Stripe support and the dashboard's incident notices; webhook delivery log | Disable the webhook endpoint, roll the API key, export customers and subscriptions, cancel active subscriptions, delete customers on erasure requests (a separate review from local account erasure); the anonymized `founder_contributions` ledger is retained |
+| Stripe | Checkout, subscriptions, Founder contributions, webhooks | Processor for end-customer transaction data; independent controller for the merchant account and its own legal and fraud purposes; the platform never stores card numbers | High — billing | Name, email, billing details, payment instruments entered on Stripe-hosted pages; customer, subscription, checkout-session and invoice identifiers stored locally; webhook payloads | *record* — Stripe Services Agreement and Data Processing Addendum, acceptance date | *record* — Stripe's current PCI DSS service-provider AOC (within 12 months; date obtained and offline evidence reference), plus its SOC 2 / ISO 27001 report; see [pci-saq-a-compliance.md](pci-saq-a-compliance.md#annual-stripe-saq-a-and-aoc-procedure) | Stripe support and the dashboard's incident notices; webhook delivery log | Disable the webhook endpoint, roll the API key, export customers and subscriptions, cancel active subscriptions, delete customers on erasure requests (a separate review from local account erasure); the anonymized `founder_contributions` ledger is retained |
 | Shopify | Headless merch via the Storefront API; checkout happens on Shopify-hosted pages | Processor / service provider under its merchant terms; controller for its own purposes | Medium — merch only | The platform user id in `snc-creator:<userId>` product tags, storefront queries; customer checkout data goes to Shopify directly | *record* — Shopify's terms and DPA, acceptance date | *record* — Shopify's most recent SOC 2 / ISO report, date | Shopify Plus/support; app support | Remove the product tags (user ids), uninstall the custom app or roll `SHOPIFY_STOREFRONT_TOKEN`, export orders, close the store |
 | Google (sign-in and YouTube connect) | OAuth identity; YouTube simulcast authorization | Independent controller | Medium — one of several sign-in options | Profile claims (email, name, picture), Google account identifier; the YouTube channel's stream key is stored sealed with `SIMULCAST_ENCRYPTION_KEY` | Google API Services — User Data Policy and the OAuth consent-screen verification; *record* the verification status | Google's SOC 2 / ISO reports (public); *record* date reviewed | Google Cloud support; API console incident notices | Revoke the OAuth grants, delete the app in the console, unset `GOOGLE_*` and `YOUTUBE_*`, restart |
 | Apple (sign-in) | OAuth identity | Independent controller | Medium | Email (possibly relayed), name, Apple user identifier | Apple Developer Program License Agreement; *record* the app's review status | Apple's security and privacy certifications (public); *record* date reviewed | Apple developer support | Delete the app id, unset `APPLE_*`, restart |
@@ -279,6 +292,7 @@ process failure; the row is created before the first byte of personal data is se
 |---|---|---|---|---|
 | Let's Encrypt (through Caddy's ACME client) | TLS certificates for every public hostname | High | Hostnames and challenge requests | Switch CA in the Caddyfile; Caddy renews automatically |
 | The site's connectivity provider and, if collocated, the facility operator | Power, rack, network for the Proxmox host | High | Traffic metadata; no content | Physical move; see [backup-and-recovery.md](backup-and-recovery.md) for the host-loss rebuild |
+| PCI SSC-listed Approved Scanning Vendor *(name: record)* | Quarterly external vulnerability scans of S/NC's payment redirect pages | High — required payment validation | Public hostnames, scan configuration and findings; no end-user data is intentionally supplied | Close the scan account, remove scheduled scans and retained reports per contract; retain required compliance evidence offline |
 | Container registries (Docker Hub, `ghcr.io`, Microsoft MCR) and the Bun and Node distribution hosts | Images and runtimes the compose stack and CI pull | Medium | Image pull requests (no personal data) | Pin to another registry mirror or self-host the images |
 | The Photo Worker host | Image segmentation and treatment over the authenticated LAN bridge | Medium | Source images and masks — personal data only if the picture is of a person; kept in the operator's own LXC and deleted after the job | Revoke host access, rotate `PHOTO_WORKER_SECRET` |
 
@@ -305,7 +319,9 @@ the lockfile. Advisory monitoring and remediation windows are in the
   objectable. The status column records which of these is satisfied.
 - **Monitoring** (CTL-VND-05): the security-evidence date is refreshed at least annually
   (a current SOC 2 or ISO report, or a documented review for vendors that publish none),
-  and after any vendor incident.
+  and after any vendor incident. Stripe also requires the dated AOC and merchant-attestation
+  procedure in [pci-saq-a-compliance.md](pci-saq-a-compliance.md); a relied-on TPSP assessment must
+  be within the last 12 months.
 - **Incidents and exit** (CTL-VND-06): the incident contact is tested at the annual
   exercise; the offboarding path is the sequence that returns or deletes the data and
   revokes the access, with proof kept (an export confirmation, a deletion receipt).
