@@ -2,11 +2,11 @@
 id: "pf4vejft-publish-terms-18-policy-13-ready-signup-age-confirmation-and-privacy-polish"
 title: "Publish /terms (18+ policy, 13+-ready), signup age confirmation, and /privacy polish"
 created: "2026-12-28T05:34:01Z"
-updated: "2026-12-28T05:34:07Z"
+updated: "2026-12-28T17:20:07Z"
 workflow: "dev"
 tags: ["review","security"]
 surfaces: ["api","ui","docs"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "70m615wa-compliance-and-security-controls-wave-1-quick-wins"
 kind: "story"
