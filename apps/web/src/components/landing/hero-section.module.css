@@ -149,6 +149,10 @@
   text-wrap: balance;
 }
 
+/*
+ * The label is real text, so it keeps full contrast: the muted text color on the page
+ * background clears 4.5:1 in both appearances, where the earlier 0.6 opacity did not.
+ */
 .comingSoonBadge {
   display: inline-block;
   padding: var(--space-sm) var(--space-xl);
@@ -159,5 +163,4 @@
   font-weight: 600;
   border: 2px solid var(--color-border);
   border-radius: var(--radius-md);
-  opacity: 0.6;
 }

@@ -25,7 +25,7 @@ export interface NavLinkItemProps {
 
 // ── Public API ──
 
-/** Renders a single nav link with role-gating, active-state, and external/internal handling. Returns null when the user lacks the required role. */
+/** Renders a single nav link with role-gating, active-state, disabled-state and external/internal handling. Returns null when the user lacks the required role. */
 export function NavLinkItem({
   link,
   currentPath,
@@ -46,11 +46,20 @@ export function NavLinkItem({
     isActive && activeClass,
   );
 
+  // A link whose feature is off stays in the list, named, but it is a disabled link and says
+  // so: assistive technology hears it as unavailable, it leaves the tab order, and the keyboard
+  // cannot follow it any more than the pointer can (the dimmed class already blocks the click).
+  // The dimming alone communicated none of that, and its label fell below the contrast minimum
+  // that only a genuinely inactive control is excused from.
+  const disabled = link.disabled === true;
+
   return (
     <li key={link.to}>
       {link.external ? (
         <a
-          href={link.to}
+          href={disabled ? undefined : link.to}
+          role={disabled ? "link" : undefined}
+          aria-disabled={disabled ? true : undefined}
           className={className}
           target="_blank"
           rel="noopener noreferrer"
@@ -60,7 +69,7 @@ export function NavLinkItem({
           {link.label}
         </a>
       ) : (
-        <Link to={link.to} className={className} onClick={onClick}>
+        <Link to={link.to} className={className} onClick={onClick} disabled={disabled}>
           {link.icon && <link.icon size={16} aria-hidden="true" />}
           {link.label}
         </Link>
