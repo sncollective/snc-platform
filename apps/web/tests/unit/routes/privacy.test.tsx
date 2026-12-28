@@ -87,6 +87,8 @@ describe("PrivacyPage", () => {
     expect(appearanceController.getSnapshot().preference).toBe("dark");
 
     render(<PrivacyPage />);
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(screen.getByRole("status")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Reset local preferences" }));
 
     expect(window.localStorage.getItem(APPEARANCE_STORAGE_KEY)).toBeNull();
@@ -108,7 +110,10 @@ describe("PrivacyPage", () => {
       "deleted daily at 04:00",
       "expire after 10 minutes",
       "over 48 hours old",
+      "over 90 days old",
+      "over 365 days old",
       "usable for 7 days",
+      "over 30 days past",
       "after 30 days",
       "other configured job queues use 7 days",
       "at least 24 months",
@@ -116,6 +121,9 @@ describe("PrivacyPage", () => {
     ]) {
       expect(retention).toHaveTextContent(schedule);
     }
+    expect(retention).toHaveTextContent("Non-archived inquiries remain until admin deletion");
+    expect(retention).toHaveTextContent("Active records remain until deletion");
+    expect(retention).toHaveTextContent("unexpired and recently expired rows remain");
     expect(within(retention as HTMLElement).getByRole("link", { name: "admin@s-nc.org" })).toHaveAttribute(
       "href",
       "mailto:admin@s-nc.org",

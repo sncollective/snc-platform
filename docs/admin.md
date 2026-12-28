@@ -104,9 +104,11 @@ receipt is confirmed.
    separate Stripe review and is not completed by the local account deletion alone.
 
 A daily pg-boss job (`privacy/cleanup-expired-records`, 04:00) independently deletes expired
-`sessions` and `verifications`, plus `pending` mailing-list subscribers whose latest confirmation
-email (or legacy creation timestamp) is more than 48 hours old. Active and unsubscribed
-mailing-list records are not removed by this maintenance job.
+`sessions` and `verifications`; `pending` mailing-list subscribers whose latest confirmation email
+(or legacy creation timestamp) is over 48 hours old; `unsubscribed` mailing-list rows over 90 days
+after `unsubscribed_at`, cascading to their consent events; `archived` Studio inquiries over 365
+days after `updated_at`; and invite rows over 30 days after `expires_at`. Active subscribers,
+non-archived inquiries, and unexpired or recently expired invites are not removed by this job.
 
 ## Configuration
 

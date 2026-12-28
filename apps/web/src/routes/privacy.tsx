@@ -202,15 +202,17 @@ function PrivacyPage(): React.ReactElement {
             </li>
             <li>
               <strong>Mailing list:</strong> Pending signups whose latest confirmation email, or
-              legacy creation time, is over 48 hours old are deleted daily at 04:00. Active and
-              unsubscribed records remain until deletion; unsubscribing changes status rather than
-              erasing the suppression record.
+              legacy creation time, is over 48 hours old are deleted daily at 04:00. Unsubscribed
+              records and their consent history are deleted daily once the unsubscribe timestamp is
+              over 90 days old. Active records remain until deletion; unsubscribing changes status
+              and starts the 90-day retention window rather than immediately erasing the record.
             </li>
             <li>
-              <strong>Studio inquiries and invitations:</strong> Inquiries remain until admin
-              deletion, with archived inquiries reviewed and purged annually. Invitations are usable
-              for 7 days; their rows remain until the inviting account is deleted, with expired rows
-              purged in the annual review.
+              <strong>Studio inquiries and invitations:</strong> Non-archived inquiries remain until
+              admin deletion. Archived inquiries whose last update is over 365 days old are deleted
+              daily at 04:00. Invitations are usable for 7 days; invite rows whose expiry is over 30
+              days past are deleted daily at 04:00, while unexpired and recently expired rows remain.
+              Invite rows are also deleted with the inviting account.
             </li>
             <li>
               <strong>Payments:</strong> Subscription and supporter records remain until account

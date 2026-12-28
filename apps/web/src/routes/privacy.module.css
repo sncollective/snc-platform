@@ -126,8 +126,9 @@
   font-size: var(--font-size-sm);
 }
 
-.resetStatus:empty {
-  display: none;
+.resetStatus {
+  min-height: 1.5em;
+  margin: 0;
 }
 
 .resetError {
