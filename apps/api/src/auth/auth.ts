@@ -12,6 +12,10 @@ import * as oidcSchema from "../db/schema/oidc.schema.js";
 import { getUserRoles } from "./user-roles.js";
 import { sendEmail } from "../email/send.js";
 import { rootLogger } from "../logging/logger.js";
+import {
+  recordSignupAgeEligibilityConsent,
+  requireSignupAgeEligibility,
+} from "./signup-age-eligibility.js";
 
 // ── Private Helpers ──
 
@@ -144,9 +148,15 @@ export const auth = betterAuth({
     },
   },
   hooks: {
+    before: requireSignupAgeEligibility,
     after: createAuthMiddleware(async (ctx) => {
       const { path } = ctx;
       const { returned } = ctx.context;
+
+      if (path === "/sign-up/email") {
+        await recordSignupAgeEligibilityConsent(ctx);
+        return;
+      }
 
       if (path === "/sign-in/email" || path === "/sign-in/email-otp") {
         if (returned instanceof Error) {

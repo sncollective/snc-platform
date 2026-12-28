@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 
+import { CURRENT_JOIN_CONSENT_TEXT_VERSION, PRIVACY_POLICY_VERSION } from "@snc/shared";
+
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser } from "../helpers/auth-fixtures.js";
 
@@ -72,8 +74,8 @@ describe("POST /api/creators/:creatorId/follow", () => {
     });
     expect(res.status).toBe(204);
     expect(mockFollowCreator).toHaveBeenCalledWith("user_test123", "creator-1", {
-      policyVersion: "2026-12-21",
-      consentTextVersion: "join-email-contact-v1",
+      policyVersion: PRIVACY_POLICY_VERSION,
+      consentTextVersion: CURRENT_JOIN_CONSENT_TEXT_VERSION,
       source: "follow:creator-1",
     });
   });

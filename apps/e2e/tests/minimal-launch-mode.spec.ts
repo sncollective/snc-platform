@@ -30,6 +30,8 @@ const ACTIVE_LINKS = [
   { path: "/studio/inquire", heading: "S/NC Studio Client Interest Form" },
   { path: "/mailing-list/confirm", heading: "Confirm your subscription" },
   { path: "/privacy", heading: "Privacy Policy" },
+  { path: "/terms", heading: "Terms of Service" },
+  { path: "/accessibility", heading: "Accessibility" },
   { path: "/unsubscribe", heading: "Unsubscribe from all emails" },
   { path: `/join/${CREATOR_HANDLE}`, heading: `Join ${CREATOR_NAME}` },
 ] as const;
@@ -190,15 +192,14 @@ test.describe("Launch landing", () => {
     expect(card.headers()["content-type"]).toContain("image/png");
   });
 
-  test("links only Studio Inquiry in its header and only Privacy in its footer, with no bottom tab bar", async ({
+  test("links only Studio Inquiry in its header and the standing legal pages in its footer, with no bottom tab bar", async ({
     page,
   }, testInfo) => {
     const health = trackPageHealth(page);
     await page.goto("/", { waitUntil: "networkidle" });
 
-    // The header links Studio Inquiry alone and the footer Privacy alone. Every other
-    // standing page is either a gated address or not part of this surface's chrome, so none
-    // of them may be linked, not even to redirect.
+    // The header links Studio Inquiry alone. The footer keeps the standing policy and
+    // accessibility pages, while gated About and Emissions links stay out of the chrome.
     const nav = mainNav(page, testInfo);
     await expect(nav.getByRole("link", { name: "Studio Inquiry" })).toHaveAttribute("href", "/studio/inquire");
     await expect(nav.getByRole("link", { name: "Log in" })).toBeVisible();
@@ -207,7 +208,9 @@ test.describe("Launch landing", () => {
     ).toHaveCount(0);
 
     const footer = page.getByRole("contentinfo");
-    await expect(footer.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+    for (const [name, href] of [["Privacy", "/privacy"], ["Terms", "/terms"], ["Accessibility", "/accessibility"]] as const) {
+      await expect(footer.getByRole("link", { name })).toHaveAttribute("href", href);
+    }
     await expect(footer.getByRole("link", { name: /^(About|Emissions)$/ })).toHaveCount(0);
 
     // The bottom tab bar is the phone's navigation on the full platform; here it is not rendered.

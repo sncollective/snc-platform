@@ -57,6 +57,17 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
+/** Fill the credential fields without confirming eligibility or submitting. */
+const fillRegisterFields = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
+  await user.type(screen.getByLabelText("Name"), "Jane Doe");
+  await user.type(screen.getByLabelText("Email"), "jane@example.com");
+  await user.type(screen.getByLabelText("Password"), "password123");
+};
+
+const confirmEligibility = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
+  await user.click(screen.getByRole("checkbox", { name: /I confirm I am at least 18 years old/ }));
+};
+
 /** Put an OIDC authorize request on the browser URL, as the provider's redirect to /login would. */
 const setOidcLoginUrl = (): string => {
   window.history.replaceState(null, "", "/login?client_id=seafile&redirect_uri=http://localhost/callback");
@@ -67,9 +78,8 @@ const setOidcLoginUrl = (): string => {
 // ── Shared completion helper ──
 
 const fillRegisterForm = async (user: ReturnType<typeof userEvent.setup>): Promise<void> => {
-  await user.type(screen.getByLabelText("Name"), "Jane Doe");
-  await user.type(screen.getByLabelText("Email"), "jane@example.com");
-  await user.type(screen.getByLabelText("Password"), "password123");
+  await fillRegisterFields(user);
+  await confirmEligibility(user);
   await user.click(screen.getByRole("button", { name: /create account/i }));
 };
 
@@ -245,6 +255,7 @@ describe("RegisterForm", () => {
 
     await user.type(screen.getByLabelText("Email"), "jane@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
+    await confirmEligibility(user);
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent("Name is required");
@@ -257,6 +268,7 @@ describe("RegisterForm", () => {
     await user.type(screen.getByLabelText("Name"), "Jane Doe");
     await user.type(screen.getByLabelText("Email"), "bad-email");
     await user.type(screen.getByLabelText("Password"), "password123");
+    await confirmEligibility(user);
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
@@ -271,11 +283,30 @@ describe("RegisterForm", () => {
     await user.type(screen.getByLabelText("Name"), "Jane Doe");
     await user.type(screen.getByLabelText("Email"), "jane@example.com");
     await user.type(screen.getByLabelText("Password"), "shor");
+    await confirmEligibility(user);
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Password must be at least 8 characters",
     );
+  });
+
+  it("requires an explicit, unchecked-by-default age and Terms confirmation before calling the API", async () => {
+    const user = userEvent.setup();
+    render(<RegisterForm />);
+
+    const checkbox = screen.getByRole("checkbox", { name: /I confirm I am at least 18 years old/ });
+    expect(checkbox).not.toBeChecked();
+    expect(screen.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
+
+    await fillRegisterFields(user);
+    await user.click(screen.getByRole("button", { name: /create account/i }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Confirm that you are at least 18 years old and agree to the Terms of Service.",
+    );
+    expect(mockSignUpEmail).not.toHaveBeenCalled();
+    expect(mockInvalidate).not.toHaveBeenCalled();
   });
 
   it("calls signUp.email on valid submit and hands over to the route guard, which lands on returnTo", async () => {
@@ -290,6 +321,7 @@ describe("RegisterForm", () => {
         name: "Jane Doe",
         email: "jane@example.com",
         password: "password123",
+        ageEligibilityConfirmed: true,
       });
     });
     // The guard then sends the new account to returnTo (/feed by default) and refreshes the shell.
@@ -333,6 +365,7 @@ describe("RegisterForm", () => {
     await user.type(screen.getByLabelText("Name"), "Jane Doe");
     await user.type(screen.getByLabelText("Email"), "jane@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
+    await confirmEligibility(user);
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     await waitFor(() => {
@@ -350,6 +383,7 @@ describe("RegisterForm", () => {
     await user.type(screen.getByLabelText("Name"), "Jane Doe");
     await user.type(screen.getByLabelText("Email"), "jane@example.com");
     await user.type(screen.getByLabelText("Password"), "password123");
+    await confirmEligibility(user);
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     await waitFor(() => {

@@ -59,6 +59,37 @@
   gap: var(--space-md);
 }
 
+.consent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+}
+
+.consent input {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc(-1 * var(--space-xs)) 0;
+  accent-color: var(--color-accent);
+}
+
+.consent input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.consentLink {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+.consentLink:hover {
+  color: var(--color-link-hover);
+}
+
 .altLink {
   text-align: center;
   font-size: var(--font-size-sm);

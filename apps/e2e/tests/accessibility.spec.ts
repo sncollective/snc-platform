@@ -7,7 +7,7 @@ import { waitForHydration } from "./helpers/hydration.js";
 // ── Constants ──
 
 /** Public routes held to the WCAG 2.2 AA bar. Both Playwright projects run the sweep, so each is read at a desktop and at a phone viewport. */
-const PUBLIC_ROUTES = ["/", "/privacy", "/about", "/studio/inquire", "/login", "/accessibility"] as const;
+const PUBLIC_ROUTES = ["/", "/privacy", "/terms", "/about", "/studio/inquire", "/login", "/accessibility"] as const;
 
 const APPEARANCES = ["light", "dark"] as const;
 type Appearance = (typeof APPEARANCES)[number];

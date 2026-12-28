@@ -112,6 +112,28 @@
   color: var(--color-text);
 }
 
+.resetControls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  margin-top: var(--space-xs);
+}
+
+.resetStatus,
+.resetError {
+  max-width: 65ch;
+  font-size: var(--font-size-sm);
+}
+
+.resetStatus:empty {
+  display: none;
+}
+
+.resetError {
+  color: var(--color-error);
+}
+
 .versionNote {
   margin: var(--space-2xl) 0 0;
   padding-top: var(--space-md);

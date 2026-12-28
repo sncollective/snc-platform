@@ -15,7 +15,11 @@ import { Hono } from "hono";
 import {
   CURRENT_JOIN_CONSENT_TEXT_VERSION,
   CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
+  CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION,
   PRIVACY_POLICY_VERSION,
+  SIGNUP_AGE_CONSENT_SOURCE,
+  SIGNUP_AGE_CONSENT_TYPE,
+  TERMS_OF_SERVICE_VERSION,
 } from "@snc/shared";
 
 import { auth } from "../../src/auth/auth.js";
@@ -32,6 +36,7 @@ import { errorHandler } from "../../src/middleware/error-handler.js";
 import { followRoutes } from "../../src/routes/follow.routes.js";
 import { joinRoutes } from "../../src/routes/join.routes.js";
 import { notifyRoutes } from "../../src/routes/notify.routes.js";
+import { recordSignupAgeEligibility } from "../../src/services/signup-age-eligibility.js";
 
 // ── App under test ──
 
@@ -126,6 +131,20 @@ afterAll(async () => {
 // ── Tests ──
 
 describe("consent_log consent_text_version integration", () => {
+  it("records the signup age and Terms attestation without adding a birthdate column", async () => {
+    await recordSignupAgeEligibility(USER_ID);
+
+    const rows = await db.select().from(consentLog).where(eq(consentLog.userId, USER_ID));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      userId: USER_ID,
+      consentType: SIGNUP_AGE_CONSENT_TYPE,
+      policyVersion: TERMS_OF_SERVICE_VERSION,
+      consentTextVersion: CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION,
+      source: SIGNUP_AGE_CONSENT_SOURCE,
+    });
+  });
+
   it("records the current consent versions on a direct creator follow", async () => {
     signInAs(USER_ID);
 

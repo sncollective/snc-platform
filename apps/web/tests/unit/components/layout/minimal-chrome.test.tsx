@@ -154,19 +154,25 @@ describe("minimal launch surface chrome", () => {
   });
 
   describe("Footer", () => {
-    it("links Privacy alone: the minimal surface has no About or Emissions page", () => {
+    it("links Privacy, Terms, and Accessibility while omitting gated About and Emissions", () => {
       render(<Footer />);
 
-      expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy");
+      for (const [name, href] of [
+        ["Privacy", "/privacy"],
+        ["Terms", "/terms"],
+        ["Accessibility", "/accessibility"],
+      ] as const) {
+        expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
+      }
       expect(screen.queryByRole("link", { name: "About" })).toBeNull();
       expect(screen.queryByRole("link", { name: "Emissions" })).toBeNull();
     });
 
-    it("reads as a single Privacy line, with no separator left behind", () => {
+    it("reads as one standing-page line with separators between its three links", () => {
       const { container } = render(<Footer />);
 
       const links = container.querySelector("div.links");
-      expect(links).toHaveTextContent(/^Privacy$/);
+      expect(links).toHaveTextContent("Privacy · Terms · Accessibility");
     });
 
     it("keeps no clearance for the bottom tab bar it does not render under", () => {

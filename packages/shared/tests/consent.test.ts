@@ -6,12 +6,13 @@ import {
   CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION,
   CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
   CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+  CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION,
   PRIVACY_POLICY_VERSION,
 } from "../src/index.js";
 
 describe("PRIVACY_POLICY_VERSION", () => {
-  it("is the 2026-12-21 revision that added the mailing list", () => {
-    expect(PRIVACY_POLICY_VERSION).toBe("2026-12-21");
+  it("is the 2026-12-28 revision with local controls and explicit retention", () => {
+    expect(PRIVACY_POLICY_VERSION).toBe("2026-12-28");
   });
 });
 
@@ -45,6 +46,15 @@ describe("CONSENT_TEXT_REGISTRY", () => {
     );
   });
 
+  it("resolves the signup version to the neutral age and Terms confirmation", () => {
+    const consentText = CONSENT_TEXT_REGISTRY[CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION];
+
+    expect(CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION).toBe("signup-age-18-plus-v1");
+    expect(
+      `${consentText.beforeTermsLink}${consentText.termsLinkText}${consentText.afterTermsLink}`,
+    ).toBe("I confirm I am at least 18 years old and agree to the Terms of Service.");
+  });
+
   it("keeps every registered version beside the current one, so historical captures stay readable", () => {
     expect(Object.keys(CONSENT_TEXT_REGISTRY).sort()).toStrictEqual(
       [
@@ -52,6 +62,7 @@ describe("CONSENT_TEXT_REGISTRY", () => {
         CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION,
         CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
         CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+        CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION,
       ].sort(),
     );
   });

@@ -29,9 +29,15 @@ describe("Footer", () => {
     );
   });
 
-  it("renders About, Emissions, and Privacy as in-app links with no reload attributes", () => {
+  it("renders every full-surface standing page as in-app links with no reload attributes", () => {
     render(<Footer />);
-    for (const [name, href] of [["About", "/about"], ["Emissions", "/emissions"], ["Privacy", "/privacy"]] as const) {
+    for (const [name, href] of [
+      ["About", "/about"],
+      ["Emissions", "/emissions"],
+      ["Privacy", "/privacy"],
+      ["Terms", "/terms"],
+      ["Accessibility", "/accessibility"],
+    ] as const) {
       const link = screen.getByRole("link", { name });
       expect(link).toHaveAttribute("href", href);
       // Router links keep the app (and anything playing in it) mounted; only the external

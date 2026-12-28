@@ -1,8 +1,12 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
 import type React from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
 
 import { PRIVACY_POLICY_VERSION } from "@snc/shared";
+import { MINIMUM_ACCOUNT_AGE } from "@snc/shared/account-policy-constants";
 
+import { Button } from "../components/ui/button.js";
+import { resetLocalPreferences } from "../lib/local-preferences.js";
 import { siteUrl } from "../lib/site-url.js";
 import styles from "./privacy.module.css";
 
@@ -24,6 +28,22 @@ export const Route = createFileRoute("/privacy")({
 });
 
 function PrivacyPage(): React.ReactElement {
+  const [resetMessage, setResetMessage] = useState("");
+  const [resetError, setResetError] = useState("");
+
+  const handleResetLocalPreferences = (): void => {
+    setResetMessage("");
+    setResetError("");
+    try {
+      resetLocalPreferences();
+      setResetMessage(
+        "Local preferences reset. Your theme now follows your system setting, and any Founder draft has been cleared.",
+      );
+    } catch {
+      setResetError("Your browser blocked the reset. Check its site-storage permissions and try again.");
+    }
+  };
+
   return (
     <article className={styles.page}>
       <header className={styles.header}>
@@ -53,7 +73,9 @@ function PrivacyPage(): React.ReactElement {
             <li>
               <strong>Accounts:</strong> Your email address, display name, and sign-in
               credentials (hashed password or the OAuth provider you choose to sign in
-              with).
+              with). Registration also records your confirmation that you are at least{" "}
+              {MINIMUM_ACCOUNT_AGE} years old and agree to the Terms of Service, with the
+              applicable policy and text versions. We never collect or store your date of birth.
             </li>
             <li>
               <strong>Cookies and browser storage:</strong> We only use strictly-necessary
@@ -92,22 +114,133 @@ function PrivacyPage(): React.ReactElement {
         </section>
 
         <section className={styles.section}>
+          <h2>Your local preferences</h2>
+          <p>
+            You can remove the theme preference and any pending Founder checkout draft from this
+            browser with one click. This does not change your account or clear strictly-necessary
+            sign-in cookies.
+          </p>
+          <div className={styles.resetControls}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={handleResetLocalPreferences}
+            >
+              Reset local preferences
+            </Button>
+            <p className={styles.resetStatus} role="status" aria-live="polite">
+              {resetMessage}
+            </p>
+            {resetError && (
+              <p className={styles.resetError} role="alert">
+                {resetError}
+              </p>
+            )}
+          </div>
+        </section>
+
+        <section className={styles.section}>
           <h2>What we do not do</h2>
           <p>
-            We do not sell or rent your personal information, and we do not run third-party
-            advertising trackers. Information is only shared with the infrastructure, email
-            delivery, or payment providers strictly required to operate the services you
-            choose to use.
+            We do not sell or rent your personal information. We do not use it for targeted
+            advertising, and we do not sell or share it for cross-context behavioral advertising.
+            We do not run third-party advertising trackers. Information is only shared with the
+            infrastructure, email delivery, or payment providers strictly required to operate the
+            services you choose to use.
+          </p>
+          <p>
+            A browser Global Privacy Control signal (<code>Sec-GPC: 1</code>) requires no separate
+            opt-out toggle on S/NC. We honor it by default because we do not sell personal data or
+            share it for cross-context behavioral advertising in the first place.
           </p>
         </section>
 
         <section className={styles.section}>
+          <h2>Service providers and subprocessors</h2>
+          <p>Only the providers needed for a service you use receive the relevant information:</p>
+          <ul className={styles.list}>
+            <li>
+              <strong>Hosting and DNS infrastructure:</strong> S/NC&apos;s hosting providers process
+              account records, content, and request metadata needed to serve and protect the platform.
+              DNS providers handle domain resolution and its associated technical request metadata.
+            </li>
+            <li>
+              <strong>SMTP relay:</strong> Our transactional email relay receives recipient details
+              and message content for sign-in, password reset, confirmations, reminders, and opt-in
+              updates. Mailpit is used only in local development and never receives production mail.
+            </li>
+            <li>
+              <strong>Stripe:</strong> When you choose a paid subscription or Founder contribution,
+              Stripe processes the payment and related customer identifiers. S/NC never receives raw
+              card numbers.
+            </li>
+            <li>
+              <strong>Shopify:</strong> When the merchandise store is enabled and you use it,
+              Shopify processes its storefront and checkout data.
+            </li>
+            <li>
+              <strong>Optional sign-in providers:</strong> Google, Apple, or Twitch receives sign-in
+              information only when you choose that provider. A Mastodon instance you choose receives
+              the requests needed for its sign-in flow. Linking or signing in with one is always your
+              choice.
+            </li>
+          </ul>
+        </section>
+
+        <section className={styles.section}>
           <h2>Retention, choices, and deletion</h2>
+          <p>Retention depends on the record and the service it supports:</p>
+          <ul className={styles.list}>
+            <li>
+              <strong>Accounts, consent, follows, and creator records:</strong> Kept until the
+              relevant account, subscriber, creator profile, or consent subject is deleted. Account
+              deletion cascades to its sessions, consent records, follows, and memberships.
+            </li>
+            <li>
+              <strong>Authentication records:</strong> Expired sessions and verification rows are
+              deleted daily at 04:00. One-time sign-in and reset codes expire after 10 minutes.
+            </li>
+            <li>
+              <strong>Mailing list:</strong> Pending signups whose latest confirmation email, or
+              legacy creation time, is over 48 hours old are deleted daily at 04:00. Active and
+              unsubscribed records remain until deletion; unsubscribing changes status rather than
+              erasing the suppression record.
+            </li>
+            <li>
+              <strong>Studio inquiries and invitations:</strong> Inquiries remain until admin
+              deletion, with archived inquiries reviewed and purged annually. Invitations are usable
+              for 7 days; their rows remain until the inviting account is deleted, with expired rows
+              purged in the annual review.
+            </li>
+            <li>
+              <strong>Payments:</strong> Subscription and supporter records remain until account
+              deletion. Contribution-ledger entries then remain as anonymized financial history with
+              the account reference removed.
+            </li>
+            <li>
+              <strong>Content, chat, calendar, and reminders:</strong> Kept until the relevant
+              content, account, room, event, or creator profile is deleted. Soft-deleted content rows
+              are reviewed annually after their media is removed.
+            </li>
+            <li>
+              <strong>Notification jobs:</strong> Completed notification-send jobs are deleted after
+              30 days. Photo dead-letter jobs also use 30 days; other configured job queues use 7
+              days.
+            </li>
+            <li>
+              <strong>Operational logs:</strong> Caddy access logs rotate by size, with about 500
+              MiB kept. API and web journals follow host policy, size-based by default, with a
+              90-day retention limit to set on production hosts; PostgreSQL error logs use the same
+              90-day limit.
+            </li>
+            <li>
+              <strong>Privacy requests and backups:</strong> Colorado privacy-request records are
+              kept for at least 24 months, while request-verification data is deleted as soon as the
+              request is handled. Backups expire after 14 days on-host and 90 days off-host.
+            </li>
+          </ul>
           <p>
-            We keep account, follow, mailing list, and studio inquiry records while your
-            account, subscription, or inquiry is active, or until you ask us to remove them.
-            You can
-            unsubscribe from any email with one click (no sign-in required), adjust your
+            You can unsubscribe from any email with one click (no sign-in required), adjust your
             notification settings anytime in{" "}
             <Link to="/settings/notifications">Notification Settings</Link>, or email{" "}
             <a href="mailto:admin@s-nc.org">admin@s-nc.org</a> to request a copy,

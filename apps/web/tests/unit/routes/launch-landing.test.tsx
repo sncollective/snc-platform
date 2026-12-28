@@ -156,7 +156,7 @@ describe("launch landing (minimal launch mode)", () => {
       const label = consent.closest("label");
       expect(label).toHaveTextContent("I agree to receive occasional email updates from Signal to Noise Collective. See our privacy policy.");
       expect(within(label!).getByRole("link", { name: "privacy policy" })).toHaveAttribute("href", "/privacy");
-      expect(PRIVACY_POLICY_VERSION).toBe("2026-12-21");
+      expect(PRIVACY_POLICY_VERSION).toBe("2026-12-28");
     });
   });
 });

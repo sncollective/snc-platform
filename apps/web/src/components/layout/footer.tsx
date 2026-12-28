@@ -9,7 +9,7 @@ import styles from "./footer.module.css";
 
 /**
  * Site footer: tagline, standing-page links and the license lines. The minimal launch surface
- * links Privacy only (it has no About or Emissions page) and keeps no clearance for the
+ * omits About and Emissions but retains Privacy, Terms, and Accessibility, and keeps no clearance for the
  * bottom tab bar, because that bar is not rendered there. The standing pages are router links,
  * so following one keeps the app (and anything playing in it) alive instead of reloading. On a
  * phone every link is a 44px-tall tap target; the dot separators step aside for the gaps there.
@@ -24,17 +24,19 @@ export function Footer() {
         <span className={styles.tagline}>S/NC - Signal to Noise Collective</span>
       </div>
       <div className={styles.links}>
-        {isMinimal ? (
-          <Link to="/privacy">Privacy</Link>
-        ) : (
+        {!isMinimal && (
           <>
             <Link to="/about">About</Link>
             <Separator />
             <Link to="/emissions">Emissions</Link>
             <Separator />
-            <Link to="/privacy">Privacy</Link>
           </>
         )}
+        <Link to="/privacy">Privacy</Link>
+        <Separator />
+        <Link to="/terms">Terms</Link>
+        <Separator />
+        <Link to="/accessibility">Accessibility</Link>
       </div>
       <div className={styles.copyright}>
         &copy; 2026

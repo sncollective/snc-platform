@@ -70,6 +70,7 @@ describe("auth routes", () => {
           name: "New User",
           email: "new@example.com",
           password: "securepassword123",
+          ageEligibilityConfirmed: true,
         }),
       });
 
@@ -100,6 +101,7 @@ describe("auth routes", () => {
           name: "Duplicate",
           email: "existing@example.com",
           password: "securepassword123",
+          ageEligibilityConfirmed: true,
         }),
       });
 

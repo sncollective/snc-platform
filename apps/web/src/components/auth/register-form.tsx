@@ -5,11 +5,17 @@ import type { FormEvent } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { z, email as zodEmail, minLength, safeParse } from "zod/mini";
 
+import {
+  SIGNUP_AGE_CONFIRMATION_ERROR,
+  SIGNUP_AGE_CONFIRMATION_FIELD,
+} from "@snc/shared/account-policy-constants";
+
 import { authClient } from "../../lib/auth-client.js";
 import { extractFieldErrors } from "../../lib/form-utils.js";
 import { getValidReturnTo } from "../../lib/return-to.js";
 import formStyles from "../../styles/form.module.css";
 import styles from "./auth-form.module.css";
+import { AgeEligibilityConfirmation } from "./age-eligibility-confirmation.js";
 import { FormField } from "./form-field.js";
 import { MastodonLoginDialog } from "./mastodon-login-dialog.js";
 import { SocialLoginButtons } from "./social-login-buttons.js";
@@ -22,11 +28,16 @@ const REGISTER_SCHEMA = z.object({
   password: z
     .string()
     .check(minLength(8, "Password must be at least 8 characters")),
+  [SIGNUP_AGE_CONFIRMATION_FIELD]: z.literal(true, {
+    error: SIGNUP_AGE_CONFIRMATION_ERROR,
+  }),
 });
 
 type RegisterFields = z.infer<typeof REGISTER_SCHEMA>;
 
-type FieldErrors = Partial<Record<"name" | "email" | "password", string>>;
+type FieldErrors = Partial<
+  Record<"name" | "email" | "password" | typeof SIGNUP_AGE_CONFIRMATION_FIELD, string>
+>;
 
 // ── Public Types ──
 
@@ -51,12 +62,18 @@ export function RegisterForm({ returnTo }: RegisterFormProps): React.ReactElemen
   const [email, setEmail] = useState("");
   const [showMastodonDialog, setShowMastodonDialog] = useState(false);
   const [password, setPassword] = useState("");
+  const [ageEligibilityConfirmed, setAgeEligibilityConfirmed] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const validate = (): RegisterFields | null => {
-    const result = safeParse(REGISTER_SCHEMA, { name, email, password });
+    const result = safeParse(REGISTER_SCHEMA, {
+      name,
+      email,
+      password,
+      [SIGNUP_AGE_CONFIRMATION_FIELD]: ageEligibilityConfirmed,
+    });
 
     if (result.success) {
       setFieldErrors({});
@@ -64,7 +81,12 @@ export function RegisterForm({ returnTo }: RegisterFormProps): React.ReactElemen
     }
 
     setFieldErrors(
-      extractFieldErrors(result.error.issues, ["name", "email", "password"]),
+      extractFieldErrors(result.error.issues, [
+        "name",
+        "email",
+        "password",
+        SIGNUP_AGE_CONFIRMATION_FIELD,
+      ]),
     );
     return null;
   };
@@ -79,11 +101,15 @@ export function RegisterForm({ returnTo }: RegisterFormProps): React.ReactElemen
     setIsSubmitting(true);
 
     try {
-      const result = await authClient.signUp.email({
+      // Better Auth 1.7 preserves this additional body key for the API's before hook, then
+      // excludes it from user persistence because it is not a configured user field.
+      const signup = {
         name: data.name,
         email: data.email,
         password: data.password,
-      });
+        [SIGNUP_AGE_CONFIRMATION_FIELD]: data.ageEligibilityConfirmed,
+      };
+      const result = await authClient.signUp.email(signup);
 
       if (result.error) {
         setServerError(
@@ -140,6 +166,12 @@ export function RegisterForm({ returnTo }: RegisterFormProps): React.ReactElemen
           error={fieldErrors.password}
           autoComplete="new-password"
           required
+        />
+
+        <AgeEligibilityConfirmation
+          checked={ageEligibilityConfirmed}
+          error={fieldErrors.ageEligibilityConfirmed}
+          onChange={setAgeEligibilityConfirmed}
         />
 
         <button

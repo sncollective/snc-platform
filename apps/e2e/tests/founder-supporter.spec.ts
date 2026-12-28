@@ -106,7 +106,12 @@ const registerFounderUser = async (
     extraHTTPHeaders: { Origin: baseURL },
   });
   const response = await context.post("/api/auth/sign-up/email", {
-    data: { name: FOUNDER_NAME, email, password: FOUNDER_PASSWORD },
+    data: {
+      name: FOUNDER_NAME,
+      email,
+      password: FOUNDER_PASSWORD,
+      ageEligibilityConfirmed: true,
+    },
   });
   if (!response.ok()) {
     throw new Error(
@@ -178,6 +183,7 @@ test.describe("Founder Supporter", () => {
     await page.getByLabel("Name", { exact: true }).fill(FOUNDER_NAME);
     await page.getByLabel("Email", { exact: true }).fill(email);
     await page.getByLabel("Password", { exact: true }).fill(FOUNDER_PASSWORD);
+    await page.getByRole("checkbox", { name: /I confirm I am at least 18 years old/ }).check();
     await page.getByRole("button", { name: "Create account" }).click();
 
     // Back on /pricing as the new account, with the earlier choice restored.

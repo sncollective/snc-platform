@@ -45,6 +45,7 @@ authRoutes.post(
               name: z.string(),
               email: z.string().email(),
               password: z.string().min(8),
+              ageEligibilityConfirmed: z.literal(true),
             }),
           ),
         },
@@ -55,6 +56,12 @@ authRoutes.post(
         description: "User created and session established",
         content: {
           "application/json": { schema: resolver(AuthResponse) },
+        },
+      },
+      400: {
+        description: "Missing account-age and Terms confirmation",
+        content: {
+          "application/json": { schema: resolver(AuthErrorResponse) },
         },
       },
       422: {

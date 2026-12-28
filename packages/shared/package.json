@@ -10,6 +10,7 @@
     ".": "./src/index.ts",
     "./admin": "./src/admin.ts",
     "./auth": "./src/auth.ts",
+    "./account-policy-constants": "./src/account-policy-constants.ts",
     "./bandsintown": "./src/bandsintown.ts",
     "./bandsintown-display": "./src/bandsintown-display.ts",
     "./booking": "./src/booking.ts",

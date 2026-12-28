@@ -20,6 +20,7 @@ test.describe("Auth flow", () => {
     await page.getByLabel("Name").fill("E2E Test User");
     await page.getByLabel("Email").fill(testEmail);
     await page.getByLabel("Password").fill(testPassword);
+    await page.getByRole("checkbox", { name: /I confirm I am at least 18 years old/ }).check();
     await page.getByRole("button", { name: "Create account" }).click();
 
     // First run: signup succeeds and redirects away. Subsequent runs: the
