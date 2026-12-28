@@ -2,11 +2,11 @@
 id: "ga2qzxax-add-webvtt-captions-upload-serving-and-vidstack-track-rendering-for-video-content"
 title: "Add WebVTT captions upload, serving, and Vidstack Track rendering for video content"
 created: "2026-12-28T21:52:56Z"
-updated: "2026-12-28T21:52:56Z"
+updated: "2026-12-28T22:38:03Z"
 workflow: "dev"
 tags: ["review","integration"]
 surfaces: ["api","ui","schema","docs"]
-stage: "implementing"
+stage: "done"
 parent: "p3j4bdr8-wave-2-gate-b-pre-public-upload-dmca-512-workflow-upload-malware-scan-and-captions"
 kind: "story"
 domain: ["content"]
