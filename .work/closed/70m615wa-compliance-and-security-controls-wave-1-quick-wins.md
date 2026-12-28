@@ -2,10 +2,10 @@
 id: "70m615wa-compliance-and-security-controls-wave-1-quick-wins"
 title: "Compliance and Security Controls — Wave 1 Quick Wins"
 created: "2026-12-28T05:33:06Z"
-updated: "2026-12-28T05:33:06Z"
+updated: "2026-12-28T20:19:11Z"
 workflow: "dev"
 surfaces: ["api","ui","code","docs","e2e","schema"]
-stage: "coordinating"
+stage: "done"
 release: "0.5.0"
 kind: "epic"
 domain: ["ops","identity","community","design-system"]
