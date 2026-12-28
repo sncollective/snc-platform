@@ -182,7 +182,7 @@ flowchart TB
     end
 
     subgraph Maintenance["Retention and erasure"]
-        PrivacyJob["Daily 04:00 privacy cleanup<br/>expired sessions + verifications<br/>pending mailing-list rows older than 48h"]
+        PrivacyJob["Daily 04:00 privacy cleanup<br/>expired sessions + verifications<br/>mailing-list pending >48h; unsubscribed >90d<br/>archived Studio inquiries >365d; invites >30d past expiry"]
         StorageJob["Daily 03:00 storage cleanup<br/>abort incomplete multipart uploads ≥24h<br/>tus source + sidecar removed after success/validated refusal"]
         Erasure["Admin privacy runbook<br/>export, drain queued PII, delete inquiries,<br/>subscribers, and accounts; verify cascades"]
     end
@@ -213,8 +213,8 @@ flowchart TB
     API -->|"HMAC-authenticated image jobs"| Photo
     Photo -->|"validated artifacts"| API
 
-    PrivacyJob -->|"deletes only scoped expired rows"| Identity
-    PrivacyJob -->|"deletes stale pending rows;<br/>active/unsubscribed rows remain"| Contacts
+    PrivacyJob -->|"deletes expired sessions/verifications;<br/>invites >30d past expiry"| Identity
+    PrivacyJob -->|"deletes pending >48h, unsubscribed >90d,<br/>and archived Studio inquiries >365d;<br/>consent events cascade; active rows remain"| Contacts
     StorageJob --> Garage
     Erasure -->|"reviewed deletion + cascades"| DB
     Erasure -->|"find and drain email/name/userId payloads"| Contacts
@@ -231,10 +231,13 @@ flowchart TB
 
 ### Retention and egress qualifications
 
-- **The scheduled privacy job is deliberately narrow.** It removes expired `sessions` and
-  `verifications`, plus `pending` mailing-list subscribers whose latest confirmation send (or
-  legacy creation time) is more than 48 hours old. It does not erase active or unsubscribed
-  mailing-list rows, accounts, Studio inquiries, content, or queued notification history.
+- **The scheduled privacy job runs daily at 04:00 and is deliberately narrow.** It removes expired
+  `sessions` and `verifications`; `pending` mailing-list subscribers whose latest confirmation send
+  (or legacy creation time) is more than 48 hours old; `unsubscribed` mailing-list subscribers more
+  than 90 days after `unsubscribedAt` (cascading to their consent events); `archived` Studio
+  inquiries more than 365 days after `updatedAt`; and `invite_tokens` more than 30 days after
+  `expiresAt`. It preserves active mailing-list subscribers, non-archived Studio inquiries,
+  accounts, content, queued notification history, and unexpired or recently expired invites.
 - **Erasure is a coordinated operation.** Account deletion cascades through account-owned rows;
   mailing-list deletion cascades to that subscriber's consent events; Studio inquiries require
   their admin delete operation. Queued `pgboss.job` recipients must be drained or deleted before

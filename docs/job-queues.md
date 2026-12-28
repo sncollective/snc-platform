@@ -14,7 +14,7 @@ Queue policy is explicit at registration and on photo-job sends:
 | `playout/ingest` | `jobs/handlers/playout-ingest.ts` | 1 | 6 hours | 1 (sequential) | Remux source, probe, mark ready |
 | `notification/send` | `jobs/handlers/notification-send.ts` | 3 | 2 min | 3 | Deliver notification email and inbox records |
 | `storage/cleanup-incomplete-uploads` | `jobs/handlers/cleanup-incomplete-uploads.ts` | 2 | 5 min | 1 | Abort expired multipart uploads daily |
-| `privacy/cleanup-expired-records` | `jobs/handlers/privacy-maintenance.ts` | 2 | 5 min | 1 | Delete expired sessions, verifications, and stale pending mailing-list subscribers daily at 04:00 |
+| `privacy/cleanup-expired-records` | `jobs/handlers/privacy-maintenance.ts` | 2 | 5 min | 1 | Daily at 04:00, delete expired sessions and verifications, pending mailing-list rows >48h old, unsubscribed rows >90d after `unsubscribedAt` (cascading consent events), archived Studio inquiries >365d after `updatedAt`, and invite tokens >30d after `expiresAt` |
 | `photo/segment` | `jobs/handlers/photo-treatment.ts` | 2 | `max(300, wall + 90)` seconds | 1 | Canonical, prompted, or candidate segmentation through the authenticated LAN bridge |
 | `photo/treat` | `jobs/handlers/photo-treatment.ts` | 2 | `max(300, wall + 90)` seconds | 1 | Render and persist composable creator press assets |
 | `photo/dead-letter` | `jobs/handlers/photo-treatment.ts` | 0 | 1 min | 1 | Fail queued/running database rows after queue exhaustion or expiration |
