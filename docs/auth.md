@@ -6,7 +6,7 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 ### Server-side (API)
 
-1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), a JWT plugin (RS256 JWKS), and the OIDC provider plugin. Passwords are explicitly bounded to 8–128 characters. Sessions expire after seven days (`session.expiresIn: 604800`) and refresh when they are at least one day old (`session.updateAge: 86400`), so an active session never extends more than one day per refresh and still has a seven-day ceiling from its latest refresh. The email OTP plugin stores only hashed codes, expires them after ten minutes (`expiresIn: 600`, matching the email copy), and sets `disableSignUp: false` so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
+1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), a JWT plugin (RS256 JWKS), and the OIDC provider plugin. Passwords are explicitly bounded to 8–128 characters. Sessions expire after seven days (`session.expiresIn: 604800`) and refresh at most once per day (`session.updateAge: 86400`), once at least one day has elapsed since creation or the last refresh; each refresh resets the seven-day expiry window from that refresh. The email OTP plugin stores only hashed codes, expires them after ten minutes (`expiresIn: 600`, matching the email copy), and sets `disableSignUp: false` so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
 
 2. **Session validation** happens in Hono middleware. Three middleware variants cover all cases:
    - `requireAuth` (`middleware/require-auth.ts`) — resolves the session from request headers via `auth.api.getSession()`, hydrates user/session/roles onto the Hono context, and throws `UnauthorizedError` (401) if no valid session exists.
@@ -48,9 +48,10 @@ All auth endpoints are handled by Better Auth's built-in handler via a catch-all
 | POST | `/api/auth/sign-up/email` | None | Register with name, email, password (8–128 chars). Sends verification email. |
 | POST | `/api/auth/sign-in/email` | None | Authenticate with email and password. Sets session cookie. |
 | POST | `/api/auth/sign-out` | Session | Destroy the current session. |
-| POST | `/api/auth/revoke-other-sessions` | Fresh session | Destroy every other session for the current user, preserving this device. |
 | GET | `/api/auth/get-session` | Optional | Return current session and user info, or null. |
 | ALL | `/api/auth/*` | Varies | Catch-all for other Better Auth endpoints (OIDC, email verification, verification resend, password reset and reset request, OTP sign-in, JWKS, etc.). |
+
+`POST /api/auth/revoke-other-sessions` is handled by the `ALL /api/auth/*` catch-all rather than an explicit OpenAPI schema. It requires an authoritative database-verified session through Better Auth's `sensitiveSessionMiddleware` (not `Fresh session`) and destroys every other session for the current user while preserving this device.
 
 ### Session info endpoint
 
