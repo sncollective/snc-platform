@@ -486,6 +486,10 @@ Domain-specific documentation lives in `docs/`:
 | [Feature Flags](docs/feature-flags.md) | Domain-level feature flag system |
 | [Job Queues](docs/job-queues.md) | pg-boss background jobs (media processing, playout) |
 | [Logging](docs/logging.md) | Structured logging conventions |
+| [Backup and Recovery](docs/ops/backup-and-recovery.md) | Operations runbook: backup schedule, RPO/RTO targets, restore procedures, post-restore erasure replay, restore-test log |
+| [Incident Response](docs/ops/incident-response.md) | Operations runbook: roles, severity, playbooks, forensic preservation, breach notification decision tree |
+| [Access and Vendor Register](docs/ops/access-and-vendor-register.md) | Operations runbook: privileged access inventory, quarterly review, offboarding, third-party register |
+| [Data and Log Inventory](docs/ops/data-and-log-inventory.md) | Operations runbook: records of processing, log and key inventories, remediation SLA, risk register, privacy-request log |
 | [Streaming](docs/streaming.md) | SRS + Liquidsoap streaming/playout architecture |
 | [Mark Usage](docs/mark-usage.md) | S/NC logo mark: provisional usage rules (clear-space, variants, min-size) |
 | [UX Decisions](docs/ux-decisions.md) | How UX tradeoffs get surfaced and decided |
