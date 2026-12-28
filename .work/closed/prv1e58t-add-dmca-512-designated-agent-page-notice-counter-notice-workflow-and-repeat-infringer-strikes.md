@@ -2,11 +2,11 @@
 id: "prv1e58t-add-dmca-512-designated-agent-page-notice-counter-notice-workflow-and-repeat-infringer-strikes"
 title: "Add DMCA §512 designated-agent page, notice/counter-notice workflow, and repeat-infringer strikes"
 created: "2026-12-28T21:53:03Z"
-updated: "2026-12-28T22:21:02Z"
+updated: "2026-12-28T23:30:16Z"
 workflow: "dev"
 tags: ["design-review","security","integration"]
 surfaces: ["api","ui","schema","docs"]
-stage: "implementing"
+stage: "done"
 parent: "p3j4bdr8-wave-2-gate-b-pre-public-upload-dmca-512-workflow-upload-malware-scan-and-captions"
 kind: "feature"
 domain: ["content"]
