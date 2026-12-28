@@ -2,11 +2,11 @@
 id: "9kv7m784-harden-auth-policy-bounds-oauth-pkce-security-audit-logs-and-sign-out-everywhere"
 title: "Harden auth policy bounds, OAuth PKCE, security audit logs, and sign-out-everywhere"
 created: "2026-12-28T05:33:41Z"
-updated: "2026-12-28T05:33:41Z"
+updated: "2026-12-28T07:07:55Z"
 workflow: "dev"
 tags: ["review","security"]
 surfaces: ["api","ui","docs"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "70m615wa-compliance-and-security-controls-wave-1-quick-wins"
 kind: "story"
