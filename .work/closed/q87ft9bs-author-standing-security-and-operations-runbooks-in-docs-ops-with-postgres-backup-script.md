@@ -2,11 +2,11 @@
 id: "q87ft9bs-author-standing-security-and-operations-runbooks-in-docs-ops-with-postgres-backup-script"
 title: "Author standing security and operations runbooks in docs/ops with Postgres backup script"
 created: "2026-12-28T05:30:44Z"
-updated: "2026-12-28T05:33:29Z"
+updated: "2026-12-28T06:56:48Z"
 workflow: "dev"
 tags: ["review"]
 surfaces: ["docs","code"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 kind: "story"
 domain: ["ops"]

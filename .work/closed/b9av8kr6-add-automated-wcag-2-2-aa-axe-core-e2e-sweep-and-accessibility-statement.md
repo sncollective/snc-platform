@@ -2,11 +2,11 @@
 id: "b9av8kr6-add-automated-wcag-2-2-aa-axe-core-e2e-sweep-and-accessibility-statement"
 title: "Add automated WCAG 2.2 AA axe-core e2e sweep and /accessibility statement"
 created: "2026-12-28T05:33:35Z"
-updated: "2026-12-28T05:33:35Z"
+updated: "2026-12-28T07:01:10Z"
 workflow: "dev"
 tags: ["review"]
 surfaces: ["ui","e2e"]
-stage: "implementing"
+stage: "done"
 release: "0.5.0"
 parent: "70m615wa-compliance-and-security-controls-wave-1-quick-wins"
 kind: "story"
