@@ -68,6 +68,7 @@ note() {
 # Argument values are never echoed back: a misplaced connection URI must not land in a log.
 output_dir=""
 retain_days=""
+retain_days_requested=false
 dry_run=false
 while (( $# > 0 )); do
   case "$1" in
@@ -83,10 +84,12 @@ while (( $# > 0 )); do
     --retain-days)
       (( $# >= 2 )) || die 2 "--retain-days needs a number of days"
       retain_days="$2"
+      retain_days_requested=true
       shift 2
       ;;
     --retain-days=*)
       retain_days="${1#--retain-days=}"
+      retain_days_requested=true
       shift
       ;;
     --dry-run)
@@ -104,8 +107,9 @@ while (( $# > 0 )); do
 done
 
 [[ -n "$output_dir" ]] || { usage >&2; die 2 "--output-dir is required"; }
-if [[ -n "$retain_days" ]]; then
-  [[ "$retain_days" =~ ^[0-9]+$ && "$retain_days" -ge 1 ]] \
+if [[ "$retain_days_requested" == true ]]; then
+  # Reject leading zeroes rather than letting bash interpret 08 or 09 as invalid octal.
+  [[ "$retain_days" =~ ^[1-9][0-9]*$ ]] \
     || die 2 "--retain-days must be a whole number of days, 1 or more"
 fi
 
@@ -173,7 +177,8 @@ fail() {
 }
 
 mkdir -p -- "$output_dir"
-trap 'rm -f -- "$partial"' EXIT
+verified=false
+trap 'rm -f -- "$partial"; if [[ "$verified" != true ]]; then rm -f -- "$final" "$sidecar"; fi' EXIT
 
 note "dumping PostgreSQL to $final"
 if ! pg_dump --format=custom "${conn[@]}" --file="$partial"; then
@@ -182,13 +187,16 @@ fi
 mv -- "$partial" "$final"
 
 # The sidecar names the file only, so it keeps verifying after an off-host copy.
-( cd -- "$output_dir" && sha256sum -- "$base" >"$base.sha256" )
+if ! ( cd -- "$output_dir" && sha256sum -- "$base" >"$base.sha256" ); then
+  fail "checksum sidecar could not be written"
+fi
 if ! ( cd -- "$output_dir" && sha256sum --check --status -- "$base.sha256" ); then
   fail "checksum verification failed"
 fi
 if ! pg_restore --list -- "$final" >/dev/null; then
   fail "pg_restore --list could not read the archive"
 fi
+verified=true
 
 # ── Retention ────────────────────────────────────────────────────────────────────
 pruned=0

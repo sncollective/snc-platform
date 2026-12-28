@@ -115,9 +115,11 @@ is what keeps an old dump from undoing an erasure when it is restored.
 
 ## Garage S3 backups
 
-The platform bucket is `snc-storage` in development and in every repository default; the
-deployed name is the `S3_BUCKET` secret. Object data and Garage's own metadata are separate
-backups; both are needed to restore the storage service.
+The platform bucket is `snc-storage` in development and in the API's repository defaults;
+the deployed name is the `S3_BUCKET` secret. Service-specific fallbacks are not uniform — the
+compose tusd service falls back to `snc-uploads` — so confirm every writer's effective bucket
+before backing it up. Object data and Garage's own metadata are separate backups; both are
+needed to restore the storage service.
 
 - **Objects.** Sync the bucket with a dedicated read-only key
   (`garage key create snc-backup`, then `garage bucket allow --read snc-storage --key

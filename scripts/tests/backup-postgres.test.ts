@@ -41,13 +41,19 @@ exit "\${STUB_PG_DUMP_EXIT:-0}"
 /** Stands in for `pg_restore`: exits as `$STUB_PG_RESTORE_EXIT` says. */
 const PG_RESTORE = `exit "\${STUB_PG_RESTORE_EXIT:-0}"`;
 /**
- * Real `sha256sum` for everything except `--check`, which fails when `$STUB_SHA256_CHECK_EXIT`
- * says so: a mismatching archive is simulated at the verification step, where it is detected.
+ * Real `sha256sum`, including the happy-path `--check`. Tests can fail the write or the check
+ * explicitly; neither injection weakens the ordinary verification path.
  */
 const SHA256SUM_STUB = `
 case "$1" in
-  --check) exit "\${STUB_SHA256_CHECK_EXIT:-0}" ;;
-  *) exec ${SHA256SUM} "$@" ;;
+  --check)
+    if [ -n "\${STUB_SHA256_CHECK_EXIT:-}" ]; then exit "\$STUB_SHA256_CHECK_EXIT"; fi
+    exec ${SHA256SUM} "$@"
+    ;;
+  *)
+    if [ -n "\${STUB_SHA256_WRITE_EXIT:-}" ]; then exit "\$STUB_SHA256_WRITE_EXIT"; fi
+    exec ${SHA256SUM} "$@"
+    ;;
 esac
 `;
 
@@ -128,6 +134,24 @@ describe("scripts/ops/backup-postgres.sh", () => {
 
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("--retain-days");
+    expect(result.calls).toEqual([]);
+  });
+
+  it("rejects leading-zero retention values instead of evaluating them as octal", () => {
+    for (const days of ["08", "09"]) {
+      const result = run(["--output-dir", outputDir, "--retain-days", days]);
+
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("--retain-days must be a whole number of days");
+    }
+    expect(stubs.calls()).toEqual([]);
+  });
+
+  it("rejects an empty --retain-days= value", () => {
+    const result = run(["--output-dir", outputDir, "--retain-days="]);
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("--retain-days must be a whole number of days");
     expect(result.calls).toEqual([]);
   });
 
@@ -227,6 +251,16 @@ describe("scripts/ops/backup-postgres.sh", () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("pg_dump failed; no backup was written");
+    expect(readdirSync(outputDir)).toEqual([]);
+    expect(result.stdout).toBe("");
+  });
+
+  it("deletes the dump and partial sidecar when the checksum cannot be written", () => {
+    const result = run(["--output-dir", outputDir], { DATABASE_URL, STUB_SHA256_WRITE_EXIT: "1" });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("checksum sidecar could not be written");
+    expect(result.stderr).toContain("removed the unverified dump");
     expect(readdirSync(outputDir)).toEqual([]);
     expect(result.stdout).toBe("");
   });
