@@ -106,6 +106,7 @@ async function verifyEnrollment(userId: string, cookie: string): Promise<string>
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   if (createdUserIds.length > 0) {
     await db.delete(verifications).where(inArray(verifications.value, createdUserIds));
     await db.delete(users).where(inArray(users.id, createdUserIds));

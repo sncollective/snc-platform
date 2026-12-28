@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
@@ -264,7 +264,7 @@ describe("LoginForm", () => {
     expect(mockNavigateExternal).not.toHaveBeenCalled();
     expect(mockInvalidate).not.toHaveBeenCalled();
 
-    await user.type(code, "123456");
+    fireEvent.change(code, { target: { value: " 123456 " } });
     await user.click(trust);
     await user.click(screen.getByRole("button", { name: "Verify and log in" }));
 
@@ -285,7 +285,9 @@ describe("LoginForm", () => {
     await user.type(screen.getByLabelText("Password"), "password123");
     await user.click(screen.getByRole("button", { name: /^log in$/i }));
     await user.click(await screen.findByRole("button", { name: "Use a backup code instead" }));
-    await user.type(screen.getByLabelText("Backup recovery code"), "test-code-00");
+    fireEvent.change(screen.getByLabelText("Backup recovery code"), {
+      target: { value: " test-code-00 " },
+    });
     await user.click(screen.getByRole("button", { name: "Verify and log in" }));
 
     await waitFor(() => expect(mockVerifyBackupCode).toHaveBeenCalledExactlyOnceWith({

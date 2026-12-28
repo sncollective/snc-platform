@@ -255,6 +255,48 @@ describe("AuthExtrasProvider", () => {
     expect(result.current).toEqual(FOUNDER_EXTRAS);
   });
 
+  it.each([false, true])(
+    "refreshes adminMfaRequired when the same user's twoFactorEnabled starts as %s",
+    async (initialTwoFactorEnabled) => {
+      const user = makeMockUser({ twoFactorEnabled: initialTwoFactorEnabled });
+      const nextUser = { ...user, twoFactorEnabled: !initialTwoFactorEnabled };
+      const initialAdminMfaRequired = !initialTwoFactorEnabled;
+      const nextAdminMfaRequired = initialTwoFactorEnabled;
+      mockUseSession.mockReturnValue(signedIn(user));
+      getMockFetch()
+        .mockResolvedValueOnce(meResponse({
+          user,
+          roles: ["stakeholder"],
+          adminMfaRequired: initialAdminMfaRequired,
+        }))
+        .mockResolvedValueOnce(meResponse({
+          user: nextUser,
+          roles: ["admin"],
+          adminMfaRequired: nextAdminMfaRequired,
+        }));
+
+      const { result, rerender } = renderHook(() => useAuthExtras(), { wrapper: wrapper() });
+      await waitFor(() => expect(result.current).toMatchObject({
+        roles: ["stakeholder"],
+        adminMfaRequired: initialAdminMfaRequired,
+      }));
+
+      mockUseSession.mockReturnValue(signedIn(nextUser));
+      rerender();
+
+      await waitFor(() => expect(result.current).toMatchObject({
+        roles: ["admin"],
+        adminMfaRequired: nextAdminMfaRequired,
+      }));
+      expect(getMockFetch()).toHaveBeenCalledTimes(2);
+
+      // A new session object for the unchanged user and MFA state remains cached.
+      mockUseSession.mockReturnValue(signedIn({ ...nextUser }));
+      rerender();
+      expect(getMockFetch()).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it("fetches /api/me once however many components read the extras", async () => {
     mockUseSession.mockReturnValue(signedIn());
 

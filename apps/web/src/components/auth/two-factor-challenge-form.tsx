@@ -57,7 +57,8 @@ export function TwoFactorChallengeForm({
     event.preventDefault();
     setError("");
 
-    const result = safeParse(factor === "totp" ? TOTP_SCHEMA : BACKUP_CODE_SCHEMA, { code });
+    const trimmedCode = code.trim();
+    const result = safeParse(factor === "totp" ? TOTP_SCHEMA : BACKUP_CODE_SCHEMA, { code: trimmedCode });
     if (!result.success) {
       setError(result.error.issues[0]?.message ?? "Enter a verification code");
       return;

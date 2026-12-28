@@ -150,24 +150,29 @@ describe("authentication audit logging", () => {
     expect(mockLogWarn).not.toHaveBeenCalled();
   });
 
-  it("logs a failed login without an email, password, or raw error", async () => {
-    const { auditAfter } = await setupAuthModule();
+  it.each(["/sign-in/email", "/sign-in/email-otp"])(
+    "logs a failed %s login without credentials, raw errors, or a pre-existing session user",
+    async (path) => {
+      const { auditAfter } = await setupAuthModule();
 
-    await auditAfter({
-      path: "/sign-in/email",
-      context: {
-        returned: new Error("Invalid credentials for private@example.com: not-for-logs"),
-      },
-    });
+      await auditAfter({
+        path,
+        context: {
+          returned: new Error("Invalid credentials for private@example.com: not-for-logs"),
+          session: { user: { id: "pre-existing-user" } },
+        },
+      });
 
-    expect(mockLogWarn).toHaveBeenCalledExactlyOnceWith(
-      { event: "auth_login_failed", path: "/sign-in/email", method: "POST" },
-      "Login failed",
-    );
-    expect(mockLogInfo).not.toHaveBeenCalled();
-    expect(JSON.stringify(mockLogWarn.mock.calls)).not.toContain("private@example.com");
-    expect(JSON.stringify(mockLogWarn.mock.calls)).not.toContain("not-for-logs");
-  });
+      expect(mockLogWarn).toHaveBeenCalledExactlyOnceWith(
+        { event: "auth_login_failed", path, method: "POST" },
+        "Login failed",
+      );
+      expect(mockLogInfo).not.toHaveBeenCalled();
+      expect(JSON.stringify(mockLogWarn.mock.calls)).not.toContain("private@example.com");
+      expect(JSON.stringify(mockLogWarn.mock.calls)).not.toContain("not-for-logs");
+      expect(JSON.stringify(mockLogWarn.mock.calls)).not.toContain("pre-existing-user");
+    },
+  );
 
   it("logs a successful password change with the authenticated user id only", async () => {
     const { auditAfter } = await setupAuthModule();

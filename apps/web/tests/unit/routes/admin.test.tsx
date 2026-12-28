@@ -8,9 +8,10 @@ import {
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { makeMockAdminUser } from "../../helpers/admin-fixtures.js";
-import { createAuthExtrasMock } from "../../helpers/auth-mock.js";
+import { makeMockUser } from "../../helpers/auth-fixtures.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRoute, extractRouteComponent } from "../../helpers/route-test-utils.js";
+import type { AuthState } from "../../../src/lib/auth.js";
 
 // ── Helpers ──
 
@@ -24,20 +25,29 @@ function makeAdminUsersResponse(
   );
 }
 
+const adminAuthState = (adminMfaRequired: boolean): AuthState => ({
+  user: makeMockUser(),
+  roles: ["admin"],
+  isPatron: false,
+  isFounder: false,
+  founderSince: null,
+  adminMfaRequired,
+});
+
 // ── Hoisted Mocks ──
 
-const { mockAssignRole, mockRevokeRole, mockUseAuthExtras } = vi.hoisted(() => ({
+const { mockAssignRole, mockRevokeRole, mockUseRouteContext } = vi.hoisted(() => ({
   mockAssignRole: vi.fn(),
   mockRevokeRole: vi.fn(),
-  mockUseAuthExtras: vi.fn(),
+  mockUseRouteContext: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ redirect: vi.fn() }),
-);
-
-vi.mock("../../../src/contexts/auth-extras-context.js", () =>
-  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
+  createRouterMock({
+    redirect: vi.fn(),
+    outlet: true,
+    useRouteContext: mockUseRouteContext,
+  }),
 );
 
 vi.mock("../../../src/lib/api-server.js", () => ({
@@ -64,13 +74,7 @@ const AdminLayout = extractRouteComponent(() => import("../../../src/routes/admi
 // ── Lifecycle ──
 
 beforeEach(() => {
-  mockUseAuthExtras.mockReturnValue({
-    roles: ["admin"],
-    isPatron: false,
-    isFounder: false,
-    founderSince: null,
-    adminMfaRequired: false,
-  });
+  mockUseRouteContext.mockReturnValue({ adminMfaRequired: false });
   const defaultUser = makeMockAdminUser({
     id: "user_001",
     name: "Alice Admin",
@@ -494,25 +498,38 @@ describe("AdminPage", () => {
 // ── Admin Layout ──
 
 describe("AdminLayout MFA gate", () => {
-  it("directs an unenrolled admin to Settings instead of mounting admin resources", () => {
-    mockUseAuthExtras.mockReturnValue({
-      roles: ["admin"],
-      isPatron: false,
-      isFounder: false,
-      founderSince: null,
-      adminMfaRequired: true,
-    });
+  it.each([true, false])("beforeLoad returns adminMfaRequired=%s in fresh route context", async (adminMfaRequired) => {
+    const beforeLoad = adminLayoutRoute.beforeLoad as unknown as (args: {
+      context: { authState: AuthState };
+      location: { pathname: string };
+    }) => Promise<{ adminMfaRequired: boolean }>;
+
+    await expect(beforeLoad({
+      context: { authState: adminAuthState(adminMfaRequired) },
+      location: { pathname: "/admin" },
+    })).resolves.toEqual({ adminMfaRequired });
+  });
+
+  it.each([true, false])("gates admin resources from route context adminMfaRequired=%s", (adminMfaRequired) => {
+    mockUseRouteContext.mockReturnValue({ adminMfaRequired });
 
     render(<AdminLayout />);
 
-    expect(screen.getByRole("heading", {
+    const mfaHeading = screen.queryByRole("heading", {
       name: "Two-factor authentication required for admin access",
-    })).toBeInTheDocument();
-    expect(screen.getByRole("link", {
-      name: "Set up two-factor authentication in Settings",
-    })).toHaveAttribute("href", "/settings");
-    expect(screen.getByRole("region", { name: "Two-factor authentication required for admin access" }))
-      .toHaveTextContent("requires administrators to enroll an authenticator app");
+    });
+    if (adminMfaRequired) {
+      expect(mfaHeading).toBeInTheDocument();
+      expect(screen.getByRole("link", {
+        name: "Set up two-factor authentication in Settings",
+      })).toHaveAttribute("href", "/settings");
+      expect(screen.getByRole("region", { name: "Two-factor authentication required for admin access" }))
+        .toHaveTextContent("requires administrators to enroll an authenticator app");
+      expect(screen.queryByTestId("outlet")).not.toBeInTheDocument();
+    } else {
+      expect(mfaHeading).not.toBeInTheDocument();
+      expect(screen.getByTestId("outlet")).toHaveTextContent("Page content");
+    }
   });
 });
 

@@ -4,7 +4,6 @@ import type React from "react";
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { ContextShell } from "../components/layout/context-shell.js";
 import { Button } from "../components/ui/button.js";
-import { useAuthExtras } from "../contexts/auth-extras-context.js";
 import { ADMIN_NAV } from "../config/context-nav.js";
 import { AccessDeniedError } from "../lib/errors.js";
 import { buildLoginRedirect } from "../lib/return-to.js";
@@ -15,9 +14,10 @@ const ADMIN_DESCRIPTION =
 
 export const Route = createFileRoute("/admin")({
   beforeLoad: async ({ context, location }) => {
-    const { user, roles } = await resolveRouteAuthState(context);
-    if (!user) throw redirect(buildLoginRedirect(location.pathname));
-    if (!roles.includes("admin")) throw new AccessDeniedError();
+    const authState = await resolveRouteAuthState(context);
+    if (!authState.user) throw redirect(buildLoginRedirect(location.pathname));
+    if (!authState.roles.includes("admin")) throw new AccessDeniedError();
+    return { adminMfaRequired: authState.adminMfaRequired };
   },
   errorComponent: RouteErrorBoundary,
   head: () => ({
@@ -33,7 +33,7 @@ export const Route = createFileRoute("/admin")({
 });
 
 function AdminLayout(): React.ReactElement {
-  const { adminMfaRequired } = useAuthExtras();
+  const { adminMfaRequired } = Route.useRouteContext();
 
   return (
     <ContextShell config={ADMIN_NAV}>

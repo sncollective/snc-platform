@@ -45,9 +45,10 @@ export function securityAuditPlugin(): BetterAuthPlugin {
             const userId = newUser?.id ?? returnedUserId ?? sessionUser?.id;
 
             if (path === "/sign-in/email" || path === "/sign-in/email-otp") {
-              if (userId) {
+              const loginUserId = newUser?.id ?? returnedUserId;
+              if (loginUserId) {
                 rootLogger.info(
-                  { event: "auth_login_succeeded", userId, path, method: "POST" },
+                  { event: "auth_login_succeeded", userId: loginUserId, path, method: "POST" },
                   "Login succeeded",
                 );
               } else if (returned instanceof Error) {
