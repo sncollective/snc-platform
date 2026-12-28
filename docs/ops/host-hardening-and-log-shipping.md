@@ -84,10 +84,13 @@ untrusted source, not only from the host itself.
 |---|---|
 | Internet → public edge | TCP 80/443 for Caddy; RTMP TCP 1935 only on the SRS ingest edge. Administrative and database ports are never public |
 | Caddy edge → application LXC | `APP_IP:3000` (API) and `APP_IP:3001` (web SSR); tusd's published `:8070` for `/uploads/*` |
+| Caddy edge → SRS LXC | TCP 8080 for HLS `/live/*.m3u8` playlists and `/live/*.ts` segments on `s-nc.tv` |
 | Authorized internal callers → `APP_IP:3000` | Web SSR, tusd hooks, SRS callbacks, and Liquidsoap callbacks only. No direct public route |
 | Application LXC / database administrator → PostgreSQL | TCP 5432 only from the API and the designated backup/admin source |
+| Application LXC (API, tusd, imgproxy, Liquidsoap) → Garage S3 | TCP 3900 for the S3 API |
 | Application LXC + admin VLAN → Garage admin | TCP 3903 only where the API's multipart cleanup or an administrator requires it; never through public Caddy |
 | Application LXC → SRS API | TCP 1985 from the API only; public RTMP/HLS reachability does not imply API reachability |
+| Liquidsoap → SRS | TCP 1935 for RTMP ingest |
 | Application LXC → Liquidsoap Harbor | TCP 8888 from the API only |
 | Admin VLAN → log-sink Grafana | TCP 3000 on the **log-sink** address only; this is unrelated to the API's port 3000 |
 | Approved log sources → log sink | Loki push gateway TCP 443 (or internal 3100 behind that gateway) and mutually authenticated rsyslog TCP 6514 only from registered source addresses |
@@ -165,10 +168,13 @@ The sink receives personal data and must be in the log inventory and access revi
 ingestion problem by collecting more content.
 
 - Caddy writes JSON to `/var/log/caddy/access.log` with 100 MiB rotation and five retained files.
-  Until the edge filter removes cookies, authorization headers, and query strings, treat that file
-  **and every shipped copy** as a credential store under the existing Caddy log risk. Apply the
-  redaction change before enabling shipping where possible; always use TLS, push-only credentials,
-  and tightly restricted read access. Never send it to a public debugging endpoint.
+  The repository's `deploy/Caddyfile.prod.example` already configures Caddy's `format filter`
+  encoder to delete `request>headers>Cookie`, `request>headers>Authorization`,
+  `request>headers>X-Api-Key`, and `resp_headers>Set-Cookie`, and to replace the `token`, `secret`,
+  and `code` query parameters with `REDACTED`. Verify that this filtered Caddyfile is live on the
+  edge host before enabling shipping. Non-redacted query parameters remain logged, so the file
+  **and every shipped copy** still require TLS, push-only credentials, and tightly restricted read
+  access. Never send it to a public debugging endpoint.
 - API and web journals already use structured Pino redaction. Keep request query strings, raw Stripe
   payloads, passwords, session tokens, MFA secrets/codes, email content, and upstream response bodies
   out of logs. Do not lower SRS's `warn` level: its callback URL carries a secret.
@@ -220,7 +226,7 @@ positions:
 scrape_configs:
   - job_name: systemd-snc
     journal:
-      json: true
+      json: false
       max_age: 12h
       labels:
         job: systemd
@@ -232,6 +238,9 @@ scrape_configs:
       - source_labels: [__journal__systemd_unit]
         target_label: unit
 ```
+
+With `json: false`, Promtail passes each raw Pino JSON journal `MESSAGE` to Loki. The
+`AuthAndMfaFailureSpike` rule's `| json` stage then parses the `event` field directly.
 
 ```yaml
 # Database LXC running PostgreSQL under systemd
@@ -350,10 +359,12 @@ share the deliberate `unknown` bucket as described in [auth.md](../auth.md#clien
    documented conservative fallback. Never respond to a Redis/PostgreSQL outage by silently allowing
    unlimited auth attempts. Time and expiry use the shared service's consistent clock.
 4. **Preserve the existing route policies.** Migrate strict auth, general auth, OAuth start/callback,
-   invite, unsubscribe, upload, chat, Studio, SSE, and SRS limits with their current production/e2e
-   separation. Production must continue to reject the e2e profile. Authorized SRS callbacks and
-   direct SSR calls need explicit machine/internal budgets rather than being mistaken for public
-   clients.
+   invite, unsubscribe, upload, chat, Studio, SSE, and SRS limits, together with mailing-list
+   subscribe/confirm (`mailing-list.routes.ts`), public join (`join.routes.ts`), press PDF
+   (`press.routes.ts`), Bandsintown save/sync (`bandsintown.routes.ts`), and photo-treatment
+   dispatch (`photo-treatment.routes.ts`), with their current production/e2e separation. Production
+   must continue to reject the e2e profile. Authorized SRS callbacks and direct SSR calls need
+   explicit machine/internal budgets rather than being mistaken for public clients.
 5. **Prove before enforcement.** Run shared counters in shadow mode and compare against local
    decisions, then test two API replicas against the same limit, restart persistence, expiry,
    `Retry-After`, store outage, NAT behavior, `unknown` internal calls, and distributed IPs. Retire

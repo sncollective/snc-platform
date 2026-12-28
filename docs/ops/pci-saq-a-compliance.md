@@ -81,7 +81,7 @@ Checkout redirect:
 
 | Component | Current state and review rule |
 |---|---|
-| Merchant pages | `/` and `/pricing` contain subscription/Founder entry points; `/checkout/success` and `/checkout/cancel` receive returns. Review both `s-nc.org` and `s-nc.tv` when both serve the application. A newly linked checkout entry point joins this inventory. |
+| Merchant pages | `/`, `/pricing`, `/creators/$creatorId`, `/join/$handle`, and gated `/content/$contentId` and `/content/$creatorSlug/$contentSlug` initiate Stripe Checkout; `/checkout/success` and `/checkout/cancel` receive returns. Review both `s-nc.org` and `s-nc.tv` when both serve the application. A newly linked checkout entry point joins this inventory. |
 | First-party JavaScript | Production bundles are same-origin. TanStack Start streamed hydration and the appearance bootstrap carry the SSR request's nonce; no static shared nonce is allowed. |
 | Stripe JavaScript | `https://js.stripe.com` is an allowed `script-src` origin in `apps/web/src/lib/csp.ts`, but the current full-page redirect flow does not import or execute Stripe.js. Record an allowed origin separately from a script actually loaded. |
 | Stripe frames/connections | The CSP lists Stripe frame and connect origins for integration compatibility. Their presence does not mean the redirect flow embeds an iframe. Any actual embedded payment frame triggers the change gate above. |
