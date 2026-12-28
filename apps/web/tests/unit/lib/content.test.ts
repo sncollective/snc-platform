@@ -29,6 +29,8 @@ const MOCK_CONTENT: ContentResponse = {
   thumbnailUrl: null,
   thumbnail: null,
   mediaUrl: "/storage/media/test.mp3",
+  captionsUrl: null,
+  captionsLanguage: null,
   publishedAt: "2026-03-01T00:00:00.000Z",
   createdAt: "2026-03-01T00:00:00.000Z",
   updatedAt: "2026-03-01T00:00:00.000Z",

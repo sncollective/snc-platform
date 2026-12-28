@@ -17,6 +17,9 @@ export interface ContentEditCallbacks {
   readonly onThumbnailUpload: (file: File) => void;
   readonly onThumbnailRemove: () => Promise<void>;
   readonly onMediaRemove: () => Promise<void>;
+  readonly onCaptionsUpload?: (file: File) => void;
+  readonly onCaptionsLanguageChange?: (value: string) => void;
+  readonly onCaptionsRemove?: () => Promise<void>;
 }
 
 export interface ContentManagement {
@@ -53,6 +56,7 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
   const [editDescription, setEditDescription] = useState(item.description ?? "");
   const [editVisibility, setEditVisibility] = useState<Visibility>(item.visibility);
   const [editBody, setEditBody] = useState(item.body ?? "");
+  const [editCaptionsLanguage, setEditCaptionsLanguage] = useState(item.captionsLanguage ?? "en");
   const [isSaving, setIsSaving] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -63,10 +67,18 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
     setEditDescription(item.description ?? "");
     setEditVisibility(item.visibility);
     setEditBody(item.body ?? "");
-  }, [item.id, item.title, item.description, item.visibility, item.body]);
+    setEditCaptionsLanguage(item.captionsLanguage ?? "en");
+  }, [item.id, item.title, item.description, item.visibility, item.body, item.captionsLanguage]);
 
   const editingItem: FeedItem = isEditing
-    ? { ...item, title: editTitle, description: editDescription, visibility: editVisibility, body: editBody }
+    ? {
+        ...item,
+        title: editTitle,
+        description: editDescription,
+        visibility: editVisibility,
+        body: editBody,
+        ...(item.type === "video" ? { captionsLanguage: editCaptionsLanguage } : {}),
+      }
     : item;
 
   const editCallbacks = useMemo<ContentEditCallbacks | undefined>(
@@ -95,6 +107,38 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
                 onError: (err) => setError(err.message),
               });
             },
+            ...(item.type === "video" ? {
+              onCaptionsLanguageChange: setEditCaptionsLanguage,
+              onCaptionsUpload: (file: File) => {
+                void (async () => {
+                  try {
+                    setError(null);
+                    if (item.captionsLanguage !== editCaptionsLanguage) {
+                      await updateContent(item.id, { captionsLanguage: editCaptionsLanguage });
+                    }
+                    uploadActions.startUpload({
+                      file,
+                      purpose: "content-captions",
+                      resourceId: item.id,
+                      onComplete: () => void router.invalidate(),
+                      onError: (err) => setError(err.message),
+                    });
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Failed to update caption language");
+                  }
+                })();
+              },
+              onCaptionsRemove: async () => {
+                if (!window.confirm("Remove captions? This cannot be undone.")) return;
+                try {
+                  await updateContent(item.id, { clearCaptions: true });
+                  setEditCaptionsLanguage("en");
+                  void router.invalidate();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Failed to remove captions");
+                }
+              },
+            } : {}),
             onThumbnailRemove: async () => {
               try {
                 await updateContent(item.id, { clearThumbnail: true });
@@ -114,7 +158,7 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
             },
           }
         : undefined,
-    [isEditing, item.id, item.type, uploadActions, router, setError],
+    [isEditing, item.id, item.type, item.captionsLanguage, editCaptionsLanguage, uploadActions, router, setError],
   );
 
   const startEditing = useCallback(() => {
@@ -127,8 +171,9 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
     setEditDescription(item.description ?? "");
     setEditVisibility(item.visibility);
     setEditBody(item.body ?? "");
+    setEditCaptionsLanguage(item.captionsLanguage ?? "en");
     setError(null);
-  }, [item.title, item.description, item.visibility, item.body]);
+  }, [item.title, item.description, item.visibility, item.body, item.captionsLanguage]);
 
   const save = useCallback(async () => {
     setError(null);
@@ -139,11 +184,13 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
         description: editDescription.trim() || undefined,
         visibility: editVisibility,
         body: item.type === "written" ? editBody : undefined,
+        ...(item.type === "video" ? { captionsLanguage: editCaptionsLanguage } : {}),
       });
       setEditTitle(updated.title);
       setEditDescription(updated.description ?? "");
       setEditVisibility(updated.visibility);
       setEditBody(updated.body ?? "");
+      setEditCaptionsLanguage(updated.captionsLanguage ?? "en");
       if (!initialEdit) {
         setIsEditing(false);
       }
@@ -175,6 +222,7 @@ export function useContentManagement(item: FeedItem, initialEdit?: boolean): Con
     editDescription,
     editVisibility,
     editBody,
+    editCaptionsLanguage,
     navigate,
     router,
   ]);

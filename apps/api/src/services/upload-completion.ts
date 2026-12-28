@@ -7,6 +7,7 @@ import {
   ACCEPTED_MIME_TYPES,
   MAX_FILE_SIZES,
   isLibraryAssetKey,
+  isValidWebVtt,
 } from "@snc/shared";
 import type { UploadPurpose, StorageProvider, CompleteUploadRequest } from "@snc/shared";
 
@@ -24,6 +25,7 @@ import { uploadLibraryAsset } from "./library.js";
 export const PURPOSE_KEY_PREFIX: Record<UploadPurpose, string> = {
   "content-media": "content",
   "content-thumbnail": "content",
+  "content-captions": "content",
   "creator-avatar": "creators",
   "creator-banner": "creators",
   "playout-media": "playout",
@@ -32,6 +34,7 @@ export const PURPOSE_KEY_PREFIX: Record<UploadPurpose, string> = {
 export const PURPOSE_FIELD: Record<UploadPurpose, string> = {
   "content-media": "media",
   "content-thumbnail": "thumbnail",
+  "content-captions": "captions",
   "creator-avatar": "avatar",
   "creator-banner": "banner",
   "playout-media": "source",
@@ -46,6 +49,18 @@ const RECORD_UPLOAD_DISPATCH: Record<UploadPurpose, (resourceId: string, key: st
   "content-thumbnail": async (resourceId, key) => {
     await db.update(content).set({ thumbnailKey: key, updatedAt: new Date() }).where(eq(content.id, resourceId));
   },
+  "content-captions": async (resourceId, key) => {
+    const [existing] = await db
+      .select({ captionsLanguage: content.captionsLanguage })
+      .from(content)
+      .where(eq(content.id, resourceId))
+      .limit(1);
+    await db.update(content).set({
+      captionsKey: key,
+      captionsLanguage: existing?.captionsLanguage ?? "en",
+      updatedAt: new Date(),
+    }).where(eq(content.id, resourceId));
+  },
   "creator-avatar": async (resourceId, key) => {
     await db.update(creatorProfiles).set({ avatarKey: key, updatedAt: new Date() }).where(eq(creatorProfiles.id, resourceId));
   },
@@ -55,6 +70,20 @@ const RECORD_UPLOAD_DISPATCH: Record<UploadPurpose, (resourceId: string, key: st
   "playout-media": async (resourceId, key) => {
     await db.update(playoutItems).set({ sourceKey: key, updatedAt: new Date() }).where(eq(playoutItems.id, resourceId));
   },
+};
+
+const deleteRejectedUpload = async (
+  storage: StorageProvider,
+  key: string,
+  logger: { warn: (obj: object, msg: string) => void },
+): Promise<void> => {
+  const deleteResult = await storage.delete(key);
+  if (!deleteResult.ok) {
+    logger.warn(
+      { error: deleteResult.error.message, key },
+      "Failed to delete rejected upload",
+    );
+  }
 };
 
 // ── Public Exports ──
@@ -75,7 +104,13 @@ export const validateUpload = (
   let acceptedTypes: readonly string[];
   let maxSize: number;
 
-  if (purpose === "content-media" && contentDbType) {
+  if (purpose === "content-captions") {
+    if (contentDbType !== "video") {
+      throw new ValidationError("Captions can only be uploaded for video content");
+    }
+    acceptedTypes = ACCEPTED_MIME_TYPES.captions;
+    maxSize = MAX_FILE_SIZES.captions;
+  } else if (purpose === "content-media" && contentDbType) {
     const typeKey = contentDbType as keyof typeof ACCEPTED_MIME_TYPES;
     acceptedTypes = ACCEPTED_MIME_TYPES[typeKey] ?? [];
     maxSize = MAX_FILE_SIZES[typeKey as keyof typeof MAX_FILE_SIZES] ?? 0;
@@ -210,14 +245,20 @@ export async function completeUploadFlow(params: CompleteUploadFlowParams): Prom
       ownership.contentType,
     );
   } catch (error) {
-    const deleteResult = await storageProvider.delete(body.key);
-    if (!deleteResult.ok) {
-      logger.warn(
-        { error: deleteResult.error.message, key: body.key },
-        "Failed to delete rejected upload",
-      );
-    }
+    await deleteRejectedUpload(storageProvider, body.key, logger);
     throw error;
+  }
+
+  if (body.purpose === "content-captions") {
+    const downloadResult = await storageProvider.download(body.key);
+    if (!downloadResult.ok) throw downloadResult.error;
+    const bytes = new Uint8Array(
+      await new Response(downloadResult.value.stream).arrayBuffer(),
+    );
+    if (!isValidWebVtt(bytes)) {
+      await deleteRejectedUpload(storageProvider, body.key, logger);
+      throw new ValidationError("Captions must be a valid WebVTT file beginning with WEBVTT");
+    }
   }
 
   let resolvedKey = body.key;
@@ -250,14 +291,20 @@ export async function completeUploadFlow(params: CompleteUploadFlowParams): Prom
 
   if (body.purpose.startsWith("content-")) {
     const [existing] = await db
-      .select({ mediaKey: content.mediaKey, thumbnailKey: content.thumbnailKey })
+      .select({
+        mediaKey: content.mediaKey,
+        thumbnailKey: content.thumbnailKey,
+        captionsKey: content.captionsKey,
+      })
       .from(content)
       .where(eq(content.id, body.resourceId))
       .limit(1);
     const oldKey =
       body.purpose === "content-media"
         ? (existing?.mediaKey ?? null)
-        : (existing?.thumbnailKey ?? null);
+        : body.purpose === "content-thumbnail"
+          ? (existing?.thumbnailKey ?? null)
+          : (existing?.captionsKey ?? null);
     const isTemporaryThumbnailKey =
       body.purpose === "content-thumbnail" && oldKey === body.key;
     if (

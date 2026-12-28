@@ -8,17 +8,17 @@ Content is the core publishing domain: creators produce audio, video, and writte
 
 Three content types defined in `packages/shared/src/content.ts` as `CONTENT_TYPES`:
 
-- **video** -- requires a media file (`mediaKey`) before publishing; served via streaming endpoint
+- **video** -- requires a media file (`mediaKey`) before publishing; served via streaming endpoint, with an optional WebVTT caption track
 - **audio** -- requires a media file (`mediaKey`) before publishing; served via streaming endpoint
 - **written** -- body text only; no media file required or supported for upload
 
 ### Lifecycle
 
 1. **Draft** -- created via `POST /api/content` with `publishedAt: null`. All content types (video, audio, and written) start as drafts and can be created without media or body text.
-2. **Upload** -- media and thumbnails attached via upload endpoints (see [Upload Paths](#upload-paths) below). Storage keys recorded in `mediaKey` and `thumbnailKey` columns.
+2. **Upload** -- media, thumbnails, and optional video captions attached via upload endpoints (see [Upload Paths](#upload-paths) below). Storage keys recorded in `mediaKey`, `thumbnailKey`, and `captionsKey` columns; `captionsLanguage` stores the track's BCP-47 language tag.
 3. **Publish** -- `POST /api/content/:id/publish` sets `publishedAt` to the current timestamp. Video and audio content cannot be published without a `mediaKey`; written content cannot be published without a non-empty `body`.
 4. **Unpublish** -- `POST /api/content/:id/unpublish` reverts to draft by nullifying `publishedAt`.
-5. **Soft-delete** -- `DELETE /api/content/:id` sets `deletedAt` timestamp and deletes associated storage files (media + thumbnail). Soft-deleted content is excluded from all queries.
+5. **Soft-delete** -- `DELETE /api/content/:id` sets `deletedAt` timestamp and deletes associated storage files (media, thumbnail, and captions). Soft-deleted content is excluded from all queries.
 
 ### Visibility and Content Access
 
@@ -38,7 +38,7 @@ The `checkContentAccess` function in `apps/api/src/services/content-access.ts` e
 
 **Two access patterns exist:**
 
-- **Batch (feed):** `buildContentAccessContext()` pre-fetches memberships and subscriptions once per request, then `hasContentAccess()` runs synchronously per item. Denied items have `mediaUrl` and `body` nullified but remain in the feed.
+- **Batch (feed):** `buildContentAccessContext()` pre-fetches memberships and subscriptions once per request, then `hasContentAccess()` runs synchronously per item. Denied items have `mediaUrl`, `captionsUrl`, and `body` nullified but remain in the feed.
 - **Per-item (detail/media):** `checkContentAccess()` delegates to the batch path internally, returning a `ContentGateResult` discriminated union (`{ allowed: true } | { allowed: false; reason; creatorId }`).
 
 **Draft access** is separate: unpublished content is only visible to admins and creator team members (any team role: owner, editor, viewer). Stakeholders must be on the creator's team to see drafts -- there is no blanket stakeholder access for unpublished content. Enforced by `requireDraftAccess()`. Unauthorized users receive a 404 (not 403) to avoid leaking draft existence.
@@ -55,7 +55,7 @@ The system selects between three upload paths based on upload purpose and S3 ava
 
 **tus path (large media — `content-media` + `playout-media`):** Client uploads through the `@uppy/tus` v5 plugin to the `snc-tusd` sidecar (a [tusd](https://tus.io/) tus-protocol server), which writes to Garage under the `tus/` prefix. Before tusd creates an upload, its `pre-create` hook proves the caller is tusd (the `TUSD_HOOK_SECRET` shared secret carried on the hook URL), validates the uploading user's session from the forwarded `Authorization`/`Cookie` headers, authorizes the target resource, and rejects an invalid MIME type or a declared size above the content category's limit. On successful upload, the `post-finish` webhook to `POST /api/tusd/hooks` repeats the session and ownership checks, confirms the storage key is a tusd upload object under `tus/` in the configured bucket, and only then S3-copies the object into the canonical `<prefix>/<resourceId>/<field>/<filename>` path and runs the standard completion flow via `completeUploadFlow`, which checks the stored MIME type and actual size. The tus source and its `.info` sidecar are deleted after success and on authorization, validation, or completion refusal; an unsafe key or foreign bucket is never deleted. Cross-session resume is automatic via tus-js-client's localStorage fingerprinting — re-dropping the same file picks up from the last offset.
 
-**S3 presign path (small files — thumbnails, avatars, banners):** Client obtains a presigned PUT URL from `POST /api/uploads/presign`, uploads directly to storage, then calls `POST /api/uploads/complete` to record the key in the database. The complete endpoint verifies the file exists via `HEAD` and enforces size limits server-side.
+**S3 presign path (small files — thumbnails, captions, avatars, banners):** Client obtains a presigned PUT URL from `POST /api/uploads/presign`, uploads directly to storage, then calls `POST /api/uploads/complete` to record the key in the database. The complete endpoint verifies the file exists via `HEAD` and enforces size limits server-side. Caption completion also downloads the small object and requires the exact `WEBVTT` magic header after an optional UTF-8 BOM; rejected objects are deleted. The browser-normalized `text/vtt` MIME alone is never sufficient validation.
 
 **S3 presign multipart path (S3 only, files above `MULTIPART_THRESHOLD` = 50 MB that are not routed through tus):** The original chunked path, still wired but largely superseded by the tus path for media. Retained for callers that don't go through the Uppy tus instance:
 
@@ -69,7 +69,7 @@ Aborted multipart uploads can be cleaned up via `DELETE /api/uploads/s3/multipar
 
 **Multipart session ownership:** initiation binds the S3-issued `uploadId` to the initiating user and the server-generated key in a bounded, process-local store (`apps/api/src/services/multipart-upload-ownership.ts`). Each follow-up — signing a part, listing parts, completing, aborting — must present that exact `uploadId` as that exact user with that exact key, and anything else (unknown, expired, another user, another key) gets the same non-leaking `404 NOT_FOUND` before any S3 call is made. There is no admin or creator-manager override on follow-ups: only the initiating user can finish or cancel an upload. A successful complete or abort consumes the binding; a failed S3 call keeps it so the initiator can retry. Bindings expire 24 hours after initiation regardless of activity and are capped at 10,000 entries, evicting the oldest. Because the store is process-local, an API restart or a different instance treats earlier sessions as unknown and never falls back to authorizing by key alone; the orphan cleanup below removes the abandoned bucket state.
 
-**Legacy direct-upload path (local development only):** Client sends the file as multipart form data to `POST /api/content/:id/upload?field=media|thumbnail`. The API server streams it to local disk. This path is only reachable when S3 is unavailable.
+**Legacy direct-upload path (local development only):** Client sends the file as multipart form data to `POST /api/content/:id/upload?field=media|thumbnail|captions`. The API server streams it to local disk. Caption upload is video-only and validates the same WebVTT magic before storing. Browsers' empty or `application/octet-stream` MIME declarations are accepted only for a `.vtt` filename whose bytes pass validation; stored captions always use `text/vtt; charset=utf-8`. This path is only reachable when S3 is unavailable.
 
 **Orphan cleanup:** a daily pg-boss cron job (`storage/cleanup-incomplete-uploads`, 3 AM) aborts incomplete multipart uploads ≥24h old, preferring the Garage Admin API and falling back to S3 `ListMultipartUploads` + `AbortMultipartUpload`.
 
@@ -79,10 +79,11 @@ Media and thumbnails are served through proxy endpoints that stream from the sto
 
 - `GET /api/content/:id/media` -- streams the main media file. Gated content requires access check (returns 401 for guests, 403 for users without a subscription). Cache: `private, max-age=3600`.
 - `GET /api/content/:id/thumbnail` -- streams the thumbnail image. No access check (always public). Cache: `public, max-age=86400`.
+- `GET /api/content/:id/captions` -- streams WebVTT as `text/vtt; charset=utf-8` with `X-Content-Type-Options: nosniff`. It enforces draft access and the same subscriber 401/403 gate as media. Cache: `private, max-age=3600` for drafts and subscriber content; `public, max-age=3600` for public published content.
 
 The `streamFile` helper in `apps/api/src/lib/file-utils.ts` downloads from storage, infers MIME type from the file extension, and sets `Content-Type`, `Content-Length`, `Content-Disposition`, and `Cache-Control` headers.
 
-Content responses never expose raw storage keys. The `resolveContentUrls` helper in `apps/api/src/lib/content-helpers.ts` maps `mediaKey` to `/api/content/{id}/media` and `thumbnailKey` to `/api/content/{id}/thumbnail`.
+Content responses never expose raw storage keys. The `resolveContentUrls` helper in `apps/api/src/lib/content-helpers.ts` maps `mediaKey` to `/api/content/{id}/media`, `thumbnailKey` to `/api/content/{id}/thumbnail`, and `captionsKey` to `/api/content/{id}/captions`. Each URL carries an `updatedAt` cache-bust token. `captionsLanguage` defaults to `en` in responses when a track exists without an explicit language.
 
 ## Routes
 
@@ -97,7 +98,7 @@ All content routes are mounted under `/api/content`. Upload routes are mounted u
 | `GET` | `/api/content/drafts` | Required | List unpublished drafts for a creator. Requires `manageContent` permission. |
 | `GET` | `/api/content/by-creator/:creatorIdentifier/:contentIdentifier` | Optional | Resolve content by creator handle/ID + content slug/ID. Draft access enforced. |
 | `GET` | `/api/content/:id` | Optional | Get content by ID. Draft access enforced. Gated content has `mediaUrl`/`body` nullified. |
-| `PATCH` | `/api/content/:id` | Required | Update content metadata. Can `clearThumbnail`/`clearMedia` to delete files. Slug regenerated on title change. |
+| `PATCH` | `/api/content/:id` | Required | Update content metadata. Can `clearThumbnail`/`clearMedia`/`clearCaptions` to delete files and `captionsLanguage` to set a video track's language. Slug regenerated on title change. |
 | `DELETE` | `/api/content/:id` | Required | Soft-delete content and remove storage files. |
 | `POST` | `/api/content/:id/publish` | Required | Publish a draft. Rejects if already published, if video/audio lacks media, or if written content lacks body text. |
 | `POST` | `/api/content/:id/unpublish` | Required | Revert to draft. Rejects if already a draft. |
@@ -106,9 +107,10 @@ All content routes are mounted under `/api/content`. Upload routes are mounted u
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| `POST` | `/api/content/:id/upload?field=media\|thumbnail` | Required | Legacy file upload (local storage). Validates MIME type and file size. |
+| `POST` | `/api/content/:id/upload?field=media\|thumbnail\|captions` | Required | Legacy file upload (local storage). Validates MIME type, file size, and WebVTT bytes for captions. Captions are video-only. |
 | `GET` | `/api/content/:id/media` | Optional | Stream media file. Access-gated for `"subscribers"` visibility. |
 | `GET` | `/api/content/:id/thumbnail` | None | Stream thumbnail image. Always public. |
+| `GET` | `/api/content/:id/captions` | Optional | Stream WebVTT. Enforces draft and subscriber access. |
 
 ### Uploads (`apps/api/src/routes/upload.routes.ts`)
 
@@ -128,7 +130,7 @@ All content routes are mounted under `/api/content`. Upload routes are mounted u
 |--------|------|------|-------------|
 | `POST` | `/api/tusd/hooks?secret=…` | `TUSD_HOOK_SECRET` shared secret, then forwarded session headers | Internal tusd webhook dispatch; production Caddy returns 404 for public requests to `/api/tusd/*`. The shared secret authenticates tusd as the caller (compared in constant time; required at API startup in production). `pre-create` authorizes the target and validates purpose, MIME type, and declared size before upload creation; `post-finish` rechecks the user and `tus/<id>` object before copying to the canonical key, runs `completeUploadFlow` to enforce stored MIME type and actual size, and deletes the tus source and `.info` sidecar after success or a validated refusal; `post-terminate` logs the event. |
 
-Upload routes handle both content files and creator profile images. The `purpose` field (`content-media`, `content-thumbnail`, `creator-avatar`, `creator-banner`, `playout-media`) determines the selected upload path and DB update target. See [creators.md](creators.md) for creator-specific upload context.
+Upload routes handle both content files and creator profile images. The `purpose` field (`content-media`, `content-thumbnail`, `content-captions`, `creator-avatar`, `creator-banner`, `playout-media`) determines the selected upload path and DB update target. See [creators.md](creators.md) for creator-specific upload context.
 
 ## Schema
 
@@ -147,6 +149,8 @@ Upload routes handle both content files and creator profile images. The `purpose
 | `source_type` | `text` | `"upload"` (default) or `"stream-recording"` |
 | `thumbnail_key` | `text` | Storage key for thumbnail image (nullable) |
 | `media_key` | `text` | Storage key for media file (nullable) |
+| `captions_key` | `text` | Storage key for a video's WebVTT caption track (nullable) |
+| `captions_language` | `text` | Caption track's short BCP-47 language tag (nullable) |
 | `published_at` | `timestamptz` | Null = draft, set = published |
 | `deleted_at` | `timestamptz` | Soft-delete timestamp (nullable) |
 | `created_at` | `timestamptz` | Auto-set |
@@ -168,6 +172,8 @@ Upload routes handle both content files and creator profile images. The `purpose
 - `CreateContentSchema` / `UpdateContentSchema` -- Zod validation schemas
 - `ContentResponseSchema` / `FeedItemSchema` / `FeedResponseSchema` -- API response schemas with cursor pagination
 - `MAX_TITLE_LENGTH`: 200, `MAX_DESCRIPTION_LENGTH`: 2000, `MAX_BODY_LENGTH`: 50,000 (UTF-16 code units, the unit a textarea's `maxLength` counts)
+- `CaptionsLanguageSchema` / `CAPTIONS_LANGUAGE_REGEX`: short BCP-47 tags such as `en`, `es`, and `en-US`, capped at 16 characters
+- `isValidWebVtt`: validates exact `WEBVTT` magic after an optional UTF-8 BOM, followed by EOF, space, tab, CR, or LF
 
 ## Configuration
 
@@ -194,6 +200,7 @@ The S3 client uses `forcePathStyle: true` for Garage compatibility. A single `S3
 | video | `video/mp4`, `video/webm`, `video/quicktime` |
 | audio | `audio/mpeg`, `audio/wav`, `audio/flac`, `audio/ogg`, `audio/aac` |
 | image | `image/jpeg`, `image/png`, `image/webp` |
+| captions | `text/vtt` |
 
 **MAX_FILE_SIZES:**
 
@@ -202,8 +209,9 @@ The S3 client uses `forcePathStyle: true` for Garage compatibility. A single `S3
 | video | 20 GB |
 | audio | 500 MB |
 | image | 10 MB |
+| captions | 2 MiB |
 
-Thumbnails always use image constraints regardless of content type.
+Thumbnails always use image constraints regardless of content type. Captions are accepted only for video content.
 
 ### Multipart upload thresholds (`packages/shared/src/uploads.ts`)
 
@@ -212,11 +220,11 @@ Thumbnails always use image constraints regardless of content type.
 | `MULTIPART_THRESHOLD` | 50 MB | Files above this size use multipart upload |
 | `MULTIPART_CHUNK_SIZE` | 50 MB | Size of each part in a multipart upload |
 
-Presigned URLs expire after 3600 seconds (1 hour), configured in `upload.routes.ts` as `PRESIGN_EXPIRY_SECONDS`.
+Media presigned URLs expire after 3600 seconds (1 hour). Captions and other small-file presigned URLs expire after 300 seconds (5 minutes), configured in `upload.routes.ts` as `PRESIGN_EXPIRY_SECONDS`.
 
 ## Key Decisions
 
-- **Storage keys, not URLs, in the database.** The `mediaKey` and `thumbnailKey` columns store storage-provider-agnostic keys (e.g., `content/{id}/media/filename.mp4`). The `resolveContentUrls` helper maps these to serving URLs at response time, decoupling storage layout from the API contract.
+- **Storage keys, not URLs, in the database.** The `mediaKey`, `thumbnailKey`, and `captionsKey` columns store storage-provider-agnostic keys (e.g., `content/{id}/media/filename.mp4`). The `resolveContentUrls` helper maps these to serving URLs at response time, decoupling storage layout from the API contract.
 
 - **Proxy streaming, not direct S3 URLs for reads.** Media is served through `/api/content/:id/media` proxy endpoints rather than redirecting to signed S3 URLs. This enables access control enforcement at the proxy layer and avoids leaking storage topology to clients.
 
@@ -224,7 +232,7 @@ Presigned URLs expire after 3600 seconds (1 hour), configured in `upload.routes.
 
 - **Dual upload paths with automatic detection.** The `UploadProvider` probes S3 availability and falls back to legacy multipart form upload transparently. This lets the same client code work in both local development and production.
 
-- **Soft-delete for content, hard-delete for files.** Content rows are soft-deleted via `deletedAt` to allow potential recovery. Storage files (media + thumbnail) are hard-deleted immediately to reclaim space.
+- **Soft-delete for content, hard-delete for files.** Content rows are soft-deleted via `deletedAt` to allow potential recovery. Storage files (media, thumbnail, and captions) are hard-deleted immediately to reclaim space. Caption replacement, `clearCaptions`, and video media removal also delete the prior caption object.
 
 - **Creator team permission model.** Content ownership is checked via `requireCreatorPermission(userId, creatorId, "manageContent")` rather than a direct user-content FK. A creator is an entity with team members, not a single user. See [creators.md](creators.md) for the creator team model.
 
@@ -236,7 +244,7 @@ Presigned URLs expire after 3600 seconds (1 hour), configured in `upload.routes.
 
 - **The `complete` endpoint does double-duty.** `POST /api/uploads/complete` handles both content uploads and creator profile image uploads. The `purpose` field drives which DB table gets updated. Key prefix validation ensures the key matches the expected path for the purpose.
 
-- **Written content cannot have media uploads.** Calling the legacy upload endpoint with `field=media` on written content throws a `ValidationError`. The presign path validates similarly via `getUploadConstraints`.
+- **Written content cannot have media uploads, and only video can have captions.** Calling the legacy upload endpoint with `field=media` on written content or `field=captions` on audio/written content throws a `ValidationError`. The presign path enforces the same caption restriction.
 
 - **Draft content returns 404, not 403.** `requireDraftAccess` throws `NotFoundError` for unauthorized users to avoid revealing that a draft exists. Only admins and the creator's team members (any role) can see drafts.
 

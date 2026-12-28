@@ -330,6 +330,13 @@
       "when": 1798492629904,
       "tag": "0046_parched_energizer",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1798495075514,
+      "tag": "0047_omniscient_maximus",
+      "breakpoints": true
     }
   ]
 }

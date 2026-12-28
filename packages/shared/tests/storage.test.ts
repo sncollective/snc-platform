@@ -38,11 +38,16 @@ describe("ACCEPTED_MIME_TYPES", () => {
     ]);
   });
 
-  it("has exactly three categories", () => {
+  it("captions contains only WebVTT", () => {
+    expect(ACCEPTED_MIME_TYPES.captions).toStrictEqual(["text/vtt"]);
+  });
+
+  it("has exactly four categories", () => {
     expect(Object.keys(ACCEPTED_MIME_TYPES)).toStrictEqual([
       "video",
       "audio",
       "image",
+      "captions",
     ]);
   });
 });
@@ -60,11 +65,16 @@ describe("MAX_FILE_SIZES", () => {
     expect(MAX_FILE_SIZES.image).toBe(10 * 1024 * 1024);
   });
 
-  it("has exactly three categories", () => {
+  it("captions is 2 MiB", () => {
+    expect(MAX_FILE_SIZES.captions).toBe(2 * 1024 * 1024);
+  });
+
+  it("has exactly four categories", () => {
     expect(Object.keys(MAX_FILE_SIZES)).toStrictEqual([
       "video",
       "audio",
       "image",
+      "captions",
     ]);
   });
 });

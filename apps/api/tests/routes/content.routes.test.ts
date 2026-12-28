@@ -864,6 +864,50 @@ describe("content routes", () => {
       expect(mockStorageDelete).not.toHaveBeenCalled();
     });
 
+    it("clears caption storage and language when clearCaptions is true", async () => {
+      const key = "content/00000000-0000-4000-a000-000000000001/captions/captions.vtt";
+      mockSelectWhere.mockResolvedValue([
+        makeMockDbContent({ type: "video", captionsKey: key, captionsLanguage: "es" }),
+      ]);
+      mockUpdateReturning.mockResolvedValue([
+        makeMockDbContent({ type: "video", captionsKey: null, captionsLanguage: null }),
+      ]);
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clearCaptions: true }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockStorageDelete).toHaveBeenCalledWith(key);
+      expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({
+        captionsKey: null,
+        captionsLanguage: null,
+      }));
+      expect((await res.json()).captionsUrl).toBeNull();
+    });
+
+    it("updates caption language on video and rejects it on other content types", async () => {
+      mockSelectWhere.mockResolvedValue([makeMockDbContent({ type: "video", captionsLanguage: "en" })]);
+      mockUpdateReturning.mockResolvedValue([makeMockDbContent({ type: "video", captionsLanguage: "en-US" })]);
+      const updated = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ captionsLanguage: "en-US" }),
+      });
+      expect(updated.status).toBe(200);
+      expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ captionsLanguage: "en-US" }));
+
+      mockSelectWhere.mockResolvedValue([makeMockDbContent({ type: "audio" })]);
+      const rejected = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ captionsLanguage: "en" }),
+      });
+      expect(rejected.status).toBe(400);
+    });
+
     it("clears mediaKey and deletes storage file when clearMedia is true", async () => {
       const existing = makeMockDbContent({
         mediaKey: "content/00000000-0000-4000-a000-000000000001/media/video.mp4",
@@ -1020,6 +1064,7 @@ describe("content routes", () => {
         makeMockDbContent({
           mediaKey: "content/00000000-0000-4000-a000-000000000001/media/video.mp4",
           thumbnailKey: "content/00000000-0000-4000-a000-000000000001/thumbnail/thumb.jpg",
+          captionsKey: "content/00000000-0000-4000-a000-000000000001/captions/captions.vtt",
         }),
       ]);
 
@@ -1031,12 +1076,15 @@ describe("content routes", () => {
       // Update called to set deletedAt
       expect(mockUpdateSet).toHaveBeenCalledOnce();
       // Storage delete called for each non-null key
-      expect(mockStorageDelete).toHaveBeenCalledTimes(2);
+      expect(mockStorageDelete).toHaveBeenCalledTimes(3);
       expect(mockStorageDelete).toHaveBeenCalledWith(
         "content/00000000-0000-4000-a000-000000000001/media/video.mp4",
       );
       expect(mockStorageDelete).toHaveBeenCalledWith(
         "content/00000000-0000-4000-a000-000000000001/thumbnail/thumb.jpg",
+      );
+      expect(mockStorageDelete).toHaveBeenCalledWith(
+        "content/00000000-0000-4000-a000-000000000001/captions/captions.vtt",
       );
     });
 
@@ -1236,6 +1284,139 @@ describe("content routes", () => {
       expect(res.status).toBe(400);
       const body = await res.json();
       expect(body.error.message).toContain("MIME type");
+    });
+
+    it("uploads WebVTT captions with a normalized content type and default language", async () => {
+      const existing = makeMockDbContent({ type: "video", captionsLanguage: null });
+      const key = "content/00000000-0000-4000-a000-000000000001/captions/captions.vtt";
+      mockSelectWhere.mockResolvedValue([existing]);
+      mockUpdateReturning.mockResolvedValue([
+        makeMockDbContent({ type: "video", captionsKey: key, captionsLanguage: "en" }),
+      ]);
+      const formData = new FormData();
+      formData.append("file", new File(["\uFEFFWEBVTT\n\n00:00.000 --> 00:01.000\nHello"], "captions.vtt", { type: "text/vtt" }));
+
+      const res = await ctx.app.request(
+        "/api/content/00000000-0000-4000-a000-000000000001/upload?field=captions",
+        { method: "POST", body: formData },
+      );
+
+      expect(res.status).toBe(200);
+      expect(mockStorageUpload).toHaveBeenCalledWith(
+        key,
+        expect.any(ReadableStream),
+        { contentType: "text/vtt; charset=utf-8", contentLength: expect.any(Number) },
+      );
+      expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({
+        captionsKey: key,
+        captionsLanguage: "en",
+      }));
+      expect((await res.json()).captionsUrl).toContain("/captions?v=");
+    });
+
+    it("accepts a generic browser MIME for a named .vtt file after checking its bytes", async () => {
+      mockSelectWhere.mockResolvedValue([makeMockDbContent({ type: "video" })]);
+      mockUpdateReturning.mockResolvedValue([makeMockDbContent({ type: "video", captionsKey: "captions.vtt" })]);
+      const formData = new FormData();
+      formData.append("file", new File(["WEBVTT\n"], "captions.vtt", { type: "application/octet-stream" }));
+
+      const res = await ctx.app.request(
+        "/api/content/00000000-0000-4000-a000-000000000001/upload?field=captions",
+        { method: "POST", body: formData },
+      );
+      expect(res.status).toBe(200);
+    });
+
+    it("rejects non-WebVTT bytes even when the declared MIME is text/vtt", async () => {
+      mockSelectWhere.mockResolvedValue([makeMockDbContent({ type: "video" })]);
+      const formData = new FormData();
+      formData.append("file", new File(["<script>alert(1)</script>"], "captions.vtt", { type: "text/vtt" }));
+
+      const res = await ctx.app.request(
+        "/api/content/00000000-0000-4000-a000-000000000001/upload?field=captions",
+        { method: "POST", body: formData },
+      );
+      expect(res.status).toBe(400);
+      expect(mockStorageUpload).not.toHaveBeenCalled();
+    });
+
+    it("rejects caption uploads for non-video content", async () => {
+      mockSelectWhere.mockResolvedValue([makeMockDbContent({ type: "audio" })]);
+      const formData = new FormData();
+      formData.append("file", new File(["WEBVTT\n"], "captions.vtt", { type: "text/vtt" }));
+
+      const res = await ctx.app.request(
+        "/api/content/00000000-0000-4000-a000-000000000001/upload?field=captions",
+        { method: "POST", body: formData },
+      );
+      expect(res.status).toBe(400);
+      expect(mockStorageUpload).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── GET /api/content/:id/captions ──
+
+  describe("GET /api/content/:id/captions", () => {
+    const captionsRow = (overrides: Parameters<typeof makeMockDbContent>[0] = {}) =>
+      makeMockDbContent({
+        type: "video",
+        captionsKey: "content/00000000-0000-4000-a000-000000000001/captions/captions.vtt",
+        ...overrides,
+      });
+
+    it("serves public captions with WebVTT, nosniff, and public cache headers", async () => {
+      mockSelectWhere.mockResolvedValue([captionsRow()]);
+      mockStorageDownload.mockResolvedValue(mockDownloadResult("WEBVTT\n"));
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe("text/vtt; charset=utf-8");
+      expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+      expect(res.headers.get("Cache-Control")).toBe("public, max-age=3600");
+      expect(await res.text()).toBe("WEBVTT\n");
+    });
+
+    it("returns 404 for an unpublished draft without disclosing its captions", async () => {
+      mockSelectWhere.mockResolvedValue([captionsRow({ publishedAt: null })]);
+      ctx.auth.user = null;
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
+      expect(res.status).toBe(404);
+      expect(mockStorageDownload).not.toHaveBeenCalled();
+    });
+
+    it("returns 401 for subscriber captions when unauthenticated", async () => {
+      mockSelectWhere.mockResolvedValue([captionsRow({ visibility: "subscribers" })]);
+      ctx.auth.user = null;
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
+      expect(res.status).toBe(401);
+    });
+
+    it("returns 403 for subscriber captions without a subscription", async () => {
+      mockSelectWhere.mockResolvedValueOnce([captionsRow({
+        visibility: "subscribers",
+        creatorId: "creator_different",
+      })]);
+      ctx.auth.user = makeMockUser();
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
+      expect(res.status).toBe(403);
+    });
+
+    it("serves subscriber captions with private caching when access is allowed", async () => {
+      mockSelectWhere.mockResolvedValueOnce([captionsRow({
+        visibility: "subscribers",
+        creatorId: "creator_different",
+      })]);
+      ctx.auth.user = makeMockUser();
+      mockFeedWhere.mockReturnValueOnce(Promise.resolve([{ planType: "platform", planCreatorId: null }]));
+      mockStorageDownload.mockResolvedValue(mockDownloadResult("WEBVTT\n"));
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toBe("private, max-age=3600");
     });
   });
 

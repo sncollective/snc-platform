@@ -67,6 +67,23 @@ describe("VideoDetail", () => {
     );
   });
 
+  it("passes caption metadata to VideoPlayer", () => {
+    const item = makeMockFeedItem({
+      type: "video",
+      mediaUrl: "/api/content/c1/media",
+      captionsUrl: "/api/content/c1/captions?v=1",
+      captionsLanguage: "fr",
+    });
+    render(<VideoDetail item={item} />);
+
+    expect(mockVideoPlayer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        captionsUrl: "/api/content/c1/captions?v=1",
+        captionsLanguage: "fr",
+      }),
+    );
+  });
+
   it("omits poster prop when no thumbnailUrl", () => {
     const item = makeMockFeedItem({
       type: "video",
@@ -256,6 +273,9 @@ describe("VideoDetail", () => {
       onThumbnailUpload: (f: File) => void;
       onMediaRemove: () => void;
       onThumbnailRemove: () => void;
+      onCaptionsUpload: (f: File) => void;
+      onCaptionsLanguageChange: (v: string) => void;
+      onCaptionsRemove: () => void;
     }>) => ({
       onTitleChange: vi.fn(),
       onDescriptionChange: vi.fn(),
@@ -374,6 +394,44 @@ describe("VideoDetail", () => {
       render(<VideoDetail item={item} isEditing editCallbacks={makeEditCallbacks({ onThumbnailRemove })} />);
       fireEvent.click(screen.getByRole("button", { name: "Remove Thumbnail" }));
       expect(onThumbnailRemove).toHaveBeenCalledOnce();
+    });
+
+    it("renders caption controls and forwards selection, language, and removal actions", () => {
+      const onCaptionsUpload = vi.fn();
+      const onCaptionsLanguageChange = vi.fn();
+      const onCaptionsRemove = vi.fn();
+      const item = makeMockFeedItem({
+        type: "video",
+        mediaUrl: "/api/content/c1/media",
+        captionsUrl: "/api/content/c1/captions?v=1",
+        captionsLanguage: "en",
+      });
+      render(<VideoDetail item={item} isEditing editCallbacks={makeEditCallbacks({
+        onCaptionsUpload,
+        onCaptionsLanguageChange,
+        onCaptionsRemove,
+      })} />);
+
+      expect(screen.getByRole("button", { name: "Replace Captions" })).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Caption language"), { target: { value: "es" } });
+      expect(onCaptionsLanguageChange).toHaveBeenCalledWith("es");
+
+      const captionsInput = document.querySelector('input[accept=".vtt,text/vtt"]') as HTMLInputElement;
+      const file = new File(["WEBVTT\n"], "captions.vtt", { type: "text/vtt" });
+      fireEvent.change(captionsInput, { target: { files: [file] } });
+      expect(onCaptionsUpload).toHaveBeenCalledWith(file);
+
+      fireEvent.click(screen.getByRole("button", { name: "Remove Captions" }));
+      expect(onCaptionsRemove).toHaveBeenCalledOnce();
+    });
+
+    it("offers caption upload before video media is attached", () => {
+      const item = makeMockFeedItem({ type: "video", mediaUrl: null, captionsUrl: null });
+      render(<VideoDetail item={item} isEditing editCallbacks={makeEditCallbacks({
+        onCaptionsUpload: vi.fn(),
+        onCaptionsLanguageChange: vi.fn(),
+      })} />);
+      expect(screen.getByRole("button", { name: "Upload Captions (.vtt)" })).toBeInTheDocument();
     });
 
     it("renders Replace Thumbnail in no-media branch when thumbnail exists and editing", () => {

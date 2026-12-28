@@ -55,6 +55,8 @@ const makeContentRow = (overrides: Record<string, unknown> = {}) => ({
   sourceType: "upload",
   thumbnailKey: "thumbnails/content-1.jpg",
   mediaKey: "media/content-1.mp4",
+  captionsKey: "captions/content-1.vtt",
+  captionsLanguage: "en-US",
   publishedAt: new Date("2025-01-01T00:00:00.000Z"),
   createdAt: new Date("2025-01-01T00:00:00.000Z"),
   updatedAt: new Date("2025-01-02T00:00:00.000Z"),
@@ -91,6 +93,8 @@ describe("content-helpers", () => {
       expect(result.thumbnailUrl).toBe("/api/content/content-1/thumbnail?v=1735776000000");
       expect(result.thumbnail).toBeNull();
       expect(result.mediaUrl).toBe("/api/content/content-1/media?v=1735776000000");
+      expect(result.captionsUrl).toBe("/api/content/content-1/captions?v=1735776000000");
+      expect(result.captionsLanguage).toBe("en-US");
       expect(result.title).toBe("Test Video");
       expect(result.visibility).toBe("public");
     });
@@ -127,6 +131,20 @@ describe("content-helpers", () => {
       const result = resolveContentUrls(row as Parameters<typeof resolveContentUrls>[0]);
 
       expect(result.mediaUrl).toBeNull();
+    });
+
+    it("returns null caption fields and defaults a missing language to English only when captions exist", async () => {
+      const { resolveContentUrls } = await setupContentHelpers();
+      const withoutCaptions = resolveContentUrls(
+        makeContentRow({ captionsKey: null, captionsLanguage: "es" }) as Parameters<typeof resolveContentUrls>[0],
+      );
+      const defaulted = resolveContentUrls(
+        makeContentRow({ captionsLanguage: null }) as Parameters<typeof resolveContentUrls>[0],
+      );
+
+      expect(withoutCaptions.captionsUrl).toBeNull();
+      expect(withoutCaptions.captionsLanguage).toBeNull();
+      expect(defaulted.captionsLanguage).toBe("en");
     });
 
     it("returns null slug when slug is null", async () => {

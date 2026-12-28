@@ -5,13 +5,14 @@ import "@vidstack/react/player/styles/default/theme.css";
 import "@vidstack/react/player/styles/default/layouts/video.css";
 import "@vidstack/react/player/styles/default/layouts/audio.css";
 
-import { isHLSProvider, MediaPlayer, MediaProvider } from "@vidstack/react";
+import { isHLSProvider, MediaPlayer, MediaProvider, Track } from "@vidstack/react";
 import type { PlayerSrc } from "@vidstack/react";
 import { DefaultAudioLayout, DefaultVideoLayout, defaultLayoutIcons } from "@vidstack/react/player/layouts/default";
 import type { DefaultVideoLayoutProps } from "@vidstack/react/player/layouts/default";
 
 import type { MediaMetadata } from "../../contexts/global-player-context.js";
 import { configureFirstPartyHls } from "../../lib/vidstack-hls.js";
+import { formatCaptionLabel } from "../../lib/captions.js";
 
 // ── Public Types ──
 
@@ -64,7 +65,17 @@ export function GlobalPlayerInner({
       onError={onError}
       onProviderChange={(provider) => configureFirstPartyHls(provider, isHLSProvider)}
     >
-      <MediaProvider />
+      <MediaProvider>
+        {!isAudio && media.captionsUrl ? (
+          <Track
+            src={media.captionsUrl}
+            kind="captions"
+            label={formatCaptionLabel(media.captionsLanguage)}
+            lang={media.captionsLanguage ?? "en"}
+            default={false}
+          />
+        ) : null}
+      </MediaProvider>
       {isAudio ? (
         <DefaultAudioLayout icons={defaultLayoutIcons} />
       ) : (

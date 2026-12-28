@@ -28,7 +28,15 @@ export const MAX_DESCRIPTION_LENGTH = 2000;
  */
 export const MAX_BODY_LENGTH = 50_000;
 
+/** Short BCP-47 language tags accepted for a video's caption track. */
+export const CAPTIONS_LANGUAGE_REGEX = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
+
 // ── Public Schemas ──
+
+export const CaptionsLanguageSchema = z
+  .string()
+  .max(16)
+  .regex(CAPTIONS_LANGUAGE_REGEX);
 
 export const ContentTypeSchema = z.enum(CONTENT_TYPES);
 export const VisibilitySchema = z.enum(VISIBILITY);
@@ -51,6 +59,8 @@ export const UpdateContentSchema = z.object({
   body: z.string().max(MAX_BODY_LENGTH).optional(),
   clearThumbnail: z.boolean().optional(),
   clearMedia: z.boolean().optional(),
+  clearCaptions: z.boolean().optional(),
+  captionsLanguage: CaptionsLanguageSchema.nullable().optional(),
 });
 
 // ── Responsive Image Schemas ──
@@ -88,6 +98,8 @@ export const ContentResponseSchema = z.object({
   thumbnailUrl: z.string().nullable(),
   thumbnail: ResponsiveImageSchema.nullable(),
   mediaUrl: z.string().nullable(),
+  captionsUrl: z.string().nullable(),
+  captionsLanguage: z.string().nullable(),
   publishedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -109,6 +121,21 @@ export type ProcessingStatus = z.infer<typeof ProcessingStatusSchema>;
 export type CreateContent = z.infer<typeof CreateContentSchema>;
 export type UpdateContent = z.infer<typeof UpdateContentSchema>;
 export type ContentResponse = z.infer<typeof ContentResponseSchema>;
+
+/**
+ * Check for WebVTT's exact magic header, optionally after a UTF-8 BOM. The
+ * magic must be followed by EOF or ASCII whitespace, which rejects HTML,
+ * scripts, arbitrary text, and lookalike prefixes before a track is served.
+ */
+export const isValidWebVtt = (bytes: Uint8Array | string): boolean => {
+  const data = typeof bytes === "string" ? new TextEncoder().encode(bytes) : bytes;
+  const offset = data[0] === 0xef && data[1] === 0xbb && data[2] === 0xbf ? 3 : 0;
+  const magic = new TextEncoder().encode("WEBVTT");
+  if (data.length < offset + magic.length) return false;
+  if (!magic.every((byte, index) => data[offset + index] === byte)) return false;
+  const next = data[offset + magic.length];
+  return next === undefined || next === 0x20 || next === 0x09 || next === 0x0d || next === 0x0a;
+};
 
 /**
  * Derive a content item's display status from its publication timestamp:

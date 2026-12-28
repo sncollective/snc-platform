@@ -81,6 +81,7 @@ import {
 } from "../../../src/contexts/upload-context.js";
 import type { UploadState } from "../../../src/contexts/upload-context.js";
 import { presignUpload, completeUpload } from "../../../src/lib/uploads.js";
+import { uploadContentFile } from "../../../src/lib/content.js";
 import { ApiServerError } from "../../../src/lib/errors.js";
 // The mocked plugin constructors, to tell the tus and S3 registrations apart.
 import Tus from "@uppy/tus";
@@ -337,6 +338,23 @@ describe("useUpload", () => {
     });
 
     expect(result.current.state.activeUploads.length).toBeGreaterThan(0);
+  });
+
+  it("routes captions through the direct content upload fallback when S3 is unavailable", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    const file = new File(["WEBVTT\n"], "captions.vtt", { type: "" });
+
+    await act(async () => {
+      result.current.actions.startUpload({
+        file,
+        purpose: "content-captions",
+        resourceId: "video-1",
+      });
+    });
+
+    await waitFor(() => {
+      expect(uploadContentFile).toHaveBeenCalledWith("video-1", "captions", file);
+    });
   });
 
   it("startUpload reports an error for playout media when S3 is not configured", async () => {
@@ -628,7 +646,7 @@ describe("UploadProvider — lazily loaded Uppy", () => {
     expect(mockUppyUse.mock.calls[0]![0]).toBe(Tus);
     expect(mockUppyUse.mock.calls[0]![1]).toMatchObject({ endpoint: "/uploads/" });
     expect(mockUppyUse.mock.calls[1]![0]).toBe(AwsS3);
-    // Thumbnails, avatars and banners go to S3, not tus.
+    // Thumbnails, captions, avatars and banners go to S3, not tus.
     expect(mockUppyAddFile.mock.contexts[0]).toBe(s3);
     expect(mockUppyAddFile).toHaveBeenCalledWith({
       name: "cover.png",
@@ -636,6 +654,22 @@ describe("UploadProvider — lazily loaded Uppy", () => {
       data: expect.any(File),
       meta: { purpose: "content-thumbnail", resourceId: "content-1" },
     });
+  });
+
+  it("normalizes empty or generic caption MIME types for presign and Uppy", async () => {
+    const { result } = renderHook(() => useUpload(), { wrapper });
+    const file = new File(["WEBVTT\n"], "captions.vtt", { type: "application/octet-stream" });
+    await startUpload(result, { file, purpose: "content-captions" });
+
+    expect(presignUpload).toHaveBeenCalledWith(expect.objectContaining({
+      purpose: "content-captions",
+      contentType: "text/vtt",
+    }));
+    expect(mockUppyAddFile).toHaveBeenCalledWith(expect.objectContaining({
+      name: "captions.vtt",
+      type: "text/vtt",
+      meta: { purpose: "content-captions", resourceId: "content-1" },
+    }));
   });
 
   it("routes large media through the tus instance", async () => {

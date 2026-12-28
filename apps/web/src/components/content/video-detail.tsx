@@ -10,6 +10,7 @@ import { ContentMeta } from "./content-meta.js";
 import { EditableContentMeta } from "./editable-content-meta.js";
 import { ContentFooter } from "./content-footer.js";
 import { ThumbnailEditSection } from "./thumbnail-edit-section.js";
+import { CaptionsEditSection } from "./captions-edit-section.js";
 import { VideoLockedView } from "./video-locked-view.js";
 import { InlineUploadProgress } from "./inline-upload-progress.js";
 import { ProcessingIndicator } from "./processing-indicator.js";
@@ -26,6 +27,9 @@ export interface VideoDetailEditCallbacks {
   readonly onThumbnailUpload?: (file: File) => void;
   readonly onMediaRemove?: () => void;
   readonly onThumbnailRemove?: () => void;
+  readonly onCaptionsUpload?: (file: File) => void;
+  readonly onCaptionsLanguageChange?: (value: string) => void;
+  readonly onCaptionsRemove?: () => void;
 }
 
 export interface VideoDetailProps {
@@ -80,9 +84,41 @@ function MetaSection({
   );
 }
 
+function EditSections({
+  item,
+  editCallbacks,
+}: {
+  readonly item: FeedItem;
+  readonly editCallbacks: VideoDetailEditCallbacks;
+}): React.ReactElement {
+  return (
+    <>
+      <ThumbnailEditSection
+        thumbnailSrc={item.thumbnailUrl}
+        title={item.title}
+        isEditing={true}
+        onThumbnailUpload={editCallbacks.onThumbnailUpload}
+        onThumbnailRemove={editCallbacks.onThumbnailRemove}
+        styles={styles}
+      />
+      {editCallbacks.onCaptionsUpload && editCallbacks.onCaptionsLanguageChange && (
+        <CaptionsEditSection
+          captionsUrl={item.captionsUrl}
+          captionsLanguage={item.captionsLanguage ?? "en"}
+          onLanguageChange={editCallbacks.onCaptionsLanguageChange}
+          onUpload={editCallbacks.onCaptionsUpload}
+          {...(editCallbacks.onCaptionsRemove
+            ? { onRemove: editCallbacks.onCaptionsRemove }
+            : {})}
+        />
+      )}
+    </>
+  );
+}
+
 // ── Public API ──
 
-/** Detail view for video content with an inline video player, thumbnail, and metadata. Supports locked (subscribe-gated), uploading, processing, ready, failed, and no-media states with media/thumbnail upload controls. */
+/** Detail view for video content with playback plus editing controls for media, thumbnails, and captions. */
 export function VideoDetail({
   item,
   locked,
@@ -108,16 +144,7 @@ export function VideoDetail({
       return (
         <div className={styles.videoDetail}>
           <InlineUploadProgress upload={displayState.upload} variant="video" />
-          {isEditing && editCallbacks && (
-            <ThumbnailEditSection
-              thumbnailSrc={item.thumbnailUrl}
-              title={item.title}
-              isEditing={true}
-              onThumbnailUpload={editCallbacks.onThumbnailUpload}
-              onThumbnailRemove={editCallbacks.onThumbnailRemove}
-              styles={styles}
-            />
-          )}
+          {isEditing && editCallbacks && <EditSections item={item} editCallbacks={editCallbacks} />}
           <MetaSection item={item} isEditing={isEditing} editCallbacks={editCallbacks} hideMetadata={hideMetadata} />
         </div>
       );
@@ -128,16 +155,7 @@ export function VideoDetail({
           <div className={styles.mediaUnavailable}>
             <ProcessingIndicator status={displayState.status} />
           </div>
-          {isEditing && editCallbacks && (
-            <ThumbnailEditSection
-              thumbnailSrc={item.thumbnailUrl}
-              title={item.title}
-              isEditing={true}
-              onThumbnailUpload={editCallbacks.onThumbnailUpload}
-              onThumbnailRemove={editCallbacks.onThumbnailRemove}
-              styles={styles}
-            />
-          )}
+          {isEditing && editCallbacks && <EditSections item={item} editCallbacks={editCallbacks} />}
           <MetaSection item={item} isEditing={isEditing} editCallbacks={editCallbacks} hideMetadata={hideMetadata} />
         </div>
       );
@@ -148,16 +166,7 @@ export function VideoDetail({
           <div className={styles.mediaUnavailable}>
             <p className={styles.mediaUnavailableText}>Media processing failed</p>
           </div>
-          {isEditing && editCallbacks && (
-            <ThumbnailEditSection
-              thumbnailSrc={item.thumbnailUrl}
-              title={item.title}
-              isEditing={true}
-              onThumbnailUpload={editCallbacks.onThumbnailUpload}
-              onThumbnailRemove={editCallbacks.onThumbnailRemove}
-              styles={styles}
-            />
-          )}
+          {isEditing && editCallbacks && <EditSections item={item} editCallbacks={editCallbacks} />}
           <MetaSection item={item} isEditing={isEditing} editCallbacks={editCallbacks} hideMetadata={hideMetadata} />
         </div>
       );
@@ -188,16 +197,7 @@ export function VideoDetail({
               <p className={styles.mediaUnavailableText}>Media not yet available</p>
             </div>
           )}
-          {isEditing && editCallbacks && (
-            <ThumbnailEditSection
-              thumbnailSrc={item.thumbnailUrl}
-              title={item.title}
-              isEditing={true}
-              onThumbnailUpload={editCallbacks.onThumbnailUpload}
-              onThumbnailRemove={editCallbacks.onThumbnailRemove}
-              styles={styles}
-            />
-          )}
+          {isEditing && editCallbacks && <EditSections item={item} editCallbacks={editCallbacks} />}
           <MetaSection item={item} isEditing={isEditing} editCallbacks={editCallbacks} hideMetadata={hideMetadata} />
         </div>
       );
@@ -206,7 +206,17 @@ export function VideoDetail({
       const mediaSrc = item.mediaUrl!;
       return (
         <div className={styles.videoDetail}>
-          <VideoPlayer src={mediaSrc} mimeType="video/mp4" {...(posterSrc !== null ? { poster: posterSrc } : {})} />
+          <VideoPlayer
+            src={mediaSrc}
+            mimeType="video/mp4"
+            {...(posterSrc !== null ? { poster: posterSrc } : {})}
+            {...(item.captionsUrl !== null
+              ? {
+                  captionsUrl: item.captionsUrl,
+                  captionsLanguage: item.captionsLanguage ?? "en",
+                }
+              : {})}
+          />
           {isEditing && editCallbacks && (
             <div className={styles.editMediaActions}>
               <button type="button" className={styles.replaceButton} onClick={handleMediaClick}>
@@ -220,16 +230,7 @@ export function VideoDetail({
               )}
             </div>
           )}
-          {isEditing && editCallbacks && (
-            <ThumbnailEditSection
-              thumbnailSrc={item.thumbnailUrl}
-              title={item.title}
-              isEditing={true}
-              onThumbnailUpload={editCallbacks.onThumbnailUpload}
-              onThumbnailRemove={editCallbacks.onThumbnailRemove}
-              styles={styles}
-            />
-          )}
+          {isEditing && editCallbacks && <EditSections item={item} editCallbacks={editCallbacks} />}
           <MetaSection item={item} isEditing={isEditing} editCallbacks={editCallbacks} hideMetadata={hideMetadata} />
         </div>
       );

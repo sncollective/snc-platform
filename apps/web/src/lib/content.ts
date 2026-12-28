@@ -11,10 +11,10 @@ export async function createContent(
   return apiMutate<ContentResponse>("/api/content", { body: data });
 }
 
-/** Upload a media or thumbnail file for a content item. */
+/** Upload a media, thumbnail, or WebVTT caption file for a content item. */
 export async function uploadContentFile(
   contentId: string,
-  field: "media" | "thumbnail",
+  field: "media" | "thumbnail" | "captions",
   file: File,
 ): Promise<ContentResponse> {
   const formData = new FormData();

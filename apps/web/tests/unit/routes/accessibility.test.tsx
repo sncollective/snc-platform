@@ -50,12 +50,13 @@ describe("AccessibilityPage", () => {
     expect(checks).toHaveTextContent("A serious or critical finding fails the suite.");
   });
 
-  it("names the missing captions and transcripts for creator-uploaded media as a known limitation", () => {
+  it("describes optional video captions and the remaining audio transcript limitation", () => {
     render(<AccessibilityPage />);
 
     const limitations = screen.getByRole("heading", { name: "Known limitations" }).closest("section");
-    expect(limitations).toHaveTextContent(/captions or transcripts/i);
-    expect(limitations).toHaveTextContent(/creators upload/i);
+    expect(limitations).toHaveTextContent(/attach WebVTT captions/i);
+    expect(limitations).toHaveTextContent(/captions are optional/i);
+    expect(limitations).toHaveTextContent(/audio does not yet have transcripts/i);
   });
 
   it("gives the accessibility feedback address as a mailto link", () => {

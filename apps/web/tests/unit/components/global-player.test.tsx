@@ -56,7 +56,19 @@ vi.mock("@vidstack/react", () => ({
       </div>
     );
   },
-  MediaProvider: () => <div data-testid="media-provider" />,
+  MediaProvider: ({ children }: { children?: React.ReactNode }) => (
+    <div data-testid="media-provider">{children}</div>
+  ),
+  Track: (props: { src: string; kind: string; label: string; lang: string; default: boolean }) => (
+    <div
+      data-testid="caption-track"
+      data-src={props.src}
+      data-kind={props.kind}
+      data-label={props.label}
+      data-lang={props.lang}
+      data-default={String(props.default)}
+    />
+  ),
 }));
 
 vi.mock("@vidstack/react/player/layouts/default", () => ({
@@ -208,6 +220,25 @@ describe("GlobalPlayer", () => {
     const { container } = render(<GlobalPlayer />);
 
     expect(container.firstChild).not.toHaveAttribute("data-route");
+  });
+
+  it("renders WebVTT captions for on-demand video but not audio", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext({
+      ...VIDEO_MEDIA,
+      captionsUrl: "/api/content/video-1/captions?v=1",
+      captionsLanguage: "en-US",
+    }, "expanded").ctx);
+    const { rerender } = render(<GlobalPlayer />);
+
+    expect(await screen.findByTestId("caption-track")).toHaveAttribute("data-src", "/api/content/video-1/captions?v=1");
+    expect(screen.getByTestId("caption-track")).toHaveAttribute("data-kind", "captions");
+    expect(screen.getByTestId("caption-track")).toHaveAttribute("data-label", "English");
+    expect(screen.getByTestId("caption-track")).toHaveAttribute("data-lang", "en-US");
+    expect(screen.getByTestId("caption-track")).toHaveAttribute("data-default", "false");
+
+    mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "expanded").ctx);
+    rerender(<GlobalPlayer />);
+    expect(screen.queryByTestId("caption-track")).toBeNull();
   });
 
   it("renders with collapsedBar class for collapsed audio", () => {

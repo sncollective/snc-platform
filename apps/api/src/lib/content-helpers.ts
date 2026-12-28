@@ -15,7 +15,7 @@ type ContentRow = typeof content.$inferSelect;
 const THUMBNAIL_SIZES = "(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw";
 
 /**
- * Cache-bust token for the stable `/api/content/:id/{media,thumbnail}` serving
+ * Cache-bust token for the stable `/api/content/:id/{media,thumbnail,captions}` serving
  * paths. The path doesn't change when the underlying storage key is replaced, so
  * without this the browser (and `<video>` media cache) can serve the prior
  * response for the route's full max-age after a replace. `updatedAt` is bumped on
@@ -71,6 +71,10 @@ export const resolveContentUrls = (row: ContentRow): ContentResponse => {
     mediaUrl: row.mediaKey
       ? `/api/content/${row.id}/media${cacheBust(row.updatedAt)}`
       : null,
+    captionsUrl: row.captionsKey
+      ? `/api/content/${row.id}/captions${cacheBust(row.updatedAt)}`
+      : null,
+    captionsLanguage: row.captionsKey ? (row.captionsLanguage ?? "en") : null,
     publishedAt: toISOOrNull(row.publishedAt),
     createdAt: toISO(row.createdAt),
     updatedAt: toISO(row.updatedAt),

@@ -14,13 +14,14 @@ import {
   ACCEPTED_MIME_TYPES,
   MAX_FILE_SIZES,
   isLibraryAssetKey,
+  isValidWebVtt,
 } from "@snc/shared";
 import type { ContentType } from "@snc/shared";
 
 import { validator } from "../lib/validator.js";
 import { db } from "../db/connection.js";
 import { content } from "../db/schema/content.schema.js";
-import { checkContentAccess } from "../services/content-access.js";
+import { checkContentAccess, requireDraftAccess } from "../services/content-access.js";
 import { requireAuth } from "../middleware/require-auth.js";
 import { optionalAuth } from "../middleware/optional-auth.js";
 import { storage } from "../storage/index.js";
@@ -33,7 +34,7 @@ import { IdParam } from "./route-params.js";
 
 // ── Private Types ──
 
-const UPLOAD_FIELDS = ["media", "thumbnail"] as const;
+const UPLOAD_FIELDS = ["media", "thumbnail", "captions"] as const;
 type UploadField = (typeof UPLOAD_FIELDS)[number];
 
 type UploadConstraints = {
@@ -46,9 +47,10 @@ type UploadConstraints = {
 const FIELD_KEY_MAP = {
   media: "mediaKey",
   thumbnail: "thumbnailKey",
+  captions: "captionsKey",
 } as const;
 
-type ContentKeyField = "mediaKey" | "thumbnailKey";
+type ContentKeyField = "mediaKey" | "thumbnailKey" | "captionsKey";
 
 const requireContentFile = async (
   id: string,
@@ -94,6 +96,15 @@ const getUploadConstraints = (
       acceptedTypes: ACCEPTED_MIME_TYPES.image,
     };
   }
+  if (field === "captions") {
+    if (contentType !== "video") {
+      throw new ValidationError("Captions can only be uploaded for video content");
+    }
+    return {
+      maxSize: MAX_FILE_SIZES.captions,
+      acceptedTypes: ACCEPTED_MIME_TYPES.captions,
+    };
+  }
   // field === "media"
   if (contentType === "video") {
     return {
@@ -113,15 +124,15 @@ const getUploadConstraints = (
 
 // ── Public API ──
 
-/** Content media upload, streaming, and thumbnail management. */
+/** Content media, thumbnail, and caption upload and serving. */
 export const contentMediaRoutes = new Hono<AuthEnv>();
 
-// POST /:id/upload — Upload media file
+// POST /:id/upload — Upload media, a thumbnail, or video captions
 contentMediaRoutes.post(
   "/:id/upload",
   requireAuth,
   describeRoute({
-    description: "Upload a media file or thumbnail for content",
+    description: "Upload a media file, thumbnail, or WebVTT captions for content",
     tags: ["content"],
     responses: {
       200: {
@@ -178,8 +189,22 @@ contentMediaRoutes.post(
       );
     }
 
-    // Validate MIME type
-    if (!(acceptedTypes as readonly string[]).includes(file.type)) {
+    // Browsers often leave .vtt MIME empty or generic. Those two declarations
+    // are accepted only for a .vtt filename, and the bytes remain authoritative.
+    if (field === "captions") {
+      const hasAllowedFallbackMime =
+        (file.type === "" || file.type === "application/octet-stream")
+        && file.name.toLowerCase().endsWith(".vtt");
+      if (file.type !== "text/vtt" && !hasAllowedFallbackMime) {
+        throw new ValidationError(
+          `Invalid MIME type '${file.type}'. Accepted: ${acceptedTypes.join(", ")}`,
+        );
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      if (!isValidWebVtt(bytes)) {
+        throw new ValidationError("Captions must be a valid WebVTT file beginning with WEBVTT");
+      }
+    } else if (!(acceptedTypes as readonly string[]).includes(file.type)) {
       throw new ValidationError(
         `Invalid MIME type '${file.type}'. Accepted: ${acceptedTypes.join(", ")}`,
       );
@@ -202,7 +227,7 @@ contentMediaRoutes.post(
     // Upload new file
     const stream = file.stream();
     const uploadResult = await storage.upload(key, stream, {
-      contentType: file.type,
+      contentType: field === "captions" ? "text/vtt; charset=utf-8" : file.type,
       contentLength: file.size,
     });
 
@@ -215,6 +240,9 @@ contentMediaRoutes.post(
       .update(content)
       .set({
         [keyColumn]: key,
+        ...(field === "captions"
+          ? { captionsLanguage: existing.captionsLanguage ?? "en" }
+          : {}),
         updatedAt: new Date(),
       } as Partial<typeof content.$inferInsert>)
       .where(eq(content.id, id))
@@ -225,6 +253,65 @@ contentMediaRoutes.post(
     }
 
     return c.json(resolveContentUrls(updated));
+  },
+);
+
+// GET /:id/captions — Stream the caption track with the same access boundary as video
+contentMediaRoutes.get(
+  "/:id/captions",
+  describeRoute({
+    description: "Stream the WebVTT caption track for video content",
+    tags: ["content"],
+    responses: {
+      200: {
+        description: "WebVTT caption stream",
+        content: {
+          "text/vtt": { schema: { type: "string", format: "binary" } },
+        },
+      },
+      401: ERROR_401,
+      403: ERROR_403,
+      404: ERROR_404,
+    },
+  }),
+  validator("param", IdParam),
+  optionalAuth,
+  async (c) => {
+    const { id } = c.req.valid("param");
+    const { row, key } = await requireContentFile(id, "captionsKey", "No captions uploaded for this content");
+    const user = c.get("user");
+    const roles = c.get("roles") as string[];
+
+    await requireDraftAccess(row, user?.id ?? null, roles);
+
+    if (row.visibility === "subscribers") {
+      const gate = await checkContentAccess(
+        user?.id ?? null,
+        row.creatorId,
+        row.visibility,
+        roles,
+      );
+      if (!gate.allowed) {
+        if (gate.reason === "AUTHENTICATION_REQUIRED") {
+          throw new UnauthorizedError("Authentication required");
+        }
+        throw new ForbiddenError("Subscription required to access this content");
+      }
+    }
+
+    const result = await storage.download(key);
+    if (!result.ok) throw new NotFoundError("Captions file not found");
+
+    c.header("Content-Type", "text/vtt; charset=utf-8");
+    c.header("Content-Length", result.value.size.toString());
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header(
+      "Cache-Control",
+      row.visibility === "subscribers" || !row.publishedAt
+        ? "private, max-age=3600"
+        : "public, max-age=3600",
+    );
+    return c.body(result.value.stream);
   },
 );
 

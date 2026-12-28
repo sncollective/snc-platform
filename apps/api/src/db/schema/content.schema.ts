@@ -22,6 +22,8 @@ export const content = pgTable(
     sourceType: text("source_type").$type<SourceType>().notNull().default("upload"),
     thumbnailKey: text("thumbnail_key"),
     mediaKey: text("media_key"),
+    captionsKey: text("captions_key"),
+    captionsLanguage: text("captions_language"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })

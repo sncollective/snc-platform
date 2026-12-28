@@ -14,6 +14,8 @@ type DbContentRow = {
   sourceType: SourceType;
   thumbnailKey: string | null;
   mediaKey: string | null;
+  captionsKey: string | null;
+  captionsLanguage: string | null;
   publishedAt: Date | null;
   deletedAt: Date | null;
   createdAt: Date;
@@ -45,6 +47,8 @@ export const makeMockContent = (
   thumbnailUrl: null,
   thumbnail: null,
   mediaUrl: null,
+  captionsUrl: null,
+  captionsLanguage: null,
   publishedAt: "2026-01-01T00:00:00.000Z",
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
@@ -72,6 +76,8 @@ export const makeMockDbContent = (
   sourceType: "upload",
   thumbnailKey: null,
   mediaKey: null,
+  captionsKey: null,
+  captionsLanguage: null,
   publishedAt: new Date("2026-01-01T00:00:00.000Z"),
   deletedAt: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),

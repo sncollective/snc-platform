@@ -69,6 +69,8 @@ export function VideoDetailView({ item, locked, plans }: VideoDetailViewProps): 
     artist: item.creatorName,
     posterUrl: item.thumbnail?.src ?? item.thumbnailUrl,
     source: { src: mediaSrc, type: "video/mp4" },
+    captionsUrl: item.captionsUrl,
+    captionsLanguage: item.captionsLanguage,
     streamType: "on-demand",
     contentUrl,
   };

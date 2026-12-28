@@ -79,6 +79,7 @@ export const ACCEPTED_MIME_TYPES = {
   video: ["video/mp4", "video/webm", "video/quicktime", "video/x-matroska"],
   audio: ["audio/mpeg", "audio/wav", "audio/flac", "audio/ogg", "audio/aac"],
   image: ["image/jpeg", "image/png", "image/webp"],
+  captions: ["text/vtt"],
 } as const;
 
 /** Maximum upload size in bytes per media category. */
@@ -86,4 +87,5 @@ export const MAX_FILE_SIZES = {
   video: 20 * 1024 * 1024 * 1024,
   audio: 500 * 1024 * 1024,
   image: 10 * 1024 * 1024,
+  captions: 2 * 1024 * 1024,
 } as const;

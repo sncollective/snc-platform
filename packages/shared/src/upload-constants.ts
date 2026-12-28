@@ -5,6 +5,7 @@ export const SOURCE_TYPES = ["upload", "stream-recording"] as const;
 export const UPLOAD_PURPOSES = [
   "content-media",
   "content-thumbnail",
+  "content-captions",
   "creator-avatar",
   "creator-banner",
   "playout-media",

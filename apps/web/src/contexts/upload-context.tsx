@@ -83,6 +83,10 @@ const TUS_UPLOAD_PURPOSES: ReadonlySet<UploadPurpose> = new Set<UploadPurpose>([
 /** Endpoint for tus uploads — proxied to tusd via Caddy. Matches tusd's base-path. */
 const TUS_ENDPOINT = "/uploads/";
 
+/** Give WebVTT a stable presign MIME even when the browser supplies none or a generic one. */
+const resolveUploadContentType = (file: File, purpose: UploadPurpose): string =>
+  purpose === "content-captions" ? "text/vtt" : file.type;
+
 // ── Reducer ──
 
 type UploadAction =
@@ -215,7 +219,7 @@ function ensureUppyInstances(modules: UppyModules, host: UppyHost): { tus: Uppy;
     // Cookies are sent automatically by tus-js-client on same-origin requests.
   });
 
-  // Thumbnails, avatars and banners: S3 multipart via presign.
+  // Thumbnails, captions, avatars and banners: S3 multipart via presign.
   const s3Uppy = new core.default({ autoProceed: true }).use(awsS3.default, {
     shouldUseMultipart: (file) => (file.size ?? 0) > MULTIPART_THRESHOLD,
     getChunkSize: () => MULTIPART_CHUNK_SIZE,
@@ -403,6 +407,10 @@ async function resolveLegacyUpload(
       const { uploadContentFile } = await import("../lib/content.js");
       return () => uploadContentFile(resourceId, "thumbnail", file);
     }
+    case "content-captions": {
+      const { uploadContentFile } = await import("../lib/content.js");
+      return () => uploadContentFile(resourceId, "captions", file);
+    }
     case "creator-avatar": {
       const { uploadContentLibraryImage } = await import("../lib/content-library.js");
       return () => uploadContentLibraryImage(resourceId, file, "avatar");
@@ -426,7 +434,7 @@ const UploadContext = createContext<UploadContextValue | null>(null);
 
 /**
  * Manage file uploads via two lazily built Uppy instances: tus resumable uploads for large media
- * files and S3 multipart for thumbnails/avatars/banners.
+ * files and S3 multipart for thumbnails/captions/avatars/banners.
  *
  * Routing: `content-media` and `playout-media` go through `@uppy/tus` →
  * tusd (proxied via Caddy at `/uploads/`). All other purposes go through `@uppy/aws-s3`
@@ -493,7 +501,7 @@ export function UploadProvider({
           purpose,
           resourceId,
           filename: file.name,
-          contentType: file.type,
+          contentType: resolveUploadContentType(file, purpose),
           size: file.size,
         });
         if (isStale()) return;
@@ -512,7 +520,7 @@ export function UploadProvider({
           const uppy = TUS_UPLOAD_PURPOSES.has(purpose) ? tus : s3Uppy;
           const fileId = uppy.addFile({
             name: file.name,
-            type: file.type,
+            type: resolveUploadContentType(file, purpose),
             data: file,
             meta: { purpose, resourceId },
           });

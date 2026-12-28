@@ -94,9 +94,10 @@ function AccessibilityPage(): React.ReactElement {
           <h2>Known limitations</h2>
           <ul className={styles.list}>
             <li>
-              <strong>Captions and transcripts:</strong> Video and audio that creators upload do
-              not have captions or transcripts yet. Adding them is on our roadmap; until then,
-              this content is not accessible to everyone who needs it.
+              <strong>Captions and transcripts:</strong> Creators can attach WebVTT captions to
+              their videos, and viewers can enable them in the video player. Captions are optional,
+              so some uploaded videos may not include them. Creator-uploaded audio does not yet
+              have transcripts; that content is not accessible to everyone who needs it.
             </li>
           </ul>
         </section>

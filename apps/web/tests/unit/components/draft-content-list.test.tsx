@@ -56,6 +56,8 @@ function makeMockDraft(overrides?: Partial<ContentResponse>): ContentResponse {
     thumbnailUrl: null,
     thumbnail: null,
     mediaUrl: null,
+    captionsUrl: null,
+    captionsLanguage: null,
     publishedAt: null,
     createdAt: "2026-03-01T00:00:00.000Z",
     updatedAt: "2026-03-01T00:00:00.000Z",

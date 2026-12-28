@@ -15,6 +15,9 @@ import {
   DraftQuerySchema,
   getContentStatus,
   MAX_BODY_LENGTH,
+  CAPTIONS_LANGUAGE_REGEX,
+  CaptionsLanguageSchema,
+  isValidWebVtt,
   type ContentType,
   type Visibility,
   type ContentStatus,
@@ -42,6 +45,8 @@ const VALID_CONTENT_RESPONSE = {
   thumbnailUrl: null,
   thumbnail: null,
   mediaUrl: null,
+  captionsUrl: null,
+  captionsLanguage: null,
   publishedAt: "2026-01-01T00:00:00.000Z",
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
@@ -335,6 +340,54 @@ describe("UpdateContentSchema", () => {
     const result = UpdateContentSchema.parse({});
     expect(result.clearThumbnail).toBeUndefined();
     expect(result.clearMedia).toBeUndefined();
+  });
+});
+
+describe("CaptionsLanguageSchema", () => {
+  it.each(["en", "es", "eng", "en-US", "zh-Hant", "pt-BR"])("accepts %s", (language) => {
+    expect(CaptionsLanguageSchema.parse(language)).toBe(language);
+    expect(CAPTIONS_LANGUAGE_REGEX.test(language)).toBe(true);
+  });
+
+  it.each(["", "e", "EN", "en_US", "en-", "en-US-", "english", "en-toolongsubtag", "en-US-extra-long-tag"])("rejects %s", (language) => {
+    expect(() => CaptionsLanguageSchema.parse(language)).toThrow();
+  });
+
+  it("rejects tags longer than 16 characters", () => {
+    expect(() => CaptionsLanguageSchema.parse("en-abcdefghij-kl")).toThrow();
+  });
+});
+
+describe("isValidWebVtt", () => {
+  it.each([
+    "WEBVTT",
+    "WEBVTT\n\n00:00.000 --> 00:01.000\nHello",
+    "WEBVTT\r\n",
+    "WEBVTT header metadata",
+    "WEBVTT\t",
+    "\uFEFFWEBVTT\n",
+  ])("accepts WebVTT magic and valid boundaries: %j", (text) => {
+    expect(isValidWebVtt(text)).toBe(true);
+    expect(isValidWebVtt(new TextEncoder().encode(text))).toBe(true);
+  });
+
+  it.each([
+    "",
+    "WEBVT",
+    "WEBVTTX",
+    "WEBVTT-caption",
+    " WEBVTT\n",
+    "webvtt\n",
+    "<html><script>alert(1)</script></html>",
+    "<?xml version=\"1.0\"?>",
+    "plain text",
+  ])("rejects non-WebVTT input: %j", (text) => {
+    expect(isValidWebVtt(text)).toBe(false);
+    expect(isValidWebVtt(new TextEncoder().encode(text))).toBe(false);
+  });
+
+  it("rejects a BOM without WebVTT magic", () => {
+    expect(isValidWebVtt(Uint8Array.from([0xef, 0xbb, 0xbf, 0x3c, 0x68]))).toBe(false);
   });
 });
 

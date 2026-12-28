@@ -54,6 +54,7 @@ import { UploadIdParam, UploadPartParams } from "./route-params.js";
 const PRESIGN_EXPIRY_SECONDS: Record<UploadPurpose, number> = {
   "content-media": 3600,     // 1 hour — large files, multipart
   "content-thumbnail": 300,  // 5 min — small image
+  "content-captions": 300,   // 5 min — small WebVTT track
   "creator-avatar": 300,     // 5 min — small image
   "creator-banner": 300,     // 5 min — small image
   "playout-media": 3600,     // 1 hour — large files, multipart

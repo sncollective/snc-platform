@@ -556,6 +556,8 @@ describe("applyContentGate", () => {
     thumbnailUrl: null,
     thumbnail: null,
     mediaUrl: "/api/content/content_123/media",
+    captionsUrl: "/api/content/content_123/captions",
+    captionsLanguage: "en",
     publishedAt: null,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -598,11 +600,12 @@ describe("applyContentGate", () => {
     expect(result.body).toBe("Body text");
   });
 
-  it("nullifies mediaUrl and body for subscriber content when access is denied", async () => {
+  it("nullifies mediaUrl, captionsUrl, and body for subscriber content when access is denied", async () => {
     const row = { creatorId: "creator_123", visibility: "subscribers" as Visibility };
     const response = makeResponse();
     const result = await applyContentGate(row, null, response);
     expect(result.mediaUrl).toBeNull();
+    expect(result.captionsUrl).toBeNull();
     expect(result.body).toBeNull();
   });
 });

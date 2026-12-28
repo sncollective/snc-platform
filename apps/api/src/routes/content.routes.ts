@@ -251,7 +251,23 @@ contentRoutes.patch(
 
     const existing = await requireContentOwnership(id, user.id);
 
+    if (body.captionsLanguage !== undefined && existing.type !== "video") {
+      throw new ValidationError("Caption language can only be updated for video content");
+    }
+
     const updates: Record<string, unknown> = { ...body, updatedAt: new Date() };
+    delete updates.clearCaptions;
+
+    if (body.clearCaptions) {
+      if (existing.captionsKey) {
+        const deleteResult = await storage.delete(existing.captionsKey);
+        if (!deleteResult.ok) {
+          c.var.logger.warn({ error: deleteResult.error.message, key: existing.captionsKey }, "Failed to delete captions");
+        }
+      }
+      updates.captionsKey = null;
+      updates.captionsLanguage = null;
+    }
 
     if (body.clearThumbnail) {
       if (existing.thumbnailKey && !isLibraryAssetKey(existing.thumbnailKey)) {
@@ -291,6 +307,16 @@ contentRoutes.patch(
           }
         }
         updates.transcodedMediaKey = null;
+
+        // Captions belong to the removed video, not to a future replacement.
+        if (existing.captionsKey) {
+          const captionsResult = await storage.delete(existing.captionsKey);
+          if (!captionsResult.ok) {
+            c.var.logger.warn({ error: captionsResult.error.message, key: existing.captionsKey }, "Failed to delete captions");
+          }
+        }
+        updates.captionsKey = null;
+        updates.captionsLanguage = null;
 
         // Clear processing metadata — stale metadata from a prior upload must not persist.
         updates.processingStatus = null;
@@ -361,6 +387,7 @@ contentRoutes.delete(
     const keysToDelete = [
       existing.thumbnailKey,
       existing.mediaKey,
+      existing.captionsKey,
     ].filter(
       (key): key is string => key !== null && !isLibraryAssetKey(key),
     );

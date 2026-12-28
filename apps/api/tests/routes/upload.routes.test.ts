@@ -82,6 +82,8 @@ const ctx = setupRouteTest({
         type: {},
         mediaKey: {},
         thumbnailKey: {},
+        captionsKey: {},
+        captionsLanguage: {},
       },
     }));
 
@@ -320,6 +322,47 @@ describe("upload routes", () => {
       });
 
       expect(res.status).toBe(502);
+    });
+
+    it("presigns video captions with the short expiry", async () => {
+      const res = await ctx.app.request("/api/uploads/presign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          purpose: "content-captions",
+          resourceId: "content-test-1",
+          filename: "captions.vtt",
+          contentType: "text/vtt",
+          size: 1024,
+        }),
+      });
+
+      expect(res.status).toBe(200);
+      expect((await res.json()).key).toBe("content/content-test-1/captions/captions.vtt");
+      expect(mockStorageGetPresignedUploadUrl).toHaveBeenCalledWith(
+        "content/content-test-1/captions/captions.vtt",
+        "text/vtt",
+        300,
+        1024,
+      );
+    });
+
+    it("rejects caption presign for audio content", async () => {
+      mockSelectLimit.mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "audio" }]);
+      const res = await ctx.app.request("/api/uploads/presign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          purpose: "content-captions",
+          resourceId: "content-test-1",
+          filename: "captions.vtt",
+          contentType: "text/vtt",
+          size: 1024,
+        }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockStorageGetPresignedUploadUrl).not.toHaveBeenCalled();
     });
 
     it("returns 400 for invalid MIME type", async () => {
@@ -960,6 +1003,51 @@ describe("upload routes", () => {
       expect(mockUpdateSet).toHaveBeenCalledWith(
         expect.objectContaining({ thumbnailKey: libraryKey }),
       );
+    });
+
+    it("validates WebVTT bytes and records captions with the default language", async () => {
+      const key = "content/content-test-1/captions/captions.vtt";
+      mockSelectLimit
+        .mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "video" }])
+        .mockResolvedValueOnce([{ captionsKey: null }])
+        .mockResolvedValueOnce([{ captionsLanguage: null }]);
+      mockStorageHead.mockResolvedValueOnce(ok({ size: 7, contentType: "text/vtt" }));
+      mockStorageDownload.mockResolvedValueOnce(ok({
+        stream: new Blob(["WEBVTT\n"]).stream(),
+        size: 7,
+      }));
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, purpose: "content-captions", resourceId: "content-test-1" }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({
+        captionsKey: key,
+        captionsLanguage: "en",
+      }));
+    });
+
+    it("deletes a completed upload whose bytes are not WebVTT", async () => {
+      const key = "content/content-test-1/captions/captions.vtt";
+      mockSelectLimit.mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "video" }]);
+      mockStorageHead.mockResolvedValueOnce(ok({ size: 24, contentType: "text/vtt" }));
+      mockStorageDownload.mockResolvedValueOnce(ok({
+        stream: new Blob(["<script>alert(1)</script>"]).stream(),
+        size: 24,
+      }));
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, purpose: "content-captions", resourceId: "content-test-1" }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockStorageDelete).toHaveBeenCalledWith(key);
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it("returns 400 for invalid purpose", async () => {

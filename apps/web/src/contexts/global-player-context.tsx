@@ -26,6 +26,8 @@ export interface MediaMetadata {
   readonly artist: string;
   readonly posterUrl: string | null;
   readonly source: string | { readonly src: string; readonly type: string };
+  readonly captionsUrl?: string | null;
+  readonly captionsLanguage?: string | null;
   readonly streamType: "on-demand" | "live";
   /** Canonical URL for "return to content" link in collapsed player. */
   readonly contentUrl: string;

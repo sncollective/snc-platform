@@ -18,6 +18,8 @@ export function makeMockFeedItem(overrides?: Partial<FeedItem>): FeedItem {
     thumbnailUrl: null,
     thumbnail: null,
     mediaUrl: null,
+    captionsUrl: null,
+    captionsLanguage: null,
     publishedAt: "2026-02-26T00:00:00.000Z",
     createdAt: "2026-02-26T00:00:00.000Z",
     updatedAt: "2026-02-26T00:00:00.000Z",

@@ -219,7 +219,7 @@ export const requireDraftAccess = async (
 };
 
 /**
- * Soft-gate subscriber content: nullify `mediaUrl` and `body` when access is denied.
+ * Soft-gate subscriber content: nullify `mediaUrl`, `captionsUrl`, and `body` when access is denied.
  * Non-subscriber content passes through unmodified.
  *
  * When `prefetchedRoles` is provided, it is forwarded to `checkContentAccess`
@@ -234,7 +234,7 @@ export const applyContentGate = async (
   if (row.visibility !== "subscribers") return response;
   const gate = await checkContentAccess(userId, row.creatorId, row.visibility, prefetchedRoles);
   if (!gate.allowed) {
-    return { ...response, mediaUrl: null, body: null };
+    return { ...response, mediaUrl: null, captionsUrl: null, body: null };
   }
   return response;
 };

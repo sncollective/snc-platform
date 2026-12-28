@@ -13,6 +13,7 @@ const {
   mockDeleteContent,
   mockPublishContent,
   mockUnpublishContent,
+  mockStartUpload,
 } = vi.hoisted(() => ({
   mockNavigate: vi.fn(),
   mockInvalidate: vi.fn(),
@@ -20,6 +21,7 @@ const {
   mockDeleteContent: vi.fn(),
   mockPublishContent: vi.fn(),
   mockUnpublishContent: vi.fn(),
+  mockStartUpload: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
@@ -40,7 +42,7 @@ vi.mock("../../../src/contexts/upload-context.js", () => ({
   useUpload: () => ({
     state: { activeUploads: [], isUploading: false, isExpanded: false },
     actions: {
-      startUpload: vi.fn(),
+      startUpload: mockStartUpload,
       cancelUpload: vi.fn(),
       cancelAll: vi.fn(),
       dismissCompleted: vi.fn(),
@@ -161,6 +163,49 @@ describe("useContentManagement", () => {
     });
 
     expect(result.current.isEditing).toBe(false);
+  });
+
+  it("persists the selected caption language before starting a caption upload", async () => {
+    const item = makeMockFeedItem({
+      id: "video-1",
+      type: "video",
+      captionsLanguage: "en",
+    });
+    mockUpdateContent.mockResolvedValue({ ...item, captionsLanguage: "es" });
+    const file = new File(["WEBVTT\n"], "captions.vtt", { type: "text/vtt" });
+    const { result } = renderHook(() => useContentManagement(item, true));
+
+    act(() => result.current.editCallbacks?.onCaptionsLanguageChange?.("es"));
+    await act(async () => {
+      result.current.editCallbacks?.onCaptionsUpload?.(file);
+      await Promise.resolve();
+    });
+
+    expect(mockUpdateContent).toHaveBeenCalledWith("video-1", { captionsLanguage: "es" });
+    expect(mockStartUpload).toHaveBeenCalledWith(expect.objectContaining({
+      file,
+      purpose: "content-captions",
+      resourceId: "video-1",
+    }));
+  });
+
+  it("clears captions through the content update contract", async () => {
+    const item = makeMockFeedItem({
+      id: "video-1",
+      type: "video",
+      captionsUrl: "/api/content/video-1/captions",
+      captionsLanguage: "en",
+    });
+    mockUpdateContent.mockResolvedValue({ ...item, captionsUrl: null, captionsLanguage: null });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const { result } = renderHook(() => useContentManagement(item, true));
+
+    await act(async () => {
+      await result.current.editCallbacks?.onCaptionsRemove?.();
+    });
+
+    expect(mockUpdateContent).toHaveBeenCalledWith("video-1", { clearCaptions: true });
+    expect(mockInvalidate).toHaveBeenCalledOnce();
   });
 
   it("records the error message when save fails", async () => {

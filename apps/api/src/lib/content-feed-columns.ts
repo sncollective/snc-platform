@@ -37,6 +37,8 @@ export const CONTENT_FEED_COLUMNS = {
   sourceType: content.sourceType,
   thumbnailKey: content.thumbnailKey,
   mediaKey: content.mediaKey,
+  captionsKey: content.captionsKey,
+  captionsLanguage: content.captionsLanguage,
   publishedAt: content.publishedAt,
   deletedAt: content.deletedAt,
   createdAt: content.createdAt,

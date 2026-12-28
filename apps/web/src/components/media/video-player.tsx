@@ -6,6 +6,7 @@ import type { PlayerSrc } from "@vidstack/react";
 
 import { useVidstackModules } from "../../hooks/use-vidstack-modules.js";
 import { configureFirstPartyHls } from "../../lib/vidstack-hls.js";
+import { formatCaptionLabel } from "../../lib/captions.js";
 import styles from "./video-player.module.css";
 
 // ── Public Types ──
@@ -14,19 +15,21 @@ export interface VideoPlayerProps {
   readonly src: string;
   readonly poster?: string;
   readonly mimeType?: string;
+  readonly captionsUrl?: string;
+  readonly captionsLanguage?: string;
 }
 
 // ── Public API ──
 
 /** Vidstack-powered video player with dynamic import for SSR safety. */
-export function VideoPlayer({ src, poster, mimeType }: VideoPlayerProps) {
+export function VideoPlayer({ src, poster, mimeType, captionsUrl, captionsLanguage }: VideoPlayerProps) {
   const modules = useVidstackModules();
 
   if (modules === null) {
     return <div className={styles.skeleton} />;
   }
 
-  const { isHLSProvider, MediaPlayer, MediaProvider } = modules.core;
+  const { isHLSProvider, MediaPlayer, MediaProvider, Track } = modules.core;
   const { DefaultVideoLayout, defaultLayoutIcons } = modules.layouts;
 
   return (
@@ -40,7 +43,17 @@ export function VideoPlayer({ src, poster, mimeType }: VideoPlayerProps) {
         onProviderChange={(provider) => configureFirstPartyHls(provider, isHLSProvider)}
         {...(poster !== undefined ? { poster } : {})}
       >
-        <MediaProvider />
+        <MediaProvider>
+          {captionsUrl !== undefined && (
+            <Track
+              src={captionsUrl}
+              kind="captions"
+              label={formatCaptionLabel(captionsLanguage)}
+              lang={captionsLanguage ?? "en"}
+              default={false}
+            />
+          )}
+        </MediaProvider>
         <DefaultVideoLayout icons={defaultLayoutIcons} />
       </MediaPlayer>
     </div>

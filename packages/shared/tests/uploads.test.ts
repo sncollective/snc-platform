@@ -41,6 +41,7 @@ describe("UPLOAD_PURPOSES", () => {
     expect(UPLOAD_PURPOSES).toStrictEqual([
       "content-media",
       "content-thumbnail",
+      "content-captions",
       "creator-avatar",
       "creator-banner",
       "playout-media",
