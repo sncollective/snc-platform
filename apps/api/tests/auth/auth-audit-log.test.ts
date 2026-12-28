@@ -30,9 +30,10 @@ const mockBetterAuth = vi.fn((options: AuthOptions) => ({ options }));
 /** Load the real auth composition while capturing its options without external services. */
 const setupAuthModule = async (): Promise<{ options: AuthOptions; auditAfter: AuditHook }> => {
   vi.doMock("better-auth", () => ({ betterAuth: mockBetterAuth }));
-  vi.doMock("better-auth/api", () => ({
-    createAuthMiddleware: (handler: AuditHook) => handler,
-  }));
+  vi.doMock("better-auth/api", async (importOriginal) => {
+    const actual = await importOriginal<Record<string, unknown>>();
+    return { ...actual, createAuthMiddleware: (handler: AuditHook) => handler };
+  });
   vi.doMock("better-auth/adapters/drizzle", () => ({
     drizzleAdapter: vi.fn(() => ({ adapter: "drizzle" })),
   }));
@@ -83,6 +84,7 @@ describe("authentication audit plugin ordering", () => {
       "oauth-provider",
       "email-otp",
       "two-factor-guard",
+      "hibp-password-guard",
       "security-audit",
     ]);
   });

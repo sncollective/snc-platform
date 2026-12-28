@@ -68,8 +68,8 @@
 }
 
 # ── Shared access logging ────────────────────────────────────────
-# Structured JSON access logs. Caddy runs under systemd, so logs
-# also appear in the journal. File output lets Promtail ship to Loki
+# Structured JSON access logs with credentials removed before encoding. Caddy runs under
+# systemd, so logs also appear in the journal. File output lets Promtail ship to Loki
 # without relying on journal parsing for HTTP access data.
 (access_log) {
 	log {
@@ -77,7 +77,20 @@
 			roll_size 100MiB
 			roll_keep 5
 		}
-		format json
+		format filter {
+			wrap json
+			fields {
+				request>headers>Cookie delete
+				request>headers>Authorization delete
+				request>headers>X-Api-Key delete
+				resp_headers>Set-Cookie delete
+				request>uri query {
+					replace token REDACTED
+					replace secret REDACTED
+					replace code REDACTED
+				}
+			}
+		}
 	}
 }
 

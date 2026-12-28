@@ -128,6 +128,7 @@ describe("two-factor authentication configuration", () => {
       "oauth-provider",
       "email-otp",
       "two-factor-guard",
+      "hibp-password-guard",
       "security-audit",
     ]);
     expect(mockTwoFactor).toHaveBeenCalledWith({

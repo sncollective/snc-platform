@@ -61,6 +61,7 @@ describe("parseConfig", () => {
       BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
       BETTER_AUTH_URL: "http://localhost:3080",
       REQUIRE_ADMIN_MFA: false,
+      HIBP_PASSWORD_CHECK_ENABLED: false,
       STORAGE_TYPE: "local",
       STORAGE_LOCAL_DIR: "./uploads",
       S3_REGION: "garage",
@@ -101,6 +102,21 @@ describe("parseConfig", () => {
   it("keeps admin MFA enforcement opt-in in the environment template", () => {
     expect(ENV_TEMPLATE.REQUIRE_ADMIN_MFA).toBeUndefined();
     expect(parseConfig({ ...ENV_TEMPLATE, ...BASE_ENV }).REQUIRE_ADMIN_MFA).toBe(false);
+  });
+
+  it.each([
+    [undefined, false],
+    ["false", false],
+    ["true", true],
+    ["TRUE", false],
+  ])("parses HIBP_PASSWORD_CHECK_ENABLED=%s as %s", (value, expected) => {
+    expect(parseConfig({ ...BASE_ENV, HIBP_PASSWORD_CHECK_ENABLED: value }).HIBP_PASSWORD_CHECK_ENABLED)
+      .toBe(expected);
+  });
+
+  it("keeps HIBP breached-password screening opt-in in the environment template", () => {
+    expect(ENV_TEMPLATE.HIBP_PASSWORD_CHECK_ENABLED).toBeUndefined();
+    expect(parseConfig({ ...ENV_TEMPLATE, ...BASE_ENV }).HIBP_PASSWORD_CHECK_ENABLED).toBe(false);
   });
 
   it("fails closed when the worker URL has no secret", () => {

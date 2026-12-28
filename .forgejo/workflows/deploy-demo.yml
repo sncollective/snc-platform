@@ -7,7 +7,7 @@ jobs:
   # ── Test (parallel) ──
   test-shared:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +40,7 @@ jobs:
 
   test-api:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +68,7 @@ jobs:
 
   test-web:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -97,7 +97,7 @@ jobs:
   # ── Typecheck ──
   typecheck:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -124,7 +124,7 @@ jobs:
   # ── Build ──
   build:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     needs: [test-shared, test-api, test-web, typecheck]
     steps:
       - uses: actions/checkout@v4
@@ -154,7 +154,7 @@ jobs:
   # ── Deploy to demo server ──
   deploy-demo:
     runs-on: docker
-    container: alpine:latest
+    container: alpine:3.25
     needs: [build]
     if: >-
       github.ref == 'refs/heads/main' ||

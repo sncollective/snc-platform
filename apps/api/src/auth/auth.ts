@@ -19,6 +19,7 @@ import {
 } from "./signup-age-eligibility.js";
 import { securityAuditPlugin } from "./security-audit.js";
 import { twoFactorGuardPlugin } from "./two-factor-guard.js";
+import { hibpPasswordGuardPlugin } from "./hibp-password-guard.js";
 
 // ── Private Helpers ──
 
@@ -219,6 +220,7 @@ export const auth = betterAuth({
       },
     }),
     twoFactorGuardPlugin(),
+    hibpPasswordGuardPlugin(),
     securityAuditPlugin(),
   ],
 });

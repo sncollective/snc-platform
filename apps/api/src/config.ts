@@ -44,6 +44,11 @@ export const ENV_SCHEMA = z.object({
     .string()
     .default("false")
     .transform((value) => value === "true"),
+  // Optional HIBP k-anonymity screening for credential creation and replacement.
+  HIBP_PASSWORD_CHECK_ENABLED: z
+    .string()
+    .default("false")
+    .transform((v) => v === "true"),
   STORAGE_TYPE: z.enum(["local", "s3"]).default("local"),
   STORAGE_LOCAL_DIR: z.string().default("./uploads"),
   // S3-compatible storage (required when STORAGE_TYPE is "s3")
