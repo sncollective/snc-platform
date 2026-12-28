@@ -97,7 +97,7 @@ All content routes are mounted under `/api/content`. Upload routes are mounted u
 | `POST` | `/api/content` | Required | Create content draft. Requires `manageContent` permission on the target creator. |
 | `GET` | `/api/content/drafts` | Required | List unpublished drafts for a creator. Requires `manageContent` permission. |
 | `GET` | `/api/content/by-creator/:creatorIdentifier/:contentIdentifier` | Optional | Resolve content by creator handle/ID + content slug/ID. Draft access enforced. |
-| `GET` | `/api/content/:id` | Optional | Get content by ID. Draft access enforced. Gated content has `mediaUrl`/`body` nullified. |
+| `GET` | `/api/content/:id` | Optional | Get content by ID. Draft access enforced. Gated content has `mediaUrl`/`captionsUrl`/`body` nullified. |
 | `PATCH` | `/api/content/:id` | Required | Update content metadata. Can `clearThumbnail`/`clearMedia`/`clearCaptions` to delete files and `captionsLanguage` to set a video track's language. Slug regenerated on title change. |
 | `DELETE` | `/api/content/:id` | Required | Soft-delete content and remove storage files. |
 | `POST` | `/api/content/:id/publish` | Required | Publish a draft. Rejects if already published, if video/audio lacks media, or if written content lacks body text. |

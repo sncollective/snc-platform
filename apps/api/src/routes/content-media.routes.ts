@@ -278,11 +278,15 @@ contentMediaRoutes.get(
   optionalAuth,
   async (c) => {
     const { id } = c.req.valid("param");
-    const { row, key } = await requireContentFile(id, "captionsKey", "No captions uploaded for this content");
+    const row = await findActiveContent(id);
+    if (!row) throw new NotFoundError("Content not found");
     const user = c.get("user");
     const roles = c.get("roles") as string[];
 
     await requireDraftAccess(row, user?.id ?? null, roles);
+
+    const key = row.captionsKey;
+    if (!key) throw new NotFoundError("No captions uploaded for this content");
 
     if (row.visibility === "subscribers") {
       const gate = await checkContentAccess(

@@ -12,8 +12,10 @@ import { creatorMembers, creatorProfiles } from "../../src/db/schema/creator.sch
 import { subscriptionPlans, userSubscriptions } from "../../src/db/schema/subscription.schema.js";
 import { users } from "../../src/db/schema/user.schema.js";
 import { errorHandler } from "../../src/middleware/error-handler.js";
+import { contentFeedRoutes } from "../../src/routes/content-feed.routes.js";
 import { contentMediaRoutes } from "../../src/routes/content-media.routes.js";
 import { contentRoutes } from "../../src/routes/content.routes.js";
+import { completeUploadFlow } from "../../src/services/upload-completion.js";
 import { storage } from "../../src/storage/index.js";
 
 // Real PostgreSQL, sessions (apart from selecting the session returned by Better
@@ -27,10 +29,18 @@ const planId = randomUUID();
 const subscriptionId = randomUUID();
 const publicVideoId = randomUUID();
 const draftVideoId = randomUUID();
+const uncaptionedDraftVideoId = randomUUID();
 const subscriberVideoId = randomUUID();
 const clearVideoId = randomUUID();
 const audioContentId = randomUUID();
-const allContentIds = [publicVideoId, draftVideoId, subscriberVideoId, clearVideoId, audioContentId];
+const allContentIds = [
+  publicVideoId,
+  draftVideoId,
+  uncaptionedDraftVideoId,
+  subscriberVideoId,
+  clearVideoId,
+  audioContentId,
+];
 const touchedKeys = new Set<string>();
 
 const mockRequestLogger = {
@@ -47,6 +57,7 @@ app.use("*", async (c: Context<RequestLoggerEnv>, next) => {
   await next();
 });
 app.onError(errorHandler);
+app.route("/api/content", contentFeedRoutes);
 app.route("/api/content", contentRoutes);
 app.route("/api/content", contentMediaRoutes);
 
@@ -101,6 +112,17 @@ const uploadCaptions = async (
   return response;
 };
 
+const readFeedItem = async (contentId: string): Promise<{ id: string; captionsUrl: string | null }> => {
+  const response = await app.request(`/api/content?type=video&creatorId=${creatorId}`);
+  expect(response.status).toBe(200);
+  const { items } = await response.json() as {
+    items: Array<{ id: string; captionsUrl: string | null }>;
+  };
+  const item = items.find((candidate) => candidate.id === contentId);
+  expect(item, `Expected ${contentId} in the published feed`).toBeDefined();
+  return item!;
+};
+
 beforeAll(async () => {
   const now = new Date();
   await db.insert(users).values(allUserIds.map((id) => ({
@@ -114,13 +136,15 @@ beforeAll(async () => {
   await db.insert(creatorProfiles).values({ id: creatorId, displayName: "Captions integration creator" });
   await db.insert(creatorMembers).values({ creatorId, userId: ownerUserId, role: "owner" });
   await db.insert(content).values([
-    { id: publicVideoId, creatorId, type: "video", title: "Public captions", publishedAt: now },
+    { id: publicVideoId, creatorId, type: "video", title: "Public captions", mediaKey: "test/public-video.mp4", publishedAt: now },
     { id: draftVideoId, creatorId, type: "video", title: "Draft captions", publishedAt: null },
+    { id: uncaptionedDraftVideoId, creatorId, type: "video", title: "Uncaptioned draft", publishedAt: null },
     {
       id: subscriberVideoId,
       creatorId,
       type: "video",
       title: "Subscriber captions",
+      mediaKey: "test/subscriber-video.mp4",
       visibility: "subscribers",
       publishedAt: now,
     },
@@ -172,6 +196,7 @@ describe("content captions integration", () => {
     expect(head.ok && head.value.contentType).toBe("text/vtt; charset=utf-8");
 
     signOut();
+    expect((await readFeedItem(publicVideoId)).captionsUrl).toContain(`/api/content/${publicVideoId}/captions?v=`);
     const served = await app.request(`/api/content/${publicVideoId}/captions`);
     expect(served.status).toBe(200);
     expect(served.headers.get("Content-Type")).toBe("text/vtt; charset=utf-8");
@@ -192,6 +217,13 @@ describe("content captions integration", () => {
     expect(response.status).toBe(404);
   });
 
+  it("returns the non-leaking draft 404 before checking for a captions object", async () => {
+    signOut();
+    const response = await app.request(`/api/content/${uncaptionedDraftVideoId}/captions`);
+    expect(response.status).toBe(404);
+    expect((await response.json()).error.message).toBe("Content not found");
+  });
+
   it("enforces subscriber 401, 403, and 200 gates with private caching and metadata nulling", async () => {
     expect((await uploadCaptions(subscriberVideoId, "WEBVTT\n")).status).toBe(200);
 
@@ -201,10 +233,12 @@ describe("content captions integration", () => {
     const gatedMetadata = await app.request(`/api/content/${subscriberVideoId}`);
     expect(gatedMetadata.status).toBe(200);
     expect((await gatedMetadata.json()).captionsUrl).toBeNull();
+    expect((await readFeedItem(subscriberVideoId)).captionsUrl).toBeNull();
 
     signInAs(strangerUserId);
     const unsubscribed = await app.request(`/api/content/${subscriberVideoId}/captions`);
     expect(unsubscribed.status).toBe(403);
+    expect((await readFeedItem(subscriberVideoId)).captionsUrl).toBeNull();
 
     signInAs(subscriberUserId);
     const subscribed = await app.request(`/api/content/${subscriberVideoId}/captions`);
@@ -213,6 +247,7 @@ describe("content captions integration", () => {
     expect(await subscribed.text()).toBe("WEBVTT\n");
     const visibleMetadata = await app.request(`/api/content/${subscriberVideoId}`);
     expect((await visibleMetadata.json()).captionsUrl).toContain("/captions?v=");
+    expect((await readFeedItem(subscriberVideoId)).captionsUrl).toContain("/captions?v=");
   });
 
   it("updates caption language and clearCaptions removes both the row reference and object", async () => {
@@ -239,6 +274,30 @@ describe("content captions integration", () => {
     expect((await storage.download(key!)).ok).toBe(false);
     const [after] = await db.select().from(content).where(eq(content.id, clearVideoId));
     expect(after).toMatchObject({ captionsKey: null, captionsLanguage: null });
+  });
+
+  it("deletes a real stored captions object when completion rejects non-WebVTT bytes", async () => {
+    const [before] = await db.select().from(content).where(eq(content.id, publicVideoId));
+    const rejectedText = "<script>alert(1)</script>";
+    const key = `content/${publicVideoId}/captions/rejected-${randomUUID()}.vtt`;
+    touchedKeys.add(key);
+    const uploaded = await storage.upload(key, new Blob([rejectedText]).stream(), {
+      contentType: "text/vtt",
+      contentLength: new TextEncoder().encode(rejectedText).byteLength,
+    });
+    expect(uploaded.ok).toBe(true);
+
+    await expect(completeUploadFlow({
+      body: { key, purpose: "content-captions", resourceId: publicVideoId },
+      userId: ownerUserId,
+      roles: [],
+      storage,
+      logger: mockRequestLogger,
+    })).rejects.toThrow("Captions must be a valid WebVTT file beginning with WEBVTT");
+
+    expect((await storage.head(key)).ok).toBe(false);
+    const [after] = await db.select().from(content).where(eq(content.id, publicVideoId));
+    expect(after?.captionsKey).toBe(before?.captionsKey);
   });
 
   it("rejects captions on non-video content", async () => {

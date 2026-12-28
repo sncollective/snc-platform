@@ -373,11 +373,12 @@ describe("content routes", () => {
       expect(res.status).toBe(400);
     });
 
-    it("nulls mediaUrl and body for subscriber content when unauthenticated", async () => {
+    it("nulls mediaUrl, captionsUrl and body for subscriber content when unauthenticated", async () => {
       mockLimit.mockResolvedValue([
         makeFeedRow({
           visibility: "subscribers",
           mediaKey: "content/c1/media/video.mp4",
+          captionsKey: "content/c1/captions/captions.vtt",
           body: "Secret content",
           creatorId: "creator_other",
         }),
@@ -389,15 +390,39 @@ describe("content routes", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.items[0].mediaUrl).toBeNull();
+      expect(body.items[0].captionsUrl).toBeNull();
       expect(body.items[0].body).toBeNull();
       expect(body.items[0].title).toBe("Test Post");
     });
 
-    it("preserves mediaUrl and body for public content when unauthenticated", async () => {
+    it("nulls captionsUrl for subscriber content when authenticated without a subscription", async () => {
+      mockLimit.mockResolvedValue([
+        makeFeedRow({
+          visibility: "subscribers",
+          mediaKey: "content/c1/media/video.mp4",
+          captionsKey: "content/c1/captions/captions.vtt",
+          body: "Secret content",
+          creatorId: "creator_other",
+        }),
+      ]);
+      ctx.auth.user = makeMockUser();
+      ctx.auth.roles = [];
+
+      const res = await ctx.app.request("/api/content");
+
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.items[0].mediaUrl).toBeNull();
+      expect(body.items[0].captionsUrl).toBeNull();
+      expect(body.items[0].body).toBeNull();
+    });
+
+    it("preserves mediaUrl, captionsUrl and body for public content when unauthenticated", async () => {
       mockLimit.mockResolvedValue([
         makeFeedRow({
           visibility: "public",
           mediaKey: "content/c1/media/video.mp4",
+          captionsKey: "content/c1/captions/captions.vtt",
           body: "Public content",
         }),
       ]);
@@ -407,16 +432,18 @@ describe("content routes", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.items[0].mediaUrl).toContain("/api/content/00000000-0000-4000-a000-000000000001/media");
+      expect(body.items[0].captionsUrl).toContain("/api/content/00000000-0000-4000-a000-000000000001/captions");
       expect(body.items[0].body).toBe("Public content");
     });
 
-    it("preserves mediaUrl and body for subscriber content when user has stakeholder role", async () => {
+    it("preserves mediaUrl, captionsUrl and body for subscriber content when user has stakeholder role", async () => {
       ctx.auth.user = makeMockUser();
       ctx.auth.roles = ["stakeholder"];
       mockLimit.mockResolvedValue([
         makeFeedRow({
           visibility: "subscribers",
           mediaKey: "content/c1/media/video.mp4",
+          captionsKey: "content/c1/captions/captions.vtt",
           body: "Subscriber content",
           creatorId: "creator_other",
         }),
@@ -427,6 +454,7 @@ describe("content routes", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.items[0].mediaUrl).toContain("/api/content/00000000-0000-4000-a000-000000000001/media");
+      expect(body.items[0].captionsUrl).toContain("/api/content/00000000-0000-4000-a000-000000000001/captions");
       expect(body.items[0].body).toBe("Subscriber content");
     });
 
@@ -886,6 +914,28 @@ describe("content routes", () => {
         captionsLanguage: null,
       }));
       expect((await res.json()).captionsUrl).toBeNull();
+    });
+
+    it("deletes captions only once when clearCaptions and clearMedia are combined", async () => {
+      const mediaKey = "content/00000000-0000-4000-a000-000000000001/media/video.mp4";
+      const captionsKey = "content/00000000-0000-4000-a000-000000000001/captions/captions.vtt";
+      mockSelectWhere.mockResolvedValue([
+        makeMockDbContent({ type: "video", mediaKey, captionsKey, captionsLanguage: "en" }),
+      ]);
+      mockUpdateReturning.mockResolvedValue([
+        makeMockDbContent({ type: "video", mediaKey: null, captionsKey: null, captionsLanguage: null }),
+      ]);
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clearCaptions: true, clearMedia: true }),
+      });
+
+      expect(res.status).toBe(200);
+      expect(mockStorageDelete).toHaveBeenCalledTimes(2);
+      expect(mockStorageDelete.mock.calls.filter(([key]) => key === captionsKey)).toHaveLength(1);
+      expect(mockStorageDelete).toHaveBeenCalledWith(mediaKey);
     });
 
     it("updates caption language on video and rejects it on other content types", async () => {
@@ -1383,6 +1433,16 @@ describe("content routes", () => {
 
       const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
       expect(res.status).toBe(404);
+      expect(mockStorageDownload).not.toHaveBeenCalled();
+    });
+
+    it("returns the same non-leaking 404 for an uncaptioned draft", async () => {
+      mockSelectWhere.mockResolvedValue([captionsRow({ publishedAt: null, captionsKey: null })]);
+      ctx.auth.user = null;
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
+      expect(res.status).toBe(404);
+      expect((await res.json()).error.message).toBe("Content not found");
       expect(mockStorageDownload).not.toHaveBeenCalled();
     });
 

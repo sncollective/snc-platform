@@ -115,6 +115,7 @@ contentFeedRoutes.get(
       const item = resolveFeedItem(row);
       if (!hasContentAccess(accessCtx, row.creatorId, row.visibility)) {
         item.mediaUrl = null;
+        item.captionsUrl = null;
         item.body = null;
       }
       return item;

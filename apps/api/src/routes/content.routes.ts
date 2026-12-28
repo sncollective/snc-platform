@@ -309,7 +309,7 @@ contentRoutes.patch(
         updates.transcodedMediaKey = null;
 
         // Captions belong to the removed video, not to a future replacement.
-        if (existing.captionsKey) {
+        if (existing.captionsKey && !body.clearCaptions) {
           const captionsResult = await storage.delete(existing.captionsKey);
           if (!captionsResult.ok) {
             c.var.logger.warn({ error: captionsResult.error.message, key: existing.captionsKey }, "Failed to delete captions");
