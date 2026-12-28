@@ -189,11 +189,15 @@ export const listDmcaNotices = async (
   if (query.contentId) conditions.push(eq(dmcaNotices.contentId, query.contentId));
   if (query.creatorId) conditions.push(eq(dmcaNotices.targetCreatorId, query.creatorId));
   if (query.userId) conditions.push(eq(dmcaNotices.targetUserId, query.userId));
-  if (query.overduePutBack !== undefined) {
+  if (query.overduePutBack === true) {
     conditions.push(eq(dmcaNotices.status, "counter_notice_received"));
-    conditions.push(query.overduePutBack
-      ? lt(dmcaNotices.putBackLatestAt, now)
-      : or(isNull(dmcaNotices.putBackLatestAt), gte(dmcaNotices.putBackLatestAt, now)) as SQL);
+    conditions.push(lt(dmcaNotices.putBackLatestAt, now));
+  } else if (query.overduePutBack === false) {
+    conditions.push(or(
+      ne(dmcaNotices.status, "counter_notice_received"),
+      isNull(dmcaNotices.putBackLatestAt),
+      gte(dmcaNotices.putBackLatestAt, now),
+    ) as SQL);
   }
   if (query.cursor) {
     try {
@@ -697,16 +701,18 @@ export const listDmcaStrikes = async (
     }
   }
 
-  const rows = await db.select().from(dmcaStrikes)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(dmcaStrikes.issuedAt), desc(dmcaStrikes.id))
-    .limit(query.limit + 1);
-  let activeRollingCount: number | null = null;
-  if (query.creatorId && !query.userId) {
-    activeRollingCount = await activeStrikeCount(db, dmcaStrikes.creatorId, query.creatorId, now);
-  } else if (query.userId && !query.creatorId) {
-    activeRollingCount = await activeStrikeCount(db, dmcaStrikes.userId, query.userId, now);
-  }
+  const activeCount = query.creatorId && !query.userId
+    ? activeStrikeCount(db, dmcaStrikes.creatorId, query.creatorId, now)
+    : query.userId && !query.creatorId
+      ? activeStrikeCount(db, dmcaStrikes.userId, query.userId, now)
+      : Promise.resolve(null);
+  const [rows, activeRollingCount] = await Promise.all([
+    db.select().from(dmcaStrikes)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(dmcaStrikes.issuedAt), desc(dmcaStrikes.id))
+      .limit(query.limit + 1),
+    activeCount,
+  ]);
   const page = buildPaginatedResponse(rows, query.limit, (last) => ({
     issuedAt: last.issuedAt.toISOString(),
     id: last.id,

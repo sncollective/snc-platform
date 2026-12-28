@@ -5,7 +5,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CreateDmcaNotice, Result } from "@snc/shared";
+import type { CreateDmcaNotice, ListDmcaNoticesResponse, Result } from "@snc/shared";
 
 import { auth } from "../../src/auth/auth.js";
 import { config } from "../../src/config.js";
@@ -16,11 +16,14 @@ import { dmcaNotices, dmcaStrikes } from "../../src/db/schema/dmca.schema.js";
 import { channelContent } from "../../src/db/schema/playout-queue.schema.js";
 import { privacyRequests } from "../../src/db/schema/privacy-request.schema.js";
 import { channels } from "../../src/db/schema/streaming.schema.js";
-import { accounts, sessions, users } from "../../src/db/schema/user.schema.js";
+import { accounts, sessions, userRoles, users } from "../../src/db/schema/user.schema.js";
 import { deriveSubjectHash } from "../../src/lib/privacy-subject.js";
 import { errorHandler } from "../../src/middleware/error-handler.js";
 import { contentMediaRoutes } from "../../src/routes/content-media.routes.js";
 import { contentRoutes } from "../../src/routes/content.routes.js";
+import { adminDmcaRoutes } from "../../src/routes/admin-dmca.routes.js";
+import { adminRoutes } from "../../src/routes/admin.routes.js";
+import { legalRoutes } from "../../src/routes/legal.routes.js";
 import { meRoutes } from "../../src/routes/me.routes.js";
 import {
   closeDmcaNotice,
@@ -47,6 +50,9 @@ app.onError(errorHandler);
 app.route("/api/content", contentRoutes);
 app.route("/api/content", contentMediaRoutes);
 app.route("/api/me", meRoutes);
+app.route("/api/admin/dmca", adminDmcaRoutes);
+app.route("/api/admin", adminRoutes);
+app.route("/api/legal", legalRoutes);
 
 const userIds = new Set<string>();
 const creatorIds = new Set<string>();
@@ -70,7 +76,7 @@ const unwrap = <T, E>(result: Result<T, E>): T => {
   return result.value;
 };
 
-const createUser = async (credential = false): Promise<TestUser> => {
+const createUser = async (credential = false, role?: "admin" | "stakeholder"): Promise<TestUser> => {
   const id = randomUUID();
   const email = `${RUN_TAG}-${id.slice(0, 8)}@example.test`;
   const sessionId = randomUUID();
@@ -104,6 +110,9 @@ const createUser = async (credential = false): Promise<TestUser> => {
       createdAt: now,
       updatedAt: now,
     });
+  }
+  if (role) {
+    await db.insert(userRoles).values({ userId: id, role });
   }
   return { id, email, sessionId };
 };
@@ -225,6 +234,52 @@ afterAll(async () => {
   }
   if (userIds.size > 0) await db.delete(users).where(inArray(users.id, [...userIds]));
   for (const key of storageKeys) await storage.delete(key);
+});
+
+describe("DMCA HTTP authorization and public legal configuration", () => {
+  it("enforces admin-only notice and strike routes with database sessions and roles", async () => {
+    const member = await createUser();
+    const stakeholder = await createUser(false, "stakeholder");
+    const admin = await createUser(false, "admin");
+    const paths = ["/api/admin/dmca/notices", "/api/admin/dmca/strikes"];
+
+    for (const path of paths) {
+      expect((await app.request(path)).status).toBe(401);
+      expect((await app.request(path, { headers: headers(member.id) })).status).toBe(403);
+      expect((await app.request(path, { headers: headers(stakeholder.id) })).status).toBe(403);
+
+      const response = await app.request(`${path}?limit=1`, { headers: headers(admin.id) });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    }
+
+    const createResponse = await app.request(paths[0]!, {
+      method: "POST",
+      headers: { ...headers(admin.id), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reportedUrl: "https://s-nc.test/content/http-created",
+        workDescription: "HTTP-created integration work",
+        claimantName: "HTTP Integration Claimant",
+        claimantEmail: `${RUN_TAG}-http-claimant@example.test`,
+      }),
+    });
+    expect(createResponse.status).toBe(200);
+    expect(createResponse.headers.get("Cache-Control")).toBe("no-store");
+    const created = await createResponse.json() as { notice: { id: string } };
+    noticeIds.add(created.notice.id);
+
+    const fetchResponse = await app.request(`${paths[0]!}/${created.notice.id}`, { headers: headers(admin.id) });
+    expect(fetchResponse.status).toBe(200);
+    expect(fetchResponse.headers.get("Cache-Control")).toBe("no-store");
+    expect(await fetchResponse.json()).toMatchObject({ notice: { id: created.notice.id } });
+  });
+
+  it("serves the designated-agent policy without authentication", async () => {
+    const response = await app.request("/api/legal/dmca");
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
+  });
 });
 
 describe("DMCA lifecycle and reversible content disablement", () => {
@@ -428,6 +483,64 @@ describe("DMCA lifecycle and reversible content disablement", () => {
   });
 });
 
+describe("DMCA notice ordering and overdue filtering", () => {
+  it("pages put-back deadlines with nulls last and preserves non-overdue non-counter notices", async () => {
+    const fixture = await seedContent({ withOwner: false, published: false });
+    const earlier = await createNotice({ targetCreatorId: fixture.creatorId });
+    const later = await createNotice({ targetCreatorId: fixture.creatorId });
+    const received = await createNotice({ targetCreatorId: fixture.creatorId });
+    const takedown = await createNotice({ targetCreatorId: fixture.creatorId });
+
+    for (const notice of [earlier, later]) {
+      unwrap(await executeDmcaTakedown(notice.id, { issueStrike: false }, actorId, TAKEDOWN_AT));
+      unwrap(await recordDmcaCounterNotice(notice.id, { receivedAt: COUNTER_RECEIVED_AT }, actorId));
+    }
+    unwrap(await executeDmcaTakedown(takedown.id, { issueStrike: false }, actorId, TAKEDOWN_AT));
+    await db.update(dmcaNotices).set({
+      putBackEarliestAt: new Date("2026-01-15T03:00:00.000Z"),
+      putBackLatestAt: new Date("2026-01-20T03:00:00.000Z"),
+    }).where(eq(dmcaNotices.id, earlier.id));
+    await db.update(dmcaNotices).set({
+      putBackEarliestAt: new Date("2026-01-22T03:00:00.000Z"),
+      putBackLatestAt: new Date("2026-01-25T03:00:00.000Z"),
+    }).where(eq(dmcaNotices.id, later.id));
+
+    const nullDeadlineIds = [received.id, takedown.id].sort();
+    const expectedOrder = [earlier.id, later.id, ...nullDeadlineIds];
+    let cursor: string | null = null;
+    for (const expectedId of expectedOrder) {
+      const page: ListDmcaNoticesResponse = unwrap(await listDmcaNotices({
+        creatorId: fixture.creatorId,
+        limit: 1,
+        sort: "put_back_due",
+        ...(cursor === null ? {} : { cursor }),
+      }));
+      expect(page.items.map((item) => item.id)).toEqual([expectedId]);
+      cursor = page.nextCursor;
+    }
+    expect(cursor).toBeNull();
+
+    const now = new Date("2026-01-22T03:00:00.000Z");
+    const notOverdue = unwrap(await listDmcaNotices({
+      creatorId: fixture.creatorId,
+      limit: 20,
+      sort: "put_back_due",
+      overduePutBack: false,
+    }, now));
+    expect(new Set(notOverdue.items.map((item) => item.id)))
+      .toEqual(new Set([later.id, received.id, takedown.id]));
+
+    const takedownsNotOverdue = unwrap(await listDmcaNotices({
+      creatorId: fixture.creatorId,
+      status: "takedown_executed",
+      limit: 20,
+      sort: "put_back_due",
+      overduePutBack: false,
+    }, now));
+    expect(takedownsNotOverdue.items.map((item) => item.id)).toEqual([takedown.id]);
+  });
+});
+
 describe("DMCA overlap and lock serialization", () => {
   it("keeps content disabled until the last overlapping notice restores", async () => {
     const fixture = await seedContent();
@@ -496,32 +609,62 @@ describe("DMCA overlap and lock serialization", () => {
 });
 
 describe("repeat-infringer enforcement and erasure", () => {
-  it("deactivates at three rolling active strikes and never auto-reactivates on retraction", async () => {
+  it("ignores retracted strikes for deactivation, clears featured placement, and never auto-reactivates", async () => {
     const fixture = await seedContent({ published: false });
+    const channelId = randomUUID();
+    channelIds.add(channelId);
+    await db.insert(channels).values({
+      id: channelId,
+      name: "DMCA repeat-infringer broadcast",
+      creatorId: fixture.creatorId,
+      ownership: "creator",
+      role: "broadcast",
+      srsStreamName: `${RUN_TAG}-${channelId}`,
+      featuredLiveCreatorId: fixture.creatorId,
+      createdAt: PUBLISHED_AT,
+      updatedAt: PUBLISHED_AT,
+    });
     const notices = [];
-    for (let index = 0; index < 3; index += 1) {
+    for (let index = 0; index < 4; index += 1) {
       notices.push(await createNotice({ targetCreatorId: fixture.creatorId }));
     }
 
-    unwrap(await executeDmcaTakedown(notices[0]!.id, { issueStrike: true }, actorId,
+    const first = unwrap(await executeDmcaTakedown(notices[0]!.id, { issueStrike: true }, actorId,
       new Date("2026-01-01T12:00:00.000Z")));
-    unwrap(await executeDmcaTakedown(notices[1]!.id, { issueStrike: true }, actorId,
+    const second = unwrap(await executeDmcaTakedown(notices[1]!.id, { issueStrike: true }, actorId,
       new Date("2026-01-02T12:00:00.000Z")));
+    expect(second.activeStrikeCount).toBe(2);
+    unwrap(await retractDmcaStrike(first.strike!.id, { reason: "First strike resolved" }, actorId));
+
     const third = unwrap(await executeDmcaTakedown(notices[2]!.id, { issueStrike: true }, actorId,
       new Date("2026-01-03T12:00:00.000Z")));
-
     expect(third).toMatchObject({
+      activeStrikeCount: 2,
+      repeatInfringerThresholdReached: false,
+      creatorDeactivated: false,
+    });
+    expect((await db.select().from(creatorProfiles).where(eq(creatorProfiles.id, fixture.creatorId)))[0]?.status).toBe("active");
+    expect((await db.select().from(channels).where(eq(channels.id, channelId)))[0]?.featuredLiveCreatorId)
+      .toBe(fixture.creatorId);
+
+    const fourth = unwrap(await executeDmcaTakedown(notices[3]!.id, { issueStrike: true }, actorId,
+      new Date("2026-01-04T12:00:00.000Z")));
+    expect(fourth).toMatchObject({
       activeStrikeCount: 3,
       repeatInfringerThresholdReached: true,
       creatorDeactivated: true,
     });
     expect((await db.select().from(creatorProfiles).where(eq(creatorProfiles.id, fixture.creatorId)))[0]?.status).toBe("inactive");
+    expect((await db.select().from(channels).where(eq(channels.id, channelId)))[0]?.featuredLiveCreatorId).toBeNull();
 
-    unwrap(await retractDmcaStrike(third.strike!.id, { reason: "Resolved" }, actorId));
+    unwrap(await retractDmcaStrike(fourth.strike!.id, { reason: "Post-deactivation resolution" }, actorId));
     expect((await db.select().from(creatorProfiles).where(eq(creatorProfiles.id, fixture.creatorId)))[0]?.status).toBe("inactive");
-    const strikes = unwrap(await listDmcaStrikes({ creatorId: fixture.creatorId, limit: 20 }));
+    const strikes = unwrap(await listDmcaStrikes(
+      { creatorId: fixture.creatorId, limit: 20 },
+      new Date("2026-01-05T12:00:00.000Z"),
+    ));
     expect(strikes.activeRollingCount).toBe(2);
-    expect(strikes.items.find((strike) => strike.id === third.strike?.id)?.status).toBe("retracted");
+    expect(strikes.items.find((strike) => strike.id === fourth.strike?.id)?.status).toBe("retracted");
   });
 
   it("sets the user-level threshold flag across direct user-targeted notices", async () => {
