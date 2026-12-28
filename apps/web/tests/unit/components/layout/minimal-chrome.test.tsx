@@ -154,12 +154,13 @@ describe("minimal launch surface chrome", () => {
   });
 
   describe("Footer", () => {
-    it("links Privacy, Terms, and Accessibility while omitting gated About and Emissions", () => {
+    it("links Privacy, Terms, DMCA, and Accessibility while omitting gated About and Emissions", () => {
       render(<Footer />);
 
       for (const [name, href] of [
         ["Privacy", "/privacy"],
         ["Terms", "/terms"],
+        ["DMCA", "/dmca"],
         ["Accessibility", "/accessibility"],
       ] as const) {
         expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
@@ -168,11 +169,11 @@ describe("minimal launch surface chrome", () => {
       expect(screen.queryByRole("link", { name: "Emissions" })).toBeNull();
     });
 
-    it("reads as one standing-page line with separators between its three links", () => {
+    it("reads as one standing-page line with separators between its four links", () => {
       const { container } = render(<Footer />);
 
       const links = container.querySelector("div.links");
-      expect(links).toHaveTextContent("Privacy · Terms · Accessibility");
+      expect(links).toHaveTextContent("Privacy · Terms · DMCA · Accessibility");
     });
 
     it("keeps no clearance for the bottom tab bar it does not render under", () => {

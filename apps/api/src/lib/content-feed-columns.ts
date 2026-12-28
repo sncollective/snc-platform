@@ -41,6 +41,7 @@ export const CONTENT_FEED_COLUMNS = {
   captionsLanguage: content.captionsLanguage,
   publishedAt: content.publishedAt,
   deletedAt: content.deletedAt,
+  dmcaDisabledAt: content.dmcaDisabledAt,
   createdAt: content.createdAt,
   updatedAt: content.updatedAt,
   processingStatus: content.processingStatus,

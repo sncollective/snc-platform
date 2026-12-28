@@ -20,6 +20,9 @@ export const LOG_REDACTION_PATHS = [
   // Privacy-request intake accepts an email only to derive a keyed pseudonymous hash.
   "subjectEmail",
   "*.subjectEmail",
+  // DMCA claimant contact details are retained for statutory forwarding, never logged.
+  "claimantEmail",
+  "*.claimantEmail",
   "totpURI",
   "*.totpURI",
   "backupCodes",

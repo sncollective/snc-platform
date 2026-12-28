@@ -36,6 +36,7 @@ describe("Footer", () => {
       ["Emissions", "/emissions"],
       ["Privacy", "/privacy"],
       ["Terms", "/terms"],
+      ["DMCA", "/dmca"],
       ["Accessibility", "/accessibility"],
     ] as const) {
       const link = screen.getByRole("link", { name });

@@ -26,6 +26,7 @@ export const content = pgTable(
     captionsLanguage: text("captions_language"),
     publishedAt: timestamp("published_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    dmcaDisabledAt: timestamp("dmca_disabled_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

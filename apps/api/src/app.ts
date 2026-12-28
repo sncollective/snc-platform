@@ -39,6 +39,8 @@ import { studioRoutes } from "./routes/studio.routes.js";
 import { dashboardRoutes } from "./routes/dashboard.routes.js";
 import { adminRoutes } from "./routes/admin.routes.js";
 import { adminPrivacyRequestRoutes } from "./routes/admin-privacy-requests.routes.js";
+import { adminDmcaRoutes } from "./routes/admin-dmca.routes.js";
+import { legalRoutes } from "./routes/legal.routes.js";
 import { adminCreatorRoutes } from "./routes/admin-creators.routes.js";
 import { adminFounderRoutes, founderConfigRoutes, meFounderRoutes } from "./routes/founder.routes.js";
 import { emissionsRoutes } from "./routes/emissions.routes.js";
@@ -205,6 +207,8 @@ app.route("/api/me/notifications", notificationPreferencesRoutes);
 app.route("/api/email", emailUnsubscribeRoutes);
 // Public: an anonymous signup, and a signed confirmation link that never mutates on GET.
 app.route("/api/mailing-list", mailingListRoutes);
+// Public standing legal configuration remains available in full and minimal launch modes.
+app.route("/api/legal", legalRoutes);
 
 // Minimal launch serves no media uploads or chat. Leaving these sub-apps unmounted
 // makes both their exact prefixes and descendants indistinguishable from unknown routes.
@@ -246,6 +250,7 @@ app.route("/api/invites", inviteRoutes);
 app.route("/api/admin/creators", adminCreatorRoutes);
 app.route("/api/admin/mailing-list", mailingListAdminRoutes);
 app.route("/api/admin/privacy-requests", adminPrivacyRequestRoutes);
+app.route("/api/admin/dmca", adminDmcaRoutes);
 // Static `/founders` must register ahead of `/api/admin`'s param routes.
 app.route("/api/admin/founders", adminFounderRoutes);
 app.route("/api/admin", adminRoutes);

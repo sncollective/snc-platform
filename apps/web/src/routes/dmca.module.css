@@ -1,0 +1,104 @@
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--space-xl) var(--space-md) var(--space-section-fluid, 5rem);
+}
+
+.header {
+  margin-block-end: var(--space-xl);
+}
+
+.heading {
+  margin: 0 0 var(--space-lg);
+  color: var(--color-text);
+  font-family: var(--font-display-showcase, var(--font-display));
+  font-size: var(--font-size-3xl-fluid, clamp(2rem, 5vw, 3rem));
+  line-height: 1.15;
+}
+
+.statement {
+  max-width: 65ch;
+  margin: 0;
+  color: var(--color-text-lead);
+  line-height: 1.7;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.section h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-family: var(--font-display-showcase, var(--font-display));
+  font-size: var(--font-size-xl);
+  line-height: 1.25;
+}
+
+.section p {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--color-text);
+  line-height: 1.7;
+}
+
+.section a {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: var(--space-2xs);
+}
+
+.notice {
+  max-width: 68ch;
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.agent {
+  display: flex;
+  max-width: 68ch;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-style: normal;
+  line-height: 1.6;
+}
+
+.address {
+  white-space: pre-line;
+}
+
+.list {
+  display: flex;
+  max-width: 68ch;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: var(--space-xs) 0 0;
+  padding-left: var(--space-lg);
+}
+
+.list li {
+  padding-left: var(--space-xs);
+  color: var(--color-text);
+  line-height: 1.65;
+}
+
+@media (min-width: 768px) {
+  .page {
+    padding: var(--space-2xl) var(--space-md) var(--space-section-fluid, 6rem);
+  }
+}

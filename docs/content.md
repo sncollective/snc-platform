@@ -20,6 +20,23 @@ Three content types defined in `packages/shared/src/content.ts` as `CONTENT_TYPE
 4. **Unpublish** -- `POST /api/content/:id/unpublish` reverts to draft by nullifying `publishedAt`.
 5. **Soft-delete** -- `DELETE /api/content/:id` sets `deletedAt` timestamp and deletes associated storage files (media, thumbnail, and captions). Soft-deleted content is excluded from all queries.
 
+### DMCA disablement and restoration
+
+An executed DMCA takedown sets both `deletedAt` and `dmcaDisabledAt` and clears `publishedAt`, but
+does not delete media, thumbnails, captions, or other stored bytes. The existing soft-delete filters
+therefore hide the item from public, draft, media, thumbnail, caption, and creator-mutation paths,
+including creator re-publish attempts. Its `channel_content` playout-pool rows are removed in the
+same transaction. The notice preserves the previous publication timestamp so restoration can put
+back either a published item or a draft. If a creator already soft-deleted the item before the
+takedown, the notice records `alreadyRemovedByCreator`; a later resolution retracts the strike but
+does not resurrect that creator-deleted item.
+
+Restoration clears both disablement timestamps only when no other active or permanently closed
+post-takedown notice covers the same content. Shared library assets are not removed or disabled on
+sibling rows: the takedown response names active siblings in `sharedAssetContentIds` for separate
+admin review. If the content row has been hard-deleted or no content is linked, notice and strike
+transitions still complete and the response reports that no content could be restored.
+
 ### Visibility and Content Access
 
 Content visibility is either `"public"` or `"subscribers"` (defined in `packages/shared/src/content.ts` as `VISIBILITY`).
@@ -153,6 +170,7 @@ Upload routes handle both content files and creator profile images. The `purpose
 | `captions_language` | `text` | Caption track's short BCP-47 language tag (nullable) |
 | `published_at` | `timestamptz` | Null = draft, set = published |
 | `deleted_at` | `timestamptz` | Soft-delete timestamp (nullable) |
+| `dmca_disabled_at` | `timestamptz` | DMCA-specific disablement timestamp (nullable); paired with `deleted_at` during a hold |
 | `created_at` | `timestamptz` | Auto-set |
 | `updated_at` | `timestamptz` | Updated on every mutation |
 

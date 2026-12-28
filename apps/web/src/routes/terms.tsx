@@ -116,8 +116,11 @@ function TermsPage(): React.ReactElement {
           <p>
             We may remove or disable access to material identified in a valid notice and tell the
             affected account holder. This notice process is designed for activation under the
-            Digital Millennium Copyright Act, 17 U.S.C. §512. S/NC terminates the accounts of
-            repeat infringers in appropriate circumstances.
+            Digital Millennium Copyright Act, 17 U.S.C. §512. Our{" "}
+            <Link to="/dmca">Copyright &amp; DMCA Policy</Link> provides the designated-agent
+            status, complete notice and counter-notice requirements, restoration timeline, and
+            repeat-infringer procedure. S/NC terminates the accounts of repeat infringers in
+            appropriate circumstances.
           </p>
         </section>
 

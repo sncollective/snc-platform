@@ -11,6 +11,15 @@ const booleanFlag = z
   .default("true")
   .transform((v) => v === "true");
 
+const optionalNonBlankString = z.preprocess(
+  (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+  z.string().min(1).optional(),
+);
+const optionalEmail = z.preprocess(
+  (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+  z.string().email().optional(),
+);
+
 interface StartupWarningLogger {
   warn(context: { event: string }, message: string): void;
 }
@@ -85,6 +94,11 @@ export const ENV_SCHEMA = z.object({
   // Complete physical postal address included in commercial email footers when configured.
   ORGANIZATION_POSTAL_ADDRESS: z.string().trim().min(1).optional(),
   STUDIO_INQUIRY_EMAIL: z.string().email().optional(),
+  // Optional registered DMCA agent; all three statutory fields are required together.
+  DMCA_AGENT_NAME: optionalNonBlankString,
+  DMCA_AGENT_EMAIL: optionalEmail,
+  DMCA_AGENT_ADDRESS: optionalNonBlankString,
+  DMCA_AGENT_PHONE: optionalNonBlankString,
   STUDIO_FREE_DEMO_ENABLED: booleanFlag,
   // Founder Supporter checkout is a runtime switch, not a feature flag: the config endpoint
   // stays mounted and reports `enabled: false` so the web reverts to fixed plans without a
@@ -181,6 +195,24 @@ export const ENV_SCHEMA = z.object({
     .default("false")
     .transform((v) => v === "true"),
 }).superRefine((cfg, ctx) => {
+  const dmcaFields = [
+    "DMCA_AGENT_NAME",
+    "DMCA_AGENT_EMAIL",
+    "DMCA_AGENT_ADDRESS",
+    "DMCA_AGENT_PHONE",
+  ] as const;
+  if (dmcaFields.some((name) => cfg[name] !== undefined)) {
+    for (const name of ["DMCA_AGENT_NAME", "DMCA_AGENT_EMAIL", "DMCA_AGENT_ADDRESS"] as const) {
+      if (cfg[name] === undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: [name],
+          message: `${name} is required when any DMCA_AGENT_* variable is set`,
+        });
+      }
+    }
+  }
+
   if (cfg.PHOTO_WORKER_URL && !cfg.PHOTO_WORKER_SECRET) {
     ctx.addIssue({
       code: "custom",

@@ -29,6 +29,63 @@ All routes are mounted at `/api/admin` (`apps/api/src/app.ts`).
 
 Every route requires both `requireAuth` (session validation, 401 on failure) and `requireRole("admin")` (role check, 403 on failure).
 
+## DMCA notice and repeat-infringer administration
+
+The `/api/admin/dmca` sub-application is mounted ahead of `/api/admin` and uses the same admin
+authentication and no-store responses. It operates the public policy published at `/dmca`; public
+agent configuration is available without authentication at `GET /api/legal/dmca`.
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/api/admin/dmca/notices` | Cursor-paginated notices with `status`, `contentId`, `creatorId`, `userId`, and `overduePutBack` filters; `sort=created_desc` or `put_back_due` |
+| `POST` | `/api/admin/dmca/notices` | Record a notice, deriving content ownership and a deterministic primary owner where available |
+| `GET` | `/api/admin/dmca/notices/:id` | Inspect claimant/work metadata, lifecycle, targets, and statutory timestamps |
+| `PATCH` | `/api/admin/dmca/notices/:id/notifications` | Record `subjectNotifiedAt` after takedown and/or `claimantForwardedAt` after counter-notice receipt |
+| `POST` | `/api/admin/dmca/notices/:id/takedown` | Reversibly disable the identified content, remove playout-pool entries, and issue at most one strike |
+| `POST` | `/api/admin/dmca/notices/:id/reject` | Reject a received notice with required resolution notes |
+| `POST` | `/api/admin/dmca/notices/:id/counter-notice` | Record receipt and compute the put-back window |
+| `POST` | `/api/admin/dmca/notices/:id/litigation-hold` | Record litigation and keep the hold and strike active |
+| `POST` | `/api/admin/dmca/notices/:id/restore` | Resolve under an allowed `restoreBasis`, retract the strike, and restore content when no hold overlaps |
+| `POST` | `/api/admin/dmca/notices/:id/close` | Permanently close an eligible notice without restoring content or retracting its strike |
+| `GET` | `/api/admin/dmca/strikes` | Cursor-paginated strikes with target/status filters and a rolling active count for one target |
+| `POST` | `/api/admin/dmca/strikes/:id/retract` | Retract an active strike with a required reason |
+
+The lifecycle is `received` to `takedown_executed` or `rejected` (or an early `closed`), then
+`takedown_executed` to `counter_notice_received`, `restored`, or permanent `closed`. A
+counter-notice must resolve through `restored` or `litigation_hold`; direct closure is refused with
+409. Litigation hold can resolve through restoration or permanent closure. Takedown and restoration
+serialize with the canonical `content` to `dmca_notices` lock order, and repeat-infringer enforcement
+then locks `creator_profiles`, preventing overlapping operations from restoring content too early.
+
+Counter-notice receipt computes a 10-business-day earliest and 14-business-day latest put-back time
+in `America/New_York`, excluding the receipt day, weekends, all federal holidays, and Inauguration
+Day. `no_action_filed` restoration is refused before the earliest time. A `claimant_withdrawn` basis
+can resolve a takedown or counter-notice without waiting; litigation requires claimant withdrawal or
+`court_resolved`. Restoring on `no_action_filed` without a recorded claimant-forwarding timestamp
+returns `claimantForwardUnrecorded: true` so the administrator can complete the audit trail. The
+`overduePutBack` filter identifies counter-notices whose latest time has passed, and `put_back_due`
+sorts those deadlines earliest-first with null deadlines last.
+
+`restore` retracts the notice's strike. Permanent `close` after takedown or litigation deliberately
+leaves content disabled and the strike active. Overlapping active holds and post-takedown closed
+notices keep content disabled until the final hold resolves. On takedown, inspect every ID in
+`sharedAssetContentIds`: a shared `library/` media or thumbnail key can remain exposed through
+sibling content, which is reported rather than silently disabled under a notice that named only one
+item.
+
+Three active strikes on a creator profile within a rolling 365-day window automatically set the
+profile to `inactive` and clear its featured-live references. User-level thresholds across profiles
+are reported for administrator termination review. Retracting a strike never reactivates a creator;
+reinstatement is a separate manual action through the admin creator-status workflow. A strike is
+issued only when at least one creator, user, or pseudonymous subject target exists, enforced in the
+service rather than by a non-null database check.
+
+**Privacy and erasure boundary.** DMCA claimant details are admin-only and are deliberately absent
+from `GET /api/me/export`, so export never discloses third-party claimant PII. User and creator
+references on notices and strikes become `NULL` on erasure while versioned pseudonymous subject
+hashes and the legal records remain. There is no database constraint requiring a non-null strike
+target, so deleting a user or creator cannot be blocked by DMCA record retention.
+
 **Founder Supporters.** `GET /api/admin/founders` accepts `limit` (1-100, default 50) and `cursor`, ordered by `founder_since DESC, user_id DESC`. Each item carries the supporter's name, email, stored Stripe customer, `founderSince`, the preference in read shape (`option` as stored, `isListed` false for a key the platform no longer offers, and `null` when the supporter has not set one — the same shape `GET /api/me/founder` reports), `totalContributedCents` and `contributionCount` across every settled payment (first checkout and each monthly renewal), and `hasActiveMonthly`. Beside the page it returns `totalFounders`, `preferenceCounts` (one entry per offered option, plus `unlisted` for stored keys that are no longer offered and `unset` for supporters without a preference, each only when non-empty) and the 50 most recent `other` write-ins. The shared types live in `packages/shared/src/founder.ts`.
 
 **Founders page.** `/admin/founders` sits in the admin navigation beside Mailing List. It shows the total number of Founder Supporters, the preference breakdown across all of them (one count per offered option, plus `unset` for supporters without a preference and `unlisted` for a stored key the platform no longer offers), the recent "Other" write-ins with the supporter's name, and the newest-first list from `useAdminFounders()` with one row per supporter: name, email, preference (its offered label, the write-in text for `Other`, `Unlisted` or `Unset`), join date, total contributed with the payment count, and whether a monthly subscription is active. Further pages append through a "Load more" button driven by the keyset cursor.

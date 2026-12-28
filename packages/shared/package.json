@@ -22,6 +22,8 @@
     "./creator": "./src/creator.ts",
     "./creator-constants": "./src/creator-constants.ts",
     "./dashboard": "./src/dashboard.ts",
+    "./dmca": "./src/dmca.ts",
+    "./dmca-constants": "./src/dmca-constants.ts",
     "./editorial": "./src/editorial.ts",
     "./emissions": "./src/emissions.ts",
     "./errors": "./src/errors.ts",

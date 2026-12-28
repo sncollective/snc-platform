@@ -70,6 +70,7 @@ describe("TermsPage", () => {
     expect(copyright).toHaveTextContent("17 U.S.C. §512");
     expect(copyright).toHaveTextContent("repeat infringers in appropriate circumstances");
     expect(within(copyright as HTMLElement).getByRole("link", { name: "admin@s-nc.org" })).toBeInTheDocument();
+    expect(within(copyright as HTMLElement).getByRole("link", { name: "Copyright & DMCA Policy" })).toHaveAttribute("href", "/dmca");
     expect(screen.getByRole("heading", { name: "Governing law" }).closest("section")).toHaveTextContent(
       "Colorado law governs these terms",
     );

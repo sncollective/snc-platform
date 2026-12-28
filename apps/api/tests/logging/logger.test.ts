@@ -177,6 +177,21 @@ describe("createRootLogger", () => {
     expect(JSON.stringify(logged)).not.toMatch(/top@example\.test|nested@example\.test/);
   });
 
+  it("redacts DMCA claimant email addresses at top level and in nested objects", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({
+      claimantEmail: "claimant@example.test",
+      notice: { claimantEmail: "nested-claimant@example.test", noticeId: "kept" },
+    }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    expect(logged.claimantEmail).toBe("[REDACTED]");
+    expect(logged.notice).toEqual({ claimantEmail: "[REDACTED]", noticeId: "kept" });
+    expect(JSON.stringify(logged)).not.toMatch(/claimant@example\.test|nested-claimant@example\.test/);
+  });
+
   it("redacts TOTP URIs and backup-code collections at top level and one level deep", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

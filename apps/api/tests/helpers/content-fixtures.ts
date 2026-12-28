@@ -18,6 +18,7 @@ type DbContentRow = {
   captionsLanguage: string | null;
   publishedAt: Date | null;
   deletedAt: Date | null;
+  dmcaDisabledAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   processingStatus: string | null;
@@ -80,6 +81,7 @@ export const makeMockDbContent = (
   captionsLanguage: null,
   publishedAt: new Date("2026-01-01T00:00:00.000Z"),
   deletedAt: null,
+  dmcaDisabledAt: null,
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
   updatedAt: new Date("2026-01-01T00:00:00.000Z"),
   processingStatus: null,

@@ -32,6 +32,47 @@ describe("organization postal address config", () => {
   });
 });
 
+describe("DMCA designated-agent config", () => {
+  it("normalizes empty and whitespace-only fields to an unconfigured agent", () => {
+    const parsed = parseConfig({
+      ...BASE_ENV,
+      DMCA_AGENT_NAME: "",
+      DMCA_AGENT_EMAIL: "   \n\t",
+      DMCA_AGENT_ADDRESS: "",
+      DMCA_AGENT_PHONE: "  ",
+    });
+
+    expect(parsed.DMCA_AGENT_NAME).toBeUndefined();
+    expect(parsed.DMCA_AGENT_EMAIL).toBeUndefined();
+    expect(parsed.DMCA_AGENT_ADDRESS).toBeUndefined();
+    expect(parsed.DMCA_AGENT_PHONE).toBeUndefined();
+  });
+
+  it.each([
+    { DMCA_AGENT_NAME: "Registered Agent" },
+    { DMCA_AGENT_EMAIL: "dmca@example.test" },
+    { DMCA_AGENT_ADDRESS: "1 Civic Way, Denver, CO 80202" },
+    { DMCA_AGENT_PHONE: "+1 555 0100" },
+  ])("rejects partial agent configuration: %o", (partial) => {
+    expect(() => parseConfig({ ...BASE_ENV, ...partial })).toThrow("DMCA_AGENT_");
+  });
+
+  it("accepts a complete agent with optional phone", () => {
+    const parsed = parseConfig({
+      ...BASE_ENV,
+      DMCA_AGENT_NAME: "Registered Agent",
+      DMCA_AGENT_EMAIL: "dmca@example.test",
+      DMCA_AGENT_ADDRESS: "1 Civic Way, Denver, CO 80202",
+      DMCA_AGENT_PHONE: "+1 555 0100",
+    });
+
+    expect(parsed.DMCA_AGENT_NAME).toBe("Registered Agent");
+    expect(parsed.DMCA_AGENT_EMAIL).toBe("dmca@example.test");
+    expect(parsed.DMCA_AGENT_ADDRESS).toBe("1 Civic Way, Denver, CO 80202");
+    expect(parsed.DMCA_AGENT_PHONE).toBe("+1 555 0100");
+  });
+});
+
 describe("privacy request log key config", () => {
   it("accepts an independent key of at least 32 characters and rejects shorter values", () => {
     const key = "test-secret-".padEnd(32, "0");

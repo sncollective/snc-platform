@@ -61,10 +61,10 @@ export class ValidationError extends AppError {
   }
 }
 
-/** 409 error for duplicate resources or state conflicts. */
+/** 409 error for duplicate resources or state conflicts, with an optional domain-specific code. */
 export class ConflictError extends AppError {
-  constructor(message: string) {
-    super("CONFLICT", message, 409);
+  constructor(message: string, code: string = "CONFLICT") {
+    super(code, message, 409);
   }
 }
 
