@@ -77,10 +77,6 @@ const HealthResponse = z.object({
 });
 const PdfHealthResponse = z.object({
   status: z.enum(["ok", "unavailable"]),
-  browserVersion: z.string().optional(),
-  activePages: z.number().int().nonnegative(),
-  queuedPages: z.number().int().nonnegative(),
-  error: z.string().optional(),
 });
 
 // ── App ──
@@ -186,8 +182,8 @@ app.get(
     },
   }),
   async (c) => {
-    const health = await getBrowserPdfHealth();
-    return c.json(health, health.status === "ok" ? 200 : 503);
+    const { status } = await getBrowserPdfHealth();
+    return c.json({ status }, status === "ok" ? 200 : 503);
   },
 );
 

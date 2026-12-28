@@ -26,9 +26,9 @@
 # its own rate-limit bucket by sending either header. A client that can connect to
 # the origin directly bypasses that canonicalization. Only Caddy and explicitly
 # authorized internal machine callers may reach APP_IP:3000: the web SSR server
-# (API_INTERNAL_URL, cookies only), the tusd hook callbacks and the SRS HTTP
-# callbacks. Header parsing cannot authenticate a proxy, so network exposure is
-# the boundary.
+# (API_INTERNAL_URL, cookies only), the tusd hook callbacks, the SRS HTTP
+# callbacks and the Liquidsoap harbor callbacks. Header parsing cannot authenticate
+# a proxy, so network exposure is the boundary.
 #
 # Minimal launch: set both LAUNCH_MODE=minimal (API runtime) and
 # VITE_LAUNCH_MODE=minimal (web build), then uncomment `import minimal_launch_api_gates`
@@ -57,6 +57,10 @@
 		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
+		# Full-page Stripe Checkout and OAuth redirects remain top-level navigations.
+		Cross-Origin-Opener-Policy "same-origin"
+		# Same-site still permits s-nc.org, storage.s-nc.org and imgproxy subdomains.
+		Cross-Origin-Resource-Policy "same-site"
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server

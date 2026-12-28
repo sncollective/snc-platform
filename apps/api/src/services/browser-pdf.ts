@@ -53,10 +53,6 @@ export interface BrowserPdfOptions {
 
 export interface BrowserPdfHealth {
   readonly status: "ok" | "unavailable";
-  readonly browserVersion?: string;
-  readonly activePages: number;
-  readonly queuedPages: number;
-  readonly error?: string;
 }
 
 export class BrowserPdfTimeoutError extends Error {
@@ -973,23 +969,13 @@ export const renderBrowserPdf = async (options: BrowserPdfOptions): Promise<Buff
   }
 };
 
-/** Probe whether the shared Chromium renderer can launch and report bounded-load state. */
+/** Probe whether the shared Chromium renderer can launch without exposing engine diagnostics. */
 export const getBrowserPdfHealth = async (): Promise<BrowserPdfHealth> => {
   try {
-    const browser = await withinDeadline(getBrowser(), Date.now() + 5_000);
-    return {
-      status: "ok",
-      browserVersion: browser.version(),
-      activePages,
-      queuedPages: slotWaiters.length,
-    };
-  } catch (error) {
-    return {
-      status: "unavailable",
-      activePages,
-      queuedPages: slotWaiters.length,
-      error: error instanceof Error ? error.message : String(error),
-    };
+    await withinDeadline(getBrowser(), Date.now() + 5_000);
+    return { status: "ok" };
+  } catch {
+    return { status: "unavailable" };
   }
 };
 

@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { makeTestConfig } from "./helpers/test-constants.js";
 
 const mockAuthHandler = vi.fn();
+const mockGetBrowserPdfHealth = vi.fn();
 const blockedRouteHandler = vi.fn();
 
 const FLAGS = {
@@ -41,11 +42,14 @@ const buildApp = async (launchMode: "full" | "minimal"): Promise<Hono> => {
       child: vi.fn().mockReturnThis(),
     },
   }));
+  vi.doMock("../src/services/browser-pdf.js", () => ({ getBrowserPdfHealth: mockGetBrowserPdfHealth }));
   vi.doMock("../src/routes/upload.routes.js", () => ({ uploadRoutes: probeRoutes() }));
   vi.doMock("../src/routes/tusd-hooks.routes.js", () => ({ tusdHookRoutes: probeRoutes() }));
   vi.doMock("../src/routes/chat.routes.js", () => ({ chatRoutes: probeRoutes() }));
 
   mockAuthHandler.mockResolvedValue(Response.json({ ok: true }));
+  mockGetBrowserPdfHealth.mockReset();
+  mockGetBrowserPdfHealth.mockResolvedValue({ status: "ok" });
   blockedRouteHandler.mockImplementation(() => Response.json({ reached: true }));
 
   const { app } = await import("../src/app.js");
@@ -58,6 +62,36 @@ afterEach(() => {
 
 const GATED_ROUTE_PREFIXES = ["/api/uploads", "/api/chat", "/api/tusd"] as const;
 const GATED_PROBES = GATED_ROUTE_PREFIXES.map((prefix) => `${prefix}/probe`);
+
+describe("GET /health/pdf", () => {
+  it("returns readiness without exposing browserVersion or other renderer diagnostics", async () => {
+    const app = await buildApp("minimal");
+    mockGetBrowserPdfHealth.mockResolvedValue({
+      status: "ok",
+      browserVersion: "Chromium 145.0.7632.0",
+      activePages: 2,
+      queuedPages: 3,
+    });
+
+    const response = await app.request("/health/pdf");
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toStrictEqual({ status: "ok" });
+  });
+
+  it("returns only unavailable readiness when Chromium cannot launch", async () => {
+    const app = await buildApp("minimal");
+    mockGetBrowserPdfHealth.mockResolvedValue({
+      status: "unavailable",
+      error: "Executable doesn't exist",
+    });
+
+    const response = await app.request("/health/pdf");
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toStrictEqual({ status: "unavailable" });
+  });
+});
 
 describe("API launch-mode route gating", () => {
   it("mounts uploads, tusd hooks and chat in full mode", async () => {

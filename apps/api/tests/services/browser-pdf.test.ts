@@ -200,6 +200,13 @@ describe("browser PDF adapter", () => {
     expect(page.evaluate.mock.invocationCallOrder[1]).toBeLessThan(page.emulateMedia.mock.invocationCallOrder[0]!);
   });
 
+  it("reports readiness without querying or exposing Chromium version details", async () => {
+    const { adapter, browser } = await loadAdapter();
+
+    await expect(adapter.getBrowserPdfHealth()).resolves.toStrictEqual({ status: "ok" });
+    expect(browser.version).not.toHaveBeenCalled();
+  });
+
   it("reports an unavailable executable without retaining a failed singleton", async () => {
     const launch = vi.fn().mockRejectedValue(new Error("Executable doesn't exist"));
     const { adapter } = await loadAdapter({ launch });
@@ -207,9 +214,8 @@ describe("browser PDF adapter", () => {
     await expect(adapter.renderBrowserPdf({ html: "<p>test</p>" })).rejects.toThrow(
       "Executable doesn't exist",
     );
-    await expect(adapter.getBrowserPdfHealth()).resolves.toMatchObject({
+    await expect(adapter.getBrowserPdfHealth()).resolves.toStrictEqual({
       status: "unavailable",
-      error: "Executable doesn't exist",
     });
     expect(launch).toHaveBeenCalledTimes(2);
   });
