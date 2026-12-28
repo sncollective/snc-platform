@@ -35,6 +35,13 @@ export class ForbiddenError extends AppError {
   }
 }
 
+/** 403 error when a sensitive operation requires a recently authenticated session. */
+export class ReauthRequiredError extends AppError {
+  constructor(message: string = "Re-authenticate within the last 10 minutes before deleting your account") {
+    super("REAUTH_REQUIRED", message, 403);
+  }
+}
+
 /** 403 error when platform policy requires an administrator to enroll TOTP MFA. */
 export class MfaRequiredError extends AppError {
   constructor(

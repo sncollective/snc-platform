@@ -32,6 +32,14 @@ describe("organization postal address config", () => {
   });
 });
 
+describe("privacy request log key config", () => {
+  it("accepts an independent key of at least 32 characters and rejects shorter values", () => {
+    const key = "test-secret-".padEnd(32, "0");
+    expect(parseConfig({ ...BASE_ENV, PRIVACY_LOG_HMAC_KEY: key }).PRIVACY_LOG_HMAC_KEY).toBe(key);
+    expect(() => parseConfig({ ...BASE_ENV, PRIVACY_LOG_HMAC_KEY: "short" })).toThrow("PRIVACY_LOG_HMAC_KEY");
+  });
+});
+
 describe("organization postal address startup warning", () => {
   it("warns without throwing when production starts without an address", () => {
     const logger = { warn: vi.fn() };

@@ -41,6 +41,7 @@
     "./pagination": "./src/pagination.ts",
     "./photo-treatment": "./src/photo-treatment.ts",
     "./photo-treatment-api": "./src/photo-treatment-api.ts",
+    "./privacy-request": "./src/privacy-request.ts",
     "./playout": "./src/playout.ts",
     "./playout-queue": "./src/playout-queue.ts",
     "./press": "./src/press.ts",

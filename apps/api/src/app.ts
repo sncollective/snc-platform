@@ -38,6 +38,7 @@ import { bookingRoutes } from "./routes/booking.routes.js";
 import { studioRoutes } from "./routes/studio.routes.js";
 import { dashboardRoutes } from "./routes/dashboard.routes.js";
 import { adminRoutes } from "./routes/admin.routes.js";
+import { adminPrivacyRequestRoutes } from "./routes/admin-privacy-requests.routes.js";
 import { adminCreatorRoutes } from "./routes/admin-creators.routes.js";
 import { adminFounderRoutes, founderConfigRoutes, meFounderRoutes } from "./routes/founder.routes.js";
 import { emissionsRoutes } from "./routes/emissions.routes.js";
@@ -244,6 +245,7 @@ app.route("/api/join", joinRoutes);
 app.route("/api/invites", inviteRoutes);
 app.route("/api/admin/creators", adminCreatorRoutes);
 app.route("/api/admin/mailing-list", mailingListAdminRoutes);
+app.route("/api/admin/privacy-requests", adminPrivacyRequestRoutes);
 // Static `/founders` must register ahead of `/api/admin`'s param routes.
 app.route("/api/admin/founders", adminFounderRoutes);
 app.route("/api/admin", adminRoutes);

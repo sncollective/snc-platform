@@ -244,9 +244,12 @@ function PrivacyPage(): React.ReactElement {
           <p>
             You can unsubscribe from any email with one click (no sign-in required), adjust your
             notification settings anytime in{" "}
-            <Link to="/settings/notifications">Notification Settings</Link>, or email{" "}
-            <a href="mailto:admin@s-nc.org">admin@s-nc.org</a> to request a copy,
-            correction, or deletion of your data (including Studio inquiries).
+            <Link to="/settings/notifications">Notification Settings</Link>, or use{" "}
+            <Link to="/settings">Settings → Privacy &amp; Data</Link> to download your JSON export
+            or delete your account. Email-keyed mailing-list and Studio inquiry records are covered
+            by self-service only when your account email is verified. Email{" "}
+            <a href="mailto:admin@s-nc.org">admin@s-nc.org</a> for unverified-email records,
+            non-account requests, corrections, or other privacy appeals.
           </p>
         </section>
 

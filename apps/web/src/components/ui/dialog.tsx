@@ -12,7 +12,7 @@ export interface DialogProps extends ComponentProps<typeof ArkDialog.Root> {}
 
 export interface DialogContentProps {
   readonly children: ReactNode;
-  readonly className?: string;
+  readonly className?: string | undefined;
 }
 
 // ── Public API ──

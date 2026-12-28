@@ -45,3 +45,4 @@ export * from "./editorial.js";
 export * from "./bandsintown.js";
 export * from "./mailing-list.js";
 export * from "./logging-constants.js";
+export * from "./privacy-request.js";

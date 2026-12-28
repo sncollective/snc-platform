@@ -61,47 +61,71 @@ The `Role` type is derived from the `ROLES` constant: `["stakeholder", "admin"] 
 
 ## Privacy deletion and export runbook
 
-Until the self-serve privacy request form is available, requests arrive at
-`admin@s-nc.org`. An admin verifies the requester through an existing trusted contact channel,
-records the minimum request metadata needed for follow-up, and never asks for a password,
-session token, or unsubscribe token. Resolve every matching `users.id`, Studio inquiry id, and
-`mailing_list_subscribers.id` case-insensitively by email before producing an export. Exports
-contain PII: deliver them through an approved encrypted channel and remove local copies after
-receipt is confirmed.
+Signed-in users can self-serve from **Settings → Privacy & Data**. `GET /api/me/export`
+returns a no-store, versioned JSON attachment covering the complete allowlisted account inventory,
+including creator memberships, follows, consent, founder history, bookings, calendar, projects,
+chat, inbox, and OAuth consents. Credential hashes, OAuth/session/feed tokens, TOTP secrets,
+backup codes, verification values, staff review notes, and queued delivery payloads are never
+included. Chat messages and inbox notifications are read completely in deterministic keyset
+batches, not truncated to a page. Each completed export is logged at most once per subject and
+UTC day; repeat downloads refresh that row's completion timestamps.
 
-1. **Export the requested records.** Query `users`, `studio_inquiries`, and
-   `mailing_list_subscribers` by normalized email and export only the matching rows. Include the
-   related `consent_log` and `mailing_list_consent_events` history. The admin mailing-list CSV
-   export contains active subscribers only and includes live unsubscribe links, so it is not a
-   substitute for a request-specific export. Inspect `pgboss.job` as well: `notification/send`
-   payloads can contain `data.userId`, `data.email`, and `data.name`.
-2. **Delete Studio inquiries.** With an admin session, call
-   `DELETE /api/studio/inquiries/:id` for each matching inquiry. It returns `204`, or `404` when
-   the id is unknown, and emits a `studio_inquiry_deleted` audit event with the actor, inquiry id,
-   and client IP. This endpoint is admin-only; stakeholders can triage inquiries but cannot
-   erase them.
-3. **Delete mailing-list records.** Use the admin mailing-list page or call
-   `DELETE /api/admin/mailing-list/:id`. Deleting `mailing_list_subscribers` cascades to that
-   subscriber's consent events. Use the unsubscribe action instead when the request is only to
-   stop email; every one-click or web unsubscribe also clears matching Studio newsletter opt-in
-   flags and their consent-version fields.
-4. **Drain and erase queued PII.** Before deleting an account, find matching `pgboss.job` rows
-   by `data->>'userId'` and a case-insensitive `data->>'email'` comparison. Do not delete an
-   active job while its worker can still send or write. Stop the relevant workers or wait for
-   matching active jobs to drain, then delete the matching non-active job rows and verify that
-   no matching rows remain. Other queues may carry a user id without an email, so search both
-   fields rather than only `notification/send`.
-5. **Delete accounts.** After the export and queue cleanup, resolve any
-   `content_asset_grants.granted_by_user_id` rows for the account by revoking or reassigning those
-   grants in the same reviewed transaction. That foreign key uses `NO ACTION`, so an outstanding
-   grant otherwise blocks deletion. Delete each resolved `users` row by id. Foreign keys cascade
-   account-owned sessions, consent captures, notification state, and other dependent records.
-   Verify the resolved user ids and email no longer have matching rows before closing the request.
-6. **Retain only anonymized financial history.** `founder_contributions.user_id` is set to
-   `NULL` by account deletion. Keep the contribution amount, currency, status, timestamps, and
-   Stripe references as the anonymized financial ledger; do not delete those ledger rows as part
-   of ordinary account erasure. A request that also covers payment-provider records requires a
-   separate Stripe review and is not completed by the local account deletion alone.
+`POST /api/me/delete` requires the exact confirmation `DELETE` and either the current credential
+password or, for a passwordless account, an authoritative database session created within the
+last ten minutes. It refuses the sole platform admin, the sole owner of any non-archived creator,
+and accounts with `past_due`, `incomplete`, or non-canceling `active` recurring subscriptions.
+An `active` subscription with `cancelAtPeriodEnd = true` is allowed because no renewal charge
+will occur. Deletion is transactional: the user, ordered admin rows, and ordered active-creator
+owner rows are locked and counted in application code, and asset-sharing grants created by the
+user are revoked explicitly because `content_asset_grants.granted_by_user_id` uses `NO ACTION`.
+If a Stripe checkout webhook arrives concurrently after erasure for a deleted `userId`, webhook
+handlers safely skip or warn on the missing user rather than recreating an account.
+
+**Verified-email boundary.** Only `users.emailVerified = true` authorizes case-insensitive
+matching on the account email. Verified-account export and erasure include matching
+`mailing_list_subscribers` and their consent events, `studio_inquiries`, email-matched
+`invite_tokens`, email-OTP `verifications`, and email-matched `pgboss.job` payloads. An unverified
+account exports and erases only user-id-keyed records; its export sets
+`emailKeyedDataOmitted: true`, and matching foreign rows remain untouched. Direct the user to
+verify their email or contact `admin@s-nc.org` for those records. Never weaken this boundary:
+email/password signup does not require verification, and Mastodon placeholder addresses are
+unverified.
+
+Self-service erasure clears user-id-keyed verification rows in all cases. When `pgboss.job`
+exists, it deletes every matching non-active job (`state != 'active'`), including completed,
+failed, cancelled, created, and retry payloads. **A currently executing `active` job is left
+untouched to drain naturally.** Account-owned rows then cascade, `founder_contributions.user_id`
+becomes `NULL` to preserve only the anonymized financial ledger, and Better Auth session cookies
+expire with their original attributes. `chat_moderation_actions` also cascades under its existing
+foreign keys; this accepted trade-off prevents moderator or target deletion from failing FK
+checks, and can be revisited before public launch if longer moderation-audit retention is needed.
+
+### Privacy request and appeal log
+
+`privacy_requests` retains the pseudonymous request and appeal record for at least 24 months.
+It stores a versioned keyed HMAC-SHA256 subject hash, never the raw email or display name, and
+its nullable user references become `NULL` after erasure. The hash is pseudonymous personal data
+under GDPR, not anonymous data. Self-service export and deletion completions are inserted
+automatically. Admins use `/api/admin/privacy-requests` for email-initiated access, export,
+deletion, correction, and opt-out requests:
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| `GET` | `/api/admin/privacy-requests` | Cursor-paginated list with optional `status` and `requestType` filters |
+| `POST` | `/api/admin/privacy-requests` | Create an `email_admin` request from `subjectEmail`; only its keyed hash is retained |
+| `PATCH` | `/api/admin/privacy-requests/:id` | Apply an allowed lifecycle transition and optional non-PII `resolutionSummary` (500 characters maximum) |
+
+All three routes require `admin`. GDPR requests receive a 30-day deadline; Colorado CPA, CCPA,
+and other requests receive 45 days. `received` advances through `in_progress`, `completed`, or
+`denied`; denied or completed requests may become `appealed`; only `appealed` may become
+`appeal_resolved`. Appeals receive their own 45-day deadline. Invalid transitions return 409.
+
+For requests that cannot use self-service, an admin verifies the requester through an existing
+trusted contact channel and never asks for a password, session token, or unsubscribe token.
+Manual exports contain PII: deliver them through an approved encrypted channel and remove local
+copies after receipt is confirmed. The admin Studio and mailing-list deletion endpoints remain
+available for manually resolved records; deleting a mailing-list subscriber cascades to its
+consent events. The admin active-subscriber CSV is not a request-specific export.
 
 A daily pg-boss job (`privacy/cleanup-expired-records`, 04:00) independently deletes expired
 `sessions` and `verifications`; `pending` mailing-list subscribers whose latest confirmation email

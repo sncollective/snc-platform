@@ -67,6 +67,25 @@ All auth endpoints are handled by Better Auth's built-in handler via a catch-all
 |--------|------|------|-------------|
 | GET | `/api/me` | Optional | Returns `{ user, session, roles, isPatron, isFounder, founderSince, adminMfaRequired }` when authenticated; `{ user: null }` otherwise. `user.twoFactorEnabled` is always explicit. Patron status is derived from an active platform-type subscription. |
 
+### Self-service privacy endpoints
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/api/me/export` | Session | Download the complete allowlisted, versioned JSON account export as a no-store attachment. Email-keyed foreign records are included only when the account email is verified. |
+| POST | `/api/me/delete` | Session + re-authentication | Erase the account with JSON body `{ confirmation: "DELETE", password? }`. Credential accounts require their current password. Passwordless accounts require the current authoritative `sessions.createdAt` to be within ten minutes; a stale session returns `403 REAUTH_REQUIRED`. |
+
+Account deletion refuses the sole platform admin, sole owner of a non-archived creator, and
+blocking recurring subscriptions. Successful deletion expires Better Auth's `sessionToken` and,
+when present, `sessionData` cookies using the exact cookie names and attributes from
+`auth.$context.authCookies`, including `Domain`, `Path`, `SameSite`, `HttpOnly`, and `Secure` on
+`__Secure-` variants. A non-JSON form body is rejected by the JSON validator.
+
+The privacy-request log hashes normalized email with keyed HMAC-SHA256 (`hashVersion = 1`).
+`PRIVACY_LOG_HMAC_KEY` is the preferred independent key for 24-month correlation. When unset,
+the key is derived from `BETTER_AUTH_SECRET` using HKDF-SHA256 with info
+`snc-privacy-request-subject-hash-v1`; rotating that fallback secret changes later hashes and
+breaks correlation with older request rows. Raw subject email is never stored in the request log.
+
 ### OAuth connect and sign-in endpoints
 
 | Method | Path | Auth | Description |
@@ -81,6 +100,13 @@ The two Mastodon endpoints are mounted only when `FEATURE_SOCIAL_MASTODON=true`;
 ## Rate limiting
 
 Every API limiter is a fixed-window counter **per client IP, held in memory by each API process**. There is no shared store: a restart empties every bucket, and processes behind a load balancer each count for themselves. The limiters bound application-side abuse; connection-level volumetric defense belongs to the reverse proxy and firewall.
+
+`POST /api/me/delete` also has a **process-local per-user failed-password throttle**: five failed
+credential checks in a 15-minute fixed window refuse further checks with 429, preventing a stolen
+session from brute-forcing the password across rotating IPs. Like every other in-memory S/NC
+limiter, its counters are per API process, disappear on restart, and are not shared across
+replicas. A successful verification clears the user's window. Only the explicit non-production
+`AUTH_RATE_LIMIT_PROFILE=e2e` raises this cap to 1,000; production rejects that profile.
 
 Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message": "…" } }` and a `Retry-After` header giving the seconds left in the window.
 
@@ -98,6 +124,8 @@ Each refusal is `429` with `{ "error": { "code": "RATE_LIMIT_EXCEEDED", "message
 | `GET /api/join/:handleOrId` | 60 | Join-page payload; a fixed value that no profile relaxes. |
 | `/api/streaming/callbacks/*` (SRS) | 30 | `1_000` under `TEST_CONTROL_PROFILE=e2e`. |
 | `GET /api/sse` | 30 | Per subscription request; a reconnect counts again. |
+| `GET /api/me/export` | 3 | Own per-client-IP bucket; relaxed to 1,000 only under the e2e profile. |
+| `POST /api/me/delete` | 5 | Own per-client-IP bucket; relaxed to 1,000 only under the e2e profile. |
 | `POST /api/studio/inquiries` | 5 | Public inquiry form. |
 | `POST /api/mailing-list/subscribe` | 5 | Public double-opt-in signup; each accepted submission may send a confirmation email. |
 | `POST /api/mailing-list/confirm` | 20 | Public confirmation; each attempt verifies a signed token. |
@@ -208,6 +236,7 @@ Composite primary key on `(user_id, role)`.
 |----------|----------|-------------|
 | `BETTER_AUTH_SECRET` | Yes | Signing secret for sessions and tokens. Min 32 characters. |
 | `BETTER_AUTH_URL` | Yes | Base URL of the API server (e.g. `http://localhost:3080`). Used as the JWT issuer prefix. |
+| `PRIVACY_LOG_HMAC_KEY` | No | Min 32 characters when set. Dedicated keyed-HMAC secret for the 24-month pseudonymous privacy-request log. Unset, the key is HKDF-derived from `BETTER_AUTH_SECRET`; configure this independent key to preserve correlation across Better Auth secret rotation. |
 | `REQUIRE_ADMIN_MFA` | No | `false` by default. When `true`, platform-admin authorization requires verified TOTP enrollment and passwordless email-OTP sign-in remains blocked for MFA accounts. |
 | `HIBP_PASSWORD_CHECK_ENABLED` | No | `false` by default. When `true`, screens signup, password-change, and email-OTP password-reset candidates through HIBP's k-anonymity API; upstream failure allows the flow to continue. |
 | `FEATURE_SOCIAL_MASTODON` | No | `false` by default. Set to `true` to enable the custom Mastodon sign-in routes; set `VITE_SOCIAL_MASTODON=true` at web build time as well to show its button. |
@@ -271,6 +300,7 @@ If a CDN or another proxy is put in front of Caddy, revisit both Caddy's `truste
   | Sign-in OTP (`email-otp`) | Proves control of the mailbox: verifying the code marks the account `emailVerified` and signs it in. |
   | Completing a creator join (`completeJoin()` in `apps/api/src/services/join.ts`) | **Required** — the service refuses unverified users before following or recording consent. |
   | Accepting an invite (`acceptInvite()` in `apps/api/src/services/invites.ts`) | Not required beyond the 256-bit invite token; the signed-in user's email must match the invited address. |
+  | Self-service export and deletion of email-keyed foreign records | **Required.** Unverified accounts operate only on user-id-keyed rows, receive `emailKeyedDataOmitted: true` on export, and leave matching mailing-list, Studio, invite, OTP, and email-matched queue rows untouched. |
   | Mastodon sign-in | Creates a separate account with a random reserved-domain placeholder recorded as **not** verified; it never links by matching that placeholder to an existing user's email. Returning sign-ins require an existing `mastodon` account link. |
 
   Verification stays optional because the sign-in OTP paths already prove mailbox control, the join gate covers the one place that needs it, the invite and registration UI has no mandatory-verification step (the registration form goes straight into the app), and SMTP is optional with send failures logged rather than fatal — a global mandate without a delivery and recovery flow could lock credential users out. Revisit only with a product decision that verified credential identities are required before ordinary sign-in, or before adding further privileged actions; such a change needs verification/resend UX and targeted invite tests, not a one-line global flip.

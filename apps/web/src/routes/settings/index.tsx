@@ -7,6 +7,7 @@ import { ChangePasswordForm } from "../../components/auth/change-password-form.j
 import { SetPasswordBanner } from "../../components/auth/set-password-banner.js";
 import { AppearanceSettings } from "../../components/settings/appearance-settings.js";
 import { ProfileSettingsForm } from "../../components/settings/profile-settings-form.js";
+import { PrivacyDataSettings } from "../../components/settings/privacy-data-settings.js";
 import { SessionSecuritySettings } from "../../components/settings/session-security-settings.js";
 import { TwoFactorSettings } from "../../components/settings/two-factor-settings.js";
 import { FounderSummary } from "../../components/subscription/founder-supporter-card.js";
@@ -52,6 +53,7 @@ function SettingsPage() {
       <AppearanceSettings />
       <TwoFactorSettings enabled={user?.twoFactorEnabled === true} />
       <SessionSecuritySettings />
+      <PrivacyDataSettings emailVerified={user?.emailVerified === true} />
       <h2>Change password</h2>
       <ChangePasswordForm />
     </div>

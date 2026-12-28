@@ -38,6 +38,8 @@ export const ENV_SCHEMA = z.object({
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
   CORS_ORIGIN: z.string().default("http://localhost:3080"),
   BETTER_AUTH_SECRET: z.string().min(32),
+  // Optional independent key for the 24-month pseudonymous privacy-request log.
+  PRIVACY_LOG_HMAC_KEY: z.string().min(32).optional(),
   BETTER_AUTH_URL: z.string().url().default("http://localhost:3080"),
   // Optional platform-admin enrollment policy. TOTP endpoints and Settings stay reachable.
   REQUIRE_ADMIN_MFA: z

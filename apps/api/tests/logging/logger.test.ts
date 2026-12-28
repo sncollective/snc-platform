@@ -162,6 +162,21 @@ describe("createRootLogger", () => {
     );
   });
 
+  it("redacts privacy-request subject emails at top level and one level deep", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({
+      subjectEmail: "top@example.test",
+      request: { subjectEmail: "nested@example.test", requestId: "kept" },
+    }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    expect(logged.subjectEmail).toBe("[REDACTED]");
+    expect(logged.request).toEqual({ subjectEmail: "[REDACTED]", requestId: "kept" });
+    expect(JSON.stringify(logged)).not.toMatch(/top@example\.test|nested@example\.test/);
+  });
+
   it("redacts TOTP URIs and backup-code collections at top level and one level deep", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

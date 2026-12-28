@@ -3,7 +3,12 @@ import { Hono } from "hono";
 import { describeRoute, resolver } from "hono-openapi";
 import { z } from "zod";
 
-import { SessionSchema, UserSchema } from "@snc/shared";
+import {
+  DeleteAccountRequestSchema,
+  DeleteAccountResponseSchema,
+  SessionSchema,
+  UserSchema,
+} from "@snc/shared";
 
 import { auth } from "../auth/auth.js";
 import { config } from "../config.js";
@@ -13,6 +18,14 @@ import { accounts } from "../db/schema/user.schema.js";
 import { subscriptionPlans, userSubscriptions } from "../db/schema/subscription.schema.js";
 import { getFounderIdentity } from "../services/founder-supporter.js";
 import { requireAuth } from "../middleware/require-auth.js";
+import type { AuthEnv } from "../middleware/auth-env.js";
+import { getScopedRateLimitMax, rateLimiter } from "../middleware/rate-limit.js";
+import { ERROR_400, ERROR_401, ERROR_403, ERROR_409, ERROR_429 } from "../lib/openapi-errors.js";
+import { buildExpiredSessionCookieHeaders } from "../lib/account-deletion-security.js";
+import { validator } from "../lib/validator.js";
+import { rootLogger } from "../logging/logger.js";
+import { deleteAccount } from "../services/account-deletion.js";
+import { exportAccountData } from "../services/account-export.js";
 
 // ── Schemas ──
 
@@ -33,7 +46,16 @@ const MeUnauthenticatedResponse = z.object({
 
 // ── Public API ──
 
-export const meRoutes = new Hono();
+const meExportLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, 3),
+});
+const meDeleteLimiter = rateLimiter({
+  windowMs: 60_000,
+  max: getScopedRateLimitMax(config, 5),
+});
+
+export const meRoutes = new Hono<AuthEnv>();
 
 meRoutes.get(
   "/",
@@ -121,5 +143,78 @@ meRoutes.get(
     const hasPassword = providers.includes("credential");
 
     return c.json({ providers, hasPassword });
+  },
+);
+
+meRoutes.get(
+  "/export",
+  meExportLimiter,
+  requireAuth,
+  describeRoute({
+    description: "Download the complete versioned, allowlisted personal-data export as JSON",
+    tags: ["me", "privacy"],
+    responses: {
+      200: { description: "Versioned JSON personal-data export" },
+      401: ERROR_401,
+      429: ERROR_429,
+    },
+  }),
+  async (c) => {
+    const data = await exportAccountData(c.get("user").id);
+    const logger = c.var?.logger ?? rootLogger;
+    logger.info({
+      event: "user_data_exported",
+      userId: data.account.id,
+      emailKeyedDataOmitted: data.emailKeyedDataOmitted,
+    }, "User exported account data");
+    return c.body(JSON.stringify(data), 200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Content-Disposition": `attachment; filename="snc-data-export-${data.exportedAt.slice(0, 10)}.json"`,
+      "Cache-Control": "no-store",
+    });
+  },
+);
+
+meRoutes.post(
+  "/delete",
+  meDeleteLimiter,
+  requireAuth,
+  describeRoute({
+    description: "Re-authenticate and permanently erase the current account after safety guards",
+    tags: ["me", "privacy"],
+    responses: {
+      200: {
+        description: "Account deleted",
+        content: { "application/json": { schema: resolver(DeleteAccountResponseSchema) } },
+      },
+      400: ERROR_400,
+      401: ERROR_401,
+      403: ERROR_403,
+      409: ERROR_409,
+      429: ERROR_429,
+    },
+  }),
+  validator("json", DeleteAccountRequestSchema),
+  async (c) => {
+    const result = await deleteAccount(
+      c.get("user").id,
+      c.get("session").id,
+      c.req.valid("json"),
+    );
+    if (!result.ok) throw result.error;
+
+    const context = await auth.$context;
+    const cookies = [context.authCookies.sessionToken];
+    if ("sessionData" in context.authCookies) cookies.push(context.authCookies.sessionData);
+    for (const header of buildExpiredSessionCookieHeaders(cookies)) {
+      c.header("Set-Cookie", header, { append: true });
+    }
+    const logger = c.var?.logger ?? rootLogger;
+    logger.info({
+      event: "user_account_deleted",
+      userId: c.get("user").id,
+      emailKeyedDeleted: result.value.emailKeyedDeleted,
+    }, "User deleted account");
+    return c.json({ deleted: true as const });
   },
 );

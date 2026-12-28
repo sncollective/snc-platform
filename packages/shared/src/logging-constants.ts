@@ -17,6 +17,9 @@ export const LOG_REDACTION_PATHS = [
   "*.secret",
   "*.accessToken",
   "*.refreshToken",
+  // Privacy-request intake accepts an email only to derive a keyed pseudonymous hash.
+  "subjectEmail",
+  "*.subjectEmail",
   "totpURI",
   "*.totpURI",
   "backupCodes",
