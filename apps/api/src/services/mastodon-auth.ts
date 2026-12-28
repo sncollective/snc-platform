@@ -9,7 +9,7 @@ import { db } from "../db/connection.js";
 import { mastodonApps } from "../db/schema/mastodon.schema.js";
 import { users, accounts, sessions } from "../db/schema/user.schema.js";
 import { config } from "../config.js";
-import { createOAuthStateStore } from "../lib/oauth-state-store.js";
+import { createOAuthPkcePair, createOAuthStateStore } from "../lib/oauth-state-store.js";
 import { rootLogger } from "../logging/logger.js";
 
 // ── Types ──
@@ -45,6 +45,7 @@ interface MastodonAuthResult {
 
 interface StateEntry {
   instanceDomain: string;
+  codeVerifier: string;
 }
 
 const stateStore = createOAuthStateStore<StateEntry>();
@@ -170,7 +171,8 @@ export async function startMastodonAuth(
   if (!appResult.ok) return appResult;
 
   const state = randomBytes(32).toString("hex");
-  stateStore.set(state, { instanceDomain });
+  const { codeVerifier, codeChallenge } = createOAuthPkcePair();
+  stateStore.set(state, { instanceDomain, codeVerifier });
 
   const params = new URLSearchParams({
     client_id: appResult.value.client_id,
@@ -178,6 +180,8 @@ export async function startMastodonAuth(
     response_type: "code",
     scope: "read:accounts",
     state,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
   });
 
   const authorizationUrl = `https://${instanceDomain}/oauth/authorize?${params.toString()}`;
@@ -201,7 +205,7 @@ export async function handleMastodonCallback(
     return err(new AppError("MASTODON_STATE_EXPIRED", "OAuth state has expired", 400));
   }
 
-  const { instanceDomain } = consumed.value;
+  const { instanceDomain, codeVerifier } = consumed.value;
   const redirectUri = getMastodonRedirectUri();
 
   const appResult = await getOrRegisterApp(instanceDomain, redirectUri);
@@ -219,6 +223,7 @@ export async function handleMastodonCallback(
         redirect_uri: redirectUri,
         grant_type: "authorization_code",
         code,
+        code_verifier: codeVerifier,
         scope: "read:accounts",
       }),
       redirect: "error",

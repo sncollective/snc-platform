@@ -13,6 +13,12 @@ type AuthOptions = {
   emailAndPassword: {
     enabled: boolean;
     requireEmailVerification: boolean;
+    minPasswordLength: number;
+    maxPasswordLength: number;
+  };
+  session: {
+    expiresIn: number;
+    updateAge: number;
   };
   emailVerification: {
     sendOnSignUp?: boolean;
@@ -78,6 +84,17 @@ afterEach(() => {
 });
 
 // ── Tests ──
+
+describe("authentication policy bounds", () => {
+  it("sets explicit password length and session lifetime bounds", async () => {
+    const authOptions = await setupAuthModule();
+
+    expect(authOptions.emailAndPassword.minPasswordLength).toBe(8);
+    expect(authOptions.emailAndPassword.maxPasswordLength).toBe(128);
+    expect(authOptions.session.expiresIn).toBe(60 * 60 * 24 * 7);
+    expect(authOptions.session.updateAge).toBe(60 * 60 * 24);
+  });
+});
 
 describe("email OTP configuration", () => {
   it("stores hashed codes for the ten minutes promised by the email copy", async () => {

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  createOAuthCodeChallenge,
+  createOAuthPkcePair,
   createOAuthStateStore,
   OAUTH_STATE_MAX_ENTRIES,
   OAUTH_STATE_TTL_MS,
@@ -14,6 +16,25 @@ const createStore = (maxEntries: number) => {
   const store = createOAuthStateStore<string>({ ttlMs: TTL_MS, maxEntries, now: () => clock.now });
   return { store, clock };
 };
+
+describe("OAuth PKCE helpers", () => {
+  it("derives the RFC 7636 S256 challenge for the published example verifier", () => {
+    expect(
+      createOAuthCodeChallenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+    ).toBe("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+  });
+
+  it("creates unique 256-bit base64url verifiers with matching S256 challenges", () => {
+    const first = createOAuthPkcePair();
+    const second = createOAuthPkcePair();
+
+    expect(first.codeVerifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(first.codeChallenge).toBe(createOAuthCodeChallenge(first.codeVerifier));
+    expect(first.codeChallenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(second.codeVerifier).not.toBe(first.codeVerifier);
+    expect(second.codeChallenge).not.toBe(first.codeChallenge);
+  });
+});
 
 describe("createOAuthStateStore", () => {
   afterEach(() => {

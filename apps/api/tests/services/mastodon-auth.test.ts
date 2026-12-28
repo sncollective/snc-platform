@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 import { OAUTH_STATE_MAX_ENTRIES } from "../../src/lib/oauth-state-store.js";
@@ -278,6 +280,12 @@ describe("startMastodonAuth", () => {
       expect(result.value.authorizationUrl).toContain("client_id=app-id");
       expect(result.value.state).toBeTruthy();
       expect(typeof result.value.state).toBe("string");
+      const authorizationUrl = new URL(result.value.authorizationUrl);
+      expect(authorizationUrl.searchParams.get("code_challenge_method")).toBe("S256");
+      expect(authorizationUrl.searchParams.get("code_challenge")).toMatch(
+        /^[A-Za-z0-9_-]{43}$/,
+      );
+      expect(authorizationUrl.searchParams.has("code_verifier")).toBe(false);
     }
   });
 
@@ -479,6 +487,20 @@ describe("handleMastodonCallback", () => {
         redirect: "error",
         signal: expect.any(AbortSignal),
       }),
+    );
+
+    // The verifier stays in the consumed state entry and is revealed only to the token endpoint.
+    const tokenBody = fetchMock.mock.calls[0]?.[1]?.body;
+    if (typeof tokenBody !== "string") throw new Error("Expected a JSON token request");
+    const parsedBody: unknown = JSON.parse(tokenBody);
+    if (typeof parsedBody !== "object" || parsedBody === null || !("code_verifier" in parsedBody)) {
+      throw new Error("Expected a PKCE verifier in the token request");
+    }
+    const { code_verifier: codeVerifier } = parsedBody;
+    if (typeof codeVerifier !== "string") throw new Error("Expected a string PKCE verifier");
+    const authorizationUrl = new URL(startResult.value.authorizationUrl);
+    expect(authorizationUrl.searchParams.get("code_challenge")).toBe(
+      createHash("sha256").update(codeVerifier).digest("base64url"),
     );
 
     vi.unstubAllGlobals();

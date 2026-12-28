@@ -6,7 +6,7 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 ### Server-side (API)
 
-1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), a JWT plugin (RS256 JWKS), and the OIDC provider plugin. The email OTP plugin stores only hashed codes, expires them after ten minutes (`expiresIn: 600`, matching the email copy), and sets `disableSignUp: false` so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
+1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), a JWT plugin (RS256 JWKS), and the OIDC provider plugin. Passwords are explicitly bounded to 8–128 characters. Sessions expire after seven days (`session.expiresIn: 604800`) and refresh when they are at least one day old (`session.updateAge: 86400`), so an active session never extends more than one day per refresh and still has a seven-day ceiling from its latest refresh. The email OTP plugin stores only hashed codes, expires them after ten minutes (`expiresIn: 600`, matching the email copy), and sets `disableSignUp: false` so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
 
 2. **Session validation** happens in Hono middleware. Three middleware variants cover all cases:
    - `requireAuth` (`middleware/require-auth.ts`) — resolves the session from request headers via `auth.api.getSession()`, hydrates user/session/roles onto the Hono context, and throws `UnauthorizedError` (401) if no valid session exists.
@@ -23,7 +23,7 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 ### Client-side (Web)
 
-1. **Better Auth client** (`apps/web/src/lib/auth-client.ts`) — a `createAuthClient()` instance with the `emailOTPClient` plugin. Provides `useSession()` for reactive session state. Email-capture UI uses `emailOtp.sendVerificationOtp({ type: "sign-in" })` followed by `signIn.emailOtp()` so anonymous users can create/sign into an account with a code before completing capture actions.
+1. **Better Auth client** (`apps/web/src/lib/auth-client.ts`) — a `createAuthClient()` instance with the `emailOTPClient` plugin. Provides `useSession()` for reactive session state. Settings also calls `revokeOtherSessions()` to sign out every other browser and device while preserving the current session, with pending, success, and failure feedback. Email-capture UI uses `emailOtp.sendVerificationOtp({ type: "sign-in" })` followed by `signIn.emailOtp()` so anonymous users can create/sign into an account with a code before completing capture actions.
 
 2. **Auth state fetching** (`apps/web/src/lib/auth.ts`) — `fetchAuthState()` calls `GET /api/me` and returns `{ user, roles, isPatron, isFounder, founderSince }`. `isFounder` and `founderSince` are permanent Founder Supporter status, independent of any live subscription; both patron and Founder status are read only from a literal `true`, so an older API without the fields reads as neither. `hasRole(roles, role)` is a pure helper for role checks.
 
@@ -45,9 +45,10 @@ All auth endpoints are handled by Better Auth's built-in handler via a catch-all
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| POST | `/api/auth/sign-up/email` | None | Register with name, email, password (min 8 chars). Sends verification email. |
+| POST | `/api/auth/sign-up/email` | None | Register with name, email, password (8–128 chars). Sends verification email. |
 | POST | `/api/auth/sign-in/email` | None | Authenticate with email and password. Sets session cookie. |
 | POST | `/api/auth/sign-out` | Session | Destroy the current session. |
+| POST | `/api/auth/revoke-other-sessions` | Fresh session | Destroy every other session for the current user, preserving this device. |
 | GET | `/api/auth/get-session` | Optional | Return current session and user info, or null. |
 | ALL | `/api/auth/*` | Varies | Catch-all for other Better Auth endpoints (OIDC, email verification, verification resend, password reset and reset request, OTP sign-in, JWKS, etc.). |
 
@@ -105,12 +106,13 @@ One global scoping decision is deliberate:
 
 A chat WebSocket upgrade with an `Origin` header succeeds only when that origin exactly matches one of the configured `CORS_ORIGIN` entries; other browser origins receive 403. Headerless upgrades remain available to non-browser clients. Once connected, each socket may send 10 message frames per 10 seconds and 10 join frames per 60 seconds. These baseline budgets apply even when a room's slow mode is disabled, and a refused frame performs no room or database work.
 
-## OAuth state stores
+## OAuth state stores and PKCE
 
 The streaming-connect flow (`apps/api/src/services/streaming-connect.ts`) and the Mastodon sign-in flow (`apps/api/src/services/mastodon-auth.ts`) each keep their CSRF state in a separate instance of the bounded store in `apps/api/src/lib/oauth-state-store.ts`. Both are **process-local**:
 
 - **Ten-minute TTL, fixed at insertion.** A state expires exactly ten minutes after it was created; lookups and other activity never extend it.
 - **Cap of 10,000 entries per store, per process.** Each insertion first prunes the expired oldest prefix of the store, then — if the store is still at capacity — evicts insertion-oldest entries until the new state fits. Eviction is chosen over refusing a new flow: refusing would let anyone who fills the store deny every new sign-in. `cleanExpiredStates()` on each service runs a full explicit prune; nothing schedules it, and callbacks check their own state's expiry regardless.
+- **S256 PKCE on every custom flow.** Starting Mastodon, Twitch, or YouTube OAuth generates a fresh 256-bit verifier, stores it with the state, and sends only its SHA-256 base64url `code_challenge` plus `code_challenge_method=S256` to the provider. A successful state check supplies the original `code_verifier` to that provider's token exchange. The verifier is never included in the authorization URL, returned to the browser, or written to audit logs.
 - **Single use, consumed first.** A callback consumes its state before any provider token, profile, key, or database request. An unknown or evicted state is `*_INVALID_STATE`, an expired one `*_STATE_EXPIRED`, and a streaming-connect state presented to the other platform's callback `*_WRONG_PLATFORM` — all 400 errors. The streaming-connect callback routes turn them into a login redirect carrying the code; the Mastodon callback returns the 400. A valid state cannot be replayed even when the provider exchange that follows fails.
 - **Eviction and restarts invalidate in-flight flows.** A user whose state was evicted, or whose callback lands on another process or after a restart, must start the flow again. `clearStreamingConnectStates()` and `clearMastodonAuthStates()` exist for test and process isolation only; they are not a production cleanup mechanism.
 

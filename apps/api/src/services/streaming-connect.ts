@@ -4,7 +4,7 @@ import { AppError, ok, err } from "@snc/shared";
 import type { Result } from "@snc/shared";
 
 import { config } from "../config.js";
-import { createOAuthStateStore } from "../lib/oauth-state-store.js";
+import { createOAuthPkcePair, createOAuthStateStore } from "../lib/oauth-state-store.js";
 import { rootLogger } from "../logging/logger.js";
 
 const logger = rootLogger.child({ service: "streaming-connect" });
@@ -31,6 +31,7 @@ interface StateEntry {
   userId: string;
   creatorId: string;
   platform: ConnectPlatform;
+  codeVerifier: string;
 }
 
 const stateStore = createOAuthStateStore<StateEntry>();
@@ -85,10 +86,12 @@ export function startTwitchConnect(
   }
 
   const state = randomBytes(32).toString("hex");
+  const { codeVerifier, codeChallenge } = createOAuthPkcePair();
   stateStore.set(state, {
     userId,
     creatorId,
     platform: "twitch",
+    codeVerifier,
   });
 
   const params = new URLSearchParams({
@@ -97,6 +100,8 @@ export function startTwitchConnect(
     response_type: "code",
     scope: "channel:read:stream_key user:read:email",
     state,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
   });
 
   const authorizationUrl = `https://id.twitch.tv/oauth2/authorize?${params.toString()}`;
@@ -113,7 +118,7 @@ export async function handleTwitchCallback(
 ): Promise<Result<{ credentials: StreamingCredentials; userId: string; creatorId: string }>> {
   const stateResult = consumeConnectState(state, "twitch");
   if (!stateResult.ok) return stateResult;
-  const { userId, creatorId } = stateResult.value;
+  const { userId, creatorId, codeVerifier } = stateResult.value;
 
   if (!config.TWITCH_CLIENT_ID || !config.TWITCH_CLIENT_SECRET) {
     return err(new AppError("TWITCH_NOT_CONFIGURED", "Twitch is not configured", 503));
@@ -129,6 +134,7 @@ export async function handleTwitchCallback(
         client_id: config.TWITCH_CLIENT_ID,
         client_secret: config.TWITCH_CLIENT_SECRET,
         code,
+        code_verifier: codeVerifier,
         grant_type: "authorization_code",
         redirect_uri: buildRedirectUri("twitch"),
       }),
@@ -226,10 +232,12 @@ export function startYouTubeConnect(
   }
 
   const state = randomBytes(32).toString("hex");
+  const { codeVerifier, codeChallenge } = createOAuthPkcePair();
   stateStore.set(state, {
     userId,
     creatorId,
     platform: "youtube",
+    codeVerifier,
   });
 
   const params = new URLSearchParams({
@@ -239,6 +247,8 @@ export function startYouTubeConnect(
     scope: "https://www.googleapis.com/auth/youtube.force-ssl",
     access_type: "offline",
     state,
+    code_challenge: codeChallenge,
+    code_challenge_method: "S256",
   });
 
   const authorizationUrl = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
@@ -255,7 +265,7 @@ export async function handleYouTubeCallback(
 ): Promise<Result<{ credentials: StreamingCredentials; userId: string; creatorId: string }>> {
   const stateResult = consumeConnectState(state, "youtube");
   if (!stateResult.ok) return stateResult;
-  const { userId, creatorId } = stateResult.value;
+  const { userId, creatorId, codeVerifier } = stateResult.value;
 
   if (!config.YOUTUBE_CLIENT_ID || !config.YOUTUBE_CLIENT_SECRET) {
     return err(new AppError("YOUTUBE_NOT_CONFIGURED", "YouTube is not configured", 503));
@@ -271,6 +281,7 @@ export async function handleYouTubeCallback(
         client_id: config.YOUTUBE_CLIENT_ID,
         client_secret: config.YOUTUBE_CLIENT_SECRET,
         code,
+        code_verifier: codeVerifier,
         grant_type: "authorization_code",
         redirect_uri: buildRedirectUri("youtube"),
       }),

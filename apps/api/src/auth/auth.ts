@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { createAuthMiddleware } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins/jwt";
 import { oauthProvider } from "@better-auth/oauth-provider";
@@ -15,6 +16,14 @@ import { rootLogger } from "../logging/logger.js";
 // ── Private Helpers ──
 
 const schema = { ...userSchema, ...oidcSchema };
+
+/** Read only the stable user id from a successful Better Auth sign-in response. */
+function getReturnedUserId(returned: unknown): string | null {
+  if (typeof returned !== "object" || returned === null || !("user" in returned)) return null;
+  const user = returned.user;
+  if (typeof user !== "object" || user === null || !("id" in user)) return null;
+  return typeof user.id === "string" ? user.id : null;
+}
 
 /**
  * Build the socialProviders config object from env vars.
@@ -104,6 +113,12 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
+    minPasswordLength: 8,
+    maxPasswordLength: 128,
+  },
+  session: {
+    expiresIn: 60 * 60 * 24 * 7,
+    updateAge: 60 * 60 * 24,
   },
   socialProviders: buildSocialProviders(),
   account: {
@@ -127,6 +142,57 @@ export const auth = betterAuth({
         },
       },
     },
+  },
+  hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      const { path } = ctx;
+      const { returned } = ctx.context;
+
+      if (path === "/sign-in/email" || path === "/sign-in/email-otp") {
+        if (returned instanceof Error) {
+          rootLogger.warn(
+            { event: "auth_login_failed", path, method: "POST" },
+            "Login failed",
+          );
+          return;
+        }
+
+        const userId = getReturnedUserId(returned);
+        if (!userId) return;
+        rootLogger.info(
+          { event: "auth_login_succeeded", userId, path, method: "POST" },
+          "Login succeeded",
+        );
+        return;
+      }
+
+      // Better Auth reports endpoint failures as APIError instances in context.returned.
+      // Never audit a refused password change or session revocation as a success.
+      if (returned instanceof Error) return;
+      const userId = ctx.context.session?.user.id;
+      if (!userId) return;
+
+      if (path === "/change-password") {
+        rootLogger.info(
+          { event: "password_changed", userId, path, method: "POST" },
+          "Password changed",
+        );
+        return;
+      }
+
+      if (path === "/revoke-other-sessions" || path === "/revoke-sessions") {
+        rootLogger.info(
+          {
+            event: "sessions_revoked",
+            userId,
+            path,
+            method: "POST",
+            scope: path === "/revoke-other-sessions" ? "other" : "all",
+          },
+          "Sessions revoked",
+        );
+      }
+    }),
   },
   emailVerification: {
     sendOnSignUp: true,

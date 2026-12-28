@@ -7,6 +7,7 @@ import { ChangePasswordForm } from "../../components/auth/change-password-form.j
 import { SetPasswordBanner } from "../../components/auth/set-password-banner.js";
 import { AppearanceSettings } from "../../components/settings/appearance-settings.js";
 import { ProfileSettingsForm } from "../../components/settings/profile-settings-form.js";
+import { SessionSecuritySettings } from "../../components/settings/session-security-settings.js";
 import { FounderSummary } from "../../components/subscription/founder-supporter-card.js";
 import { useSession } from "../../lib/auth.js";
 import { useAuthExtras } from "../../contexts/auth-extras-context.js";
@@ -48,6 +49,7 @@ function SettingsPage() {
       />
       {isFounder && <FounderSummary founderSince={founderSince} />}
       <AppearanceSettings />
+      <SessionSecuritySettings />
       <h2>Change password</h2>
       <ChangePasswordForm />
     </div>

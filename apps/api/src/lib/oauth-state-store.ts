@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from "node:crypto";
+
 // ── Public Types ──
 
 export interface OAuthStateStoreOptions {
@@ -18,6 +20,11 @@ export interface OAuthStateStore<T> {
   clear(): void;
 }
 
+export interface OAuthPkcePair {
+  readonly codeVerifier: string;
+  readonly codeChallenge: string;
+}
+
 interface OAuthStateEntry<T> {
   readonly value: T;
   readonly expiresAt: number;
@@ -29,6 +36,23 @@ export const OAUTH_STATE_TTL_MS = 600_000;
 export const OAUTH_STATE_MAX_ENTRIES = 10_000;
 
 // ── Public API ──
+
+/**
+ * Derive an RFC 7636 S256 code challenge from a verifier without retaining or exposing the
+ * verifier itself. The base64url digest is suitable for an OAuth authorization query parameter.
+ */
+export function createOAuthCodeChallenge(codeVerifier: string): string {
+  return createHash("sha256").update(codeVerifier).digest("base64url");
+}
+
+/**
+ * Create a fresh 256-bit PKCE verifier and its S256 challenge. Callers retain the verifier in
+ * their single-use OAuth state and send only the challenge to the authorization server.
+ */
+export function createOAuthPkcePair(): OAuthPkcePair {
+  const codeVerifier = randomBytes(32).toString("base64url");
+  return { codeVerifier, codeChallenge: createOAuthCodeChallenge(codeVerifier) };
+}
 
 /**
  * Create a bounded, process-local OAuth state store. States expire after a fixed TTL and are

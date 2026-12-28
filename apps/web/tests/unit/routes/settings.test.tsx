@@ -8,14 +8,21 @@ import { createAuthExtrasMock, createAuthMock } from "../../helpers/auth-mock.js
 
 // ── Hoisted Mocks ──
 
-const { mockUseSession, mockUseAuthExtras, mockUpdateUser, mockApiGet, mockUseRouteContext } =
-  vi.hoisted(() => ({
-    mockUseSession: vi.fn(),
-    mockUseAuthExtras: vi.fn(),
-    mockUpdateUser: vi.fn(),
-    mockApiGet: vi.fn(),
-    mockUseRouteContext: vi.fn(),
-  }));
+const {
+  mockUseSession,
+  mockUseAuthExtras,
+  mockUpdateUser,
+  mockRevokeOtherSessions,
+  mockApiGet,
+  mockUseRouteContext,
+} = vi.hoisted(() => ({
+  mockUseSession: vi.fn(),
+  mockUseAuthExtras: vi.fn(),
+  mockUpdateUser: vi.fn(),
+  mockRevokeOtherSessions: vi.fn(),
+  mockApiGet: vi.fn(),
+  mockUseRouteContext: vi.fn(),
+}));
 
 vi.mock("@tanstack/react-router", () =>
   createRouterMock({ redirect: vi.fn(), useRouteContext: mockUseRouteContext }),
@@ -39,6 +46,7 @@ vi.mock("../../../src/contexts/auth-extras-context.js", () =>
 vi.mock("../../../src/lib/auth-client.js", () => ({
   authClient: {
     updateUser: mockUpdateUser,
+    revokeOtherSessions: mockRevokeOtherSessions,
     changePassword: vi.fn(),
     emailOtp: { sendVerificationOtp: vi.fn() },
   },
@@ -73,6 +81,7 @@ beforeEach(() => {
     isPending: false,
   });
   mockUpdateUser.mockResolvedValue({ data: { status: true }, error: null });
+  mockRevokeOtherSessions.mockResolvedValue({ data: { status: true }, error: null });
   mockApiGet.mockResolvedValue({ hasPassword: true });
 });
 
@@ -102,6 +111,48 @@ describe("SettingsPage Founder summary", () => {
 
     expect(screen.queryByText("Founder")).toBeNull();
     expect(screen.queryByRole("link", { name: /view or change your preference/i })).toBeNull();
+  });
+});
+
+describe("SettingsPage session security", () => {
+  it("revokes other sessions with pending and success feedback", async () => {
+    const user = userEvent.setup();
+    let resolveRevoke: (value: { data: { status: boolean }; error: null }) => void = () => {};
+    mockRevokeOtherSessions.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRevoke = resolve;
+      }),
+    );
+    render(<SettingsPage />);
+
+    await user.click(screen.getByRole("button", { name: "Sign out of all other devices" }));
+
+    expect(mockRevokeOtherSessions).toHaveBeenCalledExactlyOnceWith({});
+    expect(screen.getByRole("button", { name: "Signing out other devices…" })).toBeDisabled();
+
+    resolveRevoke({ data: { status: true }, error: null });
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "All other devices have been signed out.",
+    );
+    expect(screen.getByRole("button", { name: "Sign out of all other devices" })).toBeEnabled();
+  });
+
+  it("shows a fixed error when another-session revocation fails", async () => {
+    const user = userEvent.setup();
+    mockRevokeOtherSessions.mockResolvedValueOnce({
+      data: null,
+      error: { message: "Sensitive server detail" },
+    });
+    render(<SettingsPage />);
+
+    await user.click(screen.getByRole("button", { name: "Sign out of all other devices" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not sign out of other devices. Please try again.",
+    );
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("Sensitive server detail")).not.toBeInTheDocument();
   });
 });
 

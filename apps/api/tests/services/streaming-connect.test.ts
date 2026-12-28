@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { describe, it, expect, vi, afterEach } from "vitest";
 
 import { OAUTH_STATE_MAX_ENTRIES } from "../../src/lib/oauth-state-store.js";
@@ -50,6 +52,12 @@ describe("startTwitchConnect", () => {
     expect(result.value.authorizationUrl).toContain("client_id=twitch-client-id");
     expect(result.value.state).toBeTruthy();
     expect(result.value.state).toHaveLength(64); // 32 bytes = 64 hex chars
+    const authorizationUrl = new URL(result.value.authorizationUrl);
+    expect(authorizationUrl.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(authorizationUrl.searchParams.get("code_challenge")).toMatch(
+      /^[A-Za-z0-9_-]{43}$/,
+    );
+    expect(authorizationUrl.searchParams.has("code_verifier")).toBe(false);
   });
 
   it("returns error when TWITCH_CLIENT_ID is not configured", async () => {
@@ -87,23 +95,21 @@ describe("handleTwitchCallback", () => {
     if (!startResult.ok) return;
 
     // Mock fetch responses in order: token, user, stream key
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ access_token: "twitch-access-token" }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ data: [{ id: "broadcaster-123" }] }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ data: [{ stream_key: "live_abc123" }] }),
-        }),
-    );
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: "twitch-access-token" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ id: "broadcaster-123" }] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ data: [{ stream_key: "live_abc123" }] }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
 
     const result = await handleTwitchCallback("auth-code", startResult.value.state);
 
@@ -114,6 +120,17 @@ describe("handleTwitchCallback", () => {
     expect(result.value.credentials.streamKey).toBe("live_abc123");
     expect(result.value.userId).toBe("user-1");
     expect(result.value.creatorId).toBe("creator-1");
+
+    const tokenBody = fetchMock.mock.calls[0]?.[1]?.body;
+    if (!(tokenBody instanceof URLSearchParams)) {
+      throw new Error("Expected a form-encoded Twitch token request");
+    }
+    const codeVerifier = tokenBody.get("code_verifier");
+    if (!codeVerifier) throw new Error("Expected a PKCE verifier in the token request");
+    const authorizationUrl = new URL(startResult.value.authorizationUrl);
+    expect(authorizationUrl.searchParams.get("code_challenge")).toBe(
+      createHash("sha256").update(codeVerifier).digest("base64url"),
+    );
 
     vi.unstubAllGlobals();
   });
@@ -223,6 +240,12 @@ describe("startYouTubeConnect", () => {
     expect(result.value.authorizationUrl).toContain("youtube.force-ssl");
     expect(result.value.authorizationUrl).toContain("client_id=youtube-client-id");
     expect(result.value.state).toBeTruthy();
+    const authorizationUrl = new URL(result.value.authorizationUrl);
+    expect(authorizationUrl.searchParams.get("code_challenge_method")).toBe("S256");
+    expect(authorizationUrl.searchParams.get("code_challenge")).toMatch(
+      /^[A-Za-z0-9_-]{43}$/,
+    );
+    expect(authorizationUrl.searchParams.has("code_verifier")).toBe(false);
   });
 
   it("returns error when YOUTUBE_CLIENT_ID is not configured", async () => {
@@ -247,30 +270,28 @@ describe("handleYouTubeCallback", () => {
     expect(startResult.ok).toBe(true);
     if (!startResult.ok) return;
 
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({ access_token: "yt-access-token" }),
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            items: [
-              {
-                cdn: {
-                  ingestionInfo: {
-                    ingestionAddress: "rtmp://a.rtmp.youtube.com/live2",
-                    streamName: "yt-stream-key-xyz",
-                  },
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: "yt-access-token" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          items: [
+            {
+              cdn: {
+                ingestionInfo: {
+                  ingestionAddress: "rtmp://a.rtmp.youtube.com/live2",
+                  streamName: "yt-stream-key-xyz",
                 },
               },
-            ],
-          }),
+            },
+          ],
         }),
-    );
+      });
+    vi.stubGlobal("fetch", fetchMock);
 
     const result = await handleYouTubeCallback("yt-code", startResult.value.state);
 
@@ -281,6 +302,17 @@ describe("handleYouTubeCallback", () => {
     expect(result.value.credentials.streamKey).toBe("yt-stream-key-xyz");
     expect(result.value.userId).toBe("user-1");
     expect(result.value.creatorId).toBe("creator-1");
+
+    const tokenBody = fetchMock.mock.calls[0]?.[1]?.body;
+    if (!(tokenBody instanceof URLSearchParams)) {
+      throw new Error("Expected a form-encoded YouTube token request");
+    }
+    const codeVerifier = tokenBody.get("code_verifier");
+    if (!codeVerifier) throw new Error("Expected a PKCE verifier in the token request");
+    const authorizationUrl = new URL(startResult.value.authorizationUrl);
+    expect(authorizationUrl.searchParams.get("code_challenge")).toBe(
+      createHash("sha256").update(codeVerifier).digest("base64url"),
+    );
 
     vi.unstubAllGlobals();
   });
