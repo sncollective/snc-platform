@@ -19,6 +19,8 @@ import { useCheckout } from "../../hooks/use-checkout.js";
 import styles from "./join.module.css";
 
 const JOIN_CONSENT_TEXT = CONSENT_TEXT_REGISTRY[CURRENT_JOIN_CONSENT_TEXT_VERSION];
+const MFA_EMAIL_OTP_MESSAGE =
+  "Two-factor authentication is enabled on this account. Sign in with your password and authenticator app.";
 
 export const Route = createFileRoute("/join/$handle")({
   loader: async ({ params }): Promise<JoinPagePayload> => {
@@ -159,7 +161,12 @@ function JoinPage(): React.ReactElement {
         email,
         type: "sign-in",
       });
-      if (otpError) throw new Error(otpError.message);
+      if (otpError) {
+        setError(otpError.code === "MFA_EMAIL_OTP_DISABLED"
+          ? MFA_EMAIL_OTP_MESSAGE
+          : "Couldn't send a code. Check the email and try again.");
+        return;
+      }
       setStep("code");
     } catch {
       setError("Couldn't send a code. Check the email and try again.");
@@ -175,7 +182,9 @@ function JoinPage(): React.ReactElement {
     setError(null);
     const { error: signInError } = await authClient.signIn.emailOtp({ email, otp });
     if (signInError) {
-      setError("That code didn't work. Please try again.");
+      setError(signInError.code === "MFA_EMAIL_OTP_DISABLED"
+        ? MFA_EMAIL_OTP_MESSAGE
+        : "That code didn't work. Please try again.");
       setBusy(false);
       return;
     }

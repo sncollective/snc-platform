@@ -14,6 +14,7 @@ import styles from "./auth-form.module.css";
 import { FormField } from "./form-field.js";
 import { MastodonLoginDialog } from "./mastodon-login-dialog.js";
 import { SocialLoginButtons } from "./social-login-buttons.js";
+import { TwoFactorChallengeForm } from "./two-factor-challenge-form.js";
 
 // ── Private Constants ──
 
@@ -45,6 +46,7 @@ export function LoginForm({ returnTo }: LoginFormProps): React.ReactElement {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showMastodonDialog, setShowMastodonDialog] = useState(false);
+  const [requiresTwoFactor, setRequiresTwoFactor] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [serverError, setServerError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -83,6 +85,15 @@ export function LoginForm({ returnTo }: LoginFormProps): React.ReactElement {
         return;
       }
 
+      if (
+        result.data !== null &&
+        "twoFactorRedirect" in result.data &&
+        result.data.twoFactorRedirect === true
+      ) {
+        setRequiresTwoFactor(true);
+        return;
+      }
+
       const authorizeUrl = getOidcAuthorizeUrl();
       if (authorizeUrl !== null) navigateExternal(authorizeUrl);
       else void router.invalidate();
@@ -96,6 +107,10 @@ export function LoginForm({ returnTo }: LoginFormProps): React.ReactElement {
       setIsSubmitting(false);
     }
   };
+
+  if (requiresTwoFactor) {
+    return <TwoFactorChallengeForm onBack={() => setRequiresTwoFactor(false)} />;
+  }
 
   return (
     <>

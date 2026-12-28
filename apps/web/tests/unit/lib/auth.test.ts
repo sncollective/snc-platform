@@ -85,6 +85,7 @@ describe("fetchAuthState", () => {
           isPatron: true,
           isFounder: true,
           founderSince: "2026-12-01T12:00:00.000Z",
+          adminMfaRequired: true,
         }),
         { status: 200 },
       ),
@@ -97,6 +98,7 @@ describe("fetchAuthState", () => {
     expect(result.isPatron).toBe(true);
     expect(result.isFounder).toBe(true);
     expect(result.founderSince).toBe("2026-12-01T12:00:00.000Z");
+    expect(result.adminMfaRequired).toBe(true);
   });
 
   it("reads Founder status only from a literal true and a string founderSince", async () => {
@@ -132,6 +134,7 @@ describe("fetchAuthState", () => {
       isPatron: false,
       isFounder: false,
       founderSince: null,
+      adminMfaRequired: false,
     });
   });
 

@@ -97,6 +97,38 @@ describe("NotifyMeForm", () => {
     expect(screen.getByLabelText(/Enter the code/)).toBeInTheDocument();
   });
 
+  it("explains the password-and-authenticator path when MFA disables email OTP sending", async () => {
+    mockSendVerificationOtp.mockResolvedValue({
+      error: { code: "MFA_EMAIL_OTP_DISABLED", message: "Use another sign-in method" },
+    });
+    renderForm();
+    await userEvent.type(screen.getByLabelText(/Notify me when S\/NC TV is live/), "x@y.com");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "Notify me" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Two-factor authentication is enabled on this account. Sign in with your password and authenticator app.",
+    );
+    expect(screen.queryByLabelText(/Enter the code/)).not.toBeInTheDocument();
+  });
+
+  it("shows the same actionable MFA message if OTP verification is refused", async () => {
+    mockSignInEmailOtp.mockResolvedValue({
+      error: { code: "MFA_EMAIL_OTP_DISABLED", message: "Use another sign-in method" },
+    });
+    renderForm();
+    await userEvent.type(screen.getByLabelText(/Notify me when S\/NC TV is live/), "x@y.com");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "Notify me" }));
+    await userEvent.type(await screen.findByLabelText(/Enter the code/), "123456");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Two-factor authentication is enabled on this account. Sign in with your password and authenticator app.",
+    );
+    expect(mockApiMutate).not.toHaveBeenCalled();
+  });
+
   it("anonymous: verifying the OTP signs in and subscribes", async () => {
     renderForm();
     await userEvent.type(screen.getByLabelText(/Notify me when S\/NC TV is live/), "x@y.com");

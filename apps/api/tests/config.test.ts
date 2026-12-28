@@ -60,6 +60,7 @@ describe("parseConfig", () => {
       CORS_ORIGIN: "http://localhost:3080",
       BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
       BETTER_AUTH_URL: "http://localhost:3080",
+      REQUIRE_ADMIN_MFA: false,
       STORAGE_TYPE: "local",
       STORAGE_LOCAL_DIR: "./uploads",
       S3_REGION: "garage",
@@ -86,6 +87,20 @@ describe("parseConfig", () => {
       FEATURE_FEDERATION: false,
       LIQUIDSOAP_RTMP_URL: "rtmp://snc-liquidsoap:1936/live/stream",
     });
+  });
+
+  it.each([
+    [undefined, false],
+    ["false", false],
+    ["true", true],
+    ["TRUE", false],
+  ])("parses REQUIRE_ADMIN_MFA=%s as %s", (value, expected) => {
+    expect(parseConfig({ ...BASE_ENV, REQUIRE_ADMIN_MFA: value }).REQUIRE_ADMIN_MFA).toBe(expected);
+  });
+
+  it("keeps admin MFA enforcement opt-in in the environment template", () => {
+    expect(ENV_TEMPLATE.REQUIRE_ADMIN_MFA).toBeUndefined();
+    expect(parseConfig({ ...ENV_TEMPLATE, ...BASE_ENV }).REQUIRE_ADMIN_MFA).toBe(false);
   });
 
   it("fails closed when the worker URL has no secret", () => {

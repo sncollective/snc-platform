@@ -1,8 +1,9 @@
 import type { MiddlewareHandler } from "hono";
 
 import type { Role } from "@snc/shared";
-import { ForbiddenError, UnauthorizedError } from "@snc/shared";
+import { ForbiddenError, MfaRequiredError, UnauthorizedError } from "@snc/shared";
 
+import { config } from "../config.js";
 import { getClientIp } from "../lib/request-helpers.js";
 import { rootLogger } from "../logging/logger.js";
 
@@ -49,6 +50,26 @@ export const requireRole = (
         "Authorization denied — insufficient permissions",
       );
       throw new ForbiddenError("Insufficient permissions");
+    }
+
+    const adminAuthorizationRequired =
+      roles.includes("admin") &&
+      userRoleValues.includes("admin") &&
+      !roles.some((role) => role !== "admin" && userRoleValues.includes(role));
+
+    if (config.REQUIRE_ADMIN_MFA && adminAuthorizationRequired && user.twoFactorEnabled !== true) {
+      const logger = c.var?.logger ?? rootLogger;
+      logger.warn(
+        {
+          event: "admin_mfa_required",
+          userId: user.id,
+          path: c.req.path,
+          method: c.req.method,
+          ip: getClientIp(c),
+        },
+        "Admin authorization denied — MFA enrollment required",
+      );
+      throw new MfaRequiredError();
     }
 
     await next();

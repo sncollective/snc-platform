@@ -206,6 +206,7 @@ const SERVER_AUTH: AuthState = {
   isPatron: false,
   isFounder: false,
   founderSince: null,
+  adminMfaRequired: false,
 };
 
 beforeEach(() => {

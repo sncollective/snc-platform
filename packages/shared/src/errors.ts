@@ -35,6 +35,15 @@ export class ForbiddenError extends AppError {
   }
 }
 
+/** 403 error when platform policy requires an administrator to enroll TOTP MFA. */
+export class MfaRequiredError extends AppError {
+  constructor(
+    message: string = "Two-factor authentication is required for admin access. Enable it in Settings.",
+  ) {
+    super("MFA_REQUIRED", message, 403);
+  }
+}
+
 /** 400 error for invalid input or failed schema validation. */
 export class ValidationError extends AppError {
   constructor(

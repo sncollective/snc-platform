@@ -9,7 +9,27 @@ type EmailOtpOptions = {
   readonly storeOTP?: "plain" | "hashed" | "encrypted";
 };
 
+type TwoFactorOptions = {
+  readonly issuer: string;
+  readonly skipVerificationOnEnable: boolean;
+  readonly allowPasswordless: boolean;
+  readonly totpOptions: { readonly digits: number; readonly period: number };
+  readonly backupCodeOptions: {
+    readonly amount: number;
+    readonly length: number;
+    readonly storeBackupCodes: string;
+  };
+  readonly twoFactorCookieMaxAge: number;
+  readonly trustDeviceMaxAge: number;
+  readonly accountLockout: {
+    readonly enabled: boolean;
+    readonly maxFailedAttempts: number;
+    readonly durationSeconds: number;
+  };
+};
+
 type AuthOptions = {
+  plugins: Array<{ readonly id: string }>;
   emailAndPassword: {
     enabled: boolean;
     requireEmailVerification: boolean;
@@ -33,6 +53,7 @@ type AuthOptions = {
 const mockSendEmail = vi.fn();
 const mockBetterAuth = vi.fn((options: AuthOptions) => ({ options }));
 const mockEmailOTP = vi.fn((options: EmailOtpOptions) => ({ id: "email-otp", options }));
+const mockTwoFactor = vi.fn((options: TwoFactorOptions) => ({ id: "two-factor", options }));
 
 /**
  * Load the auth module with Better Auth mocked, so the options it was configured
@@ -46,6 +67,7 @@ const setupAuthModule = async (): Promise<AuthOptions> => {
   vi.doMock("better-auth/plugins/jwt", () => ({
     jwt: vi.fn(() => ({ id: "jwt" })),
   }));
+  vi.doMock("better-auth/plugins/two-factor", () => ({ twoFactor: mockTwoFactor }));
   vi.doMock("@better-auth/oauth-provider", () => ({
     oauthProvider: vi.fn(() => ({ id: "oauth-provider" })),
   }));
@@ -93,6 +115,31 @@ describe("authentication policy bounds", () => {
     expect(authOptions.emailAndPassword.maxPasswordLength).toBe(128);
     expect(authOptions.session.expiresIn).toBe(60 * 60 * 24 * 7);
     expect(authOptions.session.updateAge).toBe(60 * 60 * 24);
+  });
+});
+
+describe("two-factor authentication configuration", () => {
+  it("uses verified TOTP enrollment, encrypted backup codes, and bounded challenges", async () => {
+    const authOptions = await setupAuthModule();
+
+    expect(authOptions.plugins.map((plugin) => plugin.id)).toEqual([
+      "jwt",
+      "two-factor",
+      "oauth-provider",
+      "email-otp",
+      "two-factor-guard",
+      "security-audit",
+    ]);
+    expect(mockTwoFactor).toHaveBeenCalledWith({
+      issuer: "Signal to Noise Collective",
+      skipVerificationOnEnable: false,
+      allowPasswordless: false,
+      totpOptions: { digits: 6, period: 30 },
+      backupCodeOptions: { amount: 10, length: 10, storeBackupCodes: "encrypted" },
+      twoFactorCookieMaxAge: 600,
+      trustDeviceMaxAge: 60 * 60 * 24 * 30,
+      accountLockout: { enabled: true, maxFailedAttempts: 10, durationSeconds: 900 },
+    });
   });
 });
 

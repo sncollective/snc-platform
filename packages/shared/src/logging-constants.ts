@@ -17,6 +17,10 @@ export const LOG_REDACTION_PATHS = [
   "*.secret",
   "*.accessToken",
   "*.refreshToken",
+  "totpURI",
+  "*.totpURI",
+  "backupCodes",
+  "*.backupCodes",
   // Bandsintown credentials: the per-artist API key in a request body or nested
   // object, and the `app_id` query parameter of any logged URL.
   "apiKey",

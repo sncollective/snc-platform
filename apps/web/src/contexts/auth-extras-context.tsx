@@ -14,6 +14,7 @@ export interface AuthExtras {
   readonly isPatron: boolean;
   readonly isFounder: boolean;
   readonly founderSince: string | null;
+  readonly adminMfaRequired: boolean;
 }
 
 export interface AuthExtrasProviderProps {
@@ -28,7 +29,13 @@ export interface AuthExtrasProviderProps {
 // ── Private Constants ──
 
 /** A guest's extras: no roles and neither supporter status. */
-export const NO_EXTRAS: AuthExtras = { roles: [], isPatron: false, isFounder: false, founderSince: null };
+export const NO_EXTRAS: AuthExtras = {
+  roles: [],
+  isPatron: false,
+  isFounder: false,
+  founderSince: null,
+  adminMfaRequired: false,
+};
 
 // ── Context ──
 
@@ -41,12 +48,14 @@ const extrasOf = (state: AuthState): AuthExtras => ({
   isPatron: state.isPatron,
   isFounder: state.isFounder,
   founderSince: state.founderSince,
+  adminMfaRequired: state.adminMfaRequired,
 });
 
 const extrasEqual = (a: AuthExtras, b: AuthExtras): boolean =>
   a.isPatron === b.isPatron &&
   a.isFounder === b.isFounder &&
   a.founderSince === b.founderSince &&
+  a.adminMfaRequired === b.adminMfaRequired &&
   a.roles.length === b.roles.length &&
   a.roles.every((role, index) => role === b.roles[index]);
 

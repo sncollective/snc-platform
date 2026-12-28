@@ -27,6 +27,7 @@ export async function hydrateAuthContext(
     user: {
       ...rawSession.user,
       image: rawSession.user.image ?? null,
+      twoFactorEnabled: Boolean(rawSession.user.twoFactorEnabled),
       createdAt: rawSession.user.createdAt.toISOString(),
       updatedAt: rawSession.user.updatedAt.toISOString(),
     } as User,

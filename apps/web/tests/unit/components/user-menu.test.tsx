@@ -129,6 +129,7 @@ describe("UserMenu", () => {
           isPatron: false,
           isFounder: false,
           founderSince: null,
+          adminMfaRequired: false,
         }}
       />,
     );
@@ -276,6 +277,7 @@ describe("UserMenu", () => {
       isPatron: false,
       isFounder: false,
       founderSince: null,
+      adminMfaRequired: false,
     };
 
     render(<UserMenu serverAuth={serverAuth} />);
@@ -306,6 +308,7 @@ describe("UserMenu", () => {
       isPatron: false,
       isFounder: false,
       founderSince: null,
+      adminMfaRequired: false,
     };
 
     render(<UserMenu serverAuth={serverAuth} />);
@@ -385,6 +388,7 @@ describe("UserMenu", () => {
             isPatron: false,
             isFounder: true,
             founderSince: "2026-12-01T12:00:00.000Z",
+            adminMfaRequired: false,
           }}
         />,
       );
@@ -441,6 +445,7 @@ describe("UserMenu", () => {
       isPatron: false,
       isFounder: false,
       founderSince: null,
+      adminMfaRequired: false,
     };
 
     render(<UserMenu serverAuth={serverAuth} />);

@@ -8,6 +8,7 @@ import {
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { makeMockAdminUser } from "../../helpers/admin-fixtures.js";
+import { createAuthExtrasMock } from "../../helpers/auth-mock.js";
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRoute, extractRouteComponent } from "../../helpers/route-test-utils.js";
 
@@ -25,13 +26,18 @@ function makeAdminUsersResponse(
 
 // ── Hoisted Mocks ──
 
-const { mockAssignRole, mockRevokeRole } = vi.hoisted(() => ({
+const { mockAssignRole, mockRevokeRole, mockUseAuthExtras } = vi.hoisted(() => ({
   mockAssignRole: vi.fn(),
   mockRevokeRole: vi.fn(),
+  mockUseAuthExtras: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
   createRouterMock({ redirect: vi.fn() }),
+);
+
+vi.mock("../../../src/contexts/auth-extras-context.js", () =>
+  createAuthExtrasMock({ useAuthExtras: mockUseAuthExtras }),
 );
 
 vi.mock("../../../src/lib/api-server.js", () => ({
@@ -53,10 +59,18 @@ const AdminPage = extractRouteComponent(() => import("../../../src/routes/admin/
 // ── Layout Route Under Test ──
 
 const { route: adminLayoutRoute } = extractRoute(() => import("../../../src/routes/admin.js"));
+const AdminLayout = extractRouteComponent(() => import("../../../src/routes/admin.js"));
 
 // ── Lifecycle ──
 
 beforeEach(() => {
+  mockUseAuthExtras.mockReturnValue({
+    roles: ["admin"],
+    isPatron: false,
+    isFounder: false,
+    founderSince: null,
+    adminMfaRequired: false,
+  });
   const defaultUser = makeMockAdminUser({
     id: "user_001",
     name: "Alice Admin",
@@ -478,6 +492,29 @@ describe("AdminPage", () => {
 });
 
 // ── Admin Layout ──
+
+describe("AdminLayout MFA gate", () => {
+  it("directs an unenrolled admin to Settings instead of mounting admin resources", () => {
+    mockUseAuthExtras.mockReturnValue({
+      roles: ["admin"],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+      adminMfaRequired: true,
+    });
+
+    render(<AdminLayout />);
+
+    expect(screen.getByRole("heading", {
+      name: "Two-factor authentication required for admin access",
+    })).toBeInTheDocument();
+    expect(screen.getByRole("link", {
+      name: "Set up two-factor authentication in Settings",
+    })).toHaveAttribute("href", "/settings");
+    expect(screen.getByRole("region", { name: "Two-factor authentication required for admin access" }))
+      .toHaveTextContent("requires administrators to enroll an authenticator app");
+  });
+});
 
 describe("AdminLayout metadata", () => {
   it("gives every admin section an admin title and description", () => {

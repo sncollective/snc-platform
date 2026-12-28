@@ -1,9 +1,9 @@
 import { createAuthClient } from "better-auth/react";
-import { emailOTPClient } from "better-auth/client/plugins";
+import { emailOTPClient, twoFactorClient } from "better-auth/client/plugins";
 
 // ── Public API ──
 
-/** Better Auth client instance with email OTP plugin. */
+/** Better Auth client with email OTP and inline TOTP/backup-code challenge support. */
 export const authClient = createAuthClient({
-  plugins: [emailOTPClient()],
+  plugins: [emailOTPClient(), twoFactorClient()],
 });

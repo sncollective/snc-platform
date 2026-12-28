@@ -35,6 +35,7 @@ const SERVER_FOUNDER: AuthState = {
   isPatron: true,
   isFounder: true,
   founderSince: "2026-12-01T12:00:00.000Z",
+  adminMfaRequired: false,
 };
 
 const SESSION = { id: "session_1", userId: "user_test123", token: "tok", expiresAt: "2026-02-01T00:00:00Z" };
@@ -54,6 +55,7 @@ const FOUNDER_EXTRAS = {
   isPatron: true,
   isFounder: true,
   founderSince: "2026-12-01T12:00:00.000Z",
+  adminMfaRequired: false,
 };
 
 const meResponse = (overrides: Record<string, unknown> = {}): Response =>
@@ -104,7 +106,13 @@ describe("useAuthExtras without a provider", () => {
     const { result } = renderHook(() => useAuthExtras());
 
     await waitFor(() => {
-      expect(result.current).toEqual({ roles: ["stakeholder"], isPatron: true, isFounder: false, founderSince: null });
+      expect(result.current).toEqual({
+        roles: ["stakeholder"],
+        isPatron: true,
+        isFounder: false,
+        founderSince: null,
+        adminMfaRequired: false,
+      });
     });
     expect(getMockFetch()).toHaveBeenCalledTimes(1);
     expect(getMockFetch()).toHaveBeenCalledWith("/api/me", { credentials: "include" });
@@ -302,7 +310,13 @@ describe("AuthExtrasProvider", () => {
     mockUseSession.mockReturnValue(signedIn(user));
     rerender();
 
-    await waitFor(() => expect(result.current).toEqual({ roles: ["admin"], isPatron: false, isFounder: false, founderSince: null }));
+    await waitFor(() => expect(result.current).toEqual({
+      roles: ["admin"],
+      isPatron: false,
+      isFounder: false,
+      founderSince: null,
+      adminMfaRequired: false,
+    }));
     expect(getMockFetch()).toHaveBeenCalledTimes(2);
   });
 

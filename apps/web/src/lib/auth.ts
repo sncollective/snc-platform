@@ -18,6 +18,7 @@ export interface AuthState {
   /** Permanent Founder Supporter status; independent of any live subscription or feature flag. */
   readonly isFounder: boolean;
   readonly founderSince: string | null;
+  readonly adminMfaRequired: boolean;
 }
 
 /** Default auth state for unauthenticated/guest users. */
@@ -27,6 +28,7 @@ export const GUEST_AUTH_STATE: AuthState = {
   isPatron: false,
   isFounder: false,
   founderSince: null,
+  adminMfaRequired: false,
 };
 
 interface MeResponseBody {
@@ -35,6 +37,7 @@ interface MeResponseBody {
   readonly isPatron?: boolean;
   readonly isFounder?: boolean;
   readonly founderSince?: string | null;
+  readonly adminMfaRequired?: boolean;
 }
 
 /**
@@ -48,6 +51,7 @@ function toAuthState(body: MeResponseBody): AuthState {
     isPatron: body.isPatron === true,
     isFounder: body.isFounder === true,
     founderSince: typeof body.founderSince === "string" ? body.founderSince : null,
+    adminMfaRequired: body.adminMfaRequired === true,
   };
 }
 

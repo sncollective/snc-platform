@@ -63,6 +63,7 @@ const signInAs = (userId: string): void => {
       email: `consent-${userId}@snc-test.invalid`,
       emailVerified: true,
       image: null,
+      twoFactorEnabled: false,
       createdAt: now,
       updatedAt: now,
     },

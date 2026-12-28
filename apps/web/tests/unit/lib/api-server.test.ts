@@ -195,6 +195,7 @@ describe("fetchAuthStateServer", () => {
           isPatron: true,
           isFounder: true,
           founderSince: "2026-12-01T12:00:00.000Z",
+          adminMfaRequired: true,
         }),
         { status: 200 },
       ),
@@ -208,6 +209,7 @@ describe("fetchAuthStateServer", () => {
       isPatron: true,
       isFounder: true,
       founderSince: "2026-12-01T12:00:00.000Z",
+      adminMfaRequired: true,
     });
   });
 
@@ -216,7 +218,13 @@ describe("fetchAuthStateServer", () => {
     const mockFetch = vi.mocked(globalThis.fetch);
     mockFetch.mockResolvedValue(
       new Response(
-        JSON.stringify({ user: { id: "u1" }, roles: [], isFounder: "yes", founderSince: 42 }),
+        JSON.stringify({
+        user: { id: "u1" },
+        roles: [],
+        isFounder: "yes",
+        founderSince: 42,
+        adminMfaRequired: "yes",
+      }),
         { status: 200 },
       ),
     );
@@ -224,10 +232,12 @@ describe("fetchAuthStateServer", () => {
     const result = (await capturedHandlers.fetchAuthStateServer!()) as {
       isFounder: boolean;
       founderSince: string | null;
+      adminMfaRequired: boolean;
     };
 
     expect(result.isFounder).toBe(false);
     expect(result.founderSince).toBeNull();
+    expect(result.adminMfaRequired).toBe(false);
   });
 
   it("returns the guest state on non-OK response", async () => {
@@ -245,6 +255,7 @@ describe("fetchAuthStateServer", () => {
       isPatron: false,
       isFounder: false,
       founderSince: null,
+      adminMfaRequired: false,
     });
   });
 
@@ -261,6 +272,7 @@ describe("fetchAuthStateServer", () => {
       isPatron: false,
       isFounder: false,
       founderSince: null,
+      adminMfaRequired: false,
     });
     expect(mockLoggerWarn).toHaveBeenCalledWith(
       { error: "ECONNREFUSED" },
@@ -289,6 +301,7 @@ describe("fetchAuthStateServer", () => {
       isPatron: false,
       isFounder: false,
       founderSince: null,
+      adminMfaRequired: false,
     });
   });
 });

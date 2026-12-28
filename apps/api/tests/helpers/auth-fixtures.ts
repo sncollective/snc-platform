@@ -8,6 +8,7 @@ export const makeMockUser = (overrides?: Partial<User>): User => ({
   email: "test@example.com",
   emailVerified: true,
   image: null,
+  twoFactorEnabled: false,
   createdAt: "2025-01-01T00:00:00Z",
   updatedAt: "2025-01-01T00:00:00Z",
   ...overrides,

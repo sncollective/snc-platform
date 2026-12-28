@@ -61,6 +61,11 @@ describe("UserSchema", () => {
     expect(result.email).toBe(VALID_USER.email);
   });
 
+  it("accepts an explicit two-factor enrollment flag", () => {
+    const result = UserSchema.parse({ ...VALID_USER, twoFactorEnabled: true });
+    expect(result.twoFactorEnabled).toBe(true);
+  });
+
   it("accepts image as null", () => {
     const result = UserSchema.parse({ ...VALID_USER, image: null });
     expect(result.image).toBeNull();

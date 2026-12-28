@@ -19,6 +19,7 @@ interface MeResponseBody {
   readonly isPatron?: boolean;
   readonly isFounder?: boolean;
   readonly founderSince?: string | null;
+  readonly adminMfaRequired?: boolean;
 }
 
 /** Resolve the API base URL from server-only env vars with fallback. */
@@ -172,5 +173,6 @@ export const fetchAuthStateServer = createServerFn({ method: "GET" })
       isPatron: body.isPatron === true,
       isFounder: body.isFounder === true,
       founderSince: typeof body.founderSince === "string" ? body.founderSince : null,
+      adminMfaRequired: body.adminMfaRequired === true,
     };
   });

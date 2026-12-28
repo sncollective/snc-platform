@@ -20,6 +20,7 @@ export const UserSchema = z.object({
   image: z.string().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
+  twoFactorEnabled: z.boolean().optional(),
 });
 
 export const SessionSchema = z.object({

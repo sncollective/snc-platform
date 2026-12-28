@@ -46,6 +46,7 @@ export const makeTestConfig = (overrides?: Partial<Config>): Config => (({
   CORS_ORIGIN: "http://localhost:3080",
   BETTER_AUTH_SECRET: TEST_BETTER_AUTH_SECRET,
   BETTER_AUTH_URL: "http://localhost:3080",
+  REQUIRE_ADMIN_MFA: false,
   SIMULCAST_ENCRYPTION_KEY: TEST_SIMULCAST_ENCRYPTION_KEY,
   AUTH_RATE_LIMIT_PROFILE: "strict",
   TEST_CONTROL_PROFILE: "disabled",

@@ -36,6 +36,9 @@ const setupAuthModule = async (overrides: Partial<Config> = {}): Promise<OAuthPr
   vi.doMock("better-auth/plugins/jwt", () => ({
     jwt: vi.fn(() => ({ id: "jwt" })),
   }));
+  vi.doMock("better-auth/plugins/two-factor", () => ({
+    twoFactor: vi.fn(() => ({ id: "two-factor" })),
+  }));
   vi.doMock("@better-auth/oauth-provider", () => ({
     oauthProvider: mockOAuthProvider,
   }));

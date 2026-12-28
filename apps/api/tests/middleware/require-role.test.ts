@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import type { Role } from "@snc/shared";
 import type { AuthEnv } from "../../src/middleware/auth-env.js";
 import { makeMockUser, makeMockSession } from "../helpers/auth-fixtures.js";
+import { TEST_CONFIG } from "../helpers/test-constants.js";
 
 // ── Test Fixtures ──
 
@@ -22,7 +23,12 @@ const MOCK_SESSION = makeMockSession();
 const setupRoleApp = async (
   requiredRoles: Role[],
   userRoleValues: Role[],
+  options: { readonly requireAdminMfa?: boolean; readonly twoFactorEnabled?: boolean } = {},
 ): Promise<Hono<AuthEnv>> => {
+  vi.doMock("../../src/config.js", () => ({
+    config: { ...TEST_CONFIG, REQUIRE_ADMIN_MFA: options.requireAdminMfa === true },
+  }));
+
   const { requireRole } = await import(
     "../../src/middleware/require-role.js"
   );
@@ -36,7 +42,7 @@ const setupRoleApp = async (
 
   // Simulate requireAuth having already run (sets user, session, and roles)
   app.use("*", async (c, next) => {
-    c.set("user", MOCK_USER);
+    c.set("user", makeMockUser({ twoFactorEnabled: options.twoFactorEnabled === true }));
     c.set("session", MOCK_SESSION);
     c.set("roles", userRoleValues);
     await next();
@@ -56,6 +62,10 @@ const setupRoleApp = async (
 const setupRoleAppNoUser = async (
   requiredRoles: Role[],
 ): Promise<Hono<AuthEnv>> => {
+  vi.doMock("../../src/config.js", () => ({
+    config: { ...TEST_CONFIG, REQUIRE_ADMIN_MFA: false },
+  }));
+
   const { requireRole } = await import(
     "../../src/middleware/require-role.js"
   );
@@ -147,6 +157,66 @@ describe("requireRole middleware", () => {
     const body = await res.json();
     expect(body.error.code).toBe("UNAUTHORIZED");
   });
+
+  it("allows an admin without MFA when the admin policy is disabled", async () => {
+    const app = await setupRoleApp(["admin"], ["admin"], { requireAdminMfa: false });
+
+    const res = await app.request("/protected");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses an admin without MFA when the admin policy is enabled", async () => {
+    const { rootLogger } = await import("../../src/logging/logger.js");
+    const warnSpy = vi.spyOn(rootLogger, "warn").mockImplementation(() => {});
+    const app = await setupRoleApp(["admin"], ["admin"], { requireAdminMfa: true });
+
+    const res = await app.request("/protected");
+
+    expect(res.status).toBe(403);
+    expect(await res.json()).toStrictEqual({
+      error: {
+        code: "MFA_REQUIRED",
+        message: "Two-factor authentication is required for admin access. Enable it in Settings.",
+      },
+    });
+    expect(warnSpy).toHaveBeenCalledWith(
+      {
+        event: "admin_mfa_required",
+        userId: MOCK_USER.id,
+        path: "/protected",
+        method: "GET",
+        ip: null,
+      },
+      "Admin authorization denied — MFA enrollment required",
+    );
+  });
+
+  it("allows an enrolled admin when the admin policy is enabled", async () => {
+    const app = await setupRoleApp(["admin"], ["admin"], {
+      requireAdminMfa: true,
+      twoFactorEnabled: true,
+    });
+
+    const res = await app.request("/protected");
+
+    expect(res.status).toBe(200);
+  });
+
+  it.each([
+    [["stakeholder"], ["stakeholder"]],
+    [["stakeholder", "admin"], ["stakeholder"]],
+    [["stakeholder", "admin"], ["stakeholder", "admin"]],
+  ] as const)(
+    "keeps stakeholder access on %s with user roles %s when admin MFA is enabled",
+    async (requiredRoles, userRoles) => {
+      const app = await setupRoleApp([...requiredRoles], [...userRoles], { requireAdminMfa: true });
+
+      const res = await app.request("/protected");
+
+      expect(res.status).toBe(200);
+    },
+  );
 
   it("logs authz_denial event via pino when role check fails", async () => {
     const { rootLogger } = await import("../../src/logging/logger.js");

@@ -103,13 +103,77 @@ access ends, so a reviewer can act on it without reading source. Values marked
    Forgejo copy exists so deploys can reproduce the environment; rotating one without the
    other is the most common way a retired credential comes back.
 4. **MFA on every external dashboard** (Stripe, Shopify, the OAuth consoles, the
-   registrar, Forgejo, the relay). The application itself has no second factor: admin
-   accounts are protected by session security, the strict auth rate limits and the
-   [account-takeover playbook](incident-response.md#account-takeover) until one is added.
+   registrar, Forgejo, the relay). The application supports opt-in authenticator-app TOTP
+   and single-use backup codes for every account. Set `REQUIRE_ADMIN_MFA=true` to require
+   verified enrollment before admin-only authorization; keep it `false` only while the
+   initial admin rollout is incomplete. Session security, strict auth rate limits and the
+   [account-takeover playbook](incident-response.md#account-takeover) remain necessary in
+   either mode. Social OAuth sign-in relies on the upstream identity provider's MFA rather
+   than a per-session S/NC TOTP check.
 5. **Network reachability is part of access.** Only Caddy and the authorized machine
    callers may reach the API origin; Garage admin, the SRS API, Harbor, imgproxy and the
    Photo Worker are private-network only. A review that finds one of these reachable from
    the Internet is a SEV-2 finding regardless of whether it was used.
+
+## Lost MFA and admin lockout recovery
+
+Use this procedure only when the account holder has lost both the authenticator and every
+backup code, including when a sole admin is blocked by `REQUIRE_ADMIN_MFA=true`. Database
+access is not identity proof. **Before running SQL, verify the person's identity through a
+separate, pre-established out-of-band channel** (for example, a live call to a known contact
+plus a challenge whose answer is not available in email). Record the verifier, target user
+id, reason and completion time in the access ticket. Never accept a verification link,
+password reset, or emailed backup code supplied during the same request as proof.
+
+If the account still has its authenticator and is only temporarily locked after repeated
+failures, wait 15 minutes: Better Auth lazily clears the expired lock on the next attempt.
+To clear the lock immediately while retaining MFA enrollment, run this bounded update
+instead of the full recovery below:
+
+```sql
+BEGIN;
+UPDATE two_factor
+SET failed_verification_count = 0, locked_until = NULL
+WHERE user_id = :'userId';
+COMMIT;
+```
+
+Repeated or unexpected lockouts are evidence of possible password compromise: rotate the
+account password immediately and revoke its sessions rather than repeatedly clearing the
+lock.
+
+For full lost-MFA recovery, start `psql` with the verified target id bound as `userId` (for
+example, `psql "$DATABASE_URL" -v userId="<verified-user-id>"`), then run one transaction:
+
+```sql
+BEGIN;
+DELETE FROM two_factor
+WHERE user_id = :'userId';
+
+UPDATE users
+SET two_factor_enabled = false, updated_at = NOW()
+WHERE id = :'userId';
+
+DELETE FROM verifications
+WHERE value = :'userId'
+  AND (identifier LIKE '2fa-%' OR identifier LIKE 'trust-device-%');
+
+DELETE FROM sessions
+WHERE user_id = :'userId';
+COMMIT;
+```
+
+Every mutation names the verified target. In particular, verification deletion requires
+`value = :'userId'` as well as the MFA identifier prefixes; never run an unscoped delete or
+use an email address as the deletion key. The person must authenticate again and re-enroll
+in Settings. The transaction intentionally clears all sessions so no other device retains
+access or trusted-device state from the lost factor.
+
+As a short-lived break-glass option when another verified sign-in path still works, set
+`REQUIRE_ADMIN_MFA=false` and restart the API, perform only the required recovery, then
+restore `true` and restart again. This disables the admin-enrollment gate; it does not
+recover a lost authenticator or re-enable email-OTP sign-in for an MFA-enabled account, so
+it is not a substitute for identity verification and the scoped transaction.
 
 ## Quarterly access review
 

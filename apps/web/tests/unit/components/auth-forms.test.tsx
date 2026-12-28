@@ -6,14 +6,23 @@ import { createRouterMock } from "../../helpers/router-mock.js";
 
 // ── Hoisted Mocks ──
 
-const { mockRouter, mockSignInEmail, mockSignUpEmail, mockNavigateExternal, mockSocialProps } =
-  vi.hoisted(() => ({
+const {
+  mockRouter,
+  mockSignInEmail,
+  mockSignUpEmail,
+  mockNavigateExternal,
+  mockSocialProps,
+  mockVerifyTotp,
+  mockVerifyBackupCode,
+} = vi.hoisted(() => ({
     // One router instance for the whole test, as `useRouter()` returns in the app.
     mockRouter: { invalidate: vi.fn() },
     mockSignInEmail: vi.fn(),
     mockSignUpEmail: vi.fn(),
     mockNavigateExternal: vi.fn(),
     mockSocialProps: vi.fn(),
+    mockVerifyTotp: vi.fn(),
+    mockVerifyBackupCode: vi.fn(),
   }));
 const mockInvalidate = mockRouter.invalidate;
 
@@ -25,6 +34,10 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
     signIn: { email: mockSignInEmail },
     signUp: { email: mockSignUpEmail },
     signOut: vi.fn(),
+    twoFactor: {
+      verifyTotp: mockVerifyTotp,
+      verifyBackupCode: mockVerifyBackupCode,
+    },
   },
 }));
 
@@ -54,6 +67,8 @@ beforeEach(() => {
   mockInvalidate.mockReset();
   mockNavigateExternal.mockReset();
   mockSocialProps.mockReset();
+  mockVerifyTotp.mockReset().mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
+  mockVerifyBackupCode.mockReset().mockResolvedValue({ data: { user: { id: "user-1" } }, error: null });
   window.history.replaceState(null, "", "/");
 });
 
@@ -229,6 +244,92 @@ describe("LoginForm", () => {
 
     const link = screen.getByRole("link", { name: /forgot password/i });
     expect(link).toHaveAttribute("href", "/forgot-password");
+  });
+
+  it("transitions to an inline TOTP challenge and trusts the device only when opted in", async () => {
+    const user = userEvent.setup();
+    mockSignInEmail.mockResolvedValue({
+      data: { twoFactorRedirect: true, twoFactorMethods: ["totp"] },
+      error: null,
+    });
+    render(<LoginForm returnTo="/admin" />);
+
+    await user.type(screen.getByLabelText("Email"), "jane@example.com");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.click(screen.getByRole("button", { name: /^log in$/i }));
+
+    const code = await screen.findByLabelText("Authenticator code");
+    const trust = screen.getByRole("checkbox", { name: /Trust this device for 30 days/ });
+    expect(trust).not.toBeChecked();
+    expect(mockNavigateExternal).not.toHaveBeenCalled();
+    expect(mockInvalidate).not.toHaveBeenCalled();
+
+    await user.type(code, "123456");
+    await user.click(trust);
+    await user.click(screen.getByRole("button", { name: "Verify and log in" }));
+
+    await waitFor(() => expect(mockVerifyTotp).toHaveBeenCalledExactlyOnceWith({
+      code: "123456",
+      trustDevice: true,
+    }));
+    expect(mockInvalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches to a single-use backup code and preserves the OIDC continuation", async () => {
+    const user = userEvent.setup();
+    const oidcUrl = setOidcLoginUrl();
+    mockSignInEmail.mockResolvedValue({ data: { twoFactorRedirect: true }, error: null });
+    render(<LoginForm />);
+
+    await user.type(screen.getByLabelText("Email"), "jane@example.com");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.click(screen.getByRole("button", { name: /^log in$/i }));
+    await user.click(await screen.findByRole("button", { name: "Use a backup code instead" }));
+    await user.type(screen.getByLabelText("Backup recovery code"), "test-code-00");
+    await user.click(screen.getByRole("button", { name: "Verify and log in" }));
+
+    await waitFor(() => expect(mockVerifyBackupCode).toHaveBeenCalledExactlyOnceWith({
+      code: "test-code-00",
+      trustDevice: false,
+    }));
+    expect(mockNavigateExternal).toHaveBeenCalledExactlyOnceWith(oidcUrl);
+    expect(mockInvalidate).not.toHaveBeenCalled();
+  });
+
+  it("shows invalid-code and lockout feedback in an accessible alert", async () => {
+    const user = userEvent.setup();
+    mockSignInEmail.mockResolvedValue({ data: { twoFactorRedirect: true }, error: null });
+    mockVerifyTotp.mockResolvedValue({
+      data: null,
+      error: { message: "Account temporarily locked. Try again in 15 minutes." },
+    });
+    render(<LoginForm />);
+
+    await user.type(screen.getByLabelText("Email"), "jane@example.com");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.click(screen.getByRole("button", { name: /^log in$/i }));
+    await user.type(await screen.findByLabelText("Authenticator code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify and log in" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Account temporarily locked. Try again in 15 minutes.",
+    );
+    expect(mockInvalidate).not.toHaveBeenCalled();
+  });
+
+  it("returns from the inline challenge to the preserved credential form", async () => {
+    const user = userEvent.setup();
+    mockSignInEmail.mockResolvedValue({ data: { twoFactorRedirect: true }, error: null });
+    render(<LoginForm />);
+
+    await user.type(screen.getByLabelText("Email"), "jane@example.com");
+    await user.type(screen.getByLabelText("Password"), "password123");
+    await user.click(screen.getByRole("button", { name: /^log in$/i }));
+    await user.click(await screen.findByRole("button", { name: "Back to log in" }));
+
+    expect(screen.getByLabelText("Email")).toHaveValue("jane@example.com");
+    expect(screen.getByLabelText("Password")).toHaveValue("password123");
+    expect(screen.queryByLabelText("Authenticator code")).not.toBeInTheDocument();
   });
 
   it("redirects to OIDC authorize URL when sign-in throws (after-hook 302)", async () => {

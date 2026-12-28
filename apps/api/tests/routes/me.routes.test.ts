@@ -2,12 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser, makeMockSession } from "../helpers/auth-fixtures.js";
+import { TEST_CONFIG } from "../helpers/test-constants.js";
 
 // ── Mock Helpers ──
 
 const mockGetSession = vi.fn();
 const mockGetUserRoles = vi.fn();
 const mockGetFounderIdentity = vi.fn();
+const mockRuntimeConfig = vi.hoisted(() => ({ REQUIRE_ADMIN_MFA: false }));
 
 // ── Drizzle chain mocks ──
 
@@ -25,6 +27,14 @@ const ctx = setupRouteTest({
   mockRole: false,
   defaultAuth: { user: null, session: null, roles: [] },
   mocks: ({ UnauthorizedError }) => {
+    vi.doMock("../../src/config.js", () => ({
+      config: {
+        ...TEST_CONFIG,
+        get REQUIRE_ADMIN_MFA() { return mockRuntimeConfig.REQUIRE_ADMIN_MFA; },
+      },
+      parseOrigins: (raw: string) => raw.split(",").map((origin) => origin.trim()).filter(Boolean),
+    }));
+
     vi.doMock("../../src/auth/auth.js", () => ({
       auth: {
         api: {
@@ -70,6 +80,7 @@ const ctx = setupRouteTest({
     app.route("/api/me", meRoutes);
   },
   beforeEach: () => {
+    mockRuntimeConfig.REQUIRE_ADMIN_MFA = false;
     mockGetSession.mockReset();
     mockGetUserRoles.mockReset();
     mockProvidersWhere.mockReset();
@@ -122,6 +133,8 @@ describe("GET /api/me", () => {
     expect(body.user.email).toBe("test@example.com");
     expect(body.session.token).toBe("tok_test789");
     expect(body.roles).toStrictEqual([]);
+    expect(body.user.twoFactorEnabled).toBe(false);
+    expect(body.adminMfaRequired).toBe(false);
   });
 
   it("returns multiple roles for users with multiple roles", async () => {
@@ -189,6 +202,34 @@ describe("GET /api/me", () => {
     expect(mockGetSession).toHaveBeenCalledOnce();
     const callArg = mockGetSession.mock.calls[0]?.[0];
     expect(callArg).toHaveProperty("headers");
+  });
+});
+
+describe("adminMfaRequired field", () => {
+  it.each([
+    { roles: ["admin"], twoFactorEnabled: false, requireAdminMfa: true, expected: true },
+    { roles: ["admin"], twoFactorEnabled: true, requireAdminMfa: true, expected: false },
+    { roles: ["stakeholder"], twoFactorEnabled: false, requireAdminMfa: true, expected: false },
+    { roles: ["admin"], twoFactorEnabled: false, requireAdminMfa: false, expected: false },
+  ])("returns $expected for $roles with MFA=$twoFactorEnabled and policy=$requireAdminMfa", async ({
+    roles,
+    twoFactorEnabled,
+    requireAdminMfa,
+    expected,
+  }) => {
+    mockRuntimeConfig.REQUIRE_ADMIN_MFA = requireAdminMfa;
+    mockGetSession.mockResolvedValue({
+      user: makeMockUser({ twoFactorEnabled }),
+      session: makeMockSession(),
+    });
+    mockGetUserRoles.mockResolvedValue(roles);
+
+    const res = await ctx.app.request("/api/me");
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.user.twoFactorEnabled).toBe(twoFactorEnabled);
+    expect(body.adminMfaRequired).toBe(expected);
   });
 });
 

@@ -1,8 +1,10 @@
-import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, redirect } from "@tanstack/react-router";
 import type React from "react";
 
 import { RouteErrorBoundary } from "../components/error/route-error-boundary.js";
 import { ContextShell } from "../components/layout/context-shell.js";
+import { Button } from "../components/ui/button.js";
+import { useAuthExtras } from "../contexts/auth-extras-context.js";
 import { ADMIN_NAV } from "../config/context-nav.js";
 import { AccessDeniedError } from "../lib/errors.js";
 import { buildLoginRedirect } from "../lib/return-to.js";
@@ -31,9 +33,25 @@ export const Route = createFileRoute("/admin")({
 });
 
 function AdminLayout(): React.ReactElement {
+  const { adminMfaRequired } = useAuthExtras();
+
   return (
     <ContextShell config={ADMIN_NAV}>
-      <Outlet />
+      {adminMfaRequired ? (
+        <section role="region" aria-labelledby="admin-mfa-heading">
+          <h1 id="admin-mfa-heading">Two-factor authentication required for admin access</h1>
+          <p>
+            This environment requires administrators to enroll an authenticator app before viewing
+            or changing platform admin resources. Your account can still access Settings to finish
+            setup now.
+          </p>
+          <Button asChild>
+            <Link to="/settings">Set up two-factor authentication in Settings</Link>
+          </Button>
+        </section>
+      ) : (
+        <Outlet />
+      )}
     </ContextShell>
   );
 }

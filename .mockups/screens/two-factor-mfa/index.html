@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Two-Factor Authentication (TOTP MFA) Mockup — S/NC</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Fragment+Mono&family=Source+Sans+3:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../design-system/tokens.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; overflow-x: hidden; }
+    body {
+      background: var(--color-bg);
+      color: var(--color-text);
+      font-family: "Source Sans 3", system-ui, -apple-system, sans-serif;
+      font-size: 16px;
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    /* Accent aliases matching S/NC platform voice */
+    :root, [data-theme="light"] {
+      --mfa-accent: #C77C0A;
+      --mfa-accent-hover: #A86506;
+      --mfa-on-accent: #FFFFFF;
+      --mfa-font-display: "Fraunces", Georgia, serif;
+      --mfa-font-mono: "Fragment Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+    [data-theme="dark"] {
+      --mfa-accent: #F2A824;
+      --mfa-accent-hover: #FAB945;
+      --mfa-on-accent: #121821;
+      --mfa-font-display: "Fraunces", Georgia, serif;
+      --mfa-font-mono: "Fragment Mono", ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* Preview bar */
+    .preview-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--color-surface);
+      border-bottom: 1px solid var(--color-border);
+      padding: 12px 16px;
+    }
+    .preview-bar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .preview-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .preview-pill {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--mfa-accent);
+      color: var(--mfa-on-accent);
+      white-space: nowrap;
+    }
+    .preview-title {
+      font-weight: 600;
+      font-size: 15px;
+      color: var(--color-text);
+    }
+    .preview-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .tab-btn, .theme-btn {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--color-border);
+      background: var(--color-bg-elevated);
+      color: var(--color-text);
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .tab-btn[aria-selected="true"] {
+      background: var(--color-selected-bg);
+      border-color: var(--mfa-accent);
+      box-shadow: inset 0 -2px 0 var(--mfa-accent);
+    }
+    .tab-btn:focus-visible, .theme-btn:focus-visible, .btn:focus-visible, input:focus-visible, a:focus-visible {
+      outline: 2px solid var(--color-focus);
+      outline-offset: 2px;
+    }
+
+    /* Main stage */
+    .stage {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 16px 64px;
+    }
+    .intro-note {
+      margin: 0 0 24px;
+      padding: 14px 16px;
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-left: 3px solid var(--mfa-accent);
+      border-radius: 8px;
+      font-size: 14px;
+      color: var(--color-text-muted);
+    }
+    .intro-note strong { color: var(--color-text); }
+
+    .screen-panel { display: none; }
+    .screen-panel.is-active { display: block; }
+
+    /* Sub-switcher inside Settings & Login */
+    .sub-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 20px;
+      padding: 10px 12px;
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 10px;
+    }
+    .sub-label {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--color-text-muted);
+      margin-right: 4px;
+    }
+    .chip-btn {
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--color-border);
+      background: var(--color-bg-elevated);
+      color: var(--color-text);
+      cursor: pointer;
+      min-height: 32px;
+    }
+    .chip-btn.is-active {
+      background: var(--mfa-accent);
+      color: var(--mfa-on-accent);
+      border-color: var(--mfa-accent);
+    }
+
+    /* App frame */
+    .app-frame {
+      background: var(--color-bg);
+      border: 1px solid var(--color-border);
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    }
+    .app-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px 14px;
+      padding: 14px 20px;
+      background: var(--color-surface);
+      border-bottom: 1px solid var(--color-border);
+    }
+    .app-logo {
+      font-family: var(--mfa-font-display);
+      font-weight: 700;
+      font-size: 18px;
+      letter-spacing: -0.02em;
+      flex-shrink: 0;
+    }
+    .app-route {
+      font-family: var(--mfa-font-mono);
+      font-size: 12px;
+      color: var(--color-text-muted);
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: var(--color-bg-input);
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
+    .app-body {
+      padding: 28px 20px 36px;
+    }
+
+    /* Settings layout */
+    .settings-col {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .page-h1 {
+      font-family: var(--mfa-font-display);
+      font-size: 30px;
+      line-height: 1.2;
+      margin: 0 0 22px;
+      font-weight: 600;
+    }
+    .card {
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      padding: 22px;
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .card h2 {
+      font-family: var(--mfa-font-display);
+      font-size: 20px;
+      margin: 0;
+      font-weight: 600;
+    }
+    .muted {
+      color: var(--color-text-muted);
+      margin: 0 0 16px;
+      font-size: 15px;
+    }
+
+    /* Badges */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .status-off {
+      background: var(--color-bg-input);
+      color: var(--color-text-muted);
+      border: 1px solid var(--color-border);
+    }
+    .status-on {
+      background: var(--color-success-bg);
+      color: var(--color-success);
+    }
+    .status-pending {
+      background: var(--color-warning-bg);
+      color: var(--color-warning);
+    }
+
+    /* Form elements */
+    .field {
+      margin-bottom: 16px;
+    }
+    .field label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .input {
+      width: 100%;
+      max-width: 360px;
+      font: inherit;
+      font-size: 15px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--color-border);
+      background: var(--color-bg-input);
+      color: var(--color-text);
+      min-height: 42px;
+    }
+    .input-code {
+      font-family: var(--mfa-font-mono);
+      letter-spacing: 0.18em;
+      font-size: 18px;
+      max-width: 240px;
+    }
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin: 14px 0 18px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .checkbox-row input {
+      margin-top: 3px;
+      width: 18px;
+      height: 18px;
+      accent-color: var(--mfa-accent);
+      flex-shrink: 0;
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .btn {
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      min-height: 40px;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-primary {
+      background: var(--mfa-accent);
+      color: var(--mfa-on-accent);
+    }
+    .btn-primary:hover { background: var(--mfa-accent-hover); }
+    .btn-secondary {
+      background: var(--color-bg-input);
+      color: var(--color-text);
+      border-color: var(--color-border);
+    }
+    .btn-danger {
+      background: var(--color-error-bg);
+      color: var(--color-error);
+      border-color: var(--color-error);
+    }
+    .btn-link {
+      background: transparent;
+      color: var(--mfa-accent);
+      padding: 6px 4px;
+      text-decoration: underline;
+      border: 0;
+    }
+
+    /* Enrollment QR + secret layout */
+    .enroll-grid {
+      display: grid;
+      grid-template-columns: 210px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+      margin: 16px 0 20px;
+    }
+    @media (max-width: 640px) {
+      .enroll-grid { grid-template-columns: 1fr; }
+    }
+    .qr-box {
+      background: #FFFFFF;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--color-border);
+      width: 204px;
+      max-width: 100%;
+    }
+    .qr-box svg {
+      display: block;
+      width: 180px;
+      height: 180px;
+      max-width: 100%;
+    }
+    .secret-block {
+      background: var(--color-bg-input);
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .secret-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--color-text-muted);
+      margin-bottom: 6px;
+    }
+    .secret-block .btn-secondary {
+      background: var(--color-bg-elevated);
+    }
+    .secret-value {
+      font-family: var(--mfa-font-mono);
+      font-size: 14px;
+      word-break: break-all;
+      color: var(--color-text);
+      margin-bottom: 10px;
+    }
+
+    /* Backup codes grid */
+    .alert-box {
+      padding: 12px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      margin-bottom: 16px;
+      border: 1px solid transparent;
+    }
+    .alert-warning {
+      background: var(--color-warning-bg);
+      color: var(--color-warning);
+      border-color: var(--color-warning);
+    }
+    .alert-info {
+      background: var(--color-info-bg);
+      color: var(--color-info);
+      border-color: var(--color-info);
+    }
+    .alert-error {
+      background: var(--color-error-bg);
+      color: var(--color-error);
+      border-color: var(--color-error);
+    }
+    .codes-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin: 14px 0 18px;
+    }
+    @media (max-width: 440px) {
+      .codes-grid { grid-template-columns: 1fr; }
+    }
+    .code-item {
+      font-family: var(--mfa-font-mono);
+      font-size: 14px;
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: var(--color-bg-input);
+      border: 1px solid var(--color-border);
+      text-align: center;
+    }
+
+    /* Login centered card */
+    .login-card {
+      max-width: 420px;
+      margin: 12px auto;
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-radius: 12px;
+      padding: 26px 24px;
+    }
+    .login-card h1 {
+      font-family: var(--mfa-font-display);
+      font-size: 26px;
+      margin: 0 0 8px;
+    }
+    .login-card .input { max-width: 100%; }
+    .login-card .btn-primary { width: 100%; }
+    .oidc-badge {
+      display: inline-block;
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--color-info-bg);
+      color: var(--color-info);
+      margin-bottom: 14px;
+    }
+    .divider {
+      border: 0;
+      border-top: 1px solid var(--color-border);
+      margin: 18px 0;
+    }
+
+    /* Admin layout */
+    .admin-shell {
+      max-width: 820px;
+      margin: 0 auto;
+    }
+    .admin-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      border-bottom: 1px solid var(--color-border);
+      margin-bottom: 24px;
+      padding-bottom: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--color-text-muted);
+    }
+    .admin-tabs .is-current {
+      color: var(--mfa-accent);
+      border-bottom: 2px solid var(--mfa-accent);
+      padding-bottom: 4px;
+    }
+    .admin-notice {
+      background: var(--color-bg-elevated);
+      border: 1px solid var(--color-border);
+      border-left: 4px solid var(--color-warning);
+      border-radius: 12px;
+      padding: 24px;
+    }
+    .admin-notice h1 {
+      font-family: var(--mfa-font-display);
+      font-size: 24px;
+      margin: 0 0 10px;
+    }
+    .hidden { display: none !important; }
+    .section-dim {
+      opacity: 0.6;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <header class="preview-bar">
+    <div class="preview-bar-inner">
+      <div class="preview-brand">
+        <span class="preview-pill">W1-7 Mockup</span>
+        <span class="preview-title">TOTP Two-Factor Authentication</span>
+      </div>
+      <div class="preview-controls" role="tablist" aria-label="Mockup surfaces">
+        <button type="button" class="tab-btn" role="tab" aria-selected="true" data-screen="settings" onclick="showScreen('settings')">1. /settings MFA</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-screen="login" onclick="showScreen('login')">2. /login Challenge</button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" data-screen="admin" onclick="showScreen('admin')">3. /admin Gate</button>
+        <button type="button" class="theme-btn" id="themeBtn" onclick="toggleTheme()">Light Mode</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="stage">
+    <p class="intro-note">
+      <strong>Interactive review mockup for W1-7 (TOTP MFA).</strong> Switch tabs above to inspect all three surfaces:
+      (1) <code>/settings</code> enrollment, one-time backup codes, regeneration, and disable states;
+      (2) <code>/login</code> inline TOTP / backup-code challenge preserving <code>returnTo</code> &amp; Seafile OIDC params;
+      and (3) <code>/admin</code> notice when <code>REQUIRE_ADMIN_MFA=true</code>.
+    </p>
+
+    <!-- ═══ SCREEN 1: /settings ═══ -->
+    <section id="screen-settings" class="screen-panel is-active" aria-label="Settings MFA states">
+      <div class="sub-controls" role="group" aria-label="Settings MFA state">
+        <span class="sub-label">State:</span>
+        <button type="button" class="chip-btn is-active" data-sstate="disabled" onclick="setSettingsState('disabled')">Off (Default)</button>
+        <button type="button" class="chip-btn" data-sstate="setup" onclick="setSettingsState('setup')">Step 1: QR &amp; Verify</button>
+        <button type="button" class="chip-btn" data-sstate="backup" onclick="setSettingsState('backup')">Step 2: Backup Codes</button>
+        <button type="button" class="chip-btn" data-sstate="enabled" onclick="setSettingsState('enabled')">Enabled</button>
+        <button type="button" class="chip-btn" data-sstate="nopassword" onclick="setSettingsState('nopassword')">OAuth-only User</button>
+      </div>
+
+      <div class="app-frame">
+        <div class="app-header">
+          <span class="app-logo">S/NC</span>
+          <span class="app-route">/settings</span>
+        </div>
+        <div class="app-body">
+          <div class="settings-col">
+            <h1 class="page-h1">Settings</h1>
+
+            <!-- Context sibling card -->
+            <div class="card section-dim" aria-hidden="true">
+              <div class="card-header"><h2>Session security</h2></div>
+              <p class="muted" style="margin-bottom:0">Sign out every other browser and device while keeping this one signed in.</p>
+            </div>
+
+            <!-- State A: Disabled -->
+            <div id="sstate-disabled" class="card">
+              <div class="card-header">
+                <h2>Two-factor authentication</h2>
+                <span class="status-badge status-off">Not enabled</span>
+              </div>
+              <p class="muted">
+                Add an extra layer of security to your S/NC account with a time-based authenticator app (such as Aegis, 1Password, Bitwarden, or Google Authenticator) and one-time backup codes.
+              </p>
+              <div class="field">
+                <label for="setup-password">Confirm your current password to begin</label>
+                <input id="setup-password" class="input" type="password" value="••••••••••••" autocomplete="current-password">
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" onclick="setSettingsState('setup')">Set up two-factor authentication</button>
+              </div>
+            </div>
+
+            <!-- State B: Setup QR + Manual Secret + Verify -->
+            <div id="sstate-setup" class="card hidden">
+              <div class="card-header">
+                <h2>Two-factor authentication</h2>
+                <span class="status-badge status-pending">Verification required</span>
+              </div>
+              <p class="muted">
+                Scan this QR code with your authenticator app, or enter the setup key manually. Two-factor authentication is not active until you confirm a 6-digit code below.
+              </p>
+
+              <div class="enroll-grid">
+                <div class="qr-box">
+                  <!-- Illustrative client-generated SVG QR code (production uses local qrcode.toDataURL) -->
+                  <svg viewBox="0 0 21 21" role="img" aria-label="Authenticator app QR code for your S/NC account">
+                    <rect width="21" height="21" fill="#ffffff"/>
+                    <g fill="#121821">
+                      <path d="M1,1 h7 v7 h-7 z M2,2 v5 h5 v-5 z M3,3 h3 v3 h-3 z"/>
+                      <path d="M13,1 h7 v7 h-7 z M14,2 v5 h5 v-5 z M15,3 h3 v3 h-3 z"/>
+                      <path d="M1,13 h7 v7 h-7 z M2,14 v5 h5 v-5 z M3,15 h3 v3 h-3 z"/>
+                      <rect x="9" y="2" width="1" height="1"/><rect x="11" y="2" width="1" height="2"/>
+                      <rect x="9" y="5" width="2" height="1"/><rect x="10" y="7" width="2" height="1"/>
+                      <rect x="2" y="9" width="2" height="1"/><rect x="5" y="9" width="2" height="2"/>
+                      <rect x="9" y="9" width="3" height="1"/><rect x="13" y="9" width="2" height="1"/>
+                      <rect x="16" y="9" width="3" height="2"/><rect x="1" y="11" width="3" height="1"/>
+                      <rect x="8" y="11" width="2" height="2"/><rect x="11" y="11" width="2" height="1"/>
+                      <rect x="14" y="12" width="2" height="2"/><rect x="18" y="12" width="2" height="2"/>
+                      <rect x="10" y="14" width="2" height="2"/><rect x="13" y="15" width="3" height="1"/>
+                      <rect x="17" y="15" width="2" height="2"/><rect x="9" y="17" width="2" height="3"/>
+                      <rect x="12" y="17" width="2" height="2"/><rect x="15" y="18" width="4" height="2"/>
+                    </g>
+                  </svg>
+                </div>
+                <div>
+                  <div class="secret-block">
+                    <div class="secret-label">Manual setup key</div>
+                    <div class="secret-value">JBSW Y3DP EHPK 3PXP K4ZT M2QN</div>
+                    <button type="button" class="btn btn-secondary" onclick="this.textContent='Copied setup key'">Copy setup key</button>
+                  </div>
+                  <div class="field">
+                    <label for="verify-totp-input">Enter 6-digit code from your app</label>
+                    <input id="verify-totp-input" class="input input-code" type="text" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code">
+                  </div>
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-primary" onclick="setSettingsState('backup')">Verify and enable</button>
+                    <button type="button" class="btn btn-secondary" onclick="setSettingsState('disabled')">Cancel</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- State C: One-Time Backup Codes -->
+            <div id="sstate-backup" class="card hidden">
+              <div class="card-header">
+                <h2>Save your backup recovery codes</h2>
+                <span class="status-badge status-on">Enabled</span>
+              </div>
+              <div class="alert-box alert-warning" role="status">
+                <strong>Shown once only.</strong> Store these 10 single-use codes somewhere safe (like a password manager or printed sheet). If you lose your authenticator app, each code lets you sign in once.
+              </div>
+              <div class="codes-grid" aria-label="One-time backup codes">
+                <div class="code-item">a7K2m-9pQx4</div>
+                <div class="code-item">f3N8v-2wRt6</div>
+                <div class="code-item">c9H4j-5bLm1</div>
+                <div class="code-item">x2P7z-8dYn3</div>
+                <div class="code-item">k6R1q-4sWv9</div>
+                <div class="code-item">m8T5c-1gFj7</div>
+                <div class="code-item">p4W9n-6hZk2</div>
+                <div class="code-item">v1B3x-7cLp5</div>
+                <div class="code-item">q5D8y-3mNr8</div>
+                <div class="code-item">t2G6w-9kVs4</div>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-secondary" onclick="this.textContent='Copied all 10 codes'">Copy all codes</button>
+                <button type="button" class="btn btn-secondary">Download .txt</button>
+                <button type="button" class="btn btn-primary" onclick="setSettingsState('enabled')">I have saved my codes</button>
+              </div>
+            </div>
+
+            <!-- State D: Enabled -->
+            <div id="sstate-enabled" class="card hidden">
+              <div class="card-header">
+                <h2>Two-factor authentication</h2>
+                <span class="status-badge status-on">Enabled</span>
+              </div>
+              <p class="muted">
+                Your account is protected with an authenticator app. Email sign-in codes are disabled while two-factor authentication is active; use your password and authenticator app (or a backup code) to sign in.
+              </p>
+              <div class="field">
+                <label for="manage-password">Current password (required to regenerate codes or disable)</label>
+                <input id="manage-password" class="input" type="password" placeholder="Enter your password" autocomplete="current-password">
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-secondary" onclick="setSettingsState('backup')">Regenerate backup codes</button>
+                <button type="button" class="btn btn-danger" onclick="setSettingsState('disabled')">Disable two-factor authentication</button>
+              </div>
+            </div>
+
+            <!-- State E: OAuth-only user without password -->
+            <div id="sstate-nopassword" class="card hidden">
+              <div class="card-header">
+                <h2>Two-factor authentication</h2>
+                <span class="status-badge status-off">Password required</span>
+              </div>
+              <div class="alert-box alert-info">
+                Your account currently signs in without a local password. Set a password using the banner at the top of Settings before enabling authenticator-app two-factor authentication.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ SCREEN 2: /login Challenge ═══ -->
+    <section id="screen-login" class="screen-panel" aria-label="Login inline two-factor challenge">
+      <div class="sub-controls" role="group" aria-label="Login challenge options">
+        <span class="sub-label">Challenge mode:</span>
+        <button type="button" class="chip-btn is-active" data-lmode="totp" onclick="setLoginMode('totp')">6-Digit TOTP</button>
+        <button type="button" class="chip-btn" data-lmode="backup" onclick="setLoginMode('backup')">Backup Code</button>
+        <button type="button" class="chip-btn" data-lmode="error" onclick="setLoginMode('error')">Invalid / Lockout Alert</button>
+        <label style="margin-left:auto; display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer;">
+          <input type="checkbox" id="toggleTrustOpt" checked onchange="toggleTrustCheckbox()">
+          Show "Trust device 30 days" option
+        </label>
+      </div>
+
+      <div class="app-frame">
+        <div class="app-header">
+          <span class="app-logo">S/NC</span>
+          <span class="app-route">/login?client_id=seafile&amp;returnTo=/admin</span>
+        </div>
+        <div class="app-body">
+          <div class="login-card">
+            <span class="oidc-badge">Preserves returnTo &amp; OIDC flow inline — no full reload</span>
+            <h1>Two-factor verification</h1>
+            <p class="muted" id="login-prompt">
+              Enter the 6-digit code from your authenticator app to finish logging in.
+            </p>
+
+            <div id="login-error-alert" class="alert-box alert-error hidden" role="alert">
+              Invalid code. After 10 consecutive failed attempts, verification is temporarily locked for 15 minutes.
+            </div>
+
+            <div id="login-totp-field" class="field">
+              <label for="login-totp-code">Authenticator code</label>
+              <input id="login-totp-code" class="input input-code" type="text" inputmode="numeric" maxlength="6" placeholder="000000" autocomplete="one-time-code">
+            </div>
+
+            <div id="login-backup-field" class="field hidden">
+              <label for="login-backup-code">Backup recovery code</label>
+              <input id="login-backup-code" class="input" style="font-family:var(--mfa-font-mono);" type="text" placeholder="a7K2m-9pQx4" autocomplete="off">
+            </div>
+
+            <label id="trust-device-row" class="checkbox-row">
+              <input type="checkbox">
+              <span>Trust this device for 30 days (skip authenticator code on this browser)</span>
+            </label>
+
+            <button type="button" class="btn btn-primary">Verify and log in</button>
+
+            <hr class="divider">
+
+            <div class="btn-row" style="justify-content: space-between;">
+              <button type="button" class="btn-link" id="switchMethodBtn" onclick="toggleBackupMode()">Use a backup code instead</button>
+              <button type="button" class="btn-link">Back to log in</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══ SCREEN 3: /admin MFA Notice ═══ -->
+    <section id="screen-admin" class="screen-panel" aria-label="Admin MFA required gate">
+      <div class="app-frame">
+        <div class="app-header">
+          <span class="app-logo">S/NC</span>
+          <span class="app-route">/admin</span>
+        </div>
+        <div class="app-body">
+          <div class="admin-shell">
+            <nav class="admin-tabs" aria-label="Admin sections">
+              <span class="is-current">Users</span>
+              <span>Creators</span>
+              <span>Founders</span>
+              <span>Mailing List</span>
+              <span>Playout</span>
+              <span>Simulcast</span>
+            </nav>
+
+            <div class="admin-notice" role="region" aria-labelledby="admin-mfa-heading">
+              <h1 id="admin-mfa-heading">Two-factor authentication required for admin access</h1>
+              <p class="muted">
+                This environment requires administrators to enroll an authenticator app (<code>REQUIRE_ADMIN_MFA=true</code>) before viewing or changing platform admin resources. Your account can still access Settings to finish setup right now.
+              </p>
+              <div class="btn-row">
+                <a href="#settings" class="btn btn-primary" onclick="event.preventDefault(); showScreen('settings'); setSettingsState('disabled');">Set up two-factor authentication in Settings</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    function showScreen(name) {
+      document.querySelectorAll('.screen-panel').forEach(p => p.classList.remove('is-active'));
+      document.getElementById('screen-' + name).classList.add('is-active');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.setAttribute('aria-selected', b.dataset.screen === name ? 'true' : 'false');
+      });
+    }
+
+    function setSettingsState(state) {
+      ['disabled', 'setup', 'backup', 'enabled', 'nopassword'].forEach(s => {
+        document.getElementById('sstate-' + s).classList.toggle('hidden', s !== state);
+      });
+      document.querySelectorAll('[data-sstate]').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.sstate === state);
+      });
+    }
+
+    let currentLoginMode = 'totp';
+    function setLoginMode(mode) {
+      currentLoginMode = mode;
+      const isBackup = mode === 'backup';
+      const isError = mode === 'error';
+      document.getElementById('login-totp-field').classList.toggle('hidden', isBackup);
+      document.getElementById('login-backup-field').classList.toggle('hidden', !isBackup);
+      document.getElementById('login-error-alert').classList.toggle('hidden', !isError);
+      document.getElementById('login-prompt').textContent = isBackup
+        ? 'Enter one of your unused 10-character recovery codes to finish logging in.'
+        : 'Enter the 6-digit code from your authenticator app to finish logging in.';
+      document.getElementById('switchMethodBtn').textContent = isBackup
+        ? 'Use authenticator app code instead'
+        : 'Use a backup code instead';
+      document.querySelectorAll('[data-lmode]').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.lmode === mode);
+      });
+    }
+
+    function toggleBackupMode() {
+      setLoginMode(currentLoginMode === 'backup' ? 'totp' : 'backup');
+    }
+
+    function toggleTrustCheckbox() {
+      const show = document.getElementById('toggleTrustOpt').checked;
+      document.getElementById('trust-device-row').classList.toggle('hidden', !show);
+    }
+
+    function toggleTheme() {
+      const html = document.documentElement;
+      const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', next);
+      document.getElementById('themeBtn').textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
+    }
+  </script>
+</body>
+</html>

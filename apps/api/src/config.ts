@@ -39,6 +39,11 @@ export const ENV_SCHEMA = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:3080"),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.string().url().default("http://localhost:3080"),
+  // Optional platform-admin enrollment policy. TOTP endpoints and Settings stay reachable.
+  REQUIRE_ADMIN_MFA: z
+    .string()
+    .default("false")
+    .transform((value) => value === "true"),
   STORAGE_TYPE: z.enum(["local", "s3"]).default("local"),
   STORAGE_LOCAL_DIR: z.string().default("./uploads"),
   // S3-compatible storage (required when STORAGE_TYPE is "s3")

@@ -1,17 +1,21 @@
 # Authentication & Authorization
 
-S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authentication with email/password credentials, backed by a Drizzle/PostgreSQL adapter. The API server also acts as an **OIDC identity provider** (via `@better-auth/oauth-provider`'s `oauthProvider` plugin), allowing external services like Seafile to authenticate against S/NC. Authorization is role-based: platform roles (`admin`, `stakeholder`) are stored in a custom `user_roles` join table and loaded into every authenticated request's Hono context. Users without any platform role are registered users; paying users with an active platform subscription are patrons. "Creator" is an entity type, not a role — users participate in creator teams (see [creators.md](creators.md)).
+S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authentication with email/password credentials and optional TOTP multi-factor authentication (MFA), backed by a Drizzle/PostgreSQL adapter. The API server also acts as an **OIDC identity provider** (via `@better-auth/oauth-provider`'s `oauthProvider` plugin), allowing external services like Seafile to authenticate against S/NC. Authorization is role-based: platform roles (`admin`, `stakeholder`) are stored in a custom `user_roles` join table and loaded into every authenticated request's Hono context. Users without any platform role are registered users; paying users with an active platform subscription are patrons. "Creator" is an entity type, not a role — users participate in creator teams (see [creators.md](creators.md)).
 
 ## How It Works
 
 ### Server-side (API)
 
-1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), a JWT plugin (RS256 JWKS), and the OIDC provider plugin. Passwords are explicitly bounded to 8–128 characters. Email/password signup requires the additional body field `ageEligibilityConfirmed: true`; a Better Auth before hook refuses any other value with 400 before creating an account, and an after hook appends the Terms and age-eligibility attestation to `consent_log` with source `signup:age-18-plus`. The flow never collects a birthdate, and a consent-log failure is logged by user id without invalidating the account. Sessions expire after seven days (`session.expiresIn: 604800`) and refresh at most once per day (`session.updateAge: 86400`), once at least one day has elapsed since creation or the last refresh; each refresh resets the seven-day expiry window from that refresh. The email OTP plugin stores only hashed codes, expires them after ten minutes (`expiresIn: 600`, matching the email copy), and sets `disableSignUp: false` so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
+1. **Better Auth instance** (`apps/api/src/auth/auth.ts`) is configured with email/password auth, email verification, email OTP (for password resets and sign-in codes), TOTP MFA, a JWT plugin (RS256 JWKS), and the OIDC provider plugin. Plugin order is security-relevant: JWT → twoFactor → OIDC provider → email OTP → local MFA guards → observational audit logging. This makes twoFactor delete the temporary password-only session before OIDC can act on a signed `oauth_query`, and makes audit events observe the final MFA/OIDC outcome. Passwords are explicitly bounded to 8–128 characters. Email/password signup requires the additional body field `ageEligibilityConfirmed: true`; a Better Auth before hook refuses any other value with 400 before creating an account, and an after hook appends the Terms and age-eligibility attestation to `consent_log` with source `signup:age-18-plus`. The flow never collects a birthdate, and a consent-log failure is logged by user id without invalidating the account. Sessions expire after seven days (`session.expiresIn: 604800`) and refresh at most once per day (`session.updateAge: 86400`), once at least one day has elapsed since creation or the last refresh; each refresh resets the seven-day expiry window from that refresh. The email OTP plugin stores only hashed codes, expires them after ten minutes (`expiresIn: 600`, matching the email copy), and sets `disableSignUp: false` so sign-in OTP verification can create an account for email-capture flows. The Drizzle adapter uses `usePlural: true`, so table names match the schema (`users`, `sessions`, etc.).
+
+   MFA uses six-digit, 30-second TOTP with issuer `Signal to Noise Collective`. Enrollment requires a password and a valid code (`skipVerificationOnEnable: false`); passwordless accounts cannot enroll until they set a password (`allowPasswordless: false`). Better Auth encrypts the TOTP secret and ten single-use backup codes with `BETTER_AUTH_SECRET`. The pending-login cookie lasts ten minutes, an opted-in trusted-device cookie lasts 30 days, and ten consecutive failed second-factor attempts lock the account for 15 minutes. `/api/auth/two-factor/*` also shares the strict auth rate limit.
+
+   An MFA-enabled account cannot use `/sign-in/email-otp` or `/email-otp/verify-email` to bypass its password and authenticator. The guard returns rate-limited `403 MFA_EMAIL_OTP_DISABLED` with an actionable password-and-authenticator message; this explicit policy refusal is accepted and uses the same strict auth bucket as the other sign-in/sign-up paths, including `/sign-up/email`. Email verification still succeeds, but only a session freshly created for an unauthenticated MFA user is stripped. A matching pre-existing session is preserved, so an already-signed-in user clicking a verification link is not signed out.
 
 2. **Session validation** happens in Hono middleware. Three middleware variants cover all cases:
    - `requireAuth` (`middleware/require-auth.ts`) — resolves the session from request headers via `auth.api.getSession()`, hydrates user/session/roles onto the Hono context, and throws `UnauthorizedError` (401) if no valid session exists.
    - `optionalAuth` (`middleware/optional-auth.ts`) — same resolution, but sets `null`/empty values instead of throwing. Never errors.
-   - `requireRole(...roles)` (`middleware/require-role.ts`) — factory that checks if the authenticated user holds at least one of the specified roles. Throws `ForbiddenError` (403) if not. Must be chained after `requireAuth`.
+   - `requireRole(...roles)` (`middleware/require-role.ts`) — factory that checks if the authenticated user holds at least one of the specified roles. Throws `ForbiddenError` (403) if not. Must be chained after `requireAuth`. With `REQUIRE_ADMIN_MFA=true`, an authorization that depends specifically on `admin` also requires `user.twoFactorEnabled`; refusal is `403 MFA_REQUIRED`. This enforces enrollment, not a fresh TOTP proof on every request. Settings, `GET /api/me`, `GET /api/me/providers`, and Better Auth's `/api/auth/two-factor/*` endpoints stay reachable so an admin can enroll without lockout.
 
 3. **Context hydration** (`middleware/auth-helpers.ts`) normalizes the raw Better Auth session into typed `User`, `Session`, and `Role[]` values. Dates are converted to ISO strings; `image` is normalized to `null`. Roles are fetched from the `user_roles` table via `getUserRoles()`.
 
@@ -23,15 +27,17 @@ S/NC uses [Better Auth](https://www.better-auth.com/) for session-based authenti
 
 ### Client-side (Web)
 
-1. **Better Auth client** (`apps/web/src/lib/auth-client.ts`) — a `createAuthClient()` instance with the `emailOTPClient` plugin. Provides `useSession()` for reactive session state. Settings also calls `revokeOtherSessions()` to sign out every other browser and device while preserving the current session, with pending, success, and failure feedback. Email-capture UI uses `emailOtp.sendVerificationOtp({ type: "sign-in" })` followed by `signIn.emailOtp()` so anonymous users can create/sign into an account with a code before completing capture actions.
+1. **Better Auth client** (`apps/web/src/lib/auth-client.ts`) — a `createAuthClient()` instance with the `emailOTPClient` and `twoFactorClient` plugins. Provides `useSession()` for reactive session state. Settings also calls `revokeOtherSessions()` to sign out every other browser and device while preserving the current session, with pending, success, and failure feedback. Email-capture UI uses `emailOtp.sendVerificationOtp({ type: "sign-in" })` followed by `signIn.emailOtp()` so anonymous users can create/sign into an account with a code before completing capture actions.
 
-2. **Auth state fetching** (`apps/web/src/lib/auth.ts`) — `fetchAuthState()` calls `GET /api/me` and returns `{ user, roles, isPatron, isFounder, founderSince }`. `isFounder` and `founderSince` are permanent Founder Supporter status, independent of any live subscription; both patron and Founder status are read only from a literal `true`, so an older API without the fields reads as neither. `hasRole(roles, role)` is a pure helper for role checks.
+2. **Auth state fetching** (`apps/web/src/lib/auth.ts`) — `fetchAuthState()` calls `GET /api/me` and returns `{ user, roles, isPatron, isFounder, founderSince, adminMfaRequired }`. `isFounder` and `founderSince` are permanent Founder Supporter status, independent of any live subscription; both patron and Founder status are read only from a literal `true`, so an older API without the fields reads as neither. `hasRole(roles, role)` is a pure helper for role checks.
 
 3. **Auth extras context** (`apps/web/src/contexts/auth-extras-context.tsx`) — `useAuthExtras()` returns the signed-in user's roles and Patron / Founder status from one shell-wide `AuthExtrasProvider`, mounted in the root layout and seeded with the root route's server-rendered auth state. The provider tracks the user by id, fetches `GET /api/me` at most once per user-id transition, and keeps showing the seed until that fetch settles, so the header never drops a Founder ring or a role-gated item between hydration and the first client response. Rendered outside the provider (an isolated component test), the hook resolves its own extras from the live session with the same once-per-user rule.
 
 4. **Root auth state and route guards** — the root route resolves `GET /api/me` in its `beforeLoad` and returns it as `context.authState`; every child guard and loader reads it through `resolveRouteAuthState(context)` (`apps/web/src/lib/route-auth.ts`) instead of fetching the same endpoint again for one server render. The helper falls back to its own fetch when no root context reaches it.
 
 5. **Login redirects** (`apps/web/src/lib/return-to.ts`) — `buildLoginRedirect(currentPath)` attaches a `returnTo` query param (skipping `/`, `/login`, `/register`). `getValidReturnTo(returnTo)` sanitizes the value, rejecting non-relative paths and falling back to `/feed`. `parseReturnToTarget(returnTo)` turns a validated path into a router target `{ to, search?, hash? }`, so a `returnTo` that carries a query string (such as `/checkout/success?kind=founder&session_id=...`) keeps it through the redirect. Both `/login` and `/register` accept `validateSearch` of `returnTo`, hand it to the OAuth `callbackURL` (as the validated string), and preserve it on the `/login` to `/register` cross-links.
+
+   The Settings security section provides the five MFA states: password-gated setup, QR/manual-key enrollment with six-digit verification, one-time backup-code copy/download, enabled-state regeneration and password-gated disable, and set-password guidance for OAuth-only users. QR images are generated locally; no third-party QR service receives the TOTP URI. The `/login` credential form switches inline to TOTP or backup-code verification without losing `returnTo` or the OIDC authorize query, with an unchecked-by-default **Trust this device for 30 days** option. When admin enrollment is required, `/admin` renders a notice linking to Settings rather than mounting admin resources. Existing creator-join and live-notification capture forms explain the password-and-authenticator path when the API returns `MFA_EMAIL_OTP_DISABLED`.
 
 6. **Guest pages** — `/register` presents an unchecked-by-default confirmation that the visitor meets the current minimum account age and agrees to the linked Terms of Service; client validation and the API both require it. `/login`, `/register` and `/forgot-password` send an already-signed-in visitor on in `beforeLoad` (to the validated `returnTo`, default `/feed`) and otherwise render the full guest form on the server; nothing on them waits on the client session, so a hard load is never blank and a background session refetch cannot unmount a half-filled form. After a successful email sign-in or sign-up the form calls `router.invalidate()`, which re-runs the route guard against the fresh session (the guard performs the redirect and refreshes the shell's auth state on the way). `useGuestRedirect()` (`apps/web/src/hooks/use-guest-redirect.ts`) covers a session that appears while such a page is already open (a sign-in in another tab): keyed on the user id, it re-runs the guards the same way. `/login` leaves an OIDC authorize request on the URL to the form, which resumes it with `navigateExternal(getOidcAuthorizeUrl())` read at submit time.
 
@@ -46,7 +52,7 @@ All auth endpoints are handled by Better Auth's built-in handler via a catch-all
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | POST | `/api/auth/sign-up/email` | None | Register with name, email, password (8–128 chars), and `ageEligibilityConfirmed: true`. Refuses an unconfirmed signup with 400, records its consent on success, and sends verification email. |
-| POST | `/api/auth/sign-in/email` | None | Authenticate with email and password. Sets session cookie. |
+| POST | `/api/auth/sign-in/email` | None | Authenticate with email and password. Sets a session cookie, or returns `twoFactorRedirect` and a ten-minute challenge cookie without an active session when MFA is required. |
 | POST | `/api/auth/sign-out` | Session | Destroy the current session. |
 | GET | `/api/auth/get-session` | Optional | Return current session and user info, or null. |
 | ALL | `/api/auth/*` | Varies | Catch-all for other Better Auth endpoints (OIDC, email verification, verification resend, password reset and reset request, OTP sign-in, JWKS, etc.). |
@@ -57,7 +63,7 @@ All auth endpoints are handled by Better Auth's built-in handler via a catch-all
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/api/me` | Optional | Returns `{ user, session, roles, isPatron }` when authenticated; `{ user: null }` otherwise. Patron status is derived from an active platform-type subscription. |
+| GET | `/api/me` | Optional | Returns `{ user, session, roles, isPatron, isFounder, founderSince, adminMfaRequired }` when authenticated; `{ user: null }` otherwise. `user.twoFactorEnabled` is always explicit. Patron status is derived from an active platform-type subscription. |
 
 ### OAuth connect and sign-in endpoints
 
@@ -130,6 +136,19 @@ The streaming-connect flow (`apps/api/src/services/streaming-connect.ts`) and th
 | `image` | text | Nullable |
 | `created_at` | timestamptz | |
 | `updated_at` | timestamptz | |
+| `two_factor_enabled` | boolean | Default `false`; flips only after verified TOTP enrollment |
+
+### `two_factor` (Better Auth twoFactor)
+
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | text PK | |
+| `secret` | text | Encrypted TOTP secret; indexed |
+| `backup_codes` | text | Encrypted single-use backup-code set |
+| `user_id` | text FK | Unique; references `users.id`, cascade delete |
+| `verified` | boolean | `false` until the first valid TOTP confirms enrollment |
+| `failed_verification_count` | integer | Default `0`; consecutive sign-in challenge failures |
+| `locked_until` | timestamptz | Nullable account-lock expiry |
 
 ### `sessions` (Better Auth core)
 
@@ -187,6 +206,7 @@ Composite primary key on `(user_id, role)`.
 |----------|----------|-------------|
 | `BETTER_AUTH_SECRET` | Yes | Signing secret for sessions and tokens. Min 32 characters. |
 | `BETTER_AUTH_URL` | Yes | Base URL of the API server (e.g. `http://localhost:3080`). Used as the JWT issuer prefix. |
+| `REQUIRE_ADMIN_MFA` | No | `false` by default. When `true`, platform-admin authorization requires verified TOTP enrollment and passwordless email-OTP sign-in remains blocked for MFA accounts. |
 | `FEATURE_SOCIAL_MASTODON` | No | `false` by default. Set to `true` to enable the custom Mastodon sign-in routes; set `VITE_SOCIAL_MASTODON=true` at web build time as well to show its button. |
 | `MASTODON_REDIRECT_URI` | No | Explicit Mastodon OAuth callback URL. Defaults to `${BETTER_AUTH_URL}/api/auth/mastodon/callback`. |
 | `CORS_ORIGIN` | Yes | Comma-separated allowed origins for CORS, Better Auth `trustedOrigins`, and browser WebSocket upgrade `Origin` validation. |
@@ -221,7 +241,11 @@ If a CDN or another proxy is put in front of Caddy, revisit both Caddy's `truste
 
 ## Key Decisions
 
-- **Better Auth over custom auth** — provides session management, email verification, OIDC provider, and JWKS out of the box. The Drizzle adapter integrates directly with the existing ORM.
+- **MFA trust boundaries are explicit** — `REQUIRE_ADMIN_MFA` enforces local TOTP enrollment for admin-only authorization. Shared `requireRole("stakeholder", "admin")` routes still admit a caller through `stakeholder`, including a dual-role `stakeholder`+`admin` caller. Creator-team permission checks retain their existing platform-admin bypass; that path is outside `requireRole`. Social OAuth (`google`, `apple`, `twitch`, `mastodon`) deliberately relies on the upstream identity provider's own MFA and does not add a per-session S/NC TOTP challenge. Requiring a fresh S/NC TOTP proof for those identities would need a separate policy and flow.
+
+  Enabling or disabling MFA does **not** revoke other devices' sessions or their trusted-device cookies. Use **Sign out of all other devices** in Settings to revoke other sessions. Disabling MFA expires only the current browser's trust cookie through Better Auth; operator recovery removes all of the target user's sessions and MFA/trust records.
+
+- **Better Auth over custom auth** — provides session management, email verification, TOTP MFA, OIDC provider, and JWKS out of the box. The Drizzle adapter integrates directly with the existing ORM.
 
 - **Session-based, not token-based** — the API uses cookie-based sessions. JWTs are only issued for OIDC clients (Seafile), not for first-party API calls.
 
@@ -248,7 +272,7 @@ If a CDN or another proxy is put in front of Caddy, revisit both Caddy's `truste
 
   Verification stays optional because the sign-in OTP paths already prove mailbox control, the join gate covers the one place that needs it, the invite and registration UI has no mandatory-verification step (the registration form goes straight into the app), and SMTP is optional with send failures logged rather than fatal — a global mandate without a delivery and recovery flow could lock credential users out. Revisit only with a product decision that verified credential identities are required before ordinary sign-in, or before adding further privileged actions; such a change needs verification/resend UX and targeted invite tests, not a one-line global flip.
 
-- **Password reset and capture-flow sign-in via OTP** — the `emailOTP` plugin handles the `forget-password` flow by sending a one-time reset code via email, avoiding magic-link infrastructure. Codes expire after ten minutes and only their hashes are stored in `verifications`. The same plugin also sends `sign-in` codes; with `disableSignUp: false`, verifying a sign-in OTP signs in an existing account or creates a new account. That behavior is used by anonymous email-capture surfaces such as creator join pages and the live-page "notify me" flow before they record follow/notification consent.
+- **Password reset and capture-flow sign-in via OTP** — the `emailOTP` plugin handles the `forget-password` flow by sending a one-time reset code via email, avoiding magic-link infrastructure. Codes expire after ten minutes and only their hashes are stored in `verifications`. The same plugin also sends `sign-in` codes; with `disableSignUp: false`, verifying a sign-in OTP signs in an existing account or creates a new account. That behavior is used by anonymous email-capture surfaces such as creator join pages and the live-page "notify me" flow before they record follow/notification consent. Once an account enables MFA, those passwordless sign-in paths are refused and the UI directs the person to password plus authenticator sign-in instead.
 
 ## Gotchas
 

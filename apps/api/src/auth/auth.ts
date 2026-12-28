@@ -4,6 +4,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins/jwt";
 import { oauthProvider } from "@better-auth/oauth-provider";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import { twoFactor } from "better-auth/plugins/two-factor";
 
 import { db } from "../db/connection.js";
 import { config, parseOrigins } from "../config.js";
@@ -16,18 +17,12 @@ import {
   recordSignupAgeEligibilityConsent,
   requireSignupAgeEligibility,
 } from "./signup-age-eligibility.js";
+import { securityAuditPlugin } from "./security-audit.js";
+import { twoFactorGuardPlugin } from "./two-factor-guard.js";
 
 // ── Private Helpers ──
 
 const schema = { ...userSchema, ...oidcSchema };
-
-/** Read only the stable user id from a successful Better Auth sign-in response. */
-function getReturnedUserId(returned: unknown): string | null {
-  if (typeof returned !== "object" || returned === null || !("user" in returned)) return null;
-  const user = returned.user;
-  if (typeof user !== "object" || user === null || !("id" in user)) return null;
-  return typeof user.id === "string" ? user.id : null;
-}
 
 /**
  * Build the socialProviders config object from env vars.
@@ -103,7 +98,7 @@ export async function sendOtpEmail(
 
 // ── Public API ──
 
-/** Better Auth instance with Drizzle adapter, email/password, JWT, OIDC, email OTP. */
+/** Better Auth instance with credentials, email OTP, TOTP MFA, JWT, OIDC, and audit hooks. */
 export const auth = betterAuth({
   database: drizzleAdapter(db, {
     provider: "pg",
@@ -151,56 +146,9 @@ export const auth = betterAuth({
     before: requireSignupAgeEligibility,
     after: createAuthMiddleware(async (ctx) => {
       const { path } = ctx;
-      const { returned } = ctx.context;
 
       if (path === "/sign-up/email") {
         await recordSignupAgeEligibilityConsent(ctx);
-        return;
-      }
-
-      if (path === "/sign-in/email" || path === "/sign-in/email-otp") {
-        if (returned instanceof Error) {
-          rootLogger.warn(
-            { event: "auth_login_failed", path, method: "POST" },
-            "Login failed",
-          );
-          return;
-        }
-
-        const userId = getReturnedUserId(returned);
-        if (!userId) return;
-        rootLogger.info(
-          { event: "auth_login_succeeded", userId, path, method: "POST" },
-          "Login succeeded",
-        );
-        return;
-      }
-
-      // Better Auth reports endpoint failures as APIError instances in context.returned.
-      // Never audit a refused password change or session revocation as a success.
-      if (returned instanceof Error) return;
-      const userId = ctx.context.session?.user.id;
-      if (!userId) return;
-
-      if (path === "/change-password") {
-        rootLogger.info(
-          { event: "password_changed", userId, path, method: "POST" },
-          "Password changed",
-        );
-        return;
-      }
-
-      if (path === "/revoke-other-sessions" || path === "/revoke-sessions") {
-        rootLogger.info(
-          {
-            event: "sessions_revoked",
-            userId,
-            path,
-            method: "POST",
-            scope: path === "/revoke-other-sessions" ? "other" : "all",
-          },
-          "Sessions revoked",
-        );
       }
     }),
   },
@@ -225,6 +173,24 @@ export const auth = betterAuth({
       },
       jwt: {
         issuer: `${config.BETTER_AUTH_URL}/api/auth`,
+      },
+    }),
+    twoFactor({
+      issuer: "Signal to Noise Collective",
+      skipVerificationOnEnable: false,
+      allowPasswordless: false,
+      totpOptions: { digits: 6, period: 30 },
+      backupCodeOptions: {
+        amount: 10,
+        length: 10,
+        storeBackupCodes: "encrypted",
+      },
+      twoFactorCookieMaxAge: 600,
+      trustDeviceMaxAge: 60 * 60 * 24 * 30,
+      accountLockout: {
+        enabled: true,
+        maxFailedAttempts: 10,
+        durationSeconds: 900,
       },
     }),
     oauthProvider({
@@ -252,5 +218,7 @@ export const auth = betterAuth({
         await sendOtpEmail(email, otp, type);
       },
     }),
+    twoFactorGuardPlugin(),
+    securityAuditPlugin(),
   ],
 });

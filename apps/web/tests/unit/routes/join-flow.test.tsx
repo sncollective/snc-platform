@@ -207,6 +207,41 @@ describe("Join flow", () => {
     expect(mockSendVerificationOtp).toHaveBeenCalledTimes(1);
   });
 
+  it("surfaces the password-and-authenticator path when MFA disables capture OTP", async () => {
+    mockSendVerificationOtp.mockResolvedValue({
+      error: { code: "MFA_EMAIL_OTP_DISABLED", message: "Use another sign-in method" },
+    });
+    render(<JoinPage />);
+    await userEvent.type(screen.getByLabelText("Your name"), "Fan");
+    await userEvent.type(screen.getByLabelText("Email"), "fan@example.com");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    await waitFor(() => expect(screen.getByText(
+      "Two-factor authentication is enabled on this account. Sign in with your password and authenticator app.",
+    )).toBeInTheDocument());
+    expect(screen.queryByLabelText(/Enter the code/)).not.toBeInTheDocument();
+  });
+
+  it("surfaces the same MFA guidance when capture OTP verification is refused", async () => {
+    mockSignInEmailOtp.mockResolvedValue({
+      error: { code: "MFA_EMAIL_OTP_DISABLED", message: "Use another sign-in method" },
+    });
+    render(<JoinPage />);
+    await userEvent.type(screen.getByLabelText("Your name"), "Fan");
+    await userEvent.type(screen.getByLabelText("Email"), "fan@example.com");
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await userEvent.type(await screen.findByLabelText(/Enter the code/), "123456");
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await waitFor(() => expect(screen.getByText(
+      "Two-factor authentication is enabled on this account. Sign in with your password and authenticator app.",
+    )).toBeInTheDocument());
+    expect(mockUpdateUser).not.toHaveBeenCalled();
+    expect(mockApiMutate).not.toHaveBeenCalled();
+  });
+
   it("consent unchecked → cannot request OTP", async () => {
     render(<JoinPage />);
     await userEvent.type(screen.getByLabelText("Your name"), "Fan");

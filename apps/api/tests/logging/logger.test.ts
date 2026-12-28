@@ -162,6 +162,23 @@ describe("createRootLogger", () => {
     );
   });
 
+  it("redacts TOTP URIs and backup-code collections at top level and one level deep", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+    logger.info({
+      totpURI: "otpauth://totp/test?secret=not-for-logs",
+      backupCodes: ["not-for-logs"],
+      nested: { totpURI: "otpauth://totp/nested?secret=not-for-logs", backupCodes: ["not-for-logs"] },
+    }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const logged = JSON.parse(lines[0]!);
+    expect(logged.totpURI).toBe("[REDACTED]");
+    expect(logged.backupCodes).toBe("[REDACTED]");
+    expect(logged.nested).toEqual({ totpURI: "[REDACTED]", backupCodes: "[REDACTED]" });
+    expect(JSON.stringify(logged)).not.toContain("not-for-logs");
+  });
+
   it("does not redact a token under an unrelated key: redaction is by path, which is why routes log ids only", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

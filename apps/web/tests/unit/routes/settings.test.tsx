@@ -15,6 +15,7 @@ const {
   mockRevokeOtherSessions,
   mockApiGet,
   mockUseRouteContext,
+  mockInvalidate,
 } = vi.hoisted(() => ({
   mockUseSession: vi.fn(),
   mockUseAuthExtras: vi.fn(),
@@ -22,10 +23,15 @@ const {
   mockRevokeOtherSessions: vi.fn(),
   mockApiGet: vi.fn(),
   mockUseRouteContext: vi.fn(),
+  mockInvalidate: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
-  createRouterMock({ redirect: vi.fn(), useRouteContext: mockUseRouteContext }),
+  createRouterMock({
+    redirect: vi.fn(),
+    useRouteContext: mockUseRouteContext,
+    useRouter: () => ({ invalidate: mockInvalidate }),
+  }),
 );
 
 vi.mock("../../../src/lib/api-server.js", () => ({
@@ -49,6 +55,12 @@ vi.mock("../../../src/lib/auth-client.js", () => ({
     revokeOtherSessions: mockRevokeOtherSessions,
     changePassword: vi.fn(),
     emailOtp: { sendVerificationOtp: vi.fn() },
+    twoFactor: {
+      enable: vi.fn(),
+      verifyTotp: vi.fn(),
+      generateBackupCodes: vi.fn(),
+      disable: vi.fn(),
+    },
   },
 }));
 

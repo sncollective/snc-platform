@@ -25,6 +25,7 @@ const setupAuthHelpers = async () => {
 
 const RAW_USER = {
   ...makeMockUser(),
+  twoFactorEnabled: false,
   createdAt: new Date("2025-01-01T00:00:00Z"),
   updatedAt: new Date("2025-06-15T10:30:00Z"),
   image: undefined as string | undefined | null,
@@ -104,6 +105,18 @@ describe("hydrateAuthContext", () => {
     });
 
     expect(result.user.image).toBeNull();
+  });
+
+  it("normalizes the two-factor enrollment flag to an explicit boolean", async () => {
+    mockGetUserRoles.mockResolvedValue([]);
+    const { hydrateAuthContext } = await setupAuthHelpers();
+
+    const result = await hydrateAuthContext({
+      user: { ...RAW_USER, twoFactorEnabled: true },
+      session: RAW_SESSION,
+    });
+
+    expect(result.user.twoFactorEnabled).toBe(true);
   });
 
   it("fetches roles via getUserRoles using the user ID", async () => {

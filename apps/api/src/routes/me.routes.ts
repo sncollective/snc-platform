@@ -6,6 +6,7 @@ import { z } from "zod";
 import { SessionSchema, UserSchema } from "@snc/shared";
 
 import { auth } from "../auth/auth.js";
+import { config } from "../config.js";
 import { getUserRoles } from "../auth/user-roles.js";
 import { db } from "../db/connection.js";
 import { accounts } from "../db/schema/user.schema.js";
@@ -23,6 +24,7 @@ const MeAuthenticatedResponse = z.object({
   /** Permanent Founder Supporter status; independent of any live subscription or feature flag. */
   isFounder: z.boolean(),
   founderSince: z.string().nullable(),
+  adminMfaRequired: z.boolean(),
 });
 
 const MeUnauthenticatedResponse = z.object({
@@ -84,12 +86,17 @@ meRoutes.get(
       user: {
         ...sessionResult.user,
         image: sessionResult.user.image ?? null,
+        twoFactorEnabled: Boolean(sessionResult.user.twoFactorEnabled),
       },
       session: sessionResult.session,
       roles,
       isPatron,
       isFounder: founder.isFounder,
       founderSince: founder.founderSince,
+      adminMfaRequired:
+        config.REQUIRE_ADMIN_MFA &&
+        roles.includes("admin") &&
+        sessionResult.user.twoFactorEnabled !== true,
     });
   },
 );

@@ -9,6 +9,8 @@ import { apiMutate } from "../../lib/fetch-utils.js";
 import styles from "./notify-me-form.module.css";
 
 const NOTIFY_CONSENT_TEXT = CONSENT_TEXT_REGISTRY[CURRENT_NOTIFY_CONSENT_TEXT_VERSION].text;
+const MFA_EMAIL_OTP_MESSAGE =
+  "Two-factor authentication is enabled on this account. Sign in with your password and authenticator app.";
 
 type Step = "form" | "otp" | "done";
 
@@ -70,7 +72,12 @@ export function NotifyMeForm({
         email,
         type: "sign-in",
       });
-      if (otpError) throw new Error(otpError.message);
+      if (otpError) {
+        setError(otpError.code === "MFA_EMAIL_OTP_DISABLED"
+          ? MFA_EMAIL_OTP_MESSAGE
+          : "Couldn't send a code. Check the email and try again.");
+        return;
+      }
       setStep("otp");
     } catch {
       setError("Couldn't send a code. Check the email and try again.");
@@ -89,7 +96,9 @@ export function NotifyMeForm({
     setError(null);
     const { error: signInError } = await authClient.signIn.emailOtp({ email, otp });
     if (signInError) {
-      setError("That code didn't work. Please try again.");
+      setError(signInError.code === "MFA_EMAIL_OTP_DISABLED"
+        ? MFA_EMAIL_OTP_MESSAGE
+        : "That code didn't work. Please try again.");
       setBusy(false);
       return;
     }
@@ -126,7 +135,7 @@ export function NotifyMeForm({
         >
           {busy ? "…" : `Notify me when ${channelName} is live`}
         </button>
-        {error && <p className={styles.error}>{error}</p>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
       </div>
     );
   }
@@ -150,7 +159,7 @@ export function NotifyMeForm({
         <button type="submit" className={styles.submit} disabled={busy || otp.length === 0}>
           {busy ? "…" : "Confirm"}
         </button>
-        {error && <p className={styles.error}>{error}</p>}
+        {error && <p className={styles.error} role="alert">{error}</p>}
       </form>
     );
   }
@@ -181,7 +190,7 @@ export function NotifyMeForm({
       <button type="submit" className={styles.submit} disabled={busy || !consent || email.length === 0}>
         {busy ? "…" : "Notify me"}
       </button>
-      {error && <p className={styles.error}>{error}</p>}
+      {error && <p className={styles.error} role="alert">{error}</p>}
     </form>
   );
 }
