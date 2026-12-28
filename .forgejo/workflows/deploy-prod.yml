@@ -7,7 +7,7 @@ jobs:
   # ── Test (parallel) ──
   test-shared:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +40,7 @@ jobs:
 
   test-api:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +68,7 @@ jobs:
 
   test-web:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -97,7 +97,7 @@ jobs:
   # ── Typecheck ──
   typecheck:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -121,11 +121,23 @@ jobs:
       - name: Typecheck shared + api + web (src + tests)
         run: bun run typecheck
 
+  # ── Validate migrations ──
+  # Same gate as the test workflow: a hand-written or incomplete migration
+  # stops the deploy before anything reaches the production database.
+  validate-migrations:
+    runs-on: docker
+    container: node:24.24
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate migration artifacts
+        run: bash apps/api/scripts/validate-migrations.sh
+
   # ── Build ──
   build:
     runs-on: docker
-    container: node:24
-    needs: [test-shared, test-api, test-web, typecheck]
+    container: node:24.24
+    needs: [test-shared, test-api, test-web, typecheck, validate-migrations]
     steps:
       - uses: actions/checkout@v4
 
@@ -151,10 +163,23 @@ jobs:
         env:
           NODE_OPTIONS: '--max-old-space-size=4096'
 
+      # Deterministic CycloneDX 1.5 inventory of every locked dependency (root
+      # and worker lockfiles, workspace manifests, Python worker manifests) of
+      # the exact commit being deployed, attached to the run as its record.
+      - name: Generate CycloneDX SBOM
+        run: node scripts/ci/generate-sbom.mjs --out sbom.cdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v3
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 30
+
   # ── Deploy to production ──
   deploy-prod:
     runs-on: docker
-    container: alpine:latest
+    container: alpine:3.25
     needs: [build]
     if: >-
       github.ref == 'refs/heads/main' ||

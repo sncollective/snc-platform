@@ -1,8 +1,12 @@
 name: platform
 
+# Image tags are pinned to explicit minor versions, so a pull only ever moves
+# within a minor release line. Bump a tag deliberately, after reading the
+# upstream release notes, never by loosening it back to `latest` or a bare major.
+
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16.16
     container_name: snc-postgres
     environment:
       POSTGRES_USER: snc
@@ -84,7 +88,7 @@ services:
       start_period: 30s
 
   snc-mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35
     container_name: snc-mailpit
     ports:
       - "1025:1025"
@@ -166,11 +170,12 @@ services:
       retries: 3
 
   # Caddy — official current image. (Debian apt pins Caddy at 2.6.2, which
-  # drops the vite dev server's chunked response bodies; the official image
-  # stays current — 2.11.x.) host networking so it reaches the pm2 services +
-  # host-published docker ports via localhost exactly as Caddyfile.dev specifies.
+  # drops the vite dev server's chunked response bodies; the official image is
+  # pinned to the 2.11 minor line, which still tracks its patch releases.) host
+  # networking so it reaches the pm2 services + host-published docker ports via
+  # localhost exactly as Caddyfile.dev specifies.
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11-alpine
     network_mode: host
     volumes:
       - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro

@@ -1,0 +1,27 @@
+# Historical non-secret false positives in git history (verified with zricethezav/gitleaks:v8.18.4):
+# - 15 unit-test fixtures (streaming/auth/playout tests)
+# - 3 imgproxy documentation example keys
+# - 3 e2e-only CI workflow test literals
+# - 1 Stripe test-mode placeholder (sk_test_xxxx)
+21aa853d4a3e10642af178ca1ae0a9eeb278ebed:.claude/skills/imgproxy-v3/reference.md:generic-api-key:166
+21aa853d4a3e10642af178ca1ae0a9eeb278ebed:.claude/skills/imgproxy-v3/reference.md:generic-api-key:277
+38307c9f96cd2b6ffc45c1d951427c39d839d267:.forgejo/workflows/test-and-build.yml:generic-api-key:139
+bb8127fa992af32d37f3e243a028636eb225d8ab:.forgejo/workflows/test-and-build.yml:generic-api-key:203
+bb8127fa992af32d37f3e243a028636eb225d8ab:.forgejo/workflows/test-and-build.yml:generic-api-key:210
+d36b8ccfcdde332ba3c6703fe57ddcf27352e08f:HUMAN-PENDING.md:stripe-access-token:260
+d36b8ccfcdde332ba3c6703fe57ddcf27352e08f:packages/shared/tests/auth.test.ts:generic-api-key:30
+dbe04f4e0e71de04f1e198648c1f5fbfd20008fc:.memory/active/features/responsive-images.md:generic-api-key:988
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/routes/streaming.routes.test.ts:generic-api-key:395
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/routes/streaming.routes.test.ts:generic-api-key:548
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/routes/streaming.routes.test.ts:generic-api-key:583
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/routes/streaming.routes.test.ts:generic-api-key:586
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/routes/streaming.routes.test.ts:generic-api-key:621
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/services/playout.test.ts:generic-api-key:119
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/services/playout.test.ts:generic-api-key:120
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/services/playout.test.ts:generic-api-key:121
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/api/tests/services/stream-keys.test.ts:generic-api-key:91
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/web/tests/unit/routes/creators/manage/streaming.test.tsx:generic-api-key:128
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:apps/web/tests/unit/routes/creators/manage/streaming.test.tsx:generic-api-key:69
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:packages/shared/tests/streaming.test.ts:generic-api-key:75
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:packages/shared/tests/streaming.test.ts:generic-api-key:78
+fa5d628456dc21450b947e7e07e89c1d89e71a2b:packages/shared/tests/streaming.test.ts:generic-api-key:87

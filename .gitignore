@@ -71,3 +71,6 @@ __pycache__/
 .peeragent/
 .pi/
 .CILogs
+
+# Generated CycloneDX SBOM artifact
+sbom.cdx.json

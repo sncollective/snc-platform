@@ -23,7 +23,7 @@ jobs:
   # ── Test (parallel) ──
   test-shared:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -56,7 +56,7 @@ jobs:
 
   test-api:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -84,7 +84,7 @@ jobs:
 
   test-web:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -113,7 +113,7 @@ jobs:
   # ── Typecheck ──
   typecheck:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
@@ -140,21 +140,47 @@ jobs:
   # ── Validate migrations ──
   validate-migrations:
     runs-on: docker
-    container: node:24
+    container: node:24.24
     steps:
       - uses: actions/checkout@v4
 
       - name: Validate migration artifacts
         run: bash apps/api/scripts/validate-migrations.sh
 
+  # ── Secret scanning ──
+  # Same gitleaks release and default rules as the pre-commit hook, so a commit
+  # the hook refuses fails here too. The hook only sees staged changes; this
+  # job walks the whole history (`fetch-depth: 0`), so a finding already in
+  # history fails every run until it is either listed by fingerprint in
+  # .gitleaksignore at the repository root (already-rotated or historical
+  # values) or marked `gitleaks:allow` on its line (deliberate test fixtures).
+  # gitleaks runs as a `docker://` step inside the Node job container, not as
+  # the job container itself: the runner executes JavaScript actions such as
+  # checkout with the Node inside the job image, which the gitleaks image lacks.
+  # The step container shares the job's workspace mount and working directory,
+  # so `--source .` is the checked-out repository.
+  gitleaks:
+    runs-on: docker
+    container: node:24.24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # gitleaks walks every commit, not just the tip.
+          fetch-depth: 0
+
+      - name: Scan history and working tree for secrets
+        uses: docker://zricethezav/gitleaks:v8.18.4
+        with:
+          args: detect --source . --redact --verbose --no-banner --no-color
+
   # ── E2E Tests ──
   test-e2e:
     runs-on: docker
     container: mcr.microsoft.com/playwright:v1.60.0-noble
-    needs: [test-shared, test-api, test-web, typecheck, validate-migrations]
+    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, gitleaks]
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16.16
         env:
           POSTGRES_USER: snc
           POSTGRES_PASSWORD: snc
@@ -297,8 +323,8 @@ jobs:
   # ── Build ──
   build:
     runs-on: docker
-    container: node:24
-    needs: [test-shared, test-api, test-web, typecheck, validate-migrations]
+    container: node:24.24
+    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, gitleaks]
     steps:
       - uses: actions/checkout@v4
 
@@ -324,6 +350,20 @@ jobs:
         env:
           NODE_OPTIONS: '--max-old-space-size=4096'
 
+      # Deterministic CycloneDX 1.5 inventory of every locked dependency (root
+      # and worker lockfiles, workspace manifests, Python worker manifests): the
+      # same tree yields the same bytes, so a diff between two SBOMs is a real
+      # dependency change.
+      - name: Generate CycloneDX SBOM
+        run: node scripts/ci/generate-sbom.mjs --out sbom.cdx.json
+
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v3
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          retention-days: 30
+
   # ── CI result summary (machine-readable artifact for triage) ──
   # Emits ci-result.json + echoes it into the job log so a human (or, post-Forgejo-
   # upgrade, an agent) can see the failure topology in one place instead of walking
@@ -332,8 +372,8 @@ jobs:
   # download is manual-only until the upgrade.
   ci-result-summary:
     runs-on: docker
-    container: node:24
-    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, test-e2e, build]
+    container: node:24.24
+    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, gitleaks, test-e2e, build]
     if: always()
     steps:
       - name: Write ci-result.json
@@ -352,6 +392,7 @@ jobs:
               "test-web":             "${{ needs.test-web.result }}",
               "typecheck":            "${{ needs.typecheck.result }}",
               "validate-migrations":  "${{ needs.validate-migrations.result }}",
+              "gitleaks":             "${{ needs.gitleaks.result }}",
               "test-e2e":             "${{ needs.test-e2e.result }}",
               "build":                "${{ needs.build.result }}"
             }
