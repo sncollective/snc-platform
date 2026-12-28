@@ -11,6 +11,10 @@ const booleanFlag = z
   .default("true")
   .transform((v) => v === "true");
 
+interface StartupWarningLogger {
+  warn(context: { event: string }, message: string): void;
+}
+
 const isLoopbackUrl = (raw: string): boolean => {
   try {
     const hostname = new URL(raw).hostname;
@@ -66,6 +70,8 @@ export const ENV_SCHEMA = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   EMAIL_FROM: z.string().default("S/NC <noreply@s-nc.org>"),
+  // Complete physical postal address included in commercial email footers when configured.
+  ORGANIZATION_POSTAL_ADDRESS: z.string().trim().min(1).optional(),
   STUDIO_INQUIRY_EMAIL: z.string().email().optional(),
   STUDIO_FREE_DEMO_ENABLED: booleanFlag,
   // Founder Supporter checkout is a runtime switch, not a feature flag: the config endpoint
@@ -291,6 +297,24 @@ export const parseConfig = (
   env: Record<string, string | undefined>,
 ): Config => {
   return ENV_SCHEMA.parse(env);
+};
+
+/**
+ * Warn without blocking startup when production commercial email lacks its configured
+ * physical postal address. The address itself is never logged.
+ */
+export const warnOnMissingOrganizationPostalAddress = (
+  source: Pick<Config, "NODE_ENV" | "ORGANIZATION_POSTAL_ADDRESS">,
+  logger: StartupWarningLogger,
+): void => {
+  if (source.NODE_ENV !== "production" || source.ORGANIZATION_POSTAL_ADDRESS !== undefined) {
+    return;
+  }
+
+  logger.warn(
+    { event: "organization_postal_address_missing" },
+    "ORGANIZATION_POSTAL_ADDRESS is not set; commercial email footers will omit the physical postal address required by CAN-SPAM. Configure it before sending commercial email",
+  );
 };
 
 /**

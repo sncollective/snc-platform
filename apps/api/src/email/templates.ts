@@ -7,6 +7,8 @@ import {
 } from "@snc/shared";
 import type { StudioInquiryRecord, StudioInquiryService } from "@snc/shared";
 
+import { config } from "../config.js";
+
 /** Visitor- and stakeholder-facing studio inquiry email copy, centralized for copy review. */
 export const STUDIO_INQUIRY_EMAIL_COPY = {
   notificationSubject: "New S/NC Studio client inquiry",
@@ -80,21 +82,32 @@ export const buildMailingListConfirmEmail = (input: {
 };
 
 /**
- * Footer of a marketing email: why the recipient is being written to, then the plain
- * "Unsubscribe from all emails" link, in the HTML and the plain-text body alike. One link to
- * opt out of everything, so no reader has to sign in or walk a preference center.
+ * Footer of a marketing email: why the recipient is being written to, the configured physical
+ * postal address when present, then the plain "Unsubscribe from all emails" link in both body
+ * formats. One link opts out of everything without sign-in or a preference center.
  *
  * @param reasonHtml - The "you received this because" sentence, already HTML-escaped.
+ * @param postalAddress - Optional override; defaults to the configured organization address.
  */
 export const formatUnsubscribeFooter = (
   reasonHtml: string,
   unsubscribeUrl: string,
-): { html: string; text: string } => ({
-  html: `<p style="color: #666; font-size: 12px; margin-top: 24px;">
+  postalAddress: string | undefined = config.ORGANIZATION_POSTAL_ADDRESS,
+): { html: string; text: string } => {
+  const postalAddressHtml = postalAddress === undefined
+    ? ""
+    : `\n<p style="color: #666; font-size: 12px;">${escapeHtml(postalAddress)}</p>`;
+  const unsubscribeText = `${UNSUBSCRIBE_LINK_TEXT}: ${unsubscribeUrl}`;
+
+  return {
+    html: `<p style="color: #666; font-size: 12px; margin-top: 24px;">
         ${reasonHtml} <a href="${escapeHtml(unsubscribeUrl)}">${UNSUBSCRIBE_LINK_TEXT}</a>
-      </p>`,
-  text: `${UNSUBSCRIBE_LINK_TEXT}: ${unsubscribeUrl}`,
-});
+      </p>${postalAddressHtml}`,
+    text: postalAddress === undefined
+      ? unsubscribeText
+      : `${postalAddress}\n${unsubscribeText}`,
+  };
+};
 
 const display = (value: string | null): string => value ?? STUDIO_INQUIRY_EMAIL_COPY.notProvided;
 

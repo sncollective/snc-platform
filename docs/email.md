@@ -27,6 +27,23 @@ offer a one-click opt-out:
 A new email takes its class from the definitions above. A marketing email must be sent with
 `unsubscribeUrl`; a transactional one must not be.
 
+## Commercial postal address
+
+`ORGANIZATION_POSTAL_ADDRESS` holds the organization's complete physical postal address for
+CAN-SPAM commercial-email footers. The API trims the configured value, rejects an empty or
+whitespace-only value, and leaves it undefined when unset. Set it to a deliverable postal address,
+including any PO Box, city, state and postal code needed for delivery.
+
+When configured, all three marketing templates render the address alongside their unsubscribe
+link: HTML-escaped in the HTML body and unescaped in the plain-text body. When unset, the footer
+omits it without leaving an empty paragraph or blank text line. Transactional email does not use
+this footer and remains non-promotional.
+
+A production API startup without the setting logs a Pino warning with event
+`organization_postal_address_missing`; it does not refuse startup, so a minimal deployment can
+still launch before the address is available. The warning names only the missing setting, never an
+address value.
+
 ## Sending
 
 `sendEmail()` takes `to`, `subject`, `html`, optional `text` and `replyTo`, and the optional

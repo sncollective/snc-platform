@@ -6,7 +6,7 @@ import { seedOidcClients } from "./auth/seed-oidc-clients.js";
 import { ensurePlatformRoom } from "./services/chat.js";
 import { startBoss, stopBoss } from "./jobs/boss.js";
 import { registerWorkers } from "./jobs/register-workers.js";
-import { config } from "./config.js";
+import { config, warnOnMissingOrganizationPostalAddress } from "./config.js";
 import { sql } from "./db/connection.js";
 import { rootLogger } from "./logging/logger.js";
 import { eventBus } from "./services/event-bus.js";
@@ -16,6 +16,7 @@ import { warnOnSimulcastKeyFallback } from "./lib/simulcast-crypto.js";
 // Once per process, before anything serves: says when a deployed environment is
 // encrypting simulcast stream keys with the key derived from BETTER_AUTH_SECRET.
 warnOnSimulcastKeyFallback(config, rootLogger);
+warnOnMissingOrganizationPostalAddress(config, rootLogger);
 
 // ── Server ──
 
