@@ -2,8 +2,8 @@
 id: "0jcrz18z-run-postgres-backed-api-integration-suite-in-forgejo-ci"
 title: "Run Postgres-backed API integration suite in Forgejo CI"
 created: "2026-12-29T15:23:53Z"
-updated: "2026-12-29T15:48:14Z"
-stage: "implementing"
+updated: "2026-12-29T16:23:00Z"
+stage: "done"
 tags: ["review"]
 surfaces: ["code","api"]
 kind: "story"
@@ -25,7 +25,7 @@ High-value security and compliance invariants live in the integration suite—in
 
 ## Acceptance
 
-- A1. Add `apps/api/vitest.integration-ci.config.ts` and `"test:integration:ci"` script in `apps/api/package.json` that includes all `tests/integration/**/*.test.ts` by default (so future Postgres-backed integration tests run automatically in CI without manual registration) and explicitly excludes ONLY the documented host-dependency suites requiring Garage S3 (`STORAGE_TYPE=s3`), Docker/Typst worker images, or Chromium + live web/poppler (`tusd-hook-authorization.test.ts`, `upload-hardening.test.ts`, `upload-multipart-ownership.test.ts`, `library.test.ts`, `template-artifact.test.ts`, `press-primitives-render.test.ts`, `press-primitives-typst.test.ts`, `template-runtime.test.ts`, `typst-template-render.test.ts`, `typst-template-runtime-abi.test.ts`).
+- A1. Add `apps/api/vitest.integration-ci.config.ts` and `"test:integration:ci"` script in `apps/api/package.json` that includes all `tests/integration/**/*.test.ts` by default (so future Postgres-backed integration tests run automatically in CI without manual registration) and explicitly excludes ONLY the documented host-dependency suites requiring Garage S3 (`STORAGE_TYPE=s3`), live imgproxy, Docker/Typst worker images, or Chromium + live web/poppler (`tusd-hook-authorization.test.ts`, `upload-hardening.test.ts`, `upload-multipart-ownership.test.ts`, `content-library-migration.test.ts`, `library.test.ts`, `template-artifact.test.ts`, `press-primitives-render.test.ts`, `press-primitives-typst.test.ts`, `template-runtime.test.ts`, `typst-template-render.test.ts`, `typst-template-runtime-abi.test.ts`).
 - A2. Add a `test-api-integration` job to `.forgejo/workflows/test-and-build.yml` backed by `postgres:16.16` (matching `test-e2e`'s loopback Postgres pattern on `127.0.0.1:5432`, running `db:migrate` and `STORAGE_TYPE=local` with isolated `STORAGE_LOCAL_DIR` and test secrets), wired into `ci-result-summary` (`needs` + `ci-result.json`) and `build` `needs`.
-- A3. Add a lightweight unit guard verifying every excluded path in `vitest.integration-ci.config.ts` exists on disk (preventing silent stale exclusions) and prove `bun run --filter @snc/api test:integration:ci` passes 100% cleanly against live Postgres with `STORAGE_TYPE=local` (no Garage/Docker/Chromium dependency).
-- A4. Update `docs/ops/compliance-control-register.md` (`CTL-CHG-01` evidence pointer) and `AGENTS.md` (if needed) to accurately reflect the new CI jobs.
+- A3. Add a lightweight unit guard verifying every excluded path in `vitest.integration-ci.config.ts` exists on disk (preventing silent stale exclusions) and prove `bun run --filter @snc/api test:integration:ci` passes 100% cleanly against live Postgres under clean `CI=true` `STORAGE_TYPE=local` (no Garage/imgproxy/Docker/Chromium dependency).
+- A4. Update `docs/ops/compliance-control-register.md` (`CTL-CHG-01` evidence pointer) and `AGENTS.md` to accurately reflect the new CI jobs.
