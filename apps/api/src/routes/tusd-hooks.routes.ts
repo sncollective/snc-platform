@@ -1,7 +1,7 @@
 import { CopyObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { Hono } from "hono";
 
-import { AppError, NotFoundError, UploadPurposeSchema } from "@snc/shared";
+import { AppError, NotFoundError, UploadPurposeSchema, ValidationError } from "@snc/shared";
 import type {
   TusdHookRequest,
   TusdHookResponse,
@@ -23,6 +23,7 @@ import {
 } from "../services/upload-completion.js";
 import { s3Bucket, s3Client, storage } from "../storage/index.js";
 import { rootLogger } from "../logging/logger.js";
+import { isTransientMalwareScanError } from "../services/malware-scan.js";
 
 // ── Private Constants ──
 
@@ -168,6 +169,17 @@ async function deleteTusObjects(keys: readonly string[], tusId: string): Promise
 /** Best-effort removal of a validated tus upload and its metadata sidecar. */
 async function deleteTusUpload(tusKey: string, tusId: string): Promise<void> {
   await deleteTusObjects([tusKey, `${tusKey}.info`], tusId);
+}
+
+/** Best-effort removal of a copied canonical object before a terminal or retryable refusal. */
+async function deleteCanonicalUpload(canonicalKey: string, tusId: string): Promise<void> {
+  const result = await storage.delete(canonicalKey);
+  if (!result.ok) {
+    rootLogger.warn(
+      { tusId, canonicalKey, error: result.error.message },
+      "tusd post-finish: failed to delete rejected canonical upload",
+    );
+  }
 }
 
 /**
@@ -337,6 +349,34 @@ async function handlePostFinish(body: TusdHookRequest): Promise<void> {
     });
   } catch (error) {
     if (!(error instanceof AppError)) throw error;
+
+    if (isTransientMalwareScanError(error)) {
+      // The canonical copy must not be orphaned, while the original tus object
+      // and sidecar remain available for hook retry or operator re-drive.
+      await deleteCanonicalUpload(canonicalKey, Upload.ID);
+      rootLogger.error(
+        {
+          event: "upload_malware_scan_unavailable",
+          tusId: Upload.ID,
+          purpose,
+          resourceId,
+          code: error.code,
+        },
+        "tusd post-finish: malware scan unavailable; retained tus source for retry",
+      );
+      throw error;
+    }
+
+    if (error instanceof ValidationError) {
+      await deleteCanonicalUpload(canonicalKey, Upload.ID);
+      await deleteTusUpload(tusKey, Upload.ID);
+      rootLogger.warn(
+        { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: error.code },
+        "tusd post-finish: upload completion rejected",
+      );
+      return;
+    }
+
     await deleteTusUpload(tusKey, Upload.ID);
     rootLogger.warn(
       { tusId: Upload.ID, purpose, resourceId, userId: hydrated.user.id, code: error.code },

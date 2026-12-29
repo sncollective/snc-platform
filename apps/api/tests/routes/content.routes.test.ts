@@ -67,12 +67,17 @@ const mockStorageUpload = vi.fn();
 const mockStorageDownload = vi.fn();
 const mockStorageDelete = vi.fn();
 const mockStorageGetSignedUrl = vi.fn();
+const mockStorageHead = vi.fn();
+const mockScanUploadedBuffer = vi.fn();
+const mockScanUploadedStream = vi.fn();
+let mockMediaOriginSigner: { signGetUrl: ReturnType<typeof vi.fn> } | null = null;
 
 const mockStorage = {
   upload: mockStorageUpload,
   download: mockStorageDownload,
   delete: mockStorageDelete,
   getSignedUrl: mockStorageGetSignedUrl,
+  head: mockStorageHead,
 };
 
 const mockDownloadResult = (text: string) =>
@@ -134,6 +139,15 @@ const ctx = setupRouteTest({
       storage: mockStorage,
       createStorageProvider: vi.fn(),
     }));
+
+    vi.doMock("../../src/storage/media-origin.js", () => ({
+      get mediaOriginSigner() { return mockMediaOriginSigner; },
+    }));
+
+    vi.doMock("../../src/services/malware-scan.js", () => ({
+      scanUploadedBuffer: mockScanUploadedBuffer,
+      scanUploadedStream: mockScanUploadedStream,
+    }));
   },
   mountRoute: async (app) => {
     const { contentRoutes } = await import(
@@ -169,6 +183,10 @@ const ctx = setupRouteTest({
     mockStorageUpload.mockResolvedValue(ok({ key: "test-key", size: 100 }));
     mockStorageDownload.mockResolvedValue(ok({ stream: new ReadableStream(), size: 0 }));
     mockStorageDelete.mockResolvedValue(ok(undefined));
+    mockStorageHead.mockResolvedValue(ok({ size: 7, contentType: "text/vtt" }));
+    mockScanUploadedBuffer.mockResolvedValue(ok({ status: "clean" }));
+    mockScanUploadedStream.mockResolvedValue(ok({ status: "clean" }));
+    mockMediaOriginSigner = null;
 
     // Feed chain defaults
     mockLimit.mockResolvedValue([]);
@@ -1364,6 +1382,25 @@ describe("content routes", () => {
       expect((await res.json()).captionsUrl).toContain("/captions?v=");
     });
 
+    it("rejects infected caption bytes before storage", async () => {
+      const { ValidationError } = await import("@snc/shared");
+      mockSelectWhere.mockResolvedValue([makeMockDbContent({ type: "video" })]);
+      mockScanUploadedBuffer.mockResolvedValueOnce({
+        ok: false,
+        error: new ValidationError("Upload rejected: malware detected"),
+      });
+      const formData = new FormData();
+      formData.append("file", new File(["WEBVTT\n"], "captions.vtt", { type: "text/vtt" }));
+
+      const res = await ctx.app.request(
+        "/api/content/00000000-0000-4000-a000-000000000001/upload?field=captions",
+        { method: "POST", body: formData },
+      );
+
+      expect(res.status).toBe(400);
+      expect(mockStorageUpload).not.toHaveBeenCalled();
+    });
+
     it("accepts a generic browser MIME for a named .vtt file after checking its bytes", async () => {
       mockSelectWhere.mockResolvedValue([makeMockDbContent({ type: "video" })]);
       mockUpdateReturning.mockResolvedValue([makeMockDbContent({ type: "video", captionsKey: "captions.vtt" })]);
@@ -1427,6 +1464,27 @@ describe("content routes", () => {
       expect(await res.text()).toBe("WEBVTT\n");
     });
 
+    it("redirects public captions to an isolated-origin URL with explicit response metadata", async () => {
+      mockSelectWhere.mockResolvedValue([captionsRow()]);
+      mockMediaOriginSigner = {
+        signGetUrl: vi.fn().mockResolvedValue(ok("https://storage.s-nc.org/signed-captions")),
+      };
+
+      const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
+
+      expect(res.status).toBe(302);
+      expect(res.headers.get("Location")).toBe("https://storage.s-nc.org/signed-captions");
+      expect(res.headers.get("Cache-Control")).toBe("private, max-age=60");
+      expect(mockMediaOriginSigner.signGetUrl).toHaveBeenCalledWith(
+        "content/00000000-0000-4000-a000-000000000001/captions/captions.vtt",
+        expect.objectContaining({
+          responseContentType: "text/vtt; charset=utf-8",
+          responseContentDisposition: 'inline; filename="captions.vtt"',
+        }),
+      );
+      expect(mockStorageDownload).not.toHaveBeenCalled();
+    });
+
     it("returns 404 for an unpublished draft without disclosing its captions", async () => {
       mockSelectWhere.mockResolvedValue([captionsRow({ publishedAt: null })]);
       ctx.auth.user = null;
@@ -1446,12 +1504,16 @@ describe("content routes", () => {
       expect(mockStorageDownload).not.toHaveBeenCalled();
     });
 
-    it("returns 401 for subscriber captions when unauthenticated", async () => {
+    it("returns 401 for subscriber captions before any isolated-origin redirect", async () => {
       mockSelectWhere.mockResolvedValue([captionsRow({ visibility: "subscribers" })]);
       ctx.auth.user = null;
+      mockMediaOriginSigner = {
+        signGetUrl: vi.fn().mockResolvedValue(ok("https://storage.s-nc.org/should-not-sign")),
+      };
 
       const res = await ctx.app.request("/api/content/00000000-0000-4000-a000-000000000001/captions");
       expect(res.status).toBe(401);
+      expect(mockMediaOriginSigner.signGetUrl).not.toHaveBeenCalled();
     });
 
     it("returns 403 for subscriber captions without a subscription", async () => {

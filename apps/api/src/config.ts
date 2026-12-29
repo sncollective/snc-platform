@@ -19,6 +19,25 @@ const optionalEmail = z.preprocess(
   (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
   z.string().email().optional(),
 );
+const optionalClamAvHost = z.preprocess(
+  (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+  z.string().regex(/^\S+$/, "CLAMAV_HOST must not contain whitespace or control characters").optional(),
+);
+const optionalMediaOriginUrl = z.preprocess(
+  (value) => typeof value === "string" && value.trim() === "" ? undefined : value,
+  z.string().url().superRefine((value, ctx) => {
+    const url = new URL(value);
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      ctx.addIssue({ code: "custom", message: "MEDIA_ORIGIN_URL must use HTTP or HTTPS" });
+    }
+    if (url.username || url.password) {
+      ctx.addIssue({ code: "custom", message: "MEDIA_ORIGIN_URL must not contain credentials" });
+    }
+    if (url.pathname !== "/" || url.search || url.hash) {
+      ctx.addIssue({ code: "custom", message: "MEDIA_ORIGIN_URL must be an origin without a path, query, or hash" });
+    }
+  }).transform((value) => new URL(value).origin).optional(),
+);
 
 interface StartupWarningLogger {
   warn(context: { event: string }, message: string): void;
@@ -68,6 +87,15 @@ export const ENV_SCHEMA = z.object({
   S3_BUCKET: z.string().optional(),
   S3_ACCESS_KEY_ID: z.string().optional(),
   S3_SECRET_ACCESS_KEY: z.string().optional(),
+  // Optional isolated origin for short-lived presigned raw-media reads.
+  MEDIA_ORIGIN_URL: optionalMediaOriginUrl,
+  MEDIA_ORIGIN_SIGNED_TTL_SECONDS: z.coerce.number().int().min(30).max(3600).default(300),
+  // Optional ClamAV daemon; scanning is disabled when CLAMAV_HOST is unset.
+  CLAMAV_HOST: optionalClamAvHost,
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+  CLAMAV_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
+  // Stock clamd StreamMaxLength is 25 MiB; keep this limit at or below the daemon's.
+  CLAMAV_MAX_SCAN_BYTES: z.coerce.number().int().min(1024).default(26_214_400),
   // Garage admin token — authorizes POST /v2/CleanupIncompleteUploads on :3903.
   // No shared fallback: development must opt into its local value explicitly.
   GARAGE_ADMIN_TOKEN: z.string().min(1).optional(),
@@ -210,6 +238,32 @@ export const ENV_SCHEMA = z.object({
           message: `${name} is required when any DMCA_AGENT_* variable is set`,
         });
       }
+    }
+  }
+
+  if (cfg.MEDIA_ORIGIN_URL) {
+    if (cfg.STORAGE_TYPE !== "s3") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["MEDIA_ORIGIN_URL"],
+        message: "MEDIA_ORIGIN_URL requires STORAGE_TYPE=s3",
+      });
+    }
+    const mediaOrigin = new URL(cfg.MEDIA_ORIGIN_URL);
+    if (mediaOrigin.origin === new URL(cfg.BETTER_AUTH_URL).origin) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["MEDIA_ORIGIN_URL"],
+        message: "MEDIA_ORIGIN_URL must be a distinct origin from BETTER_AUTH_URL",
+      });
+    }
+    if (cfg.NODE_ENV === "production"
+      && (mediaOrigin.protocol !== "https:" || isLoopbackUrl(cfg.MEDIA_ORIGIN_URL))) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["MEDIA_ORIGIN_URL"],
+        message: "MEDIA_ORIGIN_URL requires a non-loopback HTTPS origin in production",
+      });
     }
   }
 

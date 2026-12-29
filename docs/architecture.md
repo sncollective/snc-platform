@@ -93,9 +93,11 @@ flowchart LR
   Browser clients otherwise use the same public API routes and session cookies.
 - **Storage writes and reads are different paths.** Small files and multipart parts can go
   directly to Garage with short-lived presigned URLs; tusd handles large resumable uploads. The
-  API authorizes and validates completion. Content media reads pass through access-checked API
-  proxy routes, while imgproxy reads only the configured bucket for image derivatives. Browser-facing
-  Garage S3 (`storage.s-nc.org`) and imgproxy derivative endpoints terminate TLS at their own public
+  API authorizes and validates completion, with optional ClamAV scanning before storage or media
+  processing. Content media reads pass through access-checked API routes that either stream directly
+  or issue short-lived presigned redirects to the isolated raw-media origin, while imgproxy reads only
+  the configured bucket for image derivatives. Browser-facing Garage S3 (`storage.s-nc.org`) and
+  imgproxy derivative endpoints terminate TLS at their own public
   edge sites, separate from private Garage Admin (`:3903`) and the internal service control planes.
 - **Streaming splits editorial control from media transport.** Liquidsoap chooses and encodes the
   program, SRS ingests and distributes it, and the API validates publishers, persists channel

@@ -5,10 +5,10 @@ import { createLocalStorage } from "./local-storage.js";
 import { createS3Storage } from "./s3-storage.js";
 import { createS3Multipart } from "./s3-multipart.js";
 import type { S3MultipartService } from "./s3-multipart.js";
-import { createS3Client, createStorageProvider } from "./provider.js";
+import { createMediaOriginSigner, createS3Client, createStorageProvider } from "./provider.js";
 
-
-export { createStorageProvider };
+export { createMediaOriginSigner, createStorageProvider };
+export { mediaOriginSigner } from "./media-origin.js";
 
 // ── Public API ──
 

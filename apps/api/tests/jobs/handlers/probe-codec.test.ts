@@ -35,9 +35,10 @@ const makeProbeResult = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const makeJob = (data: Record<string, unknown> = {}) => ({
+const makeJob = (data: Record<string, unknown> = {}, retryCount = 0) => ({
   id: "pg-boss-job-1",
   name: JOB_QUEUES.PROBE_CODEC,
+  retryCount,
   data: { contentId: "content-1", ...data },
 });
 
@@ -50,6 +51,8 @@ const setupModule = async () => {
   const mockCleanupTemp = vi.fn().mockResolvedValue(undefined);
 
   const mockProbeMedia = vi.fn().mockResolvedValue({ ok: true, value: makeProbeResult() });
+  const mockScanUploadedFile = vi.fn().mockResolvedValue({ ok: true, value: { status: "clean" } });
+  const mockStorageDelete = vi.fn().mockResolvedValue({ ok: true, value: undefined });
 
   const mockBossSend = vi.fn().mockResolvedValue("new-job-id");
   const mockBoss = { send: mockBossSend };
@@ -67,6 +70,18 @@ const setupModule = async () => {
     probeMedia: mockProbeMedia,
   }));
 
+  vi.doMock("../../../src/storage/index.js", () => ({
+    storage: { delete: mockStorageDelete },
+  }));
+
+  vi.doMock("../../../src/services/malware-scan.js", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../src/services/malware-scan.js")>();
+    return {
+      ...actual,
+      scanUploadedFile: mockScanUploadedFile,
+    };
+  });
+
   vi.doMock("../../../src/logging/logger.js", () => ({
     rootLogger: {
       info: vi.fn(),
@@ -80,13 +95,6 @@ const setupModule = async () => {
     },
   }));
 
-  vi.doMock("@snc/shared", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@snc/shared")>();
-    return {
-      ...actual,
-    };
-  });
-
   const { handleProbeCodec } = await import("../../../src/jobs/handlers/probe-codec.js");
 
   return {
@@ -99,6 +107,8 @@ const setupModule = async () => {
     mockDownloadToTemp,
     mockCleanupTemp,
     mockProbeMedia,
+    mockScanUploadedFile,
+    mockStorageDelete,
     mockBossSend,
   };
 };
@@ -111,6 +121,89 @@ afterEach(() => {
 // ── Tests ──
 
 describe("handleProbeCodec", () => {
+  it("deletes infected media, clears its key, and fails without invoking ffprobe", async () => {
+    const { ValidationError } = await import("@snc/shared");
+    const {
+      handleProbeCodec,
+      mockBoss,
+      mockScanUploadedFile,
+      mockStorageDelete,
+      mockProbeMedia,
+      mockUpdateContentProcessing,
+      mockUpdateJob,
+    } = await setupModule();
+    mockScanUploadedFile.mockResolvedValueOnce({
+      ok: false,
+      error: new ValidationError("Upload rejected: malware detected"),
+    });
+
+    await handleProbeCodec([makeJob() as never], mockBoss as never);
+
+    expect(mockStorageDelete).toHaveBeenCalledWith("content/content-1/media/video.mov");
+    expect(mockUpdateContentProcessing).toHaveBeenCalledWith("content-1", {
+      mediaKey: null,
+      processingStatus: "failed",
+    });
+    expect(mockUpdateJob).toHaveBeenCalledWith("job-record-1", {
+      status: "failed",
+      error: "Malware detected",
+    });
+    expect(mockProbeMedia).not.toHaveBeenCalled();
+  });
+
+  it("rethrows a non-final scanner outage for pg-boss retry while content stays processing", async () => {
+    const { AppError } = await import("@snc/shared");
+    const {
+      handleProbeCodec,
+      mockBoss,
+      mockScanUploadedFile,
+      mockProbeMedia,
+      mockUpdateContentProcessing,
+      mockUpdateJob,
+      mockCleanupTemp,
+    } = await setupModule();
+    const outage = new AppError("MALWARE_SCAN_UNAVAILABLE", "Malware scanning service is unavailable", 503);
+    mockScanUploadedFile.mockResolvedValueOnce({ ok: false, error: outage });
+
+    await expect(handleProbeCodec([makeJob({}, 0) as never], mockBoss as never)).rejects.toBe(outage);
+
+    expect(mockUpdateJob).toHaveBeenCalledWith("job-record-1", {
+      status: "failed",
+      error: outage.message,
+    });
+    expect(mockUpdateContentProcessing).not.toHaveBeenCalledWith(
+      "content-1",
+      expect.objectContaining({ processingStatus: "failed" }),
+    );
+    expect(mockProbeMedia).not.toHaveBeenCalled();
+    expect(mockCleanupTemp).toHaveBeenCalledOnce();
+  });
+
+  it("marks content failed on the final scanner-outage attempt", async () => {
+    const { AppError } = await import("@snc/shared");
+    const {
+      handleProbeCodec,
+      mockBoss,
+      mockScanUploadedFile,
+      mockUpdateContentProcessing,
+      mockUpdateJob,
+    } = await setupModule();
+    mockScanUploadedFile.mockResolvedValueOnce({
+      ok: false,
+      error: new AppError("MALWARE_SCAN_UNAVAILABLE", "Malware scanning service is unavailable", 503),
+    });
+
+    await handleProbeCodec([makeJob({}, 2) as never], mockBoss as never);
+
+    expect(mockUpdateJob).toHaveBeenCalledWith("job-record-1", {
+      status: "failed",
+      error: "Malware scanning service is unavailable",
+    });
+    expect(mockUpdateContentProcessing).toHaveBeenCalledWith("content-1", {
+      processingStatus: "failed",
+    });
+  });
+
   it("probes media and stores metadata on content", async () => {
     const { handleProbeCodec, mockBoss, mockUpdateContentProcessing } = await setupModule();
 

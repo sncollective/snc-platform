@@ -4,6 +4,9 @@ import { NotFoundError } from "@snc/shared";
 import type { StorageProvider } from "@snc/shared";
 
 import type { AuthEnv } from "../middleware/auth-env.js";
+import { config } from "../config.js";
+import { mediaOriginSigner } from "../storage/media-origin.js";
+import type { MediaOriginSigner } from "../storage/media-origin.js";
 
 // ── Private Constants ──
 
@@ -116,6 +119,53 @@ export const resolveRange = (
 };
 
 /**
+ * Redirect an authorized raw-media request to a short-lived isolated-origin GET URL.
+ * Returns null when the origin is unconfigured; otherwise verifies the object with HEAD,
+ * signs explicit MIME/disposition overrides, and applies private or bounded public caching.
+ *
+ * @throws {NotFoundError} When the object does not exist or cannot be inspected.
+ * @throws {AppError} When the isolated-origin URL cannot be signed.
+ */
+export const tryRedirectToMediaOrigin = async (
+  c: Context<AuthEnv>,
+  storage: StorageProvider,
+  key: string,
+  errorMsg: string,
+  options: {
+    readonly contentType: string;
+    readonly filename: string;
+    readonly isPrivate: boolean;
+    readonly signer?: MediaOriginSigner | null;
+    readonly ttlSeconds?: number;
+  },
+): Promise<Response | null> => {
+  const signer = options.signer === undefined ? mediaOriginSigner : options.signer;
+  if (signer === null || signer === undefined) return null;
+  const ttlSeconds = options.ttlSeconds ?? config.MEDIA_ORIGIN_SIGNED_TTL_SECONDS;
+
+  const headResult = await storage.head(key);
+  if (!headResult.ok) throw new NotFoundError(errorMsg);
+
+  const safeFilename = options.filename
+    .replace(/[\x00-\x1f\x7f"\\/]/g, "")
+    .trim() || "download";
+  const signed = await signer.signGetUrl(key, {
+    expiresInSeconds: ttlSeconds,
+    responseContentType: options.contentType,
+    responseContentDisposition: `inline; filename="${safeFilename}"`,
+  });
+  if (!signed.ok) throw signed.error;
+
+  if (options.isPrivate) {
+    c.header("Cache-Control", "no-store");
+    c.header("Vary", "Cookie");
+  } else {
+    c.header("Cache-Control", `private, max-age=${Math.min(60, Math.floor(ttlSeconds / 2))}`);
+  }
+  return c.redirect(signed.value, 302);
+};
+
+/**
  * Download a file from storage and stream it as an HTTP response.
  *
  * Supports HTTP Range requests: returns 206 Partial Content with `Content-Range`
@@ -133,6 +183,13 @@ export const streamFile = async (
 ): Promise<Response> => {
   const contentType = inferContentType(key);
   const filename = key.split("/").pop() ?? "file";
+  const redirect = await tryRedirectToMediaOrigin(c, storage, key, errorMsg, {
+    contentType,
+    filename,
+    isPrivate: cacheControl.trim().toLowerCase().startsWith("private"),
+  });
+  if (redirect) return redirect;
+
   const rangeHeader = c.req.header("range");
 
   c.header("Accept-Ranges", "bytes");

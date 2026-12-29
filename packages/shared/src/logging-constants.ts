@@ -2,6 +2,8 @@
 export const LOG_REDACTION_PATHS = [
   "req.headers.authorization",
   "req.headers.cookie",
+  "res.headers.location",
+  'res.headers["location"]',
   'req.headers["x-api-key"]',
   'req.headers["x-photo-worker-signature"]',
   'req.headers["x-photo-worker-response-signature"]',

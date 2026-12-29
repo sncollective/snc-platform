@@ -16,8 +16,11 @@ vi.mock("../../../src/lib/vidstack-hls.js", () => ({
 
 import { VideoPlayer } from "../../../src/components/media/video-player.js";
 
-const MediaPlayer = ({ children }: { readonly children?: React.ReactNode }) => (
-  <div data-testid="media-player">{children}</div>
+const MediaPlayer = ({ children, crossOrigin }: {
+  readonly children?: React.ReactNode;
+  readonly crossOrigin?: string;
+}) => (
+  <div data-testid="media-player" data-cross-origin={crossOrigin}>{children}</div>
 );
 const MediaProvider = ({ children }: { readonly children?: React.ReactNode }) => (
   <div data-testid="media-provider">{children}</div>
@@ -57,6 +60,13 @@ describe("VideoPlayer", () => {
       undefined,
     );
     expect(screen.getByTestId("media-provider")).toBeInTheDocument();
+  });
+
+  it("uses anonymous CORS for isolated-origin media, never credentialed CORS", () => {
+    render(<VideoPlayer src="/video.mp4" />);
+
+    expect(screen.getByTestId("media-player")).toHaveAttribute("data-cross-origin", "");
+    expect(screen.getByTestId("media-player")).not.toHaveAttribute("data-cross-origin", "use-credentials");
   });
 
   it("omits the track when no captions URL is provided", () => {

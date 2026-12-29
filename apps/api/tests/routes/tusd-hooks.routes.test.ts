@@ -131,6 +131,8 @@ const ctx = setupRouteTest({
     mockLoggerWarn.mockReset();
     mockS3Send.mockReset();
     mockStorage.head.mockReset();
+    mockStorage.delete.mockReset();
+    mockStorage.delete.mockResolvedValue({ ok: true, value: undefined });
     mockStorage.head.mockResolvedValue({
       ok: true,
       value: { size: 1024, contentType: "video/mp4" },
@@ -884,10 +886,30 @@ describe("tusd hook routes", () => {
       const res = await postHook(makePostFinishBody());
 
       expect(res.status).toBe(200);
+      expect(mockStorage.delete).toHaveBeenCalledWith("content/content-test-1/media/video.mp4");
       expect(MockDeleteObjectCommand).toHaveBeenCalledTimes(2);
       expect(mockLoggerWarn).toHaveBeenCalledWith(
         expect.objectContaining({ code: "VALIDATION_ERROR" }),
         "tusd post-finish: upload completion rejected",
+      );
+    });
+
+    it("deletes only the canonical copy and rethrows a transient scanner 503 for hook retry", async () => {
+      const { AppError } = await import("@snc/shared");
+      mockCompleteUploadFlow.mockRejectedValueOnce(new AppError(
+        "MALWARE_SCAN_UNAVAILABLE",
+        "Malware scanning service is unavailable",
+        503,
+      ));
+
+      const res = await postHook(makePostFinishBody());
+
+      expect(res.status).toBe(503);
+      expect(mockStorage.delete).toHaveBeenCalledWith("content/content-test-1/media/video.mp4");
+      expect(MockDeleteObjectCommand).not.toHaveBeenCalled();
+      expect(mockLoggerError).toHaveBeenCalledWith(
+        expect.objectContaining({ event: "upload_malware_scan_unavailable" }),
+        "tusd post-finish: malware scan unavailable; retained tus source for retry",
       );
     });
 

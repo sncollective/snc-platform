@@ -7,6 +7,7 @@ const mockInsert = vi.fn();
 const mockUpdate = vi.fn();
 const mockStorageHead = vi.fn();
 const mockStorageUpload = vi.fn();
+const mockScanUploadedBuffer = vi.fn();
 
 const contentAssets = {
   id: "asset.id",
@@ -77,6 +78,9 @@ const setupService = async () => {
   vi.doMock("../../src/storage/index.js", () => ({
     storage: { head: mockStorageHead, upload: mockStorageUpload },
   }));
+  vi.doMock("../../src/services/malware-scan.js", () => ({
+    scanUploadedBuffer: mockScanUploadedBuffer,
+  }));
   return import("../../src/services/library.js");
 };
 
@@ -126,6 +130,7 @@ beforeEach(() => {
 
   mockStorageHead.mockResolvedValue(ok({ size: 0, contentType: "image/png" }));
   mockStorageUpload.mockResolvedValue(ok({ key: blob.storageKey, size: pngBytes.byteLength }));
+  mockScanUploadedBuffer.mockResolvedValue(ok({ status: "clean" }));
 });
 
 afterEach(() => {
@@ -133,6 +138,23 @@ afterEach(() => {
 });
 
 describe("library service upload and inventory", () => {
+  it("rejects infected bytes before storage or database writes", async () => {
+    const { ValidationError } = await import("@snc/shared");
+    mockScanUploadedBuffer.mockResolvedValueOnce(err(new ValidationError("Upload rejected: malware detected")));
+    const { uploadLibraryAsset } = await setupService();
+
+    const result = await uploadLibraryAsset("creator-1", {
+      declaredType: "image/png",
+      size: pngBytes.byteLength,
+      bytes: pngBytes,
+    });
+
+    expect(result).toMatchObject({ ok: false, error: { statusCode: 400 } });
+    expect(mockStorageHead).not.toHaveBeenCalled();
+    expect(mockStorageUpload).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
   it("detects bytes rather than trusting a relabeled client MIME", async () => {
     selectQueue.push([]);
     mockStorageHead.mockResolvedValueOnce(err(new NotFoundError("File not found")));

@@ -108,3 +108,84 @@ describe("organization postal address startup warning", () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 });
+
+describe("upload malware scanning and isolated media origin config", () => {
+  it("normalizes blank opt-in hosts and applies bounded scanner defaults", () => {
+    const parsed = parseConfig({ ...BASE_ENV, CLAMAV_HOST: "  \t", MEDIA_ORIGIN_URL: " " });
+
+    expect(parsed.CLAMAV_HOST).toBeUndefined();
+    expect(parsed.MEDIA_ORIGIN_URL).toBeUndefined();
+    expect(parsed.CLAMAV_PORT).toBe(3310);
+    expect(parsed.CLAMAV_TIMEOUT_MS).toBe(30_000);
+    expect(parsed.CLAMAV_MAX_SCAN_BYTES).toBe(26_214_400);
+    expect(parsed.MEDIA_ORIGIN_SIGNED_TTL_SECONDS).toBe(300);
+  });
+
+  it("rejects whitespace in a configured ClamAV host", () => {
+    expect(() => parseConfig({ ...BASE_ENV, CLAMAV_HOST: "clamd internal" })).toThrow("CLAMAV_HOST");
+  });
+
+  it("normalizes a root trailing slash on an isolated media origin", () => {
+    const parsed = parseConfig({
+      ...BASE_ENV,
+      STORAGE_TYPE: "s3",
+      MEDIA_ORIGIN_URL: "http://localhost:3900/",
+    });
+
+    expect(parsed.MEDIA_ORIGIN_URL).toBe("http://localhost:3900");
+  });
+
+  it("requires S3 storage and a distinct origin from the application", () => {
+    expect(() => parseConfig({
+      ...BASE_ENV,
+      MEDIA_ORIGIN_URL: "https://storage.s-nc.org",
+    })).toThrow("MEDIA_ORIGIN_URL requires STORAGE_TYPE=s3");
+    expect(() => parseConfig({
+      ...BASE_ENV,
+      STORAGE_TYPE: "s3",
+      MEDIA_ORIGIN_URL: "http://localhost:3080",
+    })).toThrow("MEDIA_ORIGIN_URL must be a distinct origin from BETTER_AUTH_URL");
+  });
+
+  it.each([
+    "https://user:pass@storage.s-nc.org",
+    "https://storage.s-nc.org/media",
+    "https://storage.s-nc.org?query=yes",
+    "https://storage.s-nc.org#fragment",
+    "ftp://storage.s-nc.org",
+  ])("rejects a non-origin-only media URL: %s", (value) => {
+    expect(() => parseConfig({
+      ...BASE_ENV,
+      STORAGE_TYPE: "s3",
+      MEDIA_ORIGIN_URL: value,
+    })).toThrow();
+  });
+
+  it("requires non-loopback HTTPS for the media origin in production", () => {
+    const productionEnv = {
+      ...BASE_ENV,
+      NODE_ENV: "production",
+      BETTER_AUTH_URL: "https://s-nc.org",
+      CORS_ORIGIN: "https://s-nc.org",
+      STORAGE_TYPE: "s3",
+      GARAGE_ADMIN_TOKEN: "production-garage-token",
+      PLAYOUT_CALLBACK_SECRET: "production-playout-secret-that-is-32-chars",
+      SRS_CALLBACK_SECRET: "production-srs-secret-that-is-32-chars",
+      SIMULCAST_ENCRYPTION_KEY: "00".repeat(32),
+      TUSD_HOOK_SECRET: "production-tusd-secret-that-is-32-chars",
+    };
+
+    expect(() => parseConfig({
+      ...productionEnv,
+      MEDIA_ORIGIN_URL: "http://storage.s-nc.org",
+    })).toThrow("MEDIA_ORIGIN_URL requires a non-loopback HTTPS origin in production");
+    expect(() => parseConfig({
+      ...productionEnv,
+      MEDIA_ORIGIN_URL: "https://localhost:3900",
+    })).toThrow("MEDIA_ORIGIN_URL requires a non-loopback HTTPS origin in production");
+    expect(parseConfig({
+      ...productionEnv,
+      MEDIA_ORIGIN_URL: "https://storage.s-nc.org",
+    }).MEDIA_ORIGIN_URL).toBe("https://storage.s-nc.org");
+  });
+});

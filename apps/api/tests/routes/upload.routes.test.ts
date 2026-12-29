@@ -13,9 +13,11 @@ const mockStorageHead = vi.fn();
 const mockStorageDelete = vi.fn();
 const mockStorageDownload = vi.fn();
 const mockUploadLibraryAsset = vi.fn();
+const mockScanUploadedBuffer = vi.fn();
+const mockStorageUpload = vi.fn();
 
 const mockStorage = {
-  upload: vi.fn(),
+  upload: mockStorageUpload,
   download: mockStorageDownload,
   delete: mockStorageDelete,
   getSignedUrl: vi.fn(),
@@ -107,6 +109,10 @@ const ctx = setupRouteTest({
     vi.doMock("../../src/services/library.js", () => ({
       uploadLibraryAsset: mockUploadLibraryAsset,
     }));
+
+    vi.doMock("../../src/services/malware-scan.js", () => ({
+      scanUploadedBuffer: mockScanUploadedBuffer,
+    }));
   },
   mountRoute: async (app) => {
     app.use("*", async (c: Context<RequestLoggerEnv>, next) => {
@@ -129,6 +135,8 @@ const ctx = setupRouteTest({
     );
     mockStorageHead.mockResolvedValue(ok({ size: 1024, contentType: "video/mp4" }));
     mockStorageDelete.mockResolvedValue(ok(undefined));
+    mockStorageUpload.mockResolvedValue(ok({ key: "verified-key", size: 7 }));
+    mockScanUploadedBuffer.mockResolvedValue(ok({ status: "clean" }));
     mockStorageDownload.mockResolvedValue(ok({
       stream: new ReadableStream<Uint8Array>({
         start(controller) {
@@ -1024,10 +1032,65 @@ describe("upload routes", () => {
       });
 
       expect(res.status).toBe(200);
+      expect(mockStorageUpload).toHaveBeenCalledWith(
+        expect.stringMatching(/^content\/content-test-1\/captions\/verified-[0-9a-f-]+\.vtt$/),
+        expect.any(ReadableStream),
+        { contentType: "text/vtt; charset=utf-8", contentLength: 7 },
+      );
       expect(mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({
-        captionsKey: key,
+        captionsKey: expect.stringMatching(/^content\/content-test-1\/captions\/verified-/),
         captionsLanguage: "en",
       }));
+      expect(mockStorageDelete).toHaveBeenCalledWith(key);
+    });
+
+    it("deletes an infected caption object without writing a verified copy", async () => {
+      const { ValidationError } = await import("@snc/shared");
+      const key = "content/content-test-1/captions/captions.vtt";
+      mockSelectLimit.mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "video" }]);
+      mockStorageHead.mockResolvedValueOnce(ok({ size: 7, contentType: "text/vtt" }));
+      mockStorageDownload.mockResolvedValueOnce(ok({
+        stream: new Blob(["WEBVTT\n"]).stream(),
+        size: 7,
+      }));
+      mockScanUploadedBuffer.mockResolvedValueOnce(err(new ValidationError("Upload rejected: malware detected")));
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, purpose: "content-captions", resourceId: "content-test-1" }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockStorageDelete).toHaveBeenCalledWith(key);
+      expect(mockStorageUpload).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it("retains the temporary caption object for retry after a transient scanner 503", async () => {
+      const { AppError } = await import("@snc/shared");
+      const key = "content/content-test-1/captions/captions.vtt";
+      mockSelectLimit.mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "video" }]);
+      mockStorageHead.mockResolvedValueOnce(ok({ size: 7, contentType: "text/vtt" }));
+      mockStorageDownload.mockResolvedValueOnce(ok({
+        stream: new Blob(["WEBVTT\n"]).stream(),
+        size: 7,
+      }));
+      mockScanUploadedBuffer.mockResolvedValueOnce(err(new AppError(
+        "MALWARE_SCAN_UNAVAILABLE",
+        "Malware scanning service is unavailable",
+        503,
+      )));
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, purpose: "content-captions", resourceId: "content-test-1" }),
+      });
+
+      expect(res.status).toBe(503);
+      expect(mockStorageDelete).not.toHaveBeenCalledWith(key);
+      expect(mockStorageUpload).not.toHaveBeenCalled();
     });
 
     it("deletes a completed upload whose bytes are not WebVTT", async () => {
@@ -1048,6 +1111,65 @@ describe("upload routes", () => {
       expect(res.status).toBe(400);
       expect(mockStorageDelete).toHaveBeenCalledWith(key);
       expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it.each(["creator-avatar", "creator-banner"] as const)(
+      "moves a completed %s through the scanned content-addressed library",
+      async (purpose) => {
+        const key = `creators/creator-profile-1/${purpose === "creator-avatar" ? "avatar" : "banner"}/image.png`;
+        mockStorageHead.mockResolvedValueOnce(ok({ size: 1024, contentType: "image/png" }));
+
+        const res = await ctx.app.request("/api/uploads/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key, purpose, resourceId: "creator-profile-1" }),
+        });
+        const responseBody = await res.json() as { key: string };
+
+        expect(res.status).toBe(200);
+        expect(mockUploadLibraryAsset).toHaveBeenCalledWith(
+          "creator-profile-1",
+          expect.objectContaining({ declaredType: "image/png", name: "image.png" }),
+        );
+        expect(responseBody.key).toBe(`library/aa/${"a".repeat(64)}.png`);
+        expect(mockStorageDelete).toHaveBeenCalledWith(key);
+      },
+    );
+
+    it("deletes a temporary avatar when library validation rejects it", async () => {
+      const { ValidationError } = await import("@snc/shared");
+      const key = "creators/creator-profile-1/avatar/infected.png";
+      mockStorageHead.mockResolvedValueOnce(ok({ size: 1024, contentType: "image/png" }));
+      mockUploadLibraryAsset.mockResolvedValueOnce(err(new ValidationError("Upload rejected: malware detected")));
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, purpose: "creator-avatar", resourceId: "creator-profile-1" }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockStorageDelete).toHaveBeenCalledWith(key);
+    });
+
+    it("retains a temporary avatar for retry after a transient scanner 503", async () => {
+      const { AppError } = await import("@snc/shared");
+      const key = "creators/creator-profile-1/avatar/retry.png";
+      mockStorageHead.mockResolvedValueOnce(ok({ size: 1024, contentType: "image/png" }));
+      mockUploadLibraryAsset.mockResolvedValueOnce(err(new AppError(
+        "MALWARE_SCAN_UNAVAILABLE",
+        "Malware scanning service is unavailable",
+        503,
+      )));
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, purpose: "creator-avatar", resourceId: "creator-profile-1" }),
+      });
+
+      expect(res.status).toBe(503);
+      expect(mockStorageDelete).not.toHaveBeenCalledWith(key);
     });
 
     it("returns 400 for invalid purpose", async () => {

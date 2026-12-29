@@ -9,7 +9,9 @@ import {
   parseRangeHeader,
   resolveRange,
   streamFile,
+  tryRedirectToMediaOrigin,
 } from "../../src/lib/file-utils.js";
+import type { MediaOriginSigner } from "../../src/storage/provider.js";
 import type { AuthEnv } from "../../src/middleware/auth-env.js";
 
 // ── Helpers ──
@@ -240,5 +242,94 @@ describe("streamFile", () => {
     expect(res.status).toBe(206);
     expect(res.headers.get("Content-Length")).toBe("100");
     expect(res.headers.get("Content-Range")).toBe("bytes 0-99/5000");
+  });
+});
+
+describe("tryRedirectToMediaOrigin", () => {
+  const createRedirectApp = (
+    storage: StorageProvider,
+    signer: MediaOriginSigner | null,
+    isPrivate: boolean,
+  ) => {
+    const app = new Hono<AuthEnv>();
+    app.onError(errorHandler);
+    app.get("/redirect", async (c) => {
+      const response = await tryRedirectToMediaOrigin(
+        c,
+        storage,
+        "content/id/media/clip.mp4",
+        "Media not found",
+        {
+          contentType: "video/mp4",
+          filename: "bad\"\r\n/clip.mp4",
+          isPrivate,
+          signer,
+          ttlSeconds: 300,
+        },
+      );
+      return response ?? c.text("direct");
+    });
+    return app;
+  };
+
+  it("HEAD-checks and signs a private redirect with sanitized MIME and disposition overrides", async () => {
+    const storage = makeStorage({
+      head: vi.fn().mockResolvedValue(ok({ size: 10, contentType: "application/octet-stream" })),
+    });
+    const signer: MediaOriginSigner = {
+      signGetUrl: vi.fn().mockResolvedValue(ok("https://storage.s-nc.org/signed")),
+    };
+
+    const res = await createRedirectApp(storage, signer, true).request("/redirect");
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe("https://storage.s-nc.org/signed");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.get("Vary")).toBe("Cookie");
+    expect(signer.signGetUrl).toHaveBeenCalledWith("content/id/media/clip.mp4", {
+      expiresInSeconds: 300,
+      responseContentType: "video/mp4",
+      responseContentDisposition: "inline; filename=\"badclip.mp4\"",
+    });
+    expect(storage.download).not.toHaveBeenCalled();
+  });
+
+  it("uses a bounded private cache for public media redirects", async () => {
+    const storage = makeStorage({
+      head: vi.fn().mockResolvedValue(ok({ size: 10, contentType: "video/mp4" })),
+    });
+    const signer: MediaOriginSigner = {
+      signGetUrl: vi.fn().mockResolvedValue(ok("https://storage.s-nc.org/signed")),
+    };
+
+    const res = await createRedirectApp(storage, signer, false).request("/redirect");
+
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Cache-Control")).toBe("private, max-age=60");
+    expect(res.headers.get("Vary")).toBeNull();
+  });
+
+  it("returns 404 instead of signing when the object HEAD misses", async () => {
+    const storage = makeStorage({
+      head: vi.fn().mockResolvedValue(err(new NotFoundError("missing"))),
+    });
+    const signer: MediaOriginSigner = {
+      signGetUrl: vi.fn().mockResolvedValue(ok("https://storage.s-nc.org/signed")),
+    };
+
+    const res = await createRedirectApp(storage, signer, true).request("/redirect");
+
+    expect(res.status).toBe(404);
+    expect(signer.signGetUrl).not.toHaveBeenCalled();
+  });
+
+  it("keeps direct streaming behavior available when no signer is configured", async () => {
+    const storage = makeStorage();
+
+    const res = await createRedirectApp(storage, null, true).request("/redirect");
+
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("direct");
+    expect(storage.head).not.toHaveBeenCalled();
   });
 });

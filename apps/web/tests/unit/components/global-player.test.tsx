@@ -34,11 +34,13 @@ vi.mock("@vidstack/react", () => ({
     children,
     onCanPlay,
     onError,
+    crossOrigin,
   }: {
     src: unknown;
     children: React.ReactNode;
     onCanPlay?: () => void;
     onError?: () => void;
+    crossOrigin?: string;
   }) => {
     if (mockPlayerThrows.current) throw new Error("chunk subtree failed");
     // Counts real mounts, not renders, so a test can tell a re-keyed player from a re-render.
@@ -49,7 +51,7 @@ vi.mock("@vidstack/react", () => ({
       };
     }, []);
     return (
-      <div data-testid="media-player" data-src={typeof src === "string" ? src : String((src as { src?: string } | null)?.src)}>
+      <div data-testid="media-player" data-src={typeof src === "string" ? src : String((src as { src?: string } | null)?.src)} data-cross-origin={crossOrigin}>
         <button data-testid="fire-can-play" onClick={() => onCanPlay?.()} />
         <button data-testid="fire-error" onClick={() => onError?.()} />
         {children}
@@ -239,6 +241,15 @@ describe("GlobalPlayer", () => {
     mockUseGlobalPlayer.mockReturnValue(makeContext(AUDIO_MEDIA, "expanded").ctx);
     rerender(<GlobalPlayer />);
     expect(screen.queryByTestId("caption-track")).toBeNull();
+  });
+
+  it("uses anonymous CORS for isolated-origin media, never credentialed CORS", async () => {
+    mockUseGlobalPlayer.mockReturnValue(makeContext(VIDEO_MEDIA, "expanded").ctx);
+    render(<GlobalPlayer />);
+
+    const player = await screen.findByTestId("media-player");
+    expect(player).toHaveAttribute("data-cross-origin", "");
+    expect(player).not.toHaveAttribute("data-cross-origin", "use-credentials");
   });
 
   it("renders with collapsedBar class for collapsed audio", () => {

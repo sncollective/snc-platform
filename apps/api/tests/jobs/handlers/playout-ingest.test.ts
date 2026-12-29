@@ -33,9 +33,10 @@ const makeProbeResult = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const makeJob = (data: Record<string, unknown> = {}) => ({
+const makeJob = (data: Record<string, unknown> = {}, retryCount = 0) => ({
   id: "pg-boss-job-1",
   name: "playout/ingest",
+  retryCount,
   data: { playoutItemId: "item-1", ...data },
 });
 
@@ -48,6 +49,8 @@ const mockRemuxPlayoutSource = vi.fn().mockResolvedValue({ ok: true, value: unde
 const mockDownloadToTemp = vi.fn().mockResolvedValue({ ok: true, value: "/tmp/snc-media/uuid-playout-source.mp4" });
 const mockUploadFromTemp = vi.fn().mockResolvedValue({ ok: true, value: undefined });
 const mockCleanupTemp = vi.fn().mockResolvedValue(undefined);
+const mockScanUploadedFile = vi.fn();
+const mockStorageDelete = vi.fn();
 
 // ── DB Chain Helpers ──
 
@@ -110,6 +113,16 @@ const setupModule = async () => {
     uploadFromTemp: mockUploadFromTemp,
     cleanupTemp: mockCleanupTemp,
   }));
+  vi.doMock("../../../src/storage/index.js", () => ({
+    storage: { delete: mockStorageDelete },
+  }));
+  vi.doMock("../../../src/services/malware-scan.js", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../../src/services/malware-scan.js")>();
+    return {
+      ...actual,
+      scanUploadedFile: mockScanUploadedFile,
+    };
+  });
   vi.doMock("../../../src/logging/logger.js", () => ({
     rootLogger: {
       child: vi.fn().mockReturnValue({
@@ -134,6 +147,8 @@ beforeEach(() => {
   mockDownloadToTemp.mockResolvedValue({ ok: true, value: "/tmp/snc-media/uuid-playout-source.mp4" });
   mockUploadFromTemp.mockResolvedValue({ ok: true, value: undefined });
   mockCleanupTemp.mockResolvedValue(undefined);
+  mockScanUploadedFile.mockResolvedValue({ ok: true, value: { status: "clean" } });
+  mockStorageDelete.mockResolvedValue({ ok: true, value: undefined });
 });
 
 afterEach(() => {
@@ -143,6 +158,59 @@ afterEach(() => {
 // ── Tests ──
 
 describe("handlePlayoutIngest", () => {
+  it("deletes an infected source, clears sourceKey, and fails without remuxing", async () => {
+    const { ValidationError } = await import("@snc/shared");
+    const { handlePlayoutIngest } = await setupModule();
+    mockDbSelect.mockReturnValue(buildSelectWhereChain([makeItemRow()]));
+    const chains = captureUpdateChains();
+    mockScanUploadedFile.mockResolvedValueOnce({
+      ok: false,
+      error: new ValidationError("Upload rejected: malware detected"),
+    });
+
+    await handlePlayoutIngest([makeJob() as never]);
+
+    expect(mockStorageDelete).toHaveBeenCalledWith("playout/item-1/source.mp4");
+    expect(chains[1]!.set).toHaveBeenCalledWith(expect.objectContaining({
+      sourceKey: null,
+      processingStatus: "failed",
+    }));
+    expect(mockRemuxPlayoutSource).not.toHaveBeenCalled();
+    expect(mockProbeMedia).not.toHaveBeenCalled();
+  });
+
+  it("rethrows a non-final scanner outage and leaves the item processing for retry", async () => {
+    const { AppError } = await import("@snc/shared");
+    const { handlePlayoutIngest } = await setupModule();
+    mockDbSelect.mockReturnValue(buildSelectWhereChain([makeItemRow()]));
+    const chains = captureUpdateChains();
+    const outage = new AppError("MALWARE_SCAN_UNAVAILABLE", "Malware scanning service is unavailable", 503);
+    mockScanUploadedFile.mockResolvedValueOnce({ ok: false, error: outage });
+
+    await expect(handlePlayoutIngest([makeJob({}, 0) as never])).rejects.toBe(outage);
+
+    expect(chains).toHaveLength(1);
+    expect(chains[0]!.set).toHaveBeenCalledWith(expect.objectContaining({ processingStatus: "processing" }));
+    expect(mockRemuxPlayoutSource).not.toHaveBeenCalled();
+    expect(mockCleanupTemp).toHaveBeenCalledOnce();
+  });
+
+  it("marks the item failed on the final scanner-outage attempt", async () => {
+    const { AppError } = await import("@snc/shared");
+    const { handlePlayoutIngest } = await setupModule();
+    mockDbSelect.mockReturnValue(buildSelectWhereChain([makeItemRow()]));
+    const chains = captureUpdateChains();
+    mockScanUploadedFile.mockResolvedValueOnce({
+      ok: false,
+      error: new AppError("MALWARE_SCAN_UNAVAILABLE", "Malware scanning service is unavailable", 503),
+    });
+
+    await handlePlayoutIngest([makeJob({}, 1) as never]);
+
+    expect(chains[1]!.set).toHaveBeenCalledWith(expect.objectContaining({ processingStatus: "failed" }));
+    expect(mockRemuxPlayoutSource).not.toHaveBeenCalled();
+  });
+
   it("skips when item not found", async () => {
     const { handlePlayoutIngest } = await setupModule();
     mockDbSelect.mockReturnValue(buildSelectWhereChain([]));

@@ -70,6 +70,7 @@ export const Route = createRootRoute({
           imgProxyUrl: process.env["IMGPROXY_URL"],
           mediaUrl: process.env["SRS_HLS_URL"],
           storageUrl: process.env["S3_ENDPOINT"],
+          mediaOriginUrl: process.env["MEDIA_ORIGIN_URL"],
           shopifyStoreDomain: process.env["SHOPIFY_STORE_DOMAIN"],
         }),
       },

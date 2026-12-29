@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { eq } from "drizzle-orm";
 
 import {
@@ -19,6 +21,8 @@ import { getBoss } from "../jobs/boss.js";
 import { JOB_QUEUES } from "../jobs/queue-names.js";
 import { requireCreatorPermission } from "./creator-team.js";
 import { uploadLibraryAsset } from "./library.js";
+import { scanUploadedBuffer } from "./malware-scan.js";
+import type { MalwareScanLogger } from "./malware-scan.js";
 
 // ── Constants ──
 
@@ -146,7 +150,7 @@ export interface CompleteUploadFlowParams {
   userId: string;
   roles: string[];
   storage: StorageProvider;
-  logger: { warn: (obj: object, msg: string) => void };
+  logger: MalwareScanLogger;
   /**
    * When true, bypass the `expectedPrefix` startsWith check.
    * Useful for internal callers that have already validated the key path
@@ -249,42 +253,77 @@ export async function completeUploadFlow(params: CompleteUploadFlowParams): Prom
     throw error;
   }
 
-  if (body.purpose === "content-captions") {
-    const downloadResult = await storageProvider.download(body.key);
-    if (!downloadResult.ok) throw downloadResult.error;
-    const bytes = new Uint8Array(
-      await new Response(downloadResult.value.stream).arrayBuffer(),
-    );
-    if (!isValidWebVtt(bytes)) {
-      await deleteRejectedUpload(storageProvider, body.key, logger);
-      throw new ValidationError("Captions must be a valid WebVTT file beginning with WEBVTT");
-    }
-  }
-
   let resolvedKey = body.key;
-  if (body.purpose === "content-thumbnail") {
-    if (!ownership.creatorId) {
-      throw new ValidationError("Content creator is unavailable");
-    }
+  const isInlineImage = body.purpose === "content-thumbnail"
+    || body.purpose === "creator-avatar"
+    || body.purpose === "creator-banner";
+
+  if (body.purpose === "content-captions" || isInlineImage) {
     const downloadResult = await storageProvider.download(body.key);
     if (!downloadResult.ok) throw downloadResult.error;
     const bytes = new Uint8Array(
       await new Response(downloadResult.value.stream).arrayBuffer(),
     );
-    const libraryResult = await uploadLibraryAsset(ownership.creatorId, {
-      name: body.key.split("/").at(-1) ?? "thumbnail",
-      declaredType: headResult.value.contentType,
-      size: bytes.byteLength,
-      bytes,
-    });
-    if (!libraryResult.ok) throw libraryResult.error;
-    resolvedKey = libraryResult.value.asset.storageKey;
+
+    if (body.purpose === "content-captions") {
+      try {
+        if (!isValidWebVtt(bytes)) {
+          throw new ValidationError("Captions must be a valid WebVTT file beginning with WEBVTT");
+        }
+        const scanResult = await scanUploadedBuffer(bytes, {
+          purpose: body.purpose,
+          resourceId: body.resourceId,
+          resourceIdField: "contentId",
+        }, logger);
+        if (!scanResult.ok) throw scanResult.error;
+
+        const verifiedKey = `content/${body.resourceId}/captions/verified-${randomUUID()}.vtt`;
+        const uploadResult = await storageProvider.upload(
+          verifiedKey,
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(bytes);
+              controller.close();
+            },
+          }),
+          { contentType: "text/vtt; charset=utf-8", contentLength: bytes.byteLength },
+        );
+        if (!uploadResult.ok) throw uploadResult.error;
+        resolvedKey = verifiedKey;
+      } catch (error) {
+        if (error instanceof ValidationError) {
+          await deleteRejectedUpload(storageProvider, body.key, logger);
+        }
+        throw error;
+      }
+    } else {
+      const ownerCreatorId = body.purpose === "content-thumbnail"
+        ? ownership.creatorId
+        : body.resourceId;
+      if (!ownerCreatorId) throw new ValidationError("Content creator is unavailable");
+
+      try {
+        const libraryResult = await uploadLibraryAsset(ownerCreatorId, {
+          name: body.key.split("/").at(-1) ?? PURPOSE_FIELD[body.purpose],
+          declaredType: headResult.value.contentType,
+          size: bytes.byteLength,
+          bytes,
+        });
+        if (!libraryResult.ok) throw libraryResult.error;
+        resolvedKey = libraryResult.value.asset.storageKey;
+      } catch (error) {
+        if (error instanceof ValidationError) {
+          await deleteRejectedUpload(storageProvider, body.key, logger);
+        }
+        throw error;
+      }
+    }
 
     const temporaryDelete = await storageProvider.delete(body.key);
     if (!temporaryDelete.ok) {
       logger.warn(
         { error: temporaryDelete.error.message, key: body.key },
-        "Failed to delete temporary thumbnail upload",
+        "Failed to delete temporary inline upload",
       );
     }
   }

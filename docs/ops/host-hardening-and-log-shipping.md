@@ -88,6 +88,8 @@ untrusted source, not only from the host itself.
 | Authorized internal callers → `APP_IP:3000` | Web SSR, tusd hooks, SRS callbacks, and Liquidsoap callbacks only. No direct public route |
 | Application LXC / database administrator → PostgreSQL | TCP 5432 only from the API and the designated backup/admin source |
 | Application LXC (API, tusd, imgproxy, Liquidsoap) → Garage S3 | TCP 3900 for the S3 API |
+| Caddy edge → Garage S3 | TCP 3900 only for `storage.s-nc.org` raw-media GET/HEAD proxying; Garage remains otherwise internal |
+| Application LXC → ClamAV LXC/container | TCP 3310 only from API upload workers; `clamd` is internal VLAN only and never public |
 | Application LXC + admin VLAN → Garage admin | TCP 3903 only where the API's multipart cleanup or an administrator requires it; never through public Caddy |
 | Application LXC → SRS API | TCP 1985 from the API only; public RTMP/HLS reachability does not imply API reachability |
 | Liquidsoap → SRS | TCP 1935 for RTMP ingest |
@@ -99,6 +101,31 @@ The production Caddy example overwrites API forwarding headers with its observed
 not authenticate a caller that can bypass Caddy. If an external scan or review can reach
 `APP_IP:3000`, Garage `:3903`, SRS `:1985`, or Grafana `:3000` from the Internet, close the network
 path first and follow the exposure playbook in [incident-response.md](incident-response.md#garage-or-database-exposure).
+
+### ClamAV and isolated raw-media origin enablement
+
+The repository integration is opt-in; production activation requires both the daemon and the isolated
+origin. Complete and record this checklist before opening public creator uploads:
+
+- [ ] Run `clamd` in a dedicated unprivileged LXC or constrained container with **1–1.5 GB RAM**
+  reserved for the engine and current signature database. Keep TCP 3310 on the internal VLAN and
+  allow it only from the application LXC. Configure signature refresh without exposing the daemon's
+  command socket to browsers or other tenants.
+- [ ] Set `clamd.conf` `StreamMaxLength` to at least `CLAMAV_MAX_SCAN_BYTES` (the application default
+  is 25 MiB), then set `CLAMAV_HOST`, `CLAMAV_PORT`, and a bounded `CLAMAV_TIMEOUT_MS`. Restart the
+  API and exercise a clean and EICAR test upload. `upload_malware_scan_limit_misconfigured` means the
+  daemon limit is too small; do not resolve it by silently allowing unscanned files. Files above the
+  application limit remain deliberately ClamAV-skipped and rely on `ffmpeg` transcoding.
+- [ ] Point `storage.s-nc.org` DNS at the public Caddy edge, replace `GARAGE_IP` in
+  `deploy/Caddyfile.prod.example`, and enable the storage site block. Set the API and Web SSR
+  `MEDIA_ORIGIN_URL=https://storage.s-nc.org` and a bounded `MEDIA_ORIGIN_SIGNED_TTL_SECONDS`.
+  Keep Garage's admin API and direct S3 endpoint private; only Caddy's read-only GET/HEAD/OPTIONS
+  path is public unless browser direct-to-S3 PUT is deliberately enabled with its documented CORS
+  additions.
+- [ ] Validate with `caddy validate --config deploy/Caddyfile.prod.example --adapter caddyfile`,
+  then verify a private URL requires the API authorization gate and returns a short-lived `302`,
+  anonymous media/caption fetches work from both `s-nc.org` and `s-nc.tv`, mutations return `405`,
+  and access logs contain neither `Location` values nor live `X-Amz-*` credentials.
 
 ### Audit cadence
 
@@ -170,8 +197,9 @@ ingestion problem by collecting more content.
 - Caddy writes JSON to `/var/log/caddy/access.log` with 100 MiB rotation and five retained files.
   The repository's `deploy/Caddyfile.prod.example` already configures Caddy's `format filter`
   encoder to delete `request>headers>Cookie`, `request>headers>Authorization`,
-  `request>headers>X-Api-Key`, and `resp_headers>Set-Cookie`, and to replace the `token`, `secret`,
-  and `code` query parameters with `REDACTED`. Verify that this filtered Caddyfile is live on the
+  `request>headers>X-Api-Key`, `resp_headers>Set-Cookie`, and `resp_headers>Location`, and to replace
+  the `token`, `secret`, `code`, `X-Amz-Signature`, `X-Amz-Credential`, and
+  `X-Amz-Security-Token` query parameters with `REDACTED`. Verify that this filtered Caddyfile is live on the
   edge host before enabling shipping. Non-redacted query parameters remain logged, so the file
   **and every shipped copy** still require TLS, push-only credentials, and tightly restricted read
   access. Never send it to a public debugging endpoint.

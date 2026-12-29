@@ -80,6 +80,7 @@ export const updateContentProcessing = async (
     height: number | null;
     duration: number | null;
     bitrate: number | null;
+    mediaKey: string | null;
     processingStatus: ProcessingStatus;
     transcodedMediaKey: string | null;
     thumbnailKey: string | null;

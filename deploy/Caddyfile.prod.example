@@ -1,9 +1,7 @@
 # S/NC Production Caddyfile
 #
-# Shared snippets + site blocks for s-nc.org and s-nc.tv.
-# Other service blocks (storage, streaming) are in their deploy guides:
-#   docs/ops/garage-deploy.md         → storage.s-nc.org
-#   docs/ops/srs-deploy.md           → stream.s-nc.tv (SRS)
+# Shared snippets + site blocks for s-nc.org, s-nc.tv, and storage.s-nc.org.
+# SRS deployment details are in docs/ops/srs-deploy.md.
 #
 # Replace APP_IP with the snc-app container IP.
 # Replace TUSD_IP with the tusd host:port (the snc-tusd service — see
@@ -84,10 +82,14 @@
 				request>headers>Authorization delete
 				request>headers>X-Api-Key delete
 				resp_headers>Set-Cookie delete
+				resp_headers>Location delete
 				request>uri query {
 					replace token REDACTED
 					replace secret REDACTED
 					replace code REDACTED
+					replace X-Amz-Signature REDACTED
+					replace X-Amz-Credential REDACTED
+					replace X-Amz-Security-Token REDACTED
 				}
 			}
 		}
@@ -105,6 +107,61 @@
 	@minimal_chat path /api/chat /api/chat/*
 	handle @minimal_chat {
 		respond 404
+	}
+}
+
+# ── Isolated raw-media origin (storage.s-nc.org) ─────────────────
+# Replace GARAGE_IP with the Garage S3 API address on the internal VLAN.
+# Better Auth session cookies are host-only (no Domain attribute), so this
+# origin never receives __Secure-better-auth.session_token. The short-lived
+# SigV4 query signature is the capability; anonymous cross-origin embedding
+# from both s-nc.org and the cross-site s-nc.tv player is intentional.
+storage.s-nc.org {
+	import access_log
+
+	tls {
+		protocols tls1.2 tls1.3
+	}
+
+	map {header.Origin} {cors_origin} {
+		https://s-nc.org https://s-nc.org
+		https://s-nc.tv https://s-nc.tv
+		default ""
+	}
+	@cors_origin `{cors_origin} != ""`
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Content-Security-Policy "default-src 'none'; sandbox"
+		Cross-Origin-Resource-Policy "cross-origin"
+		Vary "Origin"
+		-Server
+	}
+	header @cors_origin {
+		Access-Control-Allow-Origin "{cors_origin}"
+		Access-Control-Allow-Methods "GET, HEAD, OPTIONS"
+		Access-Control-Expose-Headers "Content-Length, Content-Range, Accept-Ranges"
+	}
+
+	@preflight method OPTIONS
+	handle @preflight {
+		respond 204
+	}
+
+	# Browser uploads use tusd (/uploads/*) and internal S3, so this public
+	# origin is read-only. If direct browser presigned PUTs are deliberately
+	# moved to this host, allow PUT here and in Access-Control-Allow-Methods,
+	# and expose ETag as required by the uploader.
+	@read_only method GET HEAD
+	handle @read_only {
+		reverse_proxy GARAGE_IP:3900 {
+			header_up Host storage.s-nc.org
+			header_down -Access-Control-*
+		}
+	}
+	handle {
+		respond 405
 	}
 }
 

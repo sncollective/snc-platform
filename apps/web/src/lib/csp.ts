@@ -4,6 +4,7 @@ interface ContentSecurityPolicyOptions {
   readonly imgProxyUrl: string | undefined;
   readonly mediaUrl: string | undefined;
   readonly storageUrl: string | undefined;
+  readonly mediaOriginUrl?: string | undefined;
   readonly shopifyStoreDomain: string | undefined;
 }
 
@@ -42,6 +43,7 @@ export const buildContentSecurityPolicy = ({
   imgProxyUrl,
   mediaUrl,
   storageUrl,
+  mediaOriginUrl,
   shopifyStoreDomain,
 }: ContentSecurityPolicyOptions): string => {
   const siteOrigins = unique([httpOrigin(siteUrl), ...PUBLIC_SITE_ORIGINS]);
@@ -56,9 +58,9 @@ export const buildContentSecurityPolicy = ({
     `script-src 'self' 'nonce-${nonce}' ${STRIPE_SCRIPT_ORIGIN}`,
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self' data:",
-    `img-src ${unique(["'self'", "data:", "blob:", httpOrigin(imgProxyUrl), shopifyImageOrigin]).join(" ")}`,
-    `media-src ${unique(["'self'", "blob:", httpOrigin(mediaUrl)]).join(" ")}`,
-    `connect-src ${unique(["'self'", ...webSocketOrigins, httpOrigin(mediaUrl), httpOrigin(storageUrl), ...STRIPE_CONNECT_ORIGINS]).join(" ")}`,
+    `img-src ${unique(["'self'", "data:", "blob:", httpOrigin(imgProxyUrl), httpOrigin(mediaOriginUrl), shopifyImageOrigin]).join(" ")}`,
+    `media-src ${unique(["'self'", "blob:", httpOrigin(mediaUrl), httpOrigin(mediaOriginUrl)]).join(" ")}`,
+    `connect-src ${unique(["'self'", ...webSocketOrigins, httpOrigin(mediaUrl), httpOrigin(storageUrl), httpOrigin(mediaOriginUrl), ...STRIPE_CONNECT_ORIGINS]).join(" ")}`,
     `frame-src ${STRIPE_FRAME_ORIGINS.join(" ")}`,
     "worker-src 'self' blob:",
     "object-src 'none'",

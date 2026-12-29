@@ -47,6 +47,15 @@ describe("production Content-Security-Policy", () => {
     expect(value).not.toContain("https://storage.s-nc.org/presigned/upload");
   });
 
+  it("admits the isolated raw-media origin for images, playback and media fetches", () => {
+    const value = policy({ mediaOriginUrl: "https://storage.s-nc.org/bucket/ignored" });
+
+    expect(value).toContain("img-src 'self' data: blob: https://storage.s-nc.org");
+    expect(value).toContain("media-src 'self' blob: https://storage.s-nc.org");
+    expect(value).toContain("https://storage.s-nc.org https://api.stripe.com");
+    expect(value).not.toContain("https://storage.s-nc.org/bucket/ignored");
+  });
+
   it("admits Shopify product images only when a merch store is configured", () => {
     expect(policy()).not.toContain("https://cdn.shopify.com");
     expect(policy({ shopifyStoreDomain: "store.myshopify.com" })).toContain(

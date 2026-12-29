@@ -7,6 +7,9 @@ import type { Config } from "../config.js";
 import { createLocalStorage } from "./local-storage.js";
 import { createS3Storage } from "./s3-storage.js";
 
+export { createMediaOriginSigner } from "./media-origin.js";
+export type { MediaOriginSigner } from "./media-origin.js";
+
 // ── Private Helpers ──
 
 const createS3Client = (cfg: Config): S3Client => {

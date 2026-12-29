@@ -27,8 +27,9 @@ import { optionalAuth } from "../middleware/optional-auth.js";
 import { storage } from "../storage/index.js";
 import type { AuthEnv } from "../middleware/auth-env.js";
 import { ERROR_400, ERROR_401, ERROR_403, ERROR_404 } from "../lib/openapi-errors.js";
-import { sanitizeFilename, streamFile } from "../lib/file-utils.js";
+import { sanitizeFilename, streamFile, tryRedirectToMediaOrigin } from "../lib/file-utils.js";
 import { resolveContentUrls, findActiveContent, requireContentOwnership } from "../lib/content-helpers.js";
+import { scanUploadedBuffer, scanUploadedStream } from "../services/malware-scan.js";
 import type { ContentRow } from "../lib/content-helpers.js";
 import { IdParam } from "./route-params.js";
 
@@ -189,6 +190,10 @@ contentMediaRoutes.post(
       );
     }
 
+    const bufferedBytes = field === "media"
+      ? null
+      : new Uint8Array(await file.arrayBuffer());
+
     // Browsers often leave .vtt MIME empty or generic. Those two declarations
     // are accepted only for a .vtt filename, and the bytes remain authoritative.
     if (field === "captions") {
@@ -200,8 +205,7 @@ contentMediaRoutes.post(
           `Invalid MIME type '${file.type}'. Accepted: ${acceptedTypes.join(", ")}`,
         );
       }
-      const bytes = new Uint8Array(await file.arrayBuffer());
-      if (!isValidWebVtt(bytes)) {
+      if (!bufferedBytes || !isValidWebVtt(bufferedBytes)) {
         throw new ValidationError("Captions must be a valid WebVTT file beginning with WEBVTT");
       }
     } else if (!(acceptedTypes as readonly string[]).includes(file.type)) {
@@ -209,6 +213,19 @@ contentMediaRoutes.post(
         `Invalid MIME type '${file.type}'. Accepted: ${acceptedTypes.join(", ")}`,
       );
     }
+
+    const scanResult = field === "media"
+      ? await scanUploadedStream(file.stream(), file.size, {
+          purpose: `content-${field}`,
+          resourceId: id,
+          resourceIdField: "contentId",
+        }, c.var.logger)
+      : await scanUploadedBuffer(bufferedBytes!, {
+          purpose: `content-${field}`,
+          resourceId: id,
+          resourceIdField: "contentId",
+        }, c.var.logger);
+    if (!scanResult.ok) throw scanResult.error;
 
     // Generate storage key
     const sanitized = sanitizeFilename(file.name || "upload");
@@ -302,6 +319,14 @@ contentMediaRoutes.get(
         throw new ForbiddenError("Subscription required to access this content");
       }
     }
+
+    const isPrivate = row.visibility === "subscribers" || !row.publishedAt;
+    const redirect = await tryRedirectToMediaOrigin(c, storage, key, "Captions file not found", {
+      contentType: "text/vtt; charset=utf-8",
+      filename: key.split("/").at(-1) ?? "captions.vtt",
+      isPrivate,
+    });
+    if (redirect) return redirect;
 
     const result = await storage.download(key);
     if (!result.ok) throw new NotFoundError("Captions file not found");

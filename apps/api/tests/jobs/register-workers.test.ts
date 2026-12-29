@@ -50,6 +50,7 @@ const setupRegisterWorkers = async () => {
 
   vi.doMock("../../src/jobs/handlers/probe-codec.js", () => ({
     handleProbeCodec: vi.fn(),
+    PROBE_CODEC_RETRY_LIMIT: 2,
   }));
 
   vi.doMock("../../src/jobs/handlers/transcode.js", () => ({
@@ -62,6 +63,7 @@ const setupRegisterWorkers = async () => {
 
   vi.doMock("../../src/jobs/handlers/playout-ingest.js", () => ({
     handlePlayoutIngest: vi.fn(),
+    PLAYOUT_INGEST_RETRY_LIMIT: 1,
   }));
 
   vi.doMock("../../src/jobs/handlers/playout-queue-cleanup.js", () => ({
@@ -154,6 +156,21 @@ describe("register-workers", () => {
         retryLimit: 2,
         deadLetter: JOB_QUEUES.PHOTO_DEAD_LETTER,
       });
+    });
+
+    it("uses the handlers' shared malware-scan retry limits", async () => {
+      const { module: { registerWorkers } } = await setupRegisterWorkers();
+
+      await registerWorkers(mockBoss as never);
+
+      expect(mockCreateQueue).toHaveBeenCalledWith(
+        JOB_QUEUES.PROBE_CODEC,
+        expect.objectContaining({ retryLimit: 2, expireInSeconds: 300 }),
+      );
+      expect(mockCreateQueue).toHaveBeenCalledWith(
+        JOB_QUEUES.PLAYOUT_INGEST,
+        expect.objectContaining({ retryLimit: 1 }),
+      );
     });
 
     it("registers workers for PROBE_CODEC, TRANSCODE, EXTRACT_THUMBNAIL, and PLAYOUT_INGEST", async () => {

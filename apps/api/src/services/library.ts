@@ -28,7 +28,9 @@ import {
 } from "../db/schema/library.schema.js";
 import { detectImage, type DetectedImageType } from "../lib/image-detect.js";
 import { toISO } from "../lib/response-helpers.js";
+import { rootLogger } from "../logging/logger.js";
 import { storage } from "../storage/index.js";
+import { scanUploadedBuffer } from "./malware-scan.js";
 
 const TYPE_TO_EXT = { jpg: "jpg", png: "png", webp: "webp" } as const;
 const TYPE_TO_MIME = {
@@ -230,6 +232,12 @@ export const uploadLibraryAsset = async (
     return err(new ValidationError("Unsupported or unrecognized image format"));
   }
   const { type, width, height } = detected;
+  const scanResult = await scanUploadedBuffer(file.bytes, {
+    purpose: "library-image",
+    resourceId: creatorId ?? "platform",
+  }, rootLogger);
+  if (!scanResult.ok) return scanResult;
+
   const blobSha256 = createHash("sha256").update(file.bytes).digest("hex");
   const storageKey = deriveLibraryKey(blobSha256, type);
   const mimeType = TYPE_TO_MIME[type];

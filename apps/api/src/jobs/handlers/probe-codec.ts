@@ -1,7 +1,7 @@
 import { PgBoss } from "pg-boss";
 import type { Job } from "pg-boss";
 
-import { requiresTranscode } from "@snc/shared";
+import { ValidationError, requiresTranscode } from "@snc/shared";
 
 import { probeMedia } from "../../services/media-processing.js";
 import { getFileExtension } from "../../lib/file-utils.js";
@@ -16,6 +16,13 @@ import {
 import { failContentJob } from "./job-error.js";
 import { JOB_QUEUES } from "../queue-names.js";
 import { rootLogger } from "../../logging/logger.js";
+import { storage } from "../../storage/index.js";
+import {
+  isTransientMalwareScanError,
+  scanUploadedFile,
+} from "../../services/malware-scan.js";
+
+export const PROBE_CODEC_RETRY_LIMIT = 2;
 
 // ── Types ──
 
@@ -31,6 +38,9 @@ export const handleProbeCodec = async (
   boss: PgBoss,
 ): Promise<void> => {
   const { contentId } = job.data;
+  const retryCount = "retryCount" in job && typeof job.retryCount === "number"
+    ? job.retryCount
+    : 0;
   const logger = rootLogger.child({ jobId: job.id, contentId, queue: JOB_QUEUES.PROBE_CODEC });
 
   const contentRow = await getContentForJob(contentId);
@@ -53,6 +63,30 @@ export const handleProbeCodec = async (
       return;
     }
     tempPath = downloadResult.value;
+
+    const scanResult = await scanUploadedFile(tempPath, {
+      purpose: "content-media",
+      resourceId: contentId,
+      resourceIdField: "contentId",
+    }, logger);
+    if (!scanResult.ok) {
+      if (scanResult.error instanceof ValidationError) {
+        const deleteResult = await storage.delete(contentRow.mediaKey);
+        if (!deleteResult.ok) {
+          logger.warn(
+            { contentId, error: deleteResult.error.message },
+            "Failed to delete infected content media",
+          );
+        }
+        await updateContentProcessing(contentId, {
+          mediaKey: null,
+          processingStatus: "failed",
+        });
+        await updateJob(jobRecord.id, { status: "failed", error: "Malware detected" });
+        return;
+      }
+      throw scanResult.error;
+    }
 
     const probeResult = await probeMedia(tempPath);
     if (!probeResult.ok) {
@@ -91,7 +125,22 @@ export const handleProbeCodec = async (
       await boss.send(JOB_QUEUES.EXTRACT_THUMBNAIL, { contentId });
     }
   } catch (e) {
-    await failContentJob(jobRecord.id, contentId, e, logger, "Probe job");
+    if (isTransientMalwareScanError(e) && retryCount < PROBE_CODEC_RETRY_LIMIT) {
+      // Mark only this processing attempt failed; pg-boss owns the retry and the
+      // content remains processing until a clean scan or the terminal attempt.
+      await updateJob(jobRecord.id, {
+        status: "failed",
+        error: e instanceof Error ? e.message : "Malware scanning service is unavailable",
+      });
+      throw e;
+    }
+    await failContentJob(
+      jobRecord.id,
+      contentId,
+      e,
+      logger,
+      isTransientMalwareScanError(e) ? "Probe job malware scan" : "Probe job",
+    );
   } finally {
     if (tempPath) await cleanupTemp(tempPath);
   }

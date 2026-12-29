@@ -55,6 +55,22 @@ describe("createRootLogger", () => {
     expect(parsed.req.headers.cookie).toBe("[REDACTED]");
   });
 
+  it("redacts presigned response Location headers", async () => {
+    const { stream, lines } = captureOutput();
+    const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);
+
+    logger.info({ res: { headers: {
+      location: "https://storage.s-nc.org/bucket/key?X-Amz-Signature=secret",
+      "content-type": "video/mp4",
+    } } }, "test");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const headers = JSON.parse(lines[0]!).res.headers;
+    expect(headers.location).toBe("[REDACTED]");
+    expect(headers["content-type"]).toBe("video/mp4");
+    expect(JSON.stringify(headers)).not.toContain("X-Amz-Signature=secret");
+  });
+
   it("redacts photo-worker authentication headers", async () => {
     const { stream, lines } = captureOutput();
     const logger = createRootLogger({ LOG_LEVEL: "info" }, stream);

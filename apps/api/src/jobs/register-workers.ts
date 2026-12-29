@@ -3,10 +3,10 @@ import type { Job } from "pg-boss";
 
 import { config } from "../config.js";
 import { rootLogger } from "../logging/logger.js";
-import { handleProbeCodec } from "./handlers/probe-codec.js";
+import { handleProbeCodec, PROBE_CODEC_RETRY_LIMIT } from "./handlers/probe-codec.js";
 import { handleTranscode } from "./handlers/transcode.js";
 import { handleExtractThumbnail } from "./handlers/extract-thumbnail.js";
-import { handlePlayoutIngest } from "./handlers/playout-ingest.js";
+import { handlePlayoutIngest, PLAYOUT_INGEST_RETRY_LIMIT } from "./handlers/playout-ingest.js";
 import { handleNotificationSend } from "./handlers/notification-send.js";
 import { handleEventReminderDispatch } from "./handlers/event-reminder.js";
 import { handlePlayoutQueueCleanup } from "./handlers/playout-queue-cleanup.js";
@@ -78,7 +78,7 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
 
   // Create queues with per-queue options
   await boss.createQueue(JOB_QUEUES.PROBE_CODEC, {
-    retryLimit: 2,
+    retryLimit: PROBE_CODEC_RETRY_LIMIT,
     expireInSeconds: 300,
     deleteAfterSeconds: 60 * 60 * 24 * 7,
   });
@@ -116,7 +116,7 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
   );
 
   await boss.createQueue(JOB_QUEUES.PLAYOUT_INGEST, {
-    retryLimit: 1,
+    retryLimit: PLAYOUT_INGEST_RETRY_LIMIT,
     expireInSeconds: 21600, // 6 hours — downloads source + transcodes all renditions sequentially
     heartbeatSeconds: 120,
     deleteAfterSeconds: 60 * 60 * 24 * 7,

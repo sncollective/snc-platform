@@ -1,6 +1,8 @@
 import type { Job } from "pg-boss";
 import { eq } from "drizzle-orm";
 
+import { ValidationError } from "@snc/shared";
+
 import { probeMedia, remuxPlayoutSource } from "../../services/media-processing.js";
 import { getFileExtension } from "../../lib/file-utils.js";
 import {
@@ -12,6 +14,13 @@ import { db } from "../../db/connection.js";
 import { playoutItems } from "../../db/schema/playout.schema.js";
 import { JOB_QUEUES } from "../queue-names.js";
 import { rootLogger } from "../../logging/logger.js";
+import { storage } from "../../storage/index.js";
+import {
+  isTransientMalwareScanError,
+  scanUploadedFile,
+} from "../../services/malware-scan.js";
+
+export const PLAYOUT_INGEST_RETRY_LIMIT = 1;
 
 // ── Types ──
 
@@ -30,6 +39,9 @@ export const handlePlayoutIngest = async (
   [job]: [Job<PlayoutIngestJobData>],
 ): Promise<void> => {
   const { playoutItemId } = job.data;
+  const retryCount = "retryCount" in job && typeof job.retryCount === "number"
+    ? job.retryCount
+    : 0;
   const logger = rootLogger.child({
     jobId: job.id,
     playoutItemId,
@@ -63,6 +75,29 @@ export const handlePlayoutIngest = async (
       return;
     }
     tempPath = downloadResult.value;
+
+    const scanResult = await scanUploadedFile(tempPath, {
+      purpose: "playout-media",
+      resourceId: playoutItemId,
+      resourceIdField: "playoutItemId",
+    }, logger);
+    if (!scanResult.ok) {
+      if (scanResult.error instanceof ValidationError) {
+        const deleteResult = await storage.delete(item.sourceKey);
+        if (!deleteResult.ok) {
+          logger.warn(
+            { playoutItemId, error: deleteResult.error.message },
+            "Failed to delete infected playout source",
+          );
+        }
+        await db
+          .update(playoutItems)
+          .set({ sourceKey: null, processingStatus: "failed", updatedAt: new Date() })
+          .where(eq(playoutItems.id, playoutItemId));
+        return;
+      }
+      throw scanResult.error;
+    }
 
     // ── Remux: strip non-AV streams ──
     // Data tracks (timecode, camera telemetry, chapter markers) cause
@@ -136,6 +171,9 @@ export const handlePlayoutIngest = async (
       .where(eq(playoutItems.id, playoutItemId));
     logger.info("Playout item ready");
   } catch (e) {
+    if (isTransientMalwareScanError(e) && retryCount < PLAYOUT_INGEST_RETRY_LIMIT) {
+      throw e;
+    }
     logger.error({ error: e instanceof Error ? e.message : String(e) }, "Playout ingest failed");
     await markFailed(playoutItemId, e instanceof Error ? e.message : "Unknown error");
   } finally {
