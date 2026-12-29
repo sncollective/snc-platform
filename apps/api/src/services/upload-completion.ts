@@ -94,9 +94,10 @@ const deleteRejectedUpload = async (
 
 /**
  * Validate an upload's declared or stored MIME type and byte size against its
- * purpose. MIME parameters such as a caption charset are ignored when matching
- * accepted media types. Content media uses the verified content row's audio/video
- * category, so the actual MIME type and size must both satisfy that category.
+ * purpose. Non-caption purposes require an exact allowlist match; `content-captions`
+ * accepts `text/vtt` or `text/vtt; charset=utf-8` (ASCII space optional, case-insensitive
+ * charset). Content media uses the verified content row's audio/video category, so the
+ * actual MIME type and size must both satisfy that category.
  *
  * @throws {ValidationError} When the purpose, MIME type, or size is not allowed.
  */
@@ -134,7 +135,7 @@ export const validateUpload = (
   }
 
   const mimeAccepted = acceptedTypes.includes(contentType)
-    || (purpose === "content-captions" && /^text\/vtt;\s*charset=utf-8$/i.test(contentType));
+    || (purpose === "content-captions" && /^text\/vtt; ?charset=utf-8$/i.test(contentType));
   if (!mimeAccepted) {
     throw new ValidationError(
       `Invalid MIME type '${contentType}'. Accepted: ${acceptedTypes.join(", ")}`,

@@ -17,9 +17,15 @@ describe("validateUpload", () => {
     "text/vtt; foo=bar",
     "text/vtt; charset=utf-8; extra=1",
     "text/vtt; \r\nX-Injected: 1",
+    "text/vtt;\r\ncharset=utf-8",
+    "text/vtt;\ncharset=utf-8",
+    "text/vtt;\rcharset=utf-8",
+    "text/vtt;\fcharset=utf-8",
+    "text/vtt;\u000bcharset=utf-8",
+    "text/vtt;\u00a0charset=utf-8",
     " text/vtt ",
     "text/vtt; charset=utf-8 ",
-  ])("rejects malformed or non-UTF-8 caption MIME '%s'", (mime) => {
+  ])("rejects malformed, control-char, or non-UTF-8 caption MIME '%s'", (mime) => {
     expect(() => validateUpload("content-captions", mime, 7, "video")).toThrow("Invalid MIME type");
   });
 
