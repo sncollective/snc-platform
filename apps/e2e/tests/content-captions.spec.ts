@@ -32,11 +32,23 @@ test.describe("Video captions", () => {
       await expect(page.getByRole("heading", { name: "Captions" })).toBeVisible();
       await expect(page.getByText("No captions uploaded.")).toBeVisible();
 
+      const presignResponsePromise = page.waitForResponse((response) =>
+        response.request().method() === "POST"
+        && new URL(response.url()).pathname === "/api/uploads/presign");
       await page.getByLabel("Upload captions file").setInputFiles({
         name: "e2e-captions.vtt",
         mimeType: "text/vtt",
         buffer: Buffer.from(CAPTIONS, "utf8"),
       });
+      const presignResponse = await presignResponsePromise;
+      let usedLocalFallback = false;
+      if (presignResponse.status() === 503) {
+        const body = await presignResponse.json() as { readonly error?: { readonly code?: string } };
+        expect(body.error?.code).toBe("S3_NOT_CONFIGURED");
+        usedLocalFallback = true;
+      } else {
+        expect(presignResponse.ok()).toBe(true);
+      }
       await expect(page.getByText("WebVTT captions attached.")).toBeVisible();
       await expect(page.getByRole("button", { name: "Replace Captions" })).toBeVisible();
 
@@ -75,7 +87,26 @@ test.describe("Video captions", () => {
 
       const removedCaptionsResponse = await page.request.get(`/api/content/${createdContentId}/captions`);
       expect(removedCaptionsResponse.status()).toBe(404);
-      health.assertClean();
+      // Without S3/Garage (CI runs test-e2e on STORAGE_TYPE=local), UploadContext probes
+      // POST /api/uploads/presign once, observes 503 S3_NOT_CONFIGURED, and falls back to
+      // POST /api/content/:id/captions. Every other API error still fails.
+      if (usedLocalFallback) {
+        expect(
+          health.failedApiRequests.filter(
+            (failure) => failure.method === "POST" && failure.path === "/api/uploads/presign",
+          ),
+        ).toHaveLength(1);
+      }
+      health.assertClean(
+        usedLocalFallback
+          ? {
+              allowApiFailure: (failure) =>
+                failure.status === 503
+                && failure.method === "POST"
+                && failure.path === "/api/uploads/presign",
+            }
+          : undefined,
+      );
     } finally {
       try {
         if (createdContentId !== null) {
