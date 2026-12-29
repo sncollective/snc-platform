@@ -475,7 +475,8 @@ Domain-specific documentation lives in `docs/`:
 
 | Document | Description |
 |----------|-------------|
-| [Architecture](docs/architecture.md) | System trust boundaries, service topology, and PII data flows |
+| [Architecture](docs/architecture.md) | System trust boundaries, service topology, and PII data flows; pair with the external surface map before every release |
+| [External Routing and Attack-Surface Map](docs/external-surface-map.md) | Complete configured Caddy and mounted API routing, caller trust tiers, rate limits, feature gates, private control planes, and pre-release inspection checklist |
 | [Admin](docs/admin.md) | User management and role assignment |
 | [Auth](docs/auth.md) | Authentication, sessions, OIDC provider, roles |
 | [Calendar](docs/calendar.md) | Cooperative calendar, iCal feed |

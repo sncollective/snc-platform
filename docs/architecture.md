@@ -8,7 +8,11 @@ photo processing run as separate services with narrow API-to-service interfaces.
 
 This document maps the current production trust boundaries and the principal flows of personal
 data. It is an orientation map, not an exhaustive schema catalog or a claim that user-supplied
-content is free of personal data.
+content is free of personal data. Before every release, pair it with the
+[External Routing and Attack-Surface Map](external-surface-map.md) for the complete configured
+edge-route, API-prefix, authorization, rate-limit, and private-control-plane inspection surface.
+Deployed firewall and Caddy state is verified separately with
+[Host Hardening and Log Shipping](ops/host-hardening-and-log-shipping.md).
 
 ## System architecture and trust boundaries
 
@@ -263,6 +267,7 @@ flowchart TB
 | Domain | Current-state reference |
 |---|---|
 | Identity, sessions, OIDC, SSR and proxy boundaries | [Authentication & Authorization](auth.md) |
+| External hostnames, Caddy matchers, API trust tiers and release inspection | [External Routing and Attack-Surface Map](external-surface-map.md) |
 | SRS, Liquidsoap, stream credentials and simulcast | [Streaming](streaming.md) |
 | Uploads, Garage, tusd, imgproxy and content access | [Content Management](content.md) |
 | SMTP classification, consent, unsubscribe and mailing-list records | [Email](email.md) |
