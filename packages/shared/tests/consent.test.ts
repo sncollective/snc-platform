@@ -46,13 +46,13 @@ describe("CONSENT_TEXT_REGISTRY", () => {
     );
   });
 
-  it("resolves the signup version to the neutral age and Terms confirmation", () => {
+  it("resolves the signup version to the neutral age, Terms, and Privacy Policy notice", () => {
     const consentText = CONSENT_TEXT_REGISTRY[CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION];
 
-    expect(CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION).toBe("signup-age-18-plus-v1");
+    expect(CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION).toBe("signup-age-18-plus-v2");
     expect(
-      `${consentText.beforeTermsLink}${consentText.termsLinkText}${consentText.afterTermsLink}`,
-    ).toBe("I confirm I am at least 18 years old and agree to the Terms of Service.");
+      `${consentText.beforeTermsLink}${consentText.termsLinkText}${consentText.betweenTermsAndPrivacyLinks}${consentText.privacyPolicyLinkText}${consentText.afterPrivacyPolicyLink}`,
+    ).toBe("I confirm I am at least 18 years old and agree to the Terms of Service. See our Privacy Policy.");
   });
 
   it("keeps every registered version beside the current one, so historical captures stay readable", () => {
@@ -62,6 +62,7 @@ describe("CONSENT_TEXT_REGISTRY", () => {
         CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION,
         CURRENT_NOTIFY_CONSENT_TEXT_VERSION,
         CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION,
+        "signup-age-18-plus-v1",
         CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION,
       ].sort(),
     );

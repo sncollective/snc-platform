@@ -401,6 +401,7 @@ describe("RegisterForm", () => {
     const checkbox = screen.getByRole("checkbox", { name: /I confirm I am at least 18 years old/ });
     expect(checkbox).not.toBeChecked();
     expect(screen.getByRole("link", { name: "Terms of Service" })).toHaveAttribute("href", "/terms");
+    expect(screen.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute("href", "/privacy");
 
     await fillRegisterFields(user);
     await user.click(screen.getByRole("button", { name: /create account/i }));

@@ -46,7 +46,11 @@ export function AgeEligibilityConfirmation({
           <Link to="/terms" className={styles.consentLink}>
             {CONSENT_TEXT.termsLinkText}
           </Link>
-          {CONSENT_TEXT.afterTermsLink}
+          {CONSENT_TEXT.betweenTermsAndPrivacyLinks}
+          <Link to="/privacy" className={styles.consentLink}>
+            {CONSENT_TEXT.privacyPolicyLinkText}
+          </Link>
+          {CONSENT_TEXT.afterPrivacyPolicyLink}
         </span>
       </label>
       <span

@@ -12,7 +12,7 @@ export const CURRENT_JOIN_CONSENT_TEXT_VERSION = "join-email-contact-v1";
 export const CURRENT_NOTIFY_CONSENT_TEXT_VERSION = "notify-email-contact-v1";
 export const CURRENT_STUDIO_NEWSLETTER_CONSENT_TEXT_VERSION = "studio-newsletter-v1";
 export const CURRENT_MAILING_LIST_CONSENT_TEXT_VERSION = "mailing-list-v1";
-export const CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION = "signup-age-18-plus-v1";
+export const CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION = "signup-age-18-plus-v2";
 
 /**
  * Exact consent-checkbox copy keyed by the version persisted in the consent log.
@@ -38,10 +38,17 @@ export const CONSENT_TEXT_REGISTRY = {
     privacyPolicyLinkText: "privacy policy",
     afterPrivacyPolicyLink: ".",
   },
-  [CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION]: {
+  "signup-age-18-plus-v1": {
     beforeTermsLink: `I confirm I am at least ${MINIMUM_ACCOUNT_AGE} years old and agree to the `,
     termsLinkText: "Terms of Service",
     afterTermsLink: ".",
+  },
+  [CURRENT_SIGNUP_AGE_CONSENT_TEXT_VERSION]: {
+    beforeTermsLink: `I confirm I am at least ${MINIMUM_ACCOUNT_AGE} years old and agree to the `,
+    termsLinkText: "Terms of Service",
+    betweenTermsAndPrivacyLinks: ". See our ",
+    privacyPolicyLinkText: "Privacy Policy",
+    afterPrivacyPolicyLink: ".",
   },
 } as const;
 
