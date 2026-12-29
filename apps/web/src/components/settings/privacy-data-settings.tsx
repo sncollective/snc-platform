@@ -4,7 +4,9 @@ import type React from "react";
 import { useRouter } from "@tanstack/react-router";
 import { literal, object, safeParse, string } from "zod/mini";
 
+import { useSession } from "../../lib/auth.js";
 import { apiGet, apiMutate, throwIfNotOk } from "../../lib/fetch-utils.js";
+import { clearFounderDraft } from "../../lib/founder-draft.js";
 import formStyles from "../../styles/form.module.css";
 import { Button } from "../ui/button.js";
 import {
@@ -31,6 +33,7 @@ export function PrivacyDataSettings({
   readonly emailVerified: boolean;
 }): React.ReactElement {
   const router = useRouter();
+  const { refetch: refetchSession } = useSession();
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [exportPending, setExportPending] = useState(false);
   const [exportStatus, setExportStatus] = useState("");
@@ -108,8 +111,10 @@ export function PrivacyDataSettings({
           ...(hasPassword === true ? { password } : {}),
         },
       });
+      clearFounderDraft();
       changeDialogOpen(false);
       setExportStatus("Your account has been deleted.");
+      await refetchSession({ query: { disableCookieCache: true } });
       await router.invalidate();
     } catch (cause) {
       setDeleteError(cause instanceof Error ? cause.message : "The account could not be deleted. Try again.");

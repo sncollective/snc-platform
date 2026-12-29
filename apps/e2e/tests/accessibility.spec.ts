@@ -3,11 +3,13 @@ import type { Page, TestInfo } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 import { waitForHydration } from "./helpers/hydration.js";
+import { trackPageHealth } from "./helpers/page-health.js";
+import { expectDmcaStandingPage, expectLocalPreferenceReset } from "./helpers/standing-pages.js";
 
 // ── Constants ──
 
 /** Public routes held to the WCAG 2.2 AA bar. Both Playwright projects run the sweep, so each is read at a desktop and at a phone viewport. */
-const PUBLIC_ROUTES = ["/", "/privacy", "/terms", "/about", "/studio/inquire", "/login", "/accessibility"] as const;
+const PUBLIC_ROUTES = ["/", "/privacy", "/terms", "/about", "/studio/inquire", "/login", "/accessibility", "/dmca"] as const;
 
 const APPEARANCES = ["light", "dark"] as const;
 type Appearance = (typeof APPEARANCES)[number];
@@ -99,6 +101,20 @@ test.describe("Accessibility", () => {
     // Email field should have aria-invalid
     const emailInput = page.getByLabel("Email");
     await expect(emailInput).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+test.describe("Standing legal and policy pages", () => {
+  test("DMCA publishes its notice procedures and standing-page links", async ({ page }) => {
+    const health = trackPageHealth(page);
+    await expectDmcaStandingPage(page);
+    health.assertClean();
+  });
+
+  test("Privacy resets local preferences and announces the result", async ({ page }) => {
+    const health = trackPageHealth(page);
+    await expectLocalPreferenceReset(page);
+    health.assertClean();
   });
 });
 

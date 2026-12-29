@@ -4,15 +4,23 @@ import userEvent from "@testing-library/user-event";
 
 import { createRouterMock } from "../../../helpers/router-mock.js";
 
-const { mockApiGet, mockApiMutate, mockInvalidate } = vi.hoisted(() => ({
+const { mockApiGet, mockApiMutate, mockInvalidate, mockRefetchSession, mockClearFounderDraft } = vi.hoisted(() => ({
   mockApiGet: vi.fn(),
   mockApiMutate: vi.fn(),
   mockInvalidate: vi.fn(),
+  mockRefetchSession: vi.fn(),
+  mockClearFounderDraft: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () =>
   createRouterMock({ useRouter: () => ({ invalidate: mockInvalidate }) }),
 );
+vi.mock("../../../../src/lib/auth.js", () => ({
+  useSession: () => ({ refetch: mockRefetchSession }),
+}));
+vi.mock("../../../../src/lib/founder-draft.js", () => ({
+  clearFounderDraft: mockClearFounderDraft,
+}));
 vi.mock("../../../../src/lib/fetch-utils.js", () => ({
   apiGet: mockApiGet,
   apiMutate: mockApiMutate,
@@ -26,6 +34,7 @@ import { PrivacyDataSettings } from "../../../../src/components/settings/privacy
 beforeEach(() => {
   mockApiGet.mockResolvedValue({ hasPassword: true });
   mockApiMutate.mockResolvedValue({ deleted: true });
+  mockRefetchSession.mockResolvedValue(undefined);
   Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:privacy") });
   Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
@@ -74,6 +83,8 @@ describe("PrivacyDataSettings", () => {
     expect(mockApiMutate).toHaveBeenCalledExactlyOnceWith("/api/me/delete", {
       body: { confirmation: "DELETE", password: "test-password" },
     });
+    expect(mockClearFounderDraft).toHaveBeenCalledOnce();
+    expect(mockRefetchSession).toHaveBeenCalledExactlyOnceWith({ query: { disableCookieCache: true } });
     expect(mockInvalidate).toHaveBeenCalledOnce();
   });
 

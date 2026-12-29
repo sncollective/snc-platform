@@ -4,6 +4,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { waitForHydration } from "./helpers/hydration.js";
 import { mainNav } from "./helpers/nav.js";
 import { trackPageHealth } from "./helpers/page-health.js";
+import { expectDmcaStandingPage, expectLocalPreferenceReset } from "./helpers/standing-pages.js";
 import { issueMailingListTokens, reservedMailingListAddress } from "./helpers/test-control.js";
 
 // ── Constants ──
@@ -32,6 +33,7 @@ const ACTIVE_LINKS = [
   { path: "/privacy", heading: "Privacy Policy" },
   { path: "/terms", heading: "Terms of Service" },
   { path: "/accessibility", heading: "Accessibility" },
+  { path: "/dmca", heading: "Copyright & DMCA Policy" },
   { path: "/unsubscribe", heading: "Unsubscribe from all emails" },
   { path: `/join/${CREATOR_HANDLE}`, heading: `Join ${CREATOR_NAME}` },
 ] as const;
@@ -168,6 +170,20 @@ test.describe("Launch-mode direct links", () => {
   });
 });
 
+test.describe("Launch-mode standing pages", () => {
+  test("DMCA publishes its notice procedures and standing-page links", async ({ page }) => {
+    const health = trackPageHealth(page);
+    await expectDmcaStandingPage(page);
+    health.assertClean();
+  });
+
+  test("Privacy resets local preferences and announces the result", async ({ page }) => {
+    const health = trackPageHealth(page);
+    await expectLocalPreferenceReset(page);
+    health.assertClean();
+  });
+});
+
 // ── Metadata and chrome ──
 
 test.describe("Launch landing", () => {
@@ -208,7 +224,7 @@ test.describe("Launch landing", () => {
     ).toHaveCount(0);
 
     const footer = page.getByRole("contentinfo");
-    for (const [name, href] of [["Privacy", "/privacy"], ["Terms", "/terms"], ["Accessibility", "/accessibility"]] as const) {
+    for (const [name, href] of [["Privacy", "/privacy"], ["Terms", "/terms"], ["DMCA", "/dmca"], ["Accessibility", "/accessibility"]] as const) {
       await expect(footer.getByRole("link", { name })).toHaveAttribute("href", href);
     }
     await expect(footer.getByRole("link", { name: /^(About|Emissions)$/ })).toHaveCount(0);

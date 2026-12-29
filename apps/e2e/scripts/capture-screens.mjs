@@ -26,7 +26,7 @@ const ROUTES = flag("routes",
   [
     "/", "/feed", "/live", "/studio", "/creators", "/creators/maya-chen",
     "/creators/animalfuture/press", "/merch", "/pricing", "/governance/calendar",
-    "/login", "/register",
+    "/login", "/register", "/about", "/privacy", "/terms", "/accessibility", "/dmca",
   ].join(",")).split(",");
 const MODES = flag("modes", "dark,light").split(",");
 const WIDTHS = flag("widths", "1280,390").split(",").map(Number);
