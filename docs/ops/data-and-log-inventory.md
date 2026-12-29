@@ -9,7 +9,9 @@ supervisory authority as they stand. Service topology and data flows are in
 [privacy deletion and export runbook](../admin.md#privacy-deletion-and-export-runbook).
 
 "Control" identifiers below refer to the platform's unified compliance and security
-control catalogue; the final section of each runbook names the evidence it produces.
+control catalogue; [compliance-control-register.md](compliance-control-register.md) records
+the live status, stack evidence, and pickup/reopen trigger for every control, and the final
+section of each runbook names the evidence it produces.
 
 ## Data classification
 

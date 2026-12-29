@@ -490,6 +490,7 @@ Domain-specific documentation lives in `docs/`:
 | [Incident Response](docs/ops/incident-response.md) | Operations runbook: roles, severity, playbooks, forensic preservation, breach notification decision tree |
 | [Access and Vendor Register](docs/ops/access-and-vendor-register.md) | Operations runbook: privileged access inventory, quarterly review, offboarding, third-party register |
 | [Data and Log Inventory](docs/ops/data-and-log-inventory.md) | Operations runbook: records of processing, log and key inventories, remediation SLA, risk register, privacy-request log |
+| [Compliance Control Register](docs/ops/compliance-control-register.md) | Living Phase 2 register: status, evidence, and pickup/reopen triggers for all 154 controls |
 | [PCI SAQ A Compliance](docs/ops/pci-saq-a-compliance.md) | Operations runbook: Stripe Checkout scope, payment-page CSP/script inventory, quarterly ASV scans, annual SAQ A and AOC evidence |
 | [DPIAs and Data Protection Risk Assessments](docs/ops/dpia-and-risk-assessments.md) | Operations runbook: GDPR/Colorado triggers, assessment template, review and retention, supervised-minors launch gate |
 | [Host Hardening and Log Shipping](docs/ops/host-hardening-and-log-shipping.md) | Operations runbook: Proxmox/LXC CIS baseline, separate Loki/rsyslog sink, tamper alerts, shared/edge rate-limiter migration |
