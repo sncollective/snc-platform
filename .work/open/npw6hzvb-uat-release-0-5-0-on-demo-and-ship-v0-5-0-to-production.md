@@ -2,11 +2,10 @@
 id: "npw6hzvb-uat-release-0-5-0-on-demo-and-ship-v0-5-0-to-production"
 title: "UAT release/0.5.0 on Demo and ship v0.5.0 to Production"
 created: "2026-12-19T20:38:02Z"
-updated: "2026-12-28T03:53:01Z"
+updated: "2026-12-29T19:11:47Z"
 workflow: "operator"
 stage: "waiting"
 kind: "task"
-hold: "Operator placed 0.5.0 release on hold while triaging and executing high-impact / low-hanging controls from the unified compliance & security catalogue."
 ---
 ## What
 
