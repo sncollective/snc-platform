@@ -1,7 +1,7 @@
 /* ── Terms of Service Editorial Page ── */
 
 .page {
-  max-width: 720px;
+  max-width: calc(65ch + 2 * var(--space-md));
   margin: 0 auto;
   padding: var(--space-xl) var(--space-md) var(--space-section-fluid, 5rem);
 }
@@ -69,6 +69,10 @@
 
 .list strong {
   color: var(--color-text);
+}
+
+.page a[href^="mailto:"] {
+  white-space: nowrap;
 }
 
 .versionNote {

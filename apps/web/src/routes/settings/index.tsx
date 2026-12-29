@@ -54,8 +54,10 @@ function SettingsPage() {
       <TwoFactorSettings enabled={user?.twoFactorEnabled === true} />
       <SessionSecuritySettings />
       <PrivacyDataSettings emailVerified={user?.emailVerified === true} />
-      <h2>Change password</h2>
-      <ChangePasswordForm />
+      <section className={settingsStyles.sectionBlock} aria-labelledby="change-password-heading">
+        <h2 id="change-password-heading">Change password</h2>
+        <ChangePasswordForm />
+      </section>
     </div>
   );
 }

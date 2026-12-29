@@ -64,11 +64,11 @@
   background: var(--color-accent-hover);
 }
 
-/* secondary — filled bg-elevated */
+/* secondary — filled bg-elevated with WCAG 1.4.11 3:1 border */
 .button[data-variant="secondary"] {
   background: var(--color-bg-elevated);
   color: var(--color-text);
-  border-color: var(--color-border);
+  border-color: var(--color-border-strong);
 }
 
 .button[data-variant="secondary"]:hover:not(:disabled) {
@@ -76,11 +76,11 @@
   border-color: var(--color-accent);
 }
 
-/* outline — transparent + border */
+/* outline — transparent + WCAG 1.4.11 3:1 border */
 .button[data-variant="outline"] {
   background: transparent;
   color: var(--color-text);
-  border-color: var(--color-border);
+  border-color: var(--color-border-strong);
 }
 
 .button[data-variant="outline"]:hover:not(:disabled) {

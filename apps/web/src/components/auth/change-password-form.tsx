@@ -101,14 +101,11 @@ export function ChangePasswordForm(): React.ReactElement {
 
   return (
     <form className={styles.form} onSubmit={handleSubmit} noValidate>
-      <div
-        className={formStyles.serverError}
-        role={serverError ? "alert" : undefined}
-        aria-live="polite"
-        style={serverError ? undefined : { visibility: "hidden" }}
-      >
-        {serverError || "\u00A0"}
-      </div>
+      {serverError && (
+        <div className={formStyles.serverError} role="alert" aria-live="polite">
+          {serverError}
+        </div>
+      )}
 
       {successMessage && (
         <div className={formStyles.successMessage} role="status">

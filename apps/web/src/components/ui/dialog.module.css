@@ -5,6 +5,15 @@
   z-index: var(--z-overlay);
 }
 
+.backdrop[hidden],
+.backdrop[data-state="closed"],
+.positioner[hidden],
+.positioner[data-state="closed"],
+.content[hidden],
+.content[data-state="closed"] {
+  display: none;
+}
+
 .backdrop[data-state="open"] {
   animation: fadeIn var(--duration-normal) var(--ease-out);
 }
@@ -19,6 +28,7 @@
 }
 
 .content {
+  position: relative;
   background: var(--color-bg-elevated);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-xl);

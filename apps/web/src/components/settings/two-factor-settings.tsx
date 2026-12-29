@@ -296,7 +296,7 @@ export function TwoFactorSettings({
       )}
 
       {hasPassword === true && view === "setup" && setup !== null && (
-        <form onSubmit={(event) => void verifySetup(event)} noValidate>
+        <form className={styles.formStack} onSubmit={(event) => void verifySetup(event)} noValidate>
           <p>
             Scan this QR code with your authenticator app, or enter the setup key manually.
             Two-factor authentication is not active until you confirm a 6-digit code below.
@@ -313,7 +313,7 @@ export function TwoFactorSettings({
                 />
               )}
             </div>
-            <div>
+            <div className={styles.formStack}>
               <div className={styles.secretBlock}>
                 <span className={styles.secretLabel}>Manual setup key</span>
                 <code className={styles.secretValue}>{setup.manualSecret}</code>
@@ -325,20 +325,22 @@ export function TwoFactorSettings({
                   Copy setup key
                 </Button>
               </div>
-              <label className={formStyles.label} htmlFor="mfa-enrollment-code">
-                Enter 6-digit code from your app
-              </label>
-              <input
-                id="mfa-enrollment-code"
-                className={`${formStyles.input} ${styles.codeInput}`}
-                type="text"
-                inputMode="numeric"
-                maxLength={6}
-                autoComplete="one-time-code"
-                value={code}
-                onChange={(event) => setCode(event.target.value)}
-                required
-              />
+              <div className={formStyles.fieldGroup}>
+                <label className={formStyles.label} htmlFor="mfa-enrollment-code">
+                  Enter 6-digit code from your app
+                </label>
+                <input
+                  id="mfa-enrollment-code"
+                  className={`${formStyles.input} ${styles.codeInput}`}
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoComplete="one-time-code"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value)}
+                  required
+                />
+              </div>
             </div>
           </div>
           <div className={styles.actions}>
@@ -361,23 +363,25 @@ export function TwoFactorSettings({
       )}
 
       {hasPassword === true && view === "manage" && !enabled && (
-        <form onSubmit={(event) => void beginSetup(event)} noValidate>
+        <form className={styles.formStack} onSubmit={(event) => void beginSetup(event)} noValidate>
           <p>
             Add an extra layer of security with a time-based authenticator app and one-time backup
             codes. Email sign-in codes are disabled while two-factor authentication is active.
           </p>
-          <label className={formStyles.label} htmlFor="mfa-setup-password">
-            Confirm your current password to begin
-          </label>
-          <input
-            id="mfa-setup-password"
-            className={formStyles.input}
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
+          <div className={formStyles.fieldGroup}>
+            <label className={formStyles.label} htmlFor="mfa-setup-password">
+              Confirm your current password to begin
+            </label>
+            <input
+              id="mfa-setup-password"
+              className={formStyles.input}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </div>
           <div className={styles.actions}>
             <Button type="submit" loading={pendingAction === "enable"} disabled={busy}>
               Set up two-factor authentication
@@ -387,23 +391,25 @@ export function TwoFactorSettings({
       )}
 
       {hasPassword === true && view === "manage" && enabled && (
-        <div>
+        <div className={styles.formStack}>
           <p>
             Your account is protected with an authenticator app. Use your password and authenticator
             app (or a backup code) to sign in.
           </p>
-          <label className={formStyles.label} htmlFor="mfa-manage-password">
-            Current password (required to regenerate codes or disable)
-          </label>
-          <input
-            id="mfa-manage-password"
-            className={formStyles.input}
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
+          <div className={formStyles.fieldGroup}>
+            <label className={formStyles.label} htmlFor="mfa-manage-password">
+              Current password (required to regenerate codes or disable)
+            </label>
+            <input
+              id="mfa-manage-password"
+              className={formStyles.input}
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+            />
+          </div>
           <div className={styles.actions}>
             <Button
               variant="secondary"

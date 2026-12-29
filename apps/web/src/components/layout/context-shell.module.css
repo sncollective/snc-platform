@@ -40,6 +40,10 @@
   margin-bottom: var(--space-md);
 }
 
+.headerSlot:empty {
+  display: none;
+}
+
 .nav {
   display: flex;
   flex-direction: column;

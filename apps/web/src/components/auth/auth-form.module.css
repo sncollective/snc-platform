@@ -63,6 +63,8 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-sm);
+  min-height: 44px;
+  cursor: pointer;
   color: var(--color-text);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-normal);
@@ -70,9 +72,10 @@
 
 .consent input {
   flex: none;
-  min-width: 44px;
-  min-height: 44px;
-  margin: calc(-1 * var(--space-xs)) 0;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  cursor: pointer;
   accent-color: var(--color-accent);
 }
 

@@ -1,5 +1,5 @@
 .page {
-  max-width: 760px;
+  max-width: calc(65ch + 2 * var(--space-md));
   margin: 0 auto;
   padding: var(--space-xl) var(--space-md) var(--space-section-fluid, 5rem);
 }
@@ -44,7 +44,7 @@
 }
 
 .section p {
-  max-width: 68ch;
+  max-width: 65ch;
   margin: 0;
   color: var(--color-text);
   line-height: 1.7;
@@ -56,23 +56,27 @@
   text-underline-offset: var(--space-2xs);
 }
 
+.section a[href^="mailto:"] {
+  white-space: nowrap;
+}
+
 .notice {
-  max-width: 68ch;
+  max-width: 65ch;
   padding: var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-bg-elevated);
 }
 
 .agent {
   display: flex;
-  max-width: 68ch;
+  max-width: 65ch;
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-md);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  background: var(--color-surface);
+  background: var(--color-bg-elevated);
   color: var(--color-text);
   font-style: normal;
   line-height: 1.6;
@@ -84,7 +88,7 @@
 
 .list {
   display: flex;
-  max-width: 68ch;
+  max-width: 65ch;
   flex-direction: column;
   gap: var(--space-md);
   margin: var(--space-xs) 0 0;

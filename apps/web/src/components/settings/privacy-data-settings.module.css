@@ -40,6 +40,11 @@
   overflow-y: auto;
 }
 
+.dialog[hidden],
+.dialog[data-state="closed"] {
+  display: none;
+}
+
 .consequences {
   margin: 0;
   padding-left: var(--space-lg);

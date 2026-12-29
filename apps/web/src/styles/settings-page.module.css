@@ -6,3 +6,13 @@
   max-width: 640px;
   margin: 0 auto;
 }
+
+.sectionBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.sectionBlock h2 {
+  margin: 0;
+}

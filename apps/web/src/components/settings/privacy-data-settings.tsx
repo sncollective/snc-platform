@@ -145,7 +145,7 @@ export function PrivacyDataSettings({
         <Button variant="secondary" loading={exportPending} onClick={() => void exportData()}>
           Download my data
         </Button>
-        <DialogRoot open={dialogOpen} onOpenChange={(details) => changeDialogOpen(details.open)}>
+        <DialogRoot open={dialogOpen} onOpenChange={(details) => changeDialogOpen(details.open)} lazyMount unmountOnExit>
           <DialogTrigger asChild>
             <Button variant="danger">Delete account</Button>
           </DialogTrigger>

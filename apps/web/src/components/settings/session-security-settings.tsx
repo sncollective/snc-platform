@@ -4,6 +4,7 @@ import type React from "react";
 import { authClient } from "../../lib/auth-client.js";
 import formStyles from "../../styles/form.module.css";
 import { Button } from "../ui/button.js";
+import styles from "./session-security-settings.module.css";
 
 /** Revoke every session except the current one, with pending and outcome feedback. */
 export function SessionSecuritySettings(): React.ReactElement {
@@ -31,17 +32,21 @@ export function SessionSecuritySettings(): React.ReactElement {
   };
 
   return (
-    <section aria-labelledby="session-security-heading">
-      <h2 id="session-security-heading">Session security</h2>
-      <p>Sign out every other browser and device while keeping this one signed in.</p>
-      <Button
-        variant="danger"
-        disabled={isSubmitting}
-        aria-busy={isSubmitting ? "true" : undefined}
-        onClick={() => void handleSignOutOtherDevices()}
-      >
-        {isSubmitting ? "Signing out other devices…" : "Sign out of all other devices"}
-      </Button>
+    <section className={styles.section} aria-labelledby="session-security-heading">
+      <div>
+        <h2 id="session-security-heading">Session security</h2>
+        <p>Sign out every other browser and device while keeping this one signed in.</p>
+      </div>
+      <div className={styles.actions}>
+        <Button
+          variant="danger"
+          disabled={isSubmitting}
+          aria-busy={isSubmitting ? "true" : undefined}
+          onClick={() => void handleSignOutOtherDevices()}
+        >
+          {isSubmitting ? "Signing out other devices…" : "Sign out of all other devices"}
+        </Button>
+      </div>
       {errorMessage && (
         <p className={formStyles.serverError} role="alert">
           {errorMessage}
