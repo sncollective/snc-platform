@@ -2,11 +2,11 @@
 id: "sew0wa30-publish-standing-external-routing-and-attack-surface-map"
 title: "Publish standing external routing and attack-surface map"
 created: "2026-12-29T16:23:07Z"
-updated: "2026-12-29T16:23:07Z"
+updated: "2026-12-29T16:38:15Z"
 workflow: "dev"
 tags: ["review"]
 surfaces: ["docs"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 ---
