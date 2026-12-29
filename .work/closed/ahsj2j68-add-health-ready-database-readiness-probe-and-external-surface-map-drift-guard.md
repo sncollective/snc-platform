@@ -2,11 +2,11 @@
 id: "ahsj2j68-add-health-ready-database-readiness-probe-and-external-surface-map-drift-guard"
 title: "Add /health/ready database readiness probe and external-surface-map drift guard"
 created: "2026-12-29T18:47:14Z"
-updated: "2026-12-29T18:47:14Z"
+updated: "2026-12-29T18:58:49Z"
 workflow: "dev"
 tags: ["review"]
 surfaces: ["code","api","docs"]
-stage: "implementing"
+stage: "done"
 kind: "story"
 domain: ["ops"]
 ---
