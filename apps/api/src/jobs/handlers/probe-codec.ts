@@ -1,5 +1,5 @@
 import { PgBoss } from "pg-boss";
-import type { Job } from "pg-boss";
+import type { JobWithMetadata } from "pg-boss";
 
 import { ValidationError, requiresTranscode } from "@snc/shared";
 
@@ -34,13 +34,10 @@ export type ProbeJobData = {
 
 /** Handle a probe-codec job: download media, run ffprobe, store metadata, chain next jobs. */
 export const handleProbeCodec = async (
-  [job]: [Job<ProbeJobData>],
+  [job]: [JobWithMetadata<ProbeJobData>],
   boss: PgBoss,
 ): Promise<void> => {
   const { contentId } = job.data;
-  const retryCount = "retryCount" in job && typeof job.retryCount === "number"
-    ? job.retryCount
-    : 0;
   const logger = rootLogger.child({ jobId: job.id, contentId, queue: JOB_QUEUES.PROBE_CODEC });
 
   const contentRow = await getContentForJob(contentId);
@@ -125,7 +122,8 @@ export const handleProbeCodec = async (
       await boss.send(JOB_QUEUES.EXTRACT_THUMBNAIL, { contentId });
     }
   } catch (e) {
-    if (isTransientMalwareScanError(e) && retryCount < PROBE_CODEC_RETRY_LIMIT) {
+    const finalAttempt = job.retryCount >= (job.retryLimit ?? PROBE_CODEC_RETRY_LIMIT);
+    if (isTransientMalwareScanError(e) && !finalAttempt) {
       // Mark only this processing attempt failed; pg-boss owns the retry and the
       // content remains processing until a clean scan or the terminal attempt.
       await updateJob(jobRecord.id, {

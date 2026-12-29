@@ -82,31 +82,57 @@ describe("ClamAV zINSTREAM client", () => {
     });
   });
 
-  it("parses an early infected reply even when the server closes during streaming", async () => {
-    const { port } = await startServer((socket) => {
-      socket.once("data", () => {
-        socket.write("stream: Early.Signature FOUND\0");
-        socket.end();
+  it.each(["end", "destroy"] as const)(
+    "resolves a backpressured 5 MiB scan on an early infected reply and socket.%s",
+    async (closeMode) => {
+      const { port } = await startServer((socket) => {
+        socket.once("data", () => {
+          const reply = "stream: Eicar-Test-Signature FOUND\0";
+          if (closeMode === "end") socket.end(reply);
+          else socket.write(reply, () => socket.destroy());
+        });
       });
-    });
-    const chunks = Array.from({ length: 128 }, () => new Uint8Array(65_536).fill(0x62));
+      const bytes = new Uint8Array(5 * 1024 * 1024).fill(0x62);
+      const startedAt = performance.now();
 
-    const result = await scanStreamWithClamAv(
-      (async function* () {
-        for (const chunk of chunks) {
-          await new Promise((resolve) => setImmediate(resolve));
-          yield chunk;
-        }
-      })(),
-      null,
-      options(port, { timeoutMs: 2_000 }),
-    );
+      const result = await scanBufferWithClamAv(bytes, options(port, {
+        timeoutMs: 500,
+        maxScanBytes: bytes.byteLength,
+      }));
 
-    expect(result).toEqual({
-      ok: true,
-      value: { status: "infected", signature: "Early.Signature" },
-    });
-  });
+      expect(performance.now() - startedAt).toBeLessThan(2_000);
+      expect(result).toEqual({
+        ok: true,
+        value: { status: "infected", signature: "Eicar-Test-Signature" },
+      });
+    },
+  );
+
+  it.each(["end", "destroy"] as const)(
+    "resolves a backpressured 5 MiB scan on an early limit reply and socket.%s",
+    async (closeMode) => {
+      const { port } = await startServer((socket) => {
+        socket.once("data", () => {
+          const reply = "stream: INSTREAM size limit exceeded. ERROR\0";
+          if (closeMode === "end") socket.end(reply);
+          else socket.write(reply, () => socket.destroy());
+        });
+      });
+      const bytes = new Uint8Array(5 * 1024 * 1024).fill(0x62);
+      const startedAt = performance.now();
+
+      const result = await scanBufferWithClamAv(bytes, options(port, {
+        timeoutMs: 500,
+        maxScanBytes: bytes.byteLength,
+      }));
+
+      expect(performance.now() - startedAt).toBeLessThan(2_000);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.error.code).toBe("MALWARE_SCAN_LIMIT_EXCEEDED");
+      expect(result.error.statusCode).toBe(503);
+    },
+  );
 
   it("skips a declared oversized buffer without opening a connection", async () => {
     let connections = 0;

@@ -61,14 +61,42 @@ const parseReply = (reply: string): Result<ClamAvScanOutcome, AppError> => {
   return unavailable();
 };
 
-const writeChunk = async (socket: Socket, bytes: Uint8Array): Promise<void> => {
-  await new Promise<void>((resolve, reject) => {
-    // Waiting for the write callback applies backpressure before the next chunk.
-    socket.write(bytes, (error) => {
-      if (error) reject(error);
-      else resolve();
-    });
+type SocketWriteSignals = {
+  readonly responsePromise: Promise<unknown>;
+  readonly closePromise: Promise<void>;
+  readonly canWrite: () => boolean;
+};
+
+/**
+ * Apply backpressure without awaiting Socket.write's callback. Bun 1.3.12 can
+ * leave that callback pending forever after an early reply races a blocked write.
+ */
+const writeChunk = async (
+  socket: Socket,
+  bytes: Uint8Array,
+  signals: SocketWriteSignals,
+): Promise<boolean> => {
+  if (!signals.canWrite() || !socket.writable || socket.destroyed) return false;
+
+  let drained: boolean;
+  try {
+    drained = socket.write(bytes);
+  } catch {
+    return false;
+  }
+  if (drained) return signals.canWrite() && socket.writable && !socket.destroyed;
+
+  let onDrain!: () => void;
+  const drainPromise = new Promise<void>((resolve) => {
+    onDrain = resolve;
+    socket.once("drain", onDrain);
   });
+  try {
+    await Promise.race([drainPromise, signals.responsePromise, signals.closePromise]);
+  } finally {
+    socket.off("drain", onDrain);
+  }
+  return signals.canWrite() && socket.writable && !socket.destroyed;
 };
 
 const scanSocket = async (
@@ -88,45 +116,59 @@ const scanSocket = async (
   const socket = new Socket();
   let responseBuffer = Buffer.alloc(0);
   let responseOutcome: Result<ClamAvScanOutcome, AppError> | null = null;
-  let settled = false;
+  let replySettled = false;
+  let socketClosed = false;
   let resolveResponse!: (result: Result<ClamAvScanOutcome, AppError>) => void;
+  let resolveClose!: () => void;
   const responsePromise = new Promise<Result<ClamAvScanOutcome, AppError>>((resolve) => {
     resolveResponse = resolve;
   });
+  const closePromise = new Promise<void>((resolve) => {
+    resolveClose = resolve;
+  });
   const finish = (result: Result<ClamAvScanOutcome, AppError>): void => {
-    if (settled) return;
-    settled = true;
+    if (replySettled) return;
+    replySettled = true;
     responseOutcome = result;
     resolveResponse(result);
+  };
+  const writeSignals: SocketWriteSignals = {
+    responsePromise,
+    closePromise,
+    canWrite: () => !replySettled && !socketClosed,
   };
   const timeout = setTimeout(() => {
     finish(unavailable());
     socket.destroy();
   }, options.timeoutMs);
 
+  const finishFromBufferedReply = (): void => {
+    if (responseOutcome) return;
+    finish(responseBuffer.length > 0
+      ? parseReply(responseBuffer.toString("utf8"))
+      : unavailable());
+  };
+
   socket.on("data", (data: Buffer) => {
     responseBuffer = Buffer.concat([responseBuffer, data]);
     const terminator = responseBuffer.indexOf(0);
     if (terminator !== -1) {
       finish(parseReply(responseBuffer.subarray(0, terminator).toString("utf8")));
+      // Wake a backpressured writer immediately; its write callback may never fire.
+      socket.destroy();
     }
   });
-  socket.on("error", () => {
-    // A reply received before EPIPE/ECONNRESET wins over the transport error.
-    if (responseOutcome) return;
-    if (responseBuffer.length > 0) {
-      finish(parseReply(responseBuffer.toString("utf8")));
-      return;
-    }
-    finish(unavailable());
+  socket.on("error", (error: NodeJS.ErrnoException) => {
+    // EPIPE/ECONNRESET can precede delivery of clamd's buffered early verdict.
+    // Let data/end/close parse it first; the timeout remains the final guard.
+    if (error.code === "EPIPE" || error.code === "ECONNRESET") return;
+    finishFromBufferedReply();
   });
+  socket.on("end", finishFromBufferedReply);
   socket.on("close", () => {
-    if (responseOutcome) return;
-    if (responseBuffer.length > 0) {
-      finish(parseReply(responseBuffer.toString("utf8")));
-      return;
-    }
-    finish(unavailable());
+    socketClosed = true;
+    resolveClose();
+    finishFromBufferedReply();
   });
 
   try {
@@ -144,9 +186,9 @@ const scanSocket = async (
       socket.connect({ host: options.host!, port: options.port });
     });
 
-    await writeChunk(socket, INSTREAM_COMMAND);
+    let streaming = await writeChunk(socket, INSTREAM_COMMAND, writeSignals);
     let bytesRead = 0;
-    for await (const input of stream) {
+    streamLoop: for await (const input of stream) {
       if (responseOutcome) return responseOutcome;
       for (let offset = 0; offset < input.byteLength; offset += MAX_CHUNK_BYTES) {
         const chunk = input.subarray(offset, Math.min(offset + MAX_CHUNK_BYTES, input.byteLength));
@@ -162,26 +204,18 @@ const scanSocket = async (
 
         const header = Buffer.allocUnsafe(4);
         header.writeUInt32BE(chunk.byteLength, 0);
-        try {
-          await writeChunk(socket, header);
-          await writeChunk(socket, chunk);
-        } catch {
-          // clamd may reject the stream and close before all writes finish. Its
-          // buffered reply is authoritative; only a missing/invalid reply is a 503.
-          socket.destroy();
-          return await responsePromise;
-        }
+        streaming = streaming
+          && await writeChunk(socket, header, writeSignals)
+          && await writeChunk(socket, chunk, writeSignals);
+        if (!streaming) break streamLoop;
         if (responseOutcome) return responseOutcome;
       }
     }
 
     if (responseOutcome) return responseOutcome;
-    try {
-      await writeChunk(socket, ZERO_TERMINATOR);
-    } catch {
-      socket.destroy();
-      return await responsePromise;
-    }
+    // A failed write must not destroy the socket before its readable side can
+    // deliver an early reply. end/close/timeout will settle responsePromise.
+    if (streaming) await writeChunk(socket, ZERO_TERMINATOR, writeSignals);
     return await responsePromise;
   } catch {
     socket.destroy();

@@ -151,6 +151,29 @@ describe("handleProbeCodec", () => {
     expect(mockProbeMedia).not.toHaveBeenCalled();
   });
 
+  it("flows skipped_too_large through to probing without deleting the source", async () => {
+    const {
+      handleProbeCodec,
+      mockBoss,
+      mockScanUploadedFile,
+      mockStorageDelete,
+      mockProbeMedia,
+      mockUpdateContentProcessing,
+    } = await setupModule();
+    mockScanUploadedFile.mockResolvedValueOnce({
+      ok: true,
+      value: { status: "skipped_too_large", bytes: 11, maxBytes: 10 },
+    });
+
+    await handleProbeCodec([makeJob() as never], mockBoss as never);
+
+    expect(mockProbeMedia).toHaveBeenCalledWith("/tmp/snc-media/uuid-probe.mov");
+    expect(mockStorageDelete).not.toHaveBeenCalled();
+    expect(mockUpdateContentProcessing).toHaveBeenCalledWith("content-1", {
+      processingStatus: "ready",
+    });
+  });
+
   it("rethrows a non-final scanner outage for pg-boss retry while content stays processing", async () => {
     const { AppError } = await import("@snc/shared");
     const {

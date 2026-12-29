@@ -1,4 +1,4 @@
-import type { Job } from "pg-boss";
+import type { JobWithMetadata } from "pg-boss";
 import { eq } from "drizzle-orm";
 
 import { ValidationError } from "@snc/shared";
@@ -36,12 +36,9 @@ export type PlayoutIngestJobData = {
  * when the queue needs filling — no playlist to regenerate.
  */
 export const handlePlayoutIngest = async (
-  [job]: [Job<PlayoutIngestJobData>],
+  [job]: [JobWithMetadata<PlayoutIngestJobData>],
 ): Promise<void> => {
   const { playoutItemId } = job.data;
-  const retryCount = "retryCount" in job && typeof job.retryCount === "number"
-    ? job.retryCount
-    : 0;
   const logger = rootLogger.child({
     jobId: job.id,
     playoutItemId,
@@ -171,7 +168,8 @@ export const handlePlayoutIngest = async (
       .where(eq(playoutItems.id, playoutItemId));
     logger.info("Playout item ready");
   } catch (e) {
-    if (isTransientMalwareScanError(e) && retryCount < PLAYOUT_INGEST_RETRY_LIMIT) {
+    const finalAttempt = job.retryCount >= (job.retryLimit ?? PLAYOUT_INGEST_RETRY_LIMIT);
+    if (isTransientMalwareScanError(e) && !finalAttempt) {
       throw e;
     }
     logger.error({ error: e instanceof Error ? e.message : String(e) }, "Playout ingest failed");

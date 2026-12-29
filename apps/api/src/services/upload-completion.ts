@@ -267,6 +267,13 @@ export async function completeUploadFlow(params: CompleteUploadFlowParams): Prom
 
     if (body.purpose === "content-captions") {
       try {
+        // The object can change between HEAD and download; enforce the caption
+        // limit on the bytes actually consumed, not only the earlier metadata.
+        if (bytes.byteLength > MAX_FILE_SIZES.captions) {
+          throw new ValidationError(
+            `File size ${bytes.byteLength} exceeds the ${MAX_FILE_SIZES.captions} byte limit`,
+          );
+        }
         if (!isValidWebVtt(bytes)) {
           throw new ValidationError("Captions must be a valid WebVTT file beginning with WEBVTT");
         }

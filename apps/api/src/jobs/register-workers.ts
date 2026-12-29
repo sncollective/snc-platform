@@ -1,5 +1,5 @@
 import { PgBoss } from "pg-boss";
-import type { Job } from "pg-boss";
+import type { Job, JobWithMetadata } from "pg-boss";
 
 import { config } from "../config.js";
 import { rootLogger } from "../logging/logger.js";
@@ -99,8 +99,8 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
   // Register workers
   await boss.work<ProbeJobData>(
     JOB_QUEUES.PROBE_CODEC,
-    { localConcurrency: concurrency },
-    (jobs) => handleProbeCodec(jobs as [Job<ProbeJobData>], boss),
+    { localConcurrency: concurrency, includeMetadata: true },
+    (jobs) => handleProbeCodec(jobs as [JobWithMetadata<ProbeJobData>], boss),
   );
 
   await boss.work<TranscodeJobData>(
@@ -124,8 +124,8 @@ export const registerWorkers = async (boss: PgBoss): Promise<void> => {
 
   await boss.work<PlayoutIngestJobData>(
     JOB_QUEUES.PLAYOUT_INGEST,
-    { localConcurrency: 1 },
-    (jobs) => handlePlayoutIngest(jobs as [Job<PlayoutIngestJobData>]),
+    { localConcurrency: 1, includeMetadata: true },
+    (jobs) => handlePlayoutIngest(jobs as [JobWithMetadata<PlayoutIngestJobData>]),
   );
 
   await boss.createQueue(JOB_QUEUES.NOTIFICATION_SEND, {

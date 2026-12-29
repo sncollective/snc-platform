@@ -140,7 +140,6 @@ const putObject = async (
   key: string,
   body: string | Uint8Array,
   contentType: string,
-  contentDisposition?: string,
 ): Promise<void> => {
   if (!s3Client || !s3Bucket) throw new Error("Upload hardening integration requires Garage S3");
   await s3Client.send(new PutObjectCommand({
@@ -148,7 +147,6 @@ const putObject = async (
     Key: key,
     Body: body,
     ContentType: contentType,
-    ...(contentDisposition ? { ContentDisposition: contentDisposition } : {}),
   }));
   touchedKeys.add(key);
 };
@@ -348,9 +346,9 @@ describe("isolated media origin with live Garage", () => {
 
     for (const fixture of fixtures) {
       const disposition = `inline; filename="${fixture.filename}"`;
-      // Stored metadata matches the override as well, so the assertions remain
-      // truthful on Garage versions that ignore response-* query overrides.
-      await putObject(fixture.key, fixture.body, fixture.contentType, disposition);
+      // Deliberately store neither the served MIME type nor a disposition: only
+      // Garage honoring both signed response-* overrides can satisfy these assertions.
+      await putObject(fixture.key, fixture.body, "application/octet-stream");
       const signed = await signer.signGetUrl(fixture.key, {
         expiresInSeconds: 60,
         responseContentType: fixture.contentType,

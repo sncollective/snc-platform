@@ -179,6 +179,25 @@ describe("handlePlayoutIngest", () => {
     expect(mockProbeMedia).not.toHaveBeenCalled();
   });
 
+  it("flows skipped_too_large through to remux and ready without deleting the source", async () => {
+    const { handlePlayoutIngest } = await setupModule();
+    mockDbSelect.mockReturnValue(buildSelectWhereChain([makeItemRow()]));
+    const chains = captureUpdateChains();
+    mockScanUploadedFile.mockResolvedValueOnce({
+      ok: true,
+      value: { status: "skipped_too_large", bytes: 11, maxBytes: 10 },
+    });
+
+    await handlePlayoutIngest([makeJob() as never]);
+
+    expect(mockRemuxPlayoutSource).toHaveBeenCalledOnce();
+    expect(mockProbeMedia).toHaveBeenCalledOnce();
+    expect(mockStorageDelete).not.toHaveBeenCalled();
+    expect(chains.at(-1)!.set).toHaveBeenCalledWith(expect.objectContaining({
+      processingStatus: "ready",
+    }));
+  });
+
   it("rethrows a non-final scanner outage and leaves the item processing for retry", async () => {
     const { AppError } = await import("@snc/shared");
     const { handlePlayoutIngest } = await setupModule();

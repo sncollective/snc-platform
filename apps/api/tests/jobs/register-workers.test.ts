@@ -196,7 +196,10 @@ describe("register-workers", () => {
         (call: unknown[]) => call[0] === JOB_QUEUES.PROBE_CODEC,
       );
       expect(probeCall).toBeDefined();
-      expect((probeCall as unknown[])[1]).toEqual({ localConcurrency: 2 });
+      expect((probeCall as unknown[])[1]).toEqual({
+        localConcurrency: 2,
+        includeMetadata: true,
+      });
     });
 
     it("sets localConcurrency to 1 for PLAYOUT_INGEST queue", async () => {
@@ -208,7 +211,10 @@ describe("register-workers", () => {
         (call: unknown[]) => call[0] === JOB_QUEUES.PLAYOUT_INGEST,
       );
       expect(playoutCall).toBeDefined();
-      expect((playoutCall as unknown[])[1]).toEqual({ localConcurrency: 1 });
+      expect((playoutCall as unknown[])[1]).toEqual({
+        localConcurrency: 1,
+        includeMetadata: true,
+      });
     });
 
     it("schedules expired-record cleanup and dispatches its worker", async () => {

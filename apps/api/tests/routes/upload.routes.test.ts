@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Context } from "hono";
 
-import { ok, err } from "@snc/shared";
+import { ok, err, MAX_FILE_SIZES } from "@snc/shared";
 import { setupRouteTest } from "../helpers/route-test-factory.js";
 import { makeMockUser } from "../helpers/auth-fixtures.js";
 
@@ -1042,6 +1042,30 @@ describe("upload routes", () => {
         captionsLanguage: "en",
       }));
       expect(mockStorageDelete).toHaveBeenCalledWith(key);
+    });
+
+    it("rejects and deletes captions when downloaded bytes exceed the HEAD-declared limit", async () => {
+      const key = "content/content-test-1/captions/captions.vtt";
+      const bytes = new Uint8Array(MAX_FILE_SIZES.captions + 1);
+      bytes.set(new TextEncoder().encode("WEBVTT\n"));
+      mockSelectLimit.mockResolvedValueOnce([{ creatorId: "creator-profile-1", type: "video" }]);
+      mockStorageHead.mockResolvedValueOnce(ok({ size: 7, contentType: "text/vtt" }));
+      mockStorageDownload.mockResolvedValueOnce(ok({
+        stream: new Blob([bytes]).stream(),
+        size: bytes.byteLength,
+      }));
+
+      const res = await ctx.app.request("/api/uploads/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, purpose: "content-captions", resourceId: "content-test-1" }),
+      });
+
+      expect(res.status).toBe(400);
+      expect(mockStorageDelete).toHaveBeenCalledWith(key);
+      expect(mockScanUploadedBuffer).not.toHaveBeenCalled();
+      expect(mockStorageUpload).not.toHaveBeenCalled();
+      expect(mockUpdate).not.toHaveBeenCalled();
     });
 
     it("deletes an infected caption object without writing a verified copy", async () => {
