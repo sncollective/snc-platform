@@ -201,6 +201,9 @@ s-nc.org {
 	handle /health {
 		reverse_proxy APP_IP:3000
 	}
+	handle /health/ready {
+		reverse_proxy APP_IP:3000
+	}
 
 	# Resumable uploads → tusd (NOT the API — the API has no /uploads/* route).
 	# tusd serves the tus protocol at -base-path=/uploads/; it calls back to
@@ -253,6 +256,9 @@ s-nc.tv {
 		}
 	}
 	handle /health {
+		reverse_proxy APP_IP:3000
+	}
+	handle /health/ready {
 		reverse_proxy APP_IP:3000
 	}
 

@@ -21,3 +21,15 @@ describe("GET /health", () => {
     expect(res.headers.get("content-type")).toContain("application/json");
   });
 });
+
+describe.each(["/health/ready", "/api/health/ready"])("GET %s", (path) => {
+  it("returns live PostgreSQL readiness with caching disabled", async () => {
+    const { app } = await import("../../src/app.js");
+    const res = await app.request(path);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(await res.json()).toStrictEqual({ status: "ok", checks: { database: "ok" } });
+  });
+});

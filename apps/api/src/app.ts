@@ -1,5 +1,5 @@
 import { Scalar } from "@scalar/hono-api-reference";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { describeRoute, openAPIRouteHandler, resolver } from "hono-openapi";
 import { z } from "zod";
@@ -69,6 +69,7 @@ import { uploadRoutes } from "./routes/upload.routes.js";
 import { tusdHookRoutes } from "./routes/tusd-hooks.routes.js";
 import { testControlRoutes } from "./routes/test-control.routes.js";
 import { getBrowserPdfHealth } from "./services/browser-pdf.js";
+import { checkReadiness } from "./services/health.js";
 import { initWebSocket } from "./ws.js";
 // federation.routes uses @fedify/fedify which may not be installed;
 // imported dynamically below so the server boots even without it.
@@ -80,6 +81,10 @@ const HealthResponse = z.object({
 });
 const PdfHealthResponse = z.object({
   status: z.enum(["ok", "unavailable"]),
+});
+const ReadinessResponse = z.object({
+  status: z.enum(["ok", "unavailable"]),
+  checks: z.object({ database: z.enum(["ok", "error"]) }),
 });
 
 // ── App ──
@@ -167,6 +172,30 @@ app.get(
   }),
   (c) => c.json({ status: "ok" as const }),
 );
+
+const readinessRouteDocumentation = describeRoute({
+  description: "PostgreSQL database readiness check",
+  tags: ["system"],
+  responses: {
+    200: {
+      description: "Database is ready",
+      content: { "application/json": { schema: resolver(ReadinessResponse) } },
+    },
+    503: {
+      description: "Database is unavailable",
+      content: { "application/json": { schema: resolver(ReadinessResponse) } },
+    },
+  },
+});
+
+const readinessHandler = async (c: Context) => {
+  c.header("Cache-Control", "no-store");
+  const result = await checkReadiness();
+  return c.json(result, result.status === "ok" ? 200 : 503);
+};
+
+app.get("/health/ready", readinessRouteDocumentation, readinessHandler);
+app.get("/api/health/ready", readinessRouteDocumentation, readinessHandler);
 
 app.get(
   "/health/pdf",

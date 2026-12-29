@@ -48,8 +48,8 @@ flowchart LR
     TV -->|"fallback HTML and assets"| Web
     Org -->|"/api/*"| API
     TV -->|"/api/*"| API
-    Org -->|"/health"| API
-    TV -->|"/health"| API
+    Org -->|"/health and /health/ready"| API
+    TV -->|"/health and /health/ready"| API
     Org -->|"/uploads/*"| TUSD
     TV -->|"/uploads/*"| TUSD
     TV -->|"/live/*.m3u8 and /live/*.ts"| HLS
@@ -96,6 +96,7 @@ Verified against `deploy/Caddyfile.prod.example`.
 | `s-nc.org` and `s-nc.tv` | `handle /api/tusd/*` | Returns **404** without proxying. | Always on; tusd reaches `/api/tusd/hooks` directly over the private network. |
 | `s-nc.org` and `s-nc.tv` | `handle /api/*` | `reverse_proxy APP_IP:3000`. | Overwrites `X-Forwarded-For` and `X-Real-IP` with Caddy's observed `{remote_host}`. |
 | `s-nc.org` and `s-nc.tv` | `handle /health` | `reverse_proxy APP_IP:3000`. | Exact health matcher; it does not also forward `/health/pdf`, which falls through to web SSR in this example. |
+| `s-nc.org` and `s-nc.tv` | `handle /health/ready` | `reverse_proxy APP_IP:3000`. | Exact database-readiness matcher; the API response is `no-store` and reports HTTP 200 or 503. |
 | `s-nc.org` and `s-nc.tv` | `handle /uploads/*` | `reverse_proxy TUSD_IP:8070`; tusd serves base path `/uploads/`. | `request_body max_size 20GB`; no API forwarding-header rewrite in this handler. |
 | `s-nc.org` | Terminal `handle` | `reverse_proxy APP_IP:3001`. | Web SSR fallback for every unmatched path, including non-API application routes. |
 | `s-nc.tv` | `@hls { path /live/*.m3u8 /live/*.ts }`, then `handle @hls` | `reverse_proxy SRS_IP:8080`. | Only those HLS playlist and segment shapes are proxied to SRS. |
@@ -150,9 +151,9 @@ Verified against `deploy/Caddyfile.prod.example`.
 ## Mounted API route surface
 
 `apps/api/src/app.ts` contains **58 `app.route()` router registrations at 43 distinct mount
-prefixes**, plus **five direct `app.get()` paths**. The tables below account for every registration;
+prefixes**, plus **7 direct `app.get()` paths**. The tables below account for every registration;
 the number is its mount order in `app.ts`. Co-mounted routers retain separate rows because their
-Guards and route precedence differ.
+guards and route precedence differ.
 
 `requireAuth` validates a Better Auth session and hydrates user, session, and platform roles.
 `optionalAuth` does not require a session; it only enriches a request when a valid session exists.
@@ -183,7 +184,7 @@ the endpoint split is explicit.
 
 | # | Mounted prefix / router | Caller and endpoint contract | Limit | Mount condition |
 |---|---|---|---|---|
-| Direct | `/health`, `/api/health`, `/health/pdf` | Public GET; no session. The first two return API health; `/health/pdf` reports Chromium PDF readiness. Only `/health` and `/api/health` have matching production Caddy API routes as configured above. | None | Always registered; `/health/pdf` is not forwarded by the example `/health` matcher. |
+| Direct | `/health`, `/api/health`, `/health/ready`, `/api/health/ready`, `/health/pdf` | Public GET; no session. The first two return API process health. `/health/ready` and `/api/health/ready` perform a bounded `SELECT 1` PostgreSQL readiness probe with `Cache-Control: no-store` and return **200** or **503**. `/health/pdf` reports Chromium PDF readiness. The health and readiness paths have matching production Caddy API routes as configured above; `/health/pdf` does not. | None | Always registered; `/health/pdf` is not forwarded by the example `/health` or `/health/ready` matchers. |
 | 9 | `/api/legal` — `legalRoutes` | Public `GET /dmca`; standing agent/policy configuration, cached for 300 seconds. | None | Always, including minimal launch. |
 | 13 | `/api/content` — `contentFeedRoutes` | `GET /` is public with `optionalAuth` and content-visibility filtering; `GET /drafts` requires auth plus creator `manageContent`. | None | Always. Must precede router 14. |
 | 14 | `/api/content` — `contentRoutes` | Public-with-context GET `/:id` and `/by-creator/:creatorIdentifier/:contentIdentifier`, subject to draft/subscription gates. POST create, PATCH/DELETE `/:id`, and POST `/:id/publish` or `/unpublish` require auth and the implemented creator ownership/permission checks. | None | Always. |
