@@ -2,8 +2,8 @@
 id: "c5swyjaa-run-platform-lint-doc-links-and-script-tests-in-forgejo-ci"
 title: "Run platform-lint, doc-links, and script tests in Forgejo CI"
 created: "2026-12-29T15:23:46Z"
-updated: "2026-12-29T15:47:47Z"
-stage: "implementing"
+updated: "2026-12-29T16:14:04Z"
+stage: "done"
 tags: ["review"]
 surfaces: ["code"]
 kind: "story"

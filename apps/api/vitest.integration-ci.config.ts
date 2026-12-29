@@ -1,12 +1,7 @@
-import { config } from "dotenv";
 import { defineConfig } from "vitest/config";
 
-// CI supplies a complete, isolated environment. Loading the developer root
-// .env there could reintroduce Garage, imgproxy, or other host-specific config.
-if (process.env.CI !== "true") {
-  config();
-  config({ path: "../../.env" });
-}
+// Developer .env loading lives in ./tests/integration/setup.ts (skipped when
+// CI=true) so importing CI_INTEGRATION_EXCLUDES from unit tests stays hermetic.
 
 export const CI_INTEGRATION_EXCLUDES: readonly string[] = [
   // Garage S3 object storage and tusd/S3 multipart operations.

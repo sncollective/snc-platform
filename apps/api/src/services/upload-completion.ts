@@ -133,8 +133,9 @@ export const validateUpload = (
     throw new ValidationError("Unknown upload purpose");
   }
 
-  const mimeEssence = contentType.split(";", 1)[0]?.trim() ?? contentType;
-  if (!acceptedTypes.includes(mimeEssence)) {
+  const mimeAccepted = acceptedTypes.includes(contentType)
+    || (purpose === "content-captions" && /^text\/vtt;\s*charset=utf-8$/i.test(contentType));
+  if (!mimeAccepted) {
     throw new ValidationError(
       `Invalid MIME type '${contentType}'. Accepted: ${acceptedTypes.join(", ")}`,
     );
