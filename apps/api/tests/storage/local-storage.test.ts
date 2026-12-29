@@ -56,6 +56,21 @@ describe("createLocalStorage", () => {
     }
   });
 
+  it("reports the WebVTT content type for caption objects", async () => {
+    await provider.upload(
+      "content/abc/captions/captions.vtt",
+      textToStream("WEBVTT\n"),
+      { contentType: "text/vtt; charset=utf-8", contentLength: 7 },
+    );
+
+    const result = await provider.head("content/abc/captions/captions.vtt");
+
+    expect(result).toMatchObject({
+      ok: true,
+      value: { contentType: "text/vtt; charset=utf-8" },
+    });
+  });
+
   it("resolves baseDir to absolute path", async () => {
     // createLocalStorage resolves relative paths at construction
     const relativeProvider = createLocalStorage({

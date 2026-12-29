@@ -27,6 +27,7 @@ export const EXTENSION_TO_MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".png": "image/png",
   ".webp": "image/webp",
+  ".vtt": "text/vtt; charset=utf-8",
 };
 
 // ── Public Types ──

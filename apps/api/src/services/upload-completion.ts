@@ -94,8 +94,9 @@ const deleteRejectedUpload = async (
 
 /**
  * Validate an upload's declared or stored MIME type and byte size against its
- * purpose. Content media uses the verified content row's audio/video category,
- * so the actual MIME type and size must both satisfy that category.
+ * purpose. MIME parameters such as a caption charset are ignored when matching
+ * accepted media types. Content media uses the verified content row's audio/video
+ * category, so the actual MIME type and size must both satisfy that category.
  *
  * @throws {ValidationError} When the purpose, MIME type, or size is not allowed.
  */
@@ -132,7 +133,8 @@ export const validateUpload = (
     throw new ValidationError("Unknown upload purpose");
   }
 
-  if (!acceptedTypes.includes(contentType)) {
+  const mimeEssence = contentType.split(";", 1)[0]?.trim() ?? contentType;
+  if (!acceptedTypes.includes(mimeEssence)) {
     throw new ValidationError(
       `Invalid MIME type '${contentType}'. Accepted: ${acceptedTypes.join(", ")}`,
     );
