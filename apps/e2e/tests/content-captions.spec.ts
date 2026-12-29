@@ -43,7 +43,9 @@ test.describe("Video captions", () => {
       const captionsResponse = await page.request.get(`/api/content/${createdContentId}/captions`);
       expect(captionsResponse.status()).toBe(200);
       expect(captionsResponse.headers()["content-type"]).toContain("text/vtt");
-      expect(await captionsResponse.text()).toContain("Hello from E2E captions.");
+      const captionBody = await captionsResponse.text();
+      expect(captionBody).toContain("WEBVTT");
+      expect(captionBody).toContain("Hello from E2E captions.");
 
       const language = page.getByLabel("Caption language");
       await language.selectOption("es");
@@ -75,13 +77,16 @@ test.describe("Video captions", () => {
       expect(removedCaptionsResponse.status()).toBe(404);
       health.assertClean();
     } finally {
-      if (createdContentId !== null) {
-        const cleanupResponse = await page.request.delete(`/api/content/${createdContentId}`);
-        if (!cleanupResponse.ok()) {
-          throw new Error(`Caption draft cleanup failed with ${cleanupResponse.status()}`);
+      try {
+        if (createdContentId !== null) {
+          const cleanupResponse = await page.request.delete(`/api/content/${createdContentId}`);
+          if (!cleanupResponse.ok()) {
+            throw new Error(`Caption draft cleanup failed with ${cleanupResponse.status()}`);
+          }
         }
+      } finally {
+        await release();
       }
-      await release();
     }
   });
 });

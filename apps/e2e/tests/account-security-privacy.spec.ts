@@ -74,7 +74,7 @@ function sensitiveFieldPaths(value: unknown, path = "$"): string[] {
 
   return Object.entries(value).flatMap(([key, entry]) => {
     const entryPath = `${path}.${key}`;
-    const sensitive = /(?:password|secret|(?:access|refresh|session|api|auth)?token(?:hash|value)?|backupCodes)$/iu.test(key);
+    const sensitive = /(?:password(?:hash)?|secret(?:hash)?|(?:access|refresh|session|api|auth)?token(?:hash|value)?|backupCodes)$/iu.test(key);
     return [
       ...(sensitive ? [entryPath] : []),
       ...sensitiveFieldPaths(entry, entryPath),
@@ -217,7 +217,9 @@ test.describe("Account security and privacy", () => {
         const me = meResponse.ok() ? await meResponse.json() as { readonly user: unknown | null } : null;
         let canAttemptDeletion = me?.user != null;
         if (me?.user == null) {
+          const authHeaders = { Origin: new URL(baseURL ?? page.url()).origin };
           const signInResponse = await page.request.post("/api/auth/sign-in/email", {
+            headers: authHeaders,
             data: { email: testEmail, password: TEST_PASSWORD },
           });
           if (!signInResponse.ok()) {
@@ -225,6 +227,7 @@ test.describe("Account security and privacy", () => {
               // A failed challenge leaves Better Auth's pending 2FA cookie in this context. Resume
               // that challenge rather than starting another password sign-in.
               const verification = await page.request.post("/api/auth/two-factor/verify-totp", {
+                headers: authHeaders,
                 data: { code: generateTotp(totpSecret), trustDevice: false },
               });
               if (!verification.ok()) {
@@ -240,6 +243,7 @@ test.describe("Account security and privacy", () => {
             if (signIn.twoFactorRedirect === true) {
               if (totpSecret === null) throw new Error("Account cleanup needs the enrolled TOTP secret");
               const verification = await page.request.post("/api/auth/two-factor/verify-totp", {
+                headers: authHeaders,
                 data: { code: generateTotp(totpSecret), trustDevice: false },
               });
               if (!verification.ok()) {
