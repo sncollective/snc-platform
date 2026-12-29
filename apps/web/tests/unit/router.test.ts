@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockCreateRouter = vi.hoisted(() => vi.fn());
 
+vi.mock("../../src/routeTree.gen", () => ({
+  routeTree: {},
+}));
+
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...await importOriginal<typeof import("@tanstack/react-router")>(),
   createRouter: mockCreateRouter,

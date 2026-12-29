@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type Stripe from "stripe";
-import { and, asc, eq, like, or } from "drizzle-orm";
+import { and, asc, eq, like, notLike, or } from "drizzle-orm";
 import { AppError, NotFoundError, ok, err, ValidationError } from "@snc/shared";
 import type { FounderCadence, FounderPreference, Result } from "@snc/shared";
 
@@ -519,6 +519,9 @@ export const seedAdminPlayoutPool = async (
         eq(channels.ownership, "platform"),
         eq(channels.role, "playout"),
         eq(channels.isActive, true),
+        // Never attach one fixture onto another fixture's temporary channel:
+        // resetting the first fixture deletes its temp channel and cascades.
+        notLike(channels.id, `${ADMIN_PLAYOUT_PREFIX}-%`),
       ),
     )
     .orderBy(asc(channels.createdAt), asc(channels.id))

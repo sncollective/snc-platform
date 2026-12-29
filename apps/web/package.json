@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "NODE_OPTIONS='--max-old-space-size=4096' vite build",
     "start": "node .output/server/index.mjs",
-    "test": "vitest run",
+    "test": "bun scripts/generate-routes.ts && vitest run",
     "routes:generate": "bun scripts/generate-routes.ts",
     "typecheck": "bun scripts/generate-routes.ts && tsc --noEmit",
     "lint": "tsc --noEmit"
