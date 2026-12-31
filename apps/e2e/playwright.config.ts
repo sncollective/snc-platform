@@ -291,8 +291,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: IS_CI,
   retries: IS_CI ? 2 : 0,
-  // Cap parallel browser workers to avoid starving SSR and Press PDF export.
-  workers: IS_CI ? 2 : 4,
+  // Cap parallel browser workers to avoid starving SSR/Press PDF export and to keep CI
+  // comfortably inside the 4 GB Forgejo runner host alongside Postgres and Nitro.
+  workers: IS_CI ? 1 : 4,
   expect: { timeout: 10_000 },
   reporter: IS_CI
     ? [

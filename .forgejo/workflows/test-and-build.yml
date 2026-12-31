@@ -19,11 +19,17 @@ concurrency:
   group: test-and-build-${{ github.ref }}
   cancel-in-progress: true
 
+# Resource budget: the Forgejo runner host has 4 cores / 4 GB RAM / 512 MB swap.
+# Every job container caps CPU and memory so Forgejo and SSH always keep headroom,
+# and multi-workspace typecheck/build steps run sequentially instead of 4-way parallel.
+
 jobs:
-  # ── Test (parallel) ──
-  test-shared:
+  # ── Fast checks, @snc/shared tests, and sequential typecheck ──
+  checks-and-shared:
     runs-on: docker
-    container: node:24.24
+    container:
+      image: node:24.24
+      options: --cpus=2 --memory=2048m
     steps:
       - uses: actions/checkout@v4
 
@@ -51,12 +57,37 @@ jobs:
       - name: Audit production dependencies
         run: bun audit --audit-level=high
 
+      - name: Validate migration artifacts
+        run: bash apps/api/scripts/validate-migrations.sh
+
+      - name: Check platform invariants
+        run: bun run scripts/check-platform-invariants.ts
+
+      - name: Check documentation links
+        run: python3 scripts/check-doc-links.py
+
+      - name: Test repository scripts
+        run: bun run test:scripts
+
       - name: Test @snc/shared
         run: bun run --filter @snc/shared test
 
-  test-api:
+      - name: Typecheck workspaces sequentially (shared → api → web → e2e)
+        env:
+          NODE_OPTIONS: "--max-old-space-size=1536"
+          UV_THREADPOOL_SIZE: "2"
+        run: |
+          bun run --filter @snc/shared typecheck
+          bun run --filter @snc/api typecheck
+          bun run --filter @snc/web typecheck
+          bun run --filter @snc/e2e typecheck
+
+  # ── API & Web unit tests (sequential in one container) ──
+  test-unit:
     runs-on: docker
-    container: node:24.24
+    container:
+      image: node:24.24
+      options: --cpus=2 --memory=2560m
     steps:
       - uses: actions/checkout@v4
 
@@ -80,105 +111,16 @@ jobs:
       - name: Test @snc/api
         env:
           VITEST_MAX_WORKERS: 2
+          NODE_OPTIONS: "--max-old-space-size=1536"
+          UV_THREADPOOL_SIZE: "2"
         run: bun run --filter @snc/api test:unit
-
-  test-web:
-    runs-on: docker
-    container: node:24.24
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.12
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-
-
-      - name: Install dependencies
-        run: bash scripts/ci/bun-install.sh
-
-      - name: Check undici↔Node alignment (dev-SSR drift guard)
-        run: node scripts/dev/check-undici-alignment.mjs
 
       - name: Test @snc/web
         env:
           VITEST_MAX_WORKERS: 2
+          NODE_OPTIONS: "--max-old-space-size=1536"
+          UV_THREADPOOL_SIZE: "2"
         run: bun run --filter @snc/web test
-
-  # ── Typecheck ──
-  typecheck:
-    runs-on: docker
-    container: node:24.24
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.12
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-
-
-      - name: Install dependencies
-        run: bash scripts/ci/bun-install.sh
-
-      - name: Check undici↔Node alignment (dev-SSR drift guard)
-        run: node scripts/dev/check-undici-alignment.mjs
-
-      - name: Typecheck shared + api + web (src + tests)
-        run: bun run typecheck
-
-  # ── Repository checks ──
-  repo-checks:
-    runs-on: docker
-    container: node:24.24
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.3.12
-
-      - uses: actions/cache@v4
-        with:
-          path: ~/.bun/install/cache
-          key: bun-${{ hashFiles('bun.lock') }}
-          restore-keys: bun-
-
-      - name: Install dependencies
-        run: bash scripts/ci/bun-install.sh
-
-      - name: Check undici↔Node alignment (dev-SSR drift guard)
-        run: node scripts/dev/check-undici-alignment.mjs
-
-      - name: Check platform invariants
-        run: bun run scripts/check-platform-invariants.ts
-
-      - name: Check documentation links
-        run: python3 scripts/check-doc-links.py
-
-      - name: Test repository scripts
-        run: bun run test:scripts
-
-  # ── Validate migrations ──
-  validate-migrations:
-    runs-on: docker
-    container: node:24.24
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Validate migration artifacts
-        run: bash apps/api/scripts/validate-migrations.sh
 
   # ── Secret scanning ──
   # Same gitleaks release and default rules as the pre-commit hook, so a commit
@@ -194,7 +136,9 @@ jobs:
   # so `--source .` is the checked-out repository.
   gitleaks:
     runs-on: docker
-    container: node:24.24
+    container:
+      image: node:24.24
+      options: --cpus=2 --memory=1024m
     steps:
       - uses: actions/checkout@v4
         with:
@@ -203,14 +147,18 @@ jobs:
 
       - name: Scan history and working tree for secrets
         uses: docker://zricethezav/gitleaks:v8.18.4
+        env:
+          GOMAXPROCS: "2"
         with:
           args: detect --source . --redact --verbose --no-banner --no-color
 
   # ── API integration tests (Postgres + local storage) ──
   test-api-integration:
     runs-on: docker
-    container: node:24.24
-    needs: [test-shared, test-api, validate-migrations, gitleaks, repo-checks]
+    container:
+      image: node:24.24
+      options: --cpus=2 --memory=2048m
+    needs: [checks-and-shared, test-unit, gitleaks]
     services:
       postgres:
         image: postgres:16.16
@@ -219,6 +167,8 @@ jobs:
           POSTGRES_PASSWORD: snc
           POSTGRES_DB: snc
         options: >-
+          --cpus=1
+          --memory=384m
           --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
@@ -268,6 +218,8 @@ jobs:
         run: bun run --filter @snc/api test:integration:ci
         env:
           CI: "true"
+          NODE_OPTIONS: "--max-old-space-size=1536"
+          UV_THREADPOOL_SIZE: "2"
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
           BETTER_AUTH_SECRET: e2e-test-secret-that-is-at-least-thirty-two-chars-long # gitleaks:allow
           SRS_CALLBACK_SECRET: e2e-srs-callback-secret-minimum-32-chars # gitleaks:allow
@@ -278,8 +230,10 @@ jobs:
   # ── E2E Tests ──
   test-e2e:
     runs-on: docker
-    container: mcr.microsoft.com/playwright:v1.60.0-noble
-    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, gitleaks, repo-checks]
+    container:
+      image: mcr.microsoft.com/playwright:v1.60.0-noble
+      options: --cpus=2 --memory=2560m
+    needs: [checks-and-shared, test-unit, gitleaks]
     services:
       postgres:
         image: postgres:16.16
@@ -288,6 +242,8 @@ jobs:
           POSTGRES_PASSWORD: snc
           POSTGRES_DB: snc
         options: >-
+          --cpus=1
+          --memory=384m
           --health-cmd pg_isready
           --health-interval 10s
           --health-timeout 5s
@@ -361,7 +317,9 @@ jobs:
         env:
           CI: "true"
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          GOMAXPROCS: "2"
+          UV_THREADPOOL_SIZE: "2"
           E2E_SUITE: main
           PLAYWRIGHT_HTML_REPORT: playwright-report/main
           VITE_FEATURE_SUBSCRIPTION: "false"
@@ -384,7 +342,9 @@ jobs:
         env:
           CI: "true"
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          GOMAXPROCS: "2"
+          UV_THREADPOOL_SIZE: "2"
           E2E_SUITE: minimal
           PLAYWRIGHT_HTML_REPORT: playwright-report/minimal
           VITE_FEATURE_SUBSCRIPTION: "false"
@@ -402,7 +362,9 @@ jobs:
         env:
           CI: "true"
           DATABASE_URL: postgres://snc:snc@127.0.0.1:5432/snc
-          NODE_OPTIONS: "--max-old-space-size=4096"
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          GOMAXPROCS: "2"
+          UV_THREADPOOL_SIZE: "2"
           E2E_SUITE: founder
           PLAYWRIGHT_HTML_REPORT: playwright-report/founder
           VITE_FEATURE_SUBSCRIPTION: "true"
@@ -425,8 +387,10 @@ jobs:
   # ── Build ──
   build:
     runs-on: docker
-    container: node:24.24
-    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, gitleaks, repo-checks, test-api-integration]
+    container:
+      image: node:24.24
+      options: --cpus=2 --memory=2560m
+    needs: [checks-and-shared, test-unit, gitleaks, test-api-integration]
     steps:
       - uses: actions/checkout@v4
 
@@ -447,10 +411,15 @@ jobs:
       - name: Check undici↔Node alignment (dev-SSR drift guard)
         run: node scripts/dev/check-undici-alignment.mjs
 
-      - name: Build
-        run: bun run build
+      - name: Build workspaces sequentially (shared → api → web)
+        run: |
+          bun run --filter @snc/shared build
+          bun run --filter @snc/api build
+          bun run --filter @snc/web build
         env:
-          NODE_OPTIONS: '--max-old-space-size=4096'
+          NODE_OPTIONS: "--max-old-space-size=2048"
+          GOMAXPROCS: "2"
+          UV_THREADPOOL_SIZE: "2"
 
       # Deterministic CycloneDX 1.5 inventory of every locked dependency (root
       # and worker lockfiles, workspace manifests, Python worker manifests): the
@@ -474,8 +443,10 @@ jobs:
   # download is manual-only until the upgrade.
   ci-result-summary:
     runs-on: docker
-    container: node:24.24
-    needs: [test-shared, test-api, test-web, typecheck, validate-migrations, gitleaks, repo-checks, test-api-integration, test-e2e, build]
+    container:
+      image: node:24.24
+      options: --cpus=1 --memory=512m
+    needs: [checks-and-shared, test-unit, gitleaks, test-api-integration, test-e2e, build]
     if: always()
     steps:
       - name: Write ci-result.json
@@ -489,13 +460,9 @@ jobs:
             "ref": "${{ github.ref }}",
             "event": "${{ github.event_name }}",
             "jobs": {
-              "test-shared":          "${{ needs.test-shared.result }}",
-              "test-api":             "${{ needs.test-api.result }}",
-              "test-web":             "${{ needs.test-web.result }}",
-              "typecheck":            "${{ needs.typecheck.result }}",
-              "validate-migrations":  "${{ needs.validate-migrations.result }}",
+              "checks-and-shared":    "${{ needs.checks-and-shared.result }}",
+              "test-unit":            "${{ needs.test-unit.result }}",
               "gitleaks":             "${{ needs.gitleaks.result }}",
-              "repo-checks":          "${{ needs.repo-checks.result }}",
               "test-api-integration": "${{ needs.test-api-integration.result }}",
               "test-e2e":             "${{ needs.test-e2e.result }}",
               "build":                "${{ needs.build.result }}"

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "NODE_OPTIONS='--max-old-space-size=4096' vite build",
+    "build": "NODE_OPTIONS=\"${NODE_OPTIONS:---max-old-space-size=2560}\" vite build",
     "start": "node .output/server/index.mjs",
     "test": "bun scripts/generate-routes.ts && vitest run",
     "routes:generate": "bun scripts/generate-routes.ts",
