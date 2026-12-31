@@ -38,7 +38,9 @@ test.describe("mobile footer clears fixed bottom tab bar", () => {
       expect(tabBarBox).not.toBeNull();
 
       // The footer's tagline line, the first footer text a fixed tab bar would cover.
-      const tagline = page.locator("footer").getByText(/Signal to Noise Collective/);
+      const tagline = page.locator("footer").getByText("S/NC - Signal to Noise Collective", {
+        exact: true,
+      });
       await expect(tagline).toBeVisible();
       const taglineBox = await tagline.boundingBox();
       expect(taglineBox).not.toBeNull();
