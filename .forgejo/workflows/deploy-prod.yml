@@ -96,9 +96,8 @@ jobs:
       - name: Check undici↔Node alignment (dev-SSR drift guard)
         run: node scripts/dev/check-undici-alignment.mjs
 
-      - name: Build workspaces sequentially (shared → api → web)
+      - name: Build workspaces sequentially (api → web)
         run: |
-          bun run --filter @snc/shared build
           bun run --filter @snc/api build
           bun run --filter @snc/web build
         env:
