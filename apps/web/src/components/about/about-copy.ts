@@ -77,6 +77,12 @@ export const ABOUT_COPY = {
     heading: "What is S/NC?",
     lede: "Signal to Noise Collective is a cooperatively managed community of workers, artists, and supporters. It's the belief that we can build a more virtuous industry for creative arts, and a public experiment in how that might be accomplished.",
   },
+  studioStrip: {
+    ariaLabel: "S/NC Studio inquiry",
+    text: "Interested in recording, mixing, mastering, or production?",
+    ctaLabel: "Submit a Studio inquiry",
+    to: "/studio/inquire",
+  },
   philosophy: {
     heading: "Philosophy",
     paragraphs: [
@@ -142,6 +148,18 @@ export const ABOUT_COPY = {
         },
       },
     ] satisfies readonly BoardMember[],
+  },
+  studioCallout: {
+    heading: "Work with S/NC Studio",
+    body: "Planning a record, podcast, live session, or video shoot? Share a few details about your project and Madeline will follow up to set up an intro call.",
+    primaryCta: {
+      label: "Submit a Studio inquiry",
+      to: "/studio/inquire",
+    },
+    secondaryCta: {
+      label: "Explore S/NC Studio",
+      to: "/studio",
+    },
   },
   furtherReading: {
     heading: "Further Reading",

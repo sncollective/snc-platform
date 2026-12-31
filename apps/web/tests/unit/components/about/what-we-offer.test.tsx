@@ -73,6 +73,7 @@ describe("AboutPage (full platform)", () => {
       "Philosophy",
       "Cooperative Structure",
       "Personnel",
+      "Work with S/NC Studio",
       "Further Reading",
     ]);
     expect(within(screen.getByRole("region", { name: "What we offer" })).getAllByRole("heading", { level: 3 }))

@@ -113,4 +113,50 @@ describe("AboutPage Personnel section", () => {
     expect(personnelSection).not.toBeNull();
     expect(within(personnelSection!).getAllByRole("listitem")).toHaveLength(3);
   });
+
+  it("places Studio inquiry callbacks after What we offer and after Personnel", () => {
+    render(<AboutPage />);
+
+    const inquiryLinks = screen.getAllByRole("link", {
+      name: "Submit a Studio inquiry",
+    });
+    expect(inquiryLinks).toHaveLength(2);
+    for (const link of inquiryLinks) {
+      expect(link).toHaveAttribute("href", "/studio/inquire");
+    }
+
+    const whatWeOffer = screen.getByRole("region", { name: "What we offer" });
+    const philosophy = screen
+      .getByRole("heading", { level: 2, name: "Philosophy" })
+      .closest("section");
+    const strip = screen.getByRole("complementary", { name: "S/NC Studio inquiry" });
+    expect(within(strip).getByRole("link", { name: "Submit a Studio inquiry" })).toBe(
+      inquiryLinks[0],
+    );
+    expect(
+      whatWeOffer.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      strip.compareDocumentPosition(philosophy!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    const personnel = screen
+      .getByRole("heading", { level: 2, name: "Personnel" })
+      .closest("section");
+    const callout = screen
+      .getByRole("heading", { level: 2, name: "Work with S/NC Studio" })
+      .closest("section");
+    const furtherReading = screen
+      .getByRole("heading", { level: 2, name: "Further Reading" })
+      .closest("section");
+    expect(within(callout!).getByRole("link", { name: "Submit a Studio inquiry" })).toBe(
+      inquiryLinks[1],
+    );
+    expect(
+      personnel!.compareDocumentPosition(callout!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      callout!.compareDocumentPosition(furtherReading!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
 });

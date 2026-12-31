@@ -1,7 +1,8 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight } from "lucide-react";
 import type React from "react";
 import { useState } from "react";
+import { clsx } from "clsx/lite";
 
 import { ABOUT_COPY, type BoardMember } from "../components/about/about-copy.js";
 import { WhatWeOffer } from "../components/about/what-we-offer.js";
@@ -11,9 +12,10 @@ import {
   CollapsibleRoot,
   CollapsibleTrigger,
 } from "../components/ui/collapsible.js";
-import { isMinimalLaunchMode } from "../lib/config.js";
+import { isFeatureEnabled, isMinimalLaunchMode } from "../lib/config.js";
 import { getInitials } from "../lib/format.js";
 import { siteUrl } from "../lib/site-url.js";
+import buttonStyles from "../styles/button.module.css";
 import styles from "./about.module.css";
 
 // ── Standing copy page ────────────────────────────────────────────────────────
@@ -120,6 +122,17 @@ function AboutPage(): React.ReactElement {
       <div className={styles.body}>
         <WhatWeOffer />
 
+        <aside
+          className={styles.studioStrip}
+          aria-label={ABOUT_COPY.studioStrip.ariaLabel}
+        >
+          <p className={styles.studioStripText}>{ABOUT_COPY.studioStrip.text}</p>
+          <Link to={ABOUT_COPY.studioStrip.to} className={styles.studioStripLink}>
+            {ABOUT_COPY.studioStrip.ctaLabel}
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </aside>
+
         <section className={styles.section}>
           <h2>{ABOUT_COPY.philosophy.heading}</h2>
           {ABOUT_COPY.philosophy.paragraphs.map((paragraph) => (
@@ -148,6 +161,36 @@ function AboutPage(): React.ReactElement {
               <PersonCard key={member.name} member={member} />
             ))}
           </ul>
+        </section>
+
+        <section
+          className={styles.studioCallout}
+          aria-labelledby="about-studio-callout-heading"
+        >
+          <h2 id="about-studio-callout-heading">
+            {ABOUT_COPY.studioCallout.heading}
+          </h2>
+          <p>{ABOUT_COPY.studioCallout.body}</p>
+          <div className={styles.studioCalloutActions}>
+            <Link
+              to={ABOUT_COPY.studioCallout.primaryCta.to}
+              className={clsx(
+                buttonStyles.primaryButtonLink,
+                styles.studioCalloutButton,
+              )}
+            >
+              {ABOUT_COPY.studioCallout.primaryCta.label}
+            </Link>
+            {isFeatureEnabled("booking") && (
+              <Link
+                to={ABOUT_COPY.studioCallout.secondaryCta.to}
+                className={styles.studioCalloutSecondaryLink}
+              >
+                {ABOUT_COPY.studioCallout.secondaryCta.label}
+                <ArrowRight size={16} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
         </section>
 
         <section className={styles.section}>
