@@ -4,9 +4,13 @@
 # The review must be adapter-observed, use a session that did no earlier work,
 # avoid branched lineage, and name the same workspace.head as the latest work,
 # a descendant advanced only by commits not attributed to this item, or a
-# rebased/cherry-picked head with the same ordered item patch ids.
-# A review not recorded yet is pending (exit 0) so it can run; a fingerprint
-# over the observation store makes that pending pass stale when it arrives.
+# rebased/cherry-picked head with the same ordered item patch ids. The primary
+# reviewer and worker records are judged; the child subagent records captured
+# after each name a parent, and never stand in for them, while no session of
+# the review round, a child's parent included, may have done earlier work.
+# A review not recorded yet is pending (exit 0) so it can run. A recorded
+# agent verdict at the current stage and submission round must have a matching
+# review observation; human verdicts do not require harness evidence.
 # Policy violations exit 1. Missing or malformed evidence exits 125.
 LC_ALL=C
 export LC_ALL
@@ -52,17 +56,10 @@ item_patch_ids() {
     [ -z "$patch_ids" ] || printf '%s\n' "$patch_ids" | awk '{ print $1 }'
 }
 
-query=$(nextup --root "$NEXTUP_ROOT" query "$NEXTUP_ITEM_ID" --observations)
-rc=$?
-if [ "$rc" -ne 0 ]; then
-    printf '%s\n' "$query" >&2
-    # A query refusal is evidence unavailable, not an isolation failure.
-    exit 125
-fi
-
-analysis=$(printf '%s\n' "$query" | awk -v wanted="${NEXTUP_ISOLATION_REVIEW:-}" '
+json_parser='
 function parse_error(message) {
-    if (!bad) printf "stage-isolation: invalid query JSON: %s\n", message
+    if (!bad)
+        printf "stage-isolation: %s: %s\n", (projection ? "invalid item record JSON" : "invalid query JSON"), message
     bad = 1
     pos = length(json) + 1
 }
@@ -124,6 +121,40 @@ function string(start, c, escape, digits, i, result) {
     return ""
 }
 function capture(path, token, kind,    prefix, rest, bracket, idx, field) {
+    if (projection) {
+        if (path == ".seq") entry_seq = token
+        else if (path == ".op") entry_op = token
+        else if (path == ".result") entry_result = token
+        else if (path == ".stage") entry_stage = token
+        else if (path == ".round") entry_round = token
+        else if (path == ".kind") entry_kind = token
+        else if (path == ".name") entry_name = token
+        else if (path == ".reviewer") entry_reviewer = token
+        else if (path == ".verdict") entry_verdict = token
+        return
+    }
+    if (document == 1) {
+        if (path == ".data.item.stage" && kind == "string") {
+            item_stage = token
+            return
+        }
+        prefix = ".data.item.reviews["
+        if (substr(path, 1, length(prefix)) != prefix) return
+        rest = substr(path, length(prefix) + 1)
+        bracket = index(rest, "]")
+        if (!bracket || substr(rest, bracket + 1, 1) != ".") return
+        idx = substr(rest, 1, bracket - 1)
+        if (idx !~ /^[0-9][0-9]*$/) return
+        field = substr(rest, bracket + 2)
+        if (field == "name") rev_name[idx] = token
+        else if (field == "reviewer") rev_reviewer[idx] = token
+        else if (field == "stage") rev_stage[idx] = token
+        else if (field == "submit.round") rev_submit_round[idx] = token
+        else if (field == "verdict.round" && kind == "number")
+            rev_verdict_round[idx] = token
+        return
+    }
+    if (document != 2) return
     prefix = ".data.observations["
     if (substr(path, 1, length(prefix)) != prefix) return
     rest = substr(path, length(prefix) + 1)
@@ -138,15 +169,28 @@ function capture(path, token, kind,    prefix, rest, bracket, idx, field) {
             kinds[idx] = "review"
             reviews[idx] = token
         }
+    } else if (field == "stage") {
+        obs_stages[idx] = token
+    } else if (field == "round") {
+        obs_rounds[idx] = token
     } else if (field == "provenance.evidence") {
         evidence[idx] = token
     } else if (field == "provenance.session_id") {
         sessions[idx] = token
+    } else if (field == "provenance.parent_session_id" && kind == "string") {
+        parents[idx] = token
+    } else if (field == "provenance.parent_agent_id" && kind == "string") {
+        agents[idx] = token
     } else if (field == "workspace.head") {
         heads[idx] = token
     } else if (field == "context.lineage.relation") {
         lineage[idx] = token
     }
+}
+# A child subagent record, as passive capture appends after its primary: it
+# names a parent session or a parent agent.
+function child(idx) {
+    return ((idx in parents) && parents[idx] != "") || ((idx in agents) && agents[idx] != "")
 }
 function value(path,    c, key, count, token, rest) {
     whitespace()
@@ -181,7 +225,7 @@ function value(path,    c, key, count, token, rest) {
     }
     if (c == "[") {
         pos++
-        if (path == ".data.observations") observations = 1
+        if (!projection && document == 2 && path == ".data.observations") observations = 1
         whitespace()
         if (substr(json, pos, 1) == "]") {
             pos++
@@ -190,7 +234,10 @@ function value(path,    c, key, count, token, rest) {
         count = 0
         while (!bad) {
             count++
-            if (path == ".data.observations") observation_count = count
+            if (!projection && document == 1 && path == ".data.item.reviews")
+                review_count = count
+            if (!projection && document == 2 && path == ".data.observations")
+                observation_count = count
             value(path "[" count "]")
             whitespace()
             c = substr(json, pos, 1)
@@ -234,18 +281,93 @@ function violate(message) {
     failed = 1
 }
 BEGIN {
+    if (projection) {
+        line_number = 0
+        while ((getline line) > 0) {
+            line_number++
+            if (line ~ /^[ \t\r]*$/) continue
+            json = line
+            pos = 1
+            bad = 0
+            entry_seq = entry_op = entry_result = entry_stage = ""
+            entry_round = entry_kind = entry_name = entry_reviewer = entry_verdict = ""
+            value("")
+            whitespace()
+            if (!bad && pos <= length(json)) parse_error("trailing content")
+            if (bad) {
+                printf "stage-isolation: item record line %d is unusable\n", line_number
+                exit 125
+            }
+            if (entry_result == "applied" && (entry_op == "submit" || entry_op == "report"))
+                printf "%s|%s|%s|%s|%s|%s|%s|%s\n", entry_seq, entry_op,
+                    entry_stage, entry_round, entry_kind, entry_name,
+                    entry_reviewer, entry_verdict
+        }
+        exit 0
+    }
+
     json = ""
     while ((getline line) > 0) json = json (json == "" ? "" : "\n") line
     pos = 1
+    document = 1
     value("")
     whitespace()
+    if (!bad) {
+        document = 2
+        value("")
+        whitespace()
+    }
     if (!bad && pos <= length(json)) parse_error("trailing content")
     if (bad || !observations) unavailable("the observation query returned no usable evidence")
 
+    # A recorded agent verdict for this stage and submitted round needs its
+    # own matching observation. Human verdicts and rounds awaiting judgement
+    # stay pending, and an earlier observation cannot satisfy a later round.
+    current_round = 0
+    for (k = 1; k <= review_count; k++) {
+        if (rev_stage[k] == item_stage && (wanted == "" || rev_name[k] == wanted) &&
+            (k in rev_submit_round)) {
+            current_round = rev_submit_round[k]
+            break
+        }
+    }
+    for (k = 1; k <= review_count; k++) {
+        if (rev_reviewer[k] != "agent" || rev_stage[k] != item_stage) continue
+        if (wanted != "" && rev_name[k] != wanted) continue
+        if (!(k in rev_verdict_round)) continue
+        if ((k in rev_submit_round) && rev_verdict_round[k] != rev_submit_round[k]) continue
+        observed = 0
+        for (i = 1; i <= observation_count; i++) {
+            if (kinds[i] == "review" && reviews[i] == rev_name[k] &&
+                obs_stages[i] == rev_stage[k] &&
+                (i in obs_rounds) && obs_rounds[i] == rev_verdict_round[k]) {
+                observed = 1
+                break
+            }
+        }
+        if (!observed)
+            violate("recorded agent review " rev_name[k] " (stage " rev_stage[k] ", round " rev_verdict_round[k] ") has no matching review observation")
+    }
+    if (failed) exit 1
+
+    # The primary review is the newest current-stage, current-round review
+    # record that is not a child subagent record; only a store holding nothing
+    # else falls back to the newest matching child.
     latest_review = 0
     for (i = 1; i <= observation_count; i++) {
-        if (kinds[i] == "review" && (wanted == "" || reviews[i] == wanted))
+        if (kinds[i] == "review" && (wanted == "" || reviews[i] == wanted) &&
+            obs_stages[i] == item_stage &&
+            (current_round == 0 || ((i in obs_rounds) && obs_rounds[i] == current_round)) &&
+            !child(i))
             latest_review = i
+    }
+    if (!latest_review) {
+        for (i = 1; i <= observation_count; i++) {
+            if (kinds[i] == "review" && (wanted == "" || reviews[i] == wanted) &&
+                obs_stages[i] == item_stage &&
+                (current_round == 0 || ((i in obs_rounds) && obs_rounds[i] == current_round)))
+                latest_review = i
+        }
     }
     if (!latest_review) {
         printf "stage-isolation: %s review observation pending\n", (wanted == "" ? "any" : wanted)
@@ -259,8 +381,16 @@ BEGIN {
     if (!(latest_review in heads) || heads[latest_review] == "")
         unavailable("the newest review has no workspace.head")
 
+    # Likewise the latest work record before it is the worker record itself.
     latest_work = 0
-    for (i = 1; i < latest_review; i++) if (kinds[i] == "work") latest_work = i
+    for (i = 1; i < latest_review; i++) {
+        if (kinds[i] == "work" && !child(i)) latest_work = i
+    }
+    if (!latest_work) {
+        for (i = 1; i < latest_review; i++) {
+            if (kinds[i] == "work") latest_work = i
+        }
+    }
     if (!latest_work)
         unavailable("no work observation precedes the newest review")
     if (evidence[latest_work] != "observed")
@@ -272,10 +402,22 @@ BEGIN {
 
     if (lineage[latest_review] == "branched")
         violate("the newest review inherits branched lineage")
+    # Every observed work session before the review, and every parent a work
+    # record names, is a session the review round may not reuse: the primary
+    # review under its own session, each child subagent under its own session
+    # or under the parent session it names.
     for (i = 1; i < latest_review; i++) {
-        if (kinds[i] == "work" && evidence[i] == "observed" &&
-            (i in sessions) && sessions[i] == sessions[latest_review])
-            violate("review session " sessions[latest_review] " also did earlier work")
+        if (kinds[i] == "work" && evidence[i] == "observed") {
+            if ((i in sessions) && sessions[i] != "") work_sessions[sessions[i]] = 1
+            if ((i in parents) && parents[i] != "") work_sessions[parents[i]] = 1
+        }
+    }
+    for (i = latest_review; i <= observation_count; i++) {
+        if (kinds[i] != "review" || reviews[i] != reviews[latest_review]) continue
+        if ((i in sessions) && (sessions[i] in work_sessions))
+            violate("review session " sessions[i] " also did earlier work")
+        if ((i in parents) && (parents[i] in work_sessions))
+            violate("review child subagent session " sessions[i] " continues the work session " parents[i])
     }
     if (heads[latest_work] != heads[latest_review]) {
         head_check = 1
@@ -286,7 +428,42 @@ BEGIN {
     printf "stage-isolation: independent review at workspace.head %s\n", heads[latest_review]
 }
 '
-)
+
+if [ "${1:-}" = "--subject-items" ]; then
+    if [ "$#" -ne 2 ] || [ ! -f "${2:-}" ] || [ ! -r "$2" ]; then
+        printf '%s\n' 'stage-isolation: --subject-items requires one readable JSONL file' >&2
+        exit 125
+    fi
+    projection=$(awk -v projection=1 "$json_parser" "$2" 2>&1)
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        printf '%s\n' "$projection" >&2
+        exit 125
+    fi
+    [ -z "$projection" ] || printf '%s\n' "$projection"
+    exit 0
+fi
+if [ "$#" -ne 0 ]; then
+    printf '%s\n' 'stage-isolation: unknown arguments' >&2
+    exit 125
+fi
+
+item_query=$(nextup --root "$NEXTUP_ROOT" query "$NEXTUP_ITEM_ID")
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$item_query" >&2
+    # A query refusal is evidence unavailable, not an isolation failure.
+    exit 125
+fi
+obs_query=$(nextup --root "$NEXTUP_ROOT" query "$NEXTUP_ITEM_ID" --observations)
+rc=$?
+if [ "$rc" -ne 0 ]; then
+    printf '%s\n' "$obs_query" >&2
+    # A query refusal is evidence unavailable, not an isolation failure.
+    exit 125
+fi
+
+analysis=$(printf '%s\n%s\n' "$item_query" "$obs_query" | awk -v wanted="${NEXTUP_ISOLATION_REVIEW:-}" "$json_parser")
 rc=$?
 if [ "$rc" -eq 0 ] || [ "$rc" -eq 125 ]; then
     printf '%s\n' "$analysis"

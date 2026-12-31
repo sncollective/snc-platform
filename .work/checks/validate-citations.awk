@@ -71,9 +71,9 @@ function links(line, artifact,    rest, start, finish, target, address, count, p
         }
     }
 }
-function validate_source(path, fragment,    line, state, key, value, kind, fetched, published, version, source_url, source_path, status, anchor, pattern, single, quote, finish) {
+function validate_source(path, fragment,    line, state, key, value, kind, fetched, published, version, edition, span_mode, span_mode_reason, access, source_url, source_path, status, anchor, pattern, single, quote, finish) {
     state = 0
-    kind = fetched = published = version = source_url = source_path = status = ""
+    kind = fetched = published = version = edition = span_mode = span_mode_reason = access = source_url = source_path = status = ""
     anchor = 0
     if ((getline line < path) <= 0) {
         fail("grounding", "source card " path " is missing or unreadable")
@@ -106,6 +106,10 @@ function validate_source(path, fragment,    line, state, key, value, kind, fetch
             else if (key == "fetched") fetched = value
             else if (key == "published") published = value
             else if (key == "version") version = value
+            else if (key == "edition") edition = value
+            else if (key == "span_mode") span_mode = value
+            else if (key == "span_mode_reason") span_mode_reason = value
+            else if (key == "access") access = value
             else if (key == "source_url") source_url = value
             else if (key == "source_path") source_path = value
             else if (key == "status") status = tolower(value)
@@ -116,10 +120,16 @@ function validate_source(path, fragment,    line, state, key, value, kind, fetch
     close(path)
     if (state != 2 || kind != "source")
         fail("primary-source", path " needs frontmatter with kind: source")
-    if (fetched == "" || (published == "" && version == ""))
-        fail("freshness", path " needs fetched and published or version metadata")
+    if (fetched == "" || (published == "" && version == "" && edition == ""))
+        fail("freshness", path " needs fetched and published, version, or edition metadata")
     if (source_url == "" && source_path == "")
         fail("primary-source", path " needs source_url or source_path metadata")
+    if (span_mode != "" && span_mode != "verbatim" && span_mode != "paraphrase" && span_mode != "clean-room" && span_mode != "pii-redacted")
+        fail("grounding", path " has unknown span_mode " span_mode)
+    if (span_mode != "" && span_mode != "verbatim" && span_mode_reason == "")
+        fail("grounding", path " needs span_mode_reason when span_mode is " span_mode)
+    if (access != "" && access != "full" && access != "partial" && access != "abstract-only" && access != "metadata-only")
+        fail("grounding", path " has unknown access " access)
     if (status == "superseded" || status == "retracted")
         fail("freshness", path " is " status)
     if (!anchor) fail("grounding", path " has no anchor for #" fragment)

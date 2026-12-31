@@ -20,11 +20,16 @@ direction, skill route or selected brief rather than substituting generic
 behavior. The `coordinating` stage name belongs to the dev workflow;
 `orchestrator` names the delivery role and this policy file.
 
-The orchestrator decides routine assignment, sequencing and movement within
-accepted intent. The operator decides changes to intent or acceptance, waivers,
-appetite breaches, releases, tags and other privileged acts. Record an
-orchestrator decision in the item when another session needs its rationale;
-never edit a returned report's bytes.
+The orchestrator settles routine assignment, sequencing, movement, and
+internal technical calls within accepted intent. Settle clear implications of
+accepted `Intent`/`Acceptance` autonomously in the item. The operator decides
+changes to intent, acceptance, or appetite; unratified user-facing contracts
+(external formats, syntaxes, schemas, workflows, or user-visible defaults not
+fixed by `Intent`/`Acceptance`); genuine near-tie (`50/50`) direction forks
+that materially reshape product behavior or sibling seams; unratified
+third-party service dependencies; waivers; appetite breaches; releases; tags;
+and other privileged acts. Record an orchestrator decision in the item when
+another session needs its rationale; never edit a returned report's bytes.
 
 ## Models
 
@@ -59,79 +64,99 @@ Use declared `fields` such as `kind`, `surfaces`, and `tags`, together with
 selected item's write surface from its Acceptance, Boundaries and Design before
 dispatch.
 
-An assignee receives `brief <id1> [<id2> ...] --text` as its whole prompt, or a
-pointer naming only that command, the root and checkout. Read that brief again
-whenever an item enters a stage, including when the same warm session continues
-from designing to implementing, so the new stage's brief applies. Its final
-work report returns through the launch recipe; per-run instructions belong in a
-brief.
+An assignee receives `brief <id1> [<id2> ...] --text` as its whole prompt,
+passed on standard input, or a bare pointer naming only that command, the root
+and checkout. Read that brief again whenever an item enters a stage, including
+when the same warm session continues from designing to implementing, so the new
+stage's brief applies. Its final work report returns through the launch recipe;
+per-run instructions belong in a brief.
 
 Successful `brief`, `report`, `submit` and `move` calls capture run windows
-passively in recognized Pi, Claude Code, Antigravity and local OpenTelemetry
-GenAI sessions. `brief` writes an untracked cursor and a later command harvests
-it; no lifecycle hooks or hand-cut turn windows are needed. Ephemeral
-`pi -p --no-session` runs have no session file, so when dispatching headless
-`pi -p` workers in this repository, pass
-`--mode json --no-session --no-extensions --no-mcp --no-skills` so resident
-mesh sessions and legacy global skills do not interfere, and record completed
-runs explicitly with `observe <id> <log> --harness pi [--checkout PATH]
---exit-status "$rc"`.
+passively inside recognized harness sessions: `brief` writes an untracked
+cursor and a later command harvests it, so no lifecycle hooks or hand-cut turn
+windows are needed. Launch ephemeral headless workers with session persistence,
+ambient extensions/MCP hooks, and orchestrator skills disabled so resident
+sessions and global skills do not interfere.
 
-Explicit observation stamps live Git `workspace` metadata from `PATH` (or the
-caller's working directory when omitted) and retires the calling session's
-matching passive work or review cursors so later proxy calls do not harvest the
-orchestrator too. When an interactive orchestrator runs `brief`, `report`,
-`submit` or `move` purely as a proxy for an externally observed run, set
+A run that leaves no discoverable session, such as an ephemeral worker launched
+without a session file or a native in-harness subagent that returns text in
+memory without running a workflow command itself, is recorded explicitly from
+the log its harness wrote:
+`nextup observe <id> [<id> ...] <log> --harness <adapter> [--checkout <worktree>] [--review <name>]`,
+or atomically alongside proxy reporting with
+`nextup report <id> <path|-> --observe <path|conversation_id> --harness <adapter> [--checkout <worktree>] [--review <name>]`.
+Explicit observation stamps live Git `workspace` metadata from `--checkout`,
+or from the caller's working directory when omitted, and retires the calling
+session's matching passive work or review cursors so later proxy calls do not
+harvest the orchestrator too. Pass `--checkout` with the item checkout when
+observing from elsewhere, and once a worktree wave's worker commit exists
+there. When an interactive orchestrator runs `brief`, `report`, `submit` or
+`move` purely as a proxy for an externally observed run, set
 `NEXTUP_PASSIVE_OBSERVE=0` on those calls as an additional explicit opt-out.
-Native in-harness subagents can return text in memory without creating a
-discoverable child run: explicitly `observe --harness` the subagent's own
-session/transcript log whenever native subagents do not run discoverable
-workflow commands themselves, passing `--review NAME` for reviews and
-`--checkout <checkout>` when observing from elsewhere. In a worktree wave, pass
-`--checkout <item-worktree>` on `observe --harness` once the worker's
-`Item: <prefix>` commit exists in that worktree; an earlier base-checkout
-observation does not contain the item patch. At closing review,
-`checks/stage-isolation` accepts the same head, a wave-advanced descendant with
-no new item commit, or a rebased/cherry-picked head with the same non-empty
-ordered `git patch-id --stable` sequence for the item above the merge base.
+The header of `checks/stage-isolation` states the heads the optional
+closing-review check accepts.
 
-A reviewer receives `brief <id> --review NAME --text`. Choose the reviewer
-harness and model for the review role from a distinct model family than the
-author, following the environment's routing, quota, and credential guards.
-Where the harness supports schema-validating output, return the verdict and
-exact Markdown body as data. Use an empty `<scratch>` directory outside the
-checkout for review files and run one-shot reviewers from that scratch
-directory so they do not auto-load `<checkout>/AGENTS.md` as an orchestrator
-session; pass `--checkout <checkout>` when observing the review:
+A reviewer receives `brief <id> --review NAME --text`, as the rendered text
+or as a pointer naming that command, the selected root and the item checkout.
+Choose the reviewer harness and model for the review role from a distinct model
+family than the author, following the environment's routing, quota, and
+credential guards. Where the harness supports schema-validating output, return
+the verdict and exact Markdown body as data. Run a headless one-shot reviewer
+from an empty `<scratch>` directory outside the checkout whenever its harness
+auto-loads `AGENTS.md` from its working directory, so it does not enter as an
+orchestrator session. The pointer names `<worktree>`, which a brief rendered
+elsewhere does not, and a large brief passed as one argument exceeds the
+operating system's argument limit: feed the rendered brief on standard input,
+or pass the bare pointer as the prompt. A subshell `(cd <scratch> && ...)`
+leaves the caller's working directory unchanged:
 
 ```sh
-NEXTUP_PASSIVE_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text > <scratch>/review.md
+nextup --root <root> brief <id> --review <name> --text > <scratch>/review.md
 schema='{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fail"]},"body":{"type":"string"}},"required":["verdict","body"]}'
-# One-shot Antigravity reviewer (subshell leaves caller cwd unchanged):
-(cd <scratch> && agy --model <review-model> --output-format json --json-schema "$schema" -p "Read and execute the review brief at <scratch>/review.md" > review.json)
-rc=$?
-nextup --root <root> observe <id> <scratch>/review.json --harness agy --review <name> --checkout <checkout> --exit-status "$rc"
-# For other supported headless harnesses (e.g. Pi JSONL or Claude CLI), run
-# with the harness's structured/JSON output and credential guards, then observe
-# with the matching `--harness <name>` flag.
+# The project's review command validates its result against "$schema" and prints one JSON object:
+(cd <scratch> && <project-review-command> "$schema" < review.md > review.json)
+# Or the bare pointer as the whole prompt, which also names the checkout:
+(cd <scratch> && <project-review-command> "$schema" "Run and follow: NEXTUP_PASSIVE_OBSERVE=0 nextup --root <root> brief <id> --review <name> --text (selected root: <root>; item checkout: <worktree>)." > review.json)
 ```
 
-Read `.structured_output.verdict` and `.structured_output.body` from
-`<scratch>/review.json`. For a batched `brief <id1> <id2> ... --review <name>`
-run, use per-item structured JSON `items: [{id, verdict, body}]` (requiring
-every briefed id once and non-empty bodies, including passes) and map each
-entry to its own `report <id> --review <name> ... --verdict ...` call.
+Read the `verdict` and `body` fields of the structured result in
+`<scratch>/review.json` as the project's review command shapes it; pass
+`--checkout <checkout>` when observing the review so the scratch launch
+directory is not mistaken for the item checkout.
 
-A tool-enabled worker can instead write `review-body.md` and return only its
-verdict. Record the body and verdict through `report --review` (passing
-`NEXTUP_PASSIVE_OBSERVE=0` when already observed above); never scrape a verdict
-from conversational narration. For an interactive or discoverable review
-session, `report --review` harvests it passively. Bare `check` runs only
-current-stage checks that are not already `met`; use `check --all` to force
-every current-stage check to run again. Run bare `check` again after the review
-when a declared check reads observations (such as `stage-isolation`): its
-observation-store fingerprint makes a pre-review pending pass stale, and the
-recheck judges the review before `move`.
+For a batched `brief <id1> <id2> ... --review <name>` run, use per-item
+structured JSON `items: [{id, verdict, body}]` rather than reusing the
+single-item schema. Require every briefed id exactly once and non-empty bodies,
+including passes; mixed pass/fail batches then map each entry to its own
+`report <id> --review <name> ... --verdict ...` call. Pass this schema to the
+same review command and read `items[]` from its structured result:
+
+```sh
+batch_schema='{
+  "type":"object",
+  "properties":{"items":{"type":"array","minItems":1,"items":{
+    "type":"object",
+    "properties":{
+      "id":{"type":"string"},
+      "verdict":{"type":"string","enum":["pass","fail"]},
+      "body":{"type":"string","minLength":1}
+    },
+    "required":["id","verdict","body"],
+    "additionalProperties":false
+  }}},
+  "required":["items"],
+  "additionalProperties":false
+}'
+```
+
+A tool-enabled worker can instead write `review-body.md` and return
+only its verdict. Record the body and verdict through `report --review`; never
+scrape a verdict from conversational narration. The report also harvests a
+discoverable review session. Bare `check` runs only current-stage checks that
+are not already `met`; use `check --all` to force every current-stage check to
+run again. Run bare `check` again after the review when a declared check reads
+observations: the observation store in its subject makes a pre-review pending
+pass stale, and the recheck judges the review before `move`.
 
 ## Sizing, child stories, and reclassifying mid-flight
 
@@ -234,6 +259,30 @@ policy choices still use the escalation above. An unlocked aesthetic direction
 waits for an interactive UX session, while a `person` `review:signoff` queues
 for the operator with the pinned screenshots. Minor extensions of an
 already-mocked pattern remain ordinary `dev` work.
+
+## Cold exploratory QA and UAT
+
+When `[workflows.qa.*]` is installed, use a `qa` `probe` for one bounded journey
+or suspected seam and a `sweep` for a multi-story wave or milestone. Keep
+exploratory QA out of routine per-story `dev` delivery. Run a standalone sweep
+at a composed wave, attach a probe or sweep beneath a `dev` epic for closeout,
+or make a dev item wait on `<qa-id>@done`. A sweep may decompose into child
+probes; its `descendants:closed` requirement holds close until they finish.
+
+Dispatch `auditing` to a fresh, cold assignee through its delivered `brief`, not
+to the implementation session. The auditor gets a strictly read-only product
+checkout, an isolated temporary runtime or fixture target, and an external
+evidence directory. Keep implementation source, architecture and test internals
+out of Phase 1 discovery. Any pinned `stories` files supply user-language
+promises and later test-oracle comparison; omit them when no standing story
+catalog exists.
+
+After `check:findings` passes, the orchestrator owns `triaging`: cross-check
+backlog and existing items, cluster by root cause, and record every disposition
+in `## Triage`. Route accepted fixes, test promotions and standing-story updates
+to `dev`, deferred capabilities to `park`, and unsettled product or experience
+choices to `operator` or `ux`. Record triage and close descendants before
+closing the QA item; no mandatory person review is added.
 
 ## Commit practice
 

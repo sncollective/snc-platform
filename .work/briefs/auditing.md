@@ -76,7 +76,7 @@ List journeys and contracts that passed, including the modes or viewports
 actually exercised. If none passed, state that explicitly and name the limiting
 blocker; never leave this subsection empty.
 
-Submit the item and ask the orchestrator to run the findings check. A failed or
-stale check requires correcting the evidence and submitting again before
-triaging. Return the findings and environment limits; disposition belongs to
-the triaging stage.
+Return the findings and the environment limits in the work report; the
+orchestrator submits the item and runs `check:findings`. A failed or stale
+check returns as rework: correct the evidence and report again before
+triaging. Disposition belongs to the triaging stage.

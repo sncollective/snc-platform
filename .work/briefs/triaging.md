@@ -1,8 +1,8 @@
 # Triaging QA findings
 
-Read the charter, findings, evidence, and pinned stories. Cross-check
-`.work/backlog/` plus open and closed work before calling anything new: search
-for the capability, journey, defect, and known root cause. Mark an
+Read the charter, findings, evidence, and pinned stories. Cross-check the
+selected root's `backlog/` plus open and closed work before calling anything
+new: search for the capability, journey, defect, and known root cause. Mark an
 already-tracked finding as existing and link its item instead of rediscovering
 it as a regression. A parked capability remains a candidate for prioritization,
 not proof that the audit found a new bug. Note where the search was incomplete.

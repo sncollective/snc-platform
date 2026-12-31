@@ -1,7 +1,8 @@
 # Empirical guard
 
 Where a claim about behavior can be exercised locally, record `## Local probes`
-in the study's synthesis (`.research/studies/<slug>.md`), outside fenced code.
+in the study's flat `.research/studies/<slug>.md` or nested
+`.research/studies/<campaign>/<slug>.md` synthesis, outside fenced code.
 The synthesis stands on its own: a reader finds each probe there without the
 work item. For each probe give the exact command, required local setup,
 expected observation, and actual result. Make the smallest reproducible probe

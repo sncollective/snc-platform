@@ -84,12 +84,12 @@ $1 == "item_pins" {
         fail(tag, $2 " is not a regular artifact file")
         next
     }
-    if ($2 ~ /^\.research\/studies\/[^\/]+\.md$/) syntheses[++synthesis_count] = $2
+    if ($2 ~ /^\.research\/studies\/.+\.md$/) syntheses[++synthesis_count] = $2
 }
 END {
     if (!selected) fail(tag, "artifacts selects no files")
     if (!synthesis_count)
-        fail(tag, "artifacts pins no .research/studies/<slug>.md synthesis")
+        fail(tag, "artifacts pins no .research/studies/<path>.md synthesis")
     for (synthesis_index = 1; synthesis_index <= synthesis_count; synthesis_index++)
         check(syntheses[synthesis_index])
     if (failures) exit 1

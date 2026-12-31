@@ -11,6 +11,8 @@ designing = "briefs/designing.md"
 coordinating = "briefs/coordinating.md"
 implementing = "briefs/implementing.md"
 reviewing = "briefs/reviewing.md"
+section-review = "briefs/section-review.md"
+closing-review = "briefs/closing-review.md"
 done = "briefs/done.md"
 withdrawn = "briefs/withdrawn.md"
 bug = "briefs/bug.md"
@@ -59,7 +61,7 @@ descendants = [{ name = "closed", entering = "done", enforcement = "refuse" }]
 [workflows.dev.reviews.closing]
 stage = "implementing"
 reviewer = "agent"
-briefs = ["reviewing"]
+briefs = ["reviewing", "closing-review"]
 subject = { sections = ["Acceptance", "Design"], command = "sh \"$NEXTUP_ROOT/checks/item-patch\"" }
 context = ["descendants", "work-report", "previous-review"]
 round_limit = 3
@@ -74,7 +76,7 @@ round_limit = 3
 [workflows.dev.reviews.architecture]
 stage = "architecting"
 reviewer = "agent"
-briefs = ["reviewing"]
+briefs = ["reviewing", "section-review"]
 subject = { sections = ["Architecture", "Acceptance"] }
 context = ["parent", "previous-review"]
 round_limit = 3
@@ -82,7 +84,7 @@ round_limit = 3
 [workflows.dev.reviews.design]
 stage = "designing"
 reviewer = "agent"
-briefs = ["reviewing"]
+briefs = ["reviewing", "section-review"]
 subject = { sections = ["Design", "Acceptance"] }
 context = ["parent", "previous-review"]
 round_limit = 3
@@ -139,15 +141,21 @@ shared = true
 stage = "implementing"
 command = 'NEXTUP_ISOLATION_REVIEW=closing sh "$NEXTUP_ROOT/checks/stage-isolation"'
 subject = { command = '''
-observations="$NEXTUP_ROOT/records/observations/${NEXTUP_ITEM_ID%%-*}.jsonl"
-{
-  git hash-object "$NEXTUP_ROOT/checks/stage-isolation" || exit
-  if [ -f "$observations" ]; then
-    git hash-object "$observations" || exit
-  else
-    printf 'no observations\n'
-  fi
-}
+git hash-object "$NEXTUP_ROOT/checks/stage-isolation" || exit
+prefix=${NEXTUP_ITEM_ID%%-*}
+items="$NEXTUP_ROOT/records/items/$prefix.jsonl"
+if [ -f "$items" ]; then
+  proj=$(sh "$NEXTUP_ROOT/checks/stage-isolation" --subject-items "$items") || exit
+  printf '%s\n' "$proj" | git hash-object --stdin || exit
+else
+  printf 'items absent\n'
+fi
+obs="$NEXTUP_ROOT/records/observations/$prefix.jsonl"
+if [ -f "$obs" ]; then
+  git hash-object "$obs" || exit
+else
+  printf 'observations absent\n'
+fi
 ''' }
 time_limit = 60
 round_limit = 3
@@ -565,7 +573,6 @@ with = { kind = ["study"] }
 [[workflows.research.rules]]
 when = { kind = ["study"], guards = ["scout"] }
 stages = ["scouting"]
-briefs = [{ at = "scouting", name = "scouting" }]
 
 [[workflows.research.rules]]
 when = { kind = ["study"], guards = ["empirical"] }
@@ -594,7 +601,6 @@ reviews = [{ name = "grounding", entering = "done", enforcement = "refuse" }]
 when = { kind = ["study"], rigor = ["thorough"] }
 stages = ["scouting"]
 checks = [{ name = "contradictions", entering = "done", enforcement = "refuse" }]
-briefs = [{ at = "scouting", name = "scouting" }]
 reviews = [{ name = "grounding", entering = "done", enforcement = "refuse" }, { name = "cold-read", entering = "done", enforcement = "refuse" }]
 
 # UX exploration keeps visual artifacts in the checkout's .mockups tree. The

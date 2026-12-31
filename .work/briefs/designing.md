@@ -49,5 +49,11 @@ process, I/O or concurrency work, list the failure paths and pin each or name
 the review that covers it. The default is one acceptance test per acceptance
 line plus those named failure paths, not a coverage target.
 
+Each test observes behaviour at the seam its consumer uses: a module's public
+interface, a port, or the CLI's own output and exit status. It asserts no
+tautological formula that restates the implementation or the fixture, trusts
+no mock whose shape no current producer emits, and pins no line-for-line
+substring of prose a behaviour change would leave untouched.
+
 Record discoveries and remaining questions in the item and report the actual
 result.

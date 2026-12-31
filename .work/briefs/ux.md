@@ -21,13 +21,17 @@ Keep three kinds of work distinct:
 The checkout's `.mockups/` tree is the default artifact home for throwaway
 HTML, CSS, images, and other mockup media. A project may tailor that directory
 in its briefs and `validate-mockups.awk`. Pin selected files, a directory, or
-globs in the item's `mockups` frontmatter field. Every selected path must be a
-non-empty regular file under the configured mockup tree, and the selection must
-include at least one captured raster screenshot (`.png`, `.jpg`, `.jpeg`, or
-`.webp`, case-insensitive), not only source markup. Keep the options, screenshot
-locations, and proposed or chosen direction in the item's `## Mockups` section.
-The screenshot check and person sign-off both follow those exact bytes, so later
-artifact or section changes require fresh verification and sign-off.
+globs in the item's `mockups` field with one repeated `--field mockups=<path>`
+per pin on `new` or `set`; never join paths with a comma, because
+`--field mockups=a.png,b.png` is one pattern that names no file and leaves the
+checks that pin `mockups` unable to resolve their subject. Every selected path
+must be a non-empty regular file under the configured mockup tree, and the
+selection must include at least one captured raster screenshot (`.png`, `.jpg`,
+`.jpeg`, or `.webp`, case-insensitive), not only source markup. Keep the
+options, screenshot locations, and proposed or chosen direction in the item's
+`## Mockups` section. The screenshot check and person sign-off both follow those
+exact bytes, so later artifact or section changes require fresh verification
+and sign-off.
 
 Use whatever UX/UI skill or project mockup practice fits the work; this pack
 supplies the durable artifact and sign-off contract, not a design method or a

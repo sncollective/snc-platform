@@ -23,8 +23,9 @@ scratch scripts, logs, downloads, database state, and screenshots in an external
 evidence directory. Stop and report when an isolated target cannot be provided.
 
 A `sweep` or `probe` may pin a standing user-story catalog and its story tests
-with repeatable `stories=<path>` frontmatter values. These are ordinary product
-documents and tests that stand on their own without referring to work items.
+with repeatable `--field stories=<path>` values on `new` or `set`. These are
+ordinary product documents and tests that stand on their own without referring
+to work items.
 The pin binds their exact bytes to the findings check. Omit `stories` when the
 project has no standing story catalog; the charter still supplies the expected
 behavior.
@@ -37,9 +38,9 @@ behavior.
 - At `auditing`, perform black-box discovery first, then compare observed
   behavior with existing tests. Record reproducible evidence and test-oracle
   analysis in `## Findings`, including the required `### Test gaps` and
-  `### Verified clean` subsections. Submit and run `check:findings` before
-  entering `triaging`; later Charter, Findings, or pinned-story drift requires
-  a fresh pass while still auditing.
+  `### Verified clean` subsections. The orchestrator submits and runs
+  `check:findings` before moving the item to `triaging`; later Charter,
+  Findings, or pinned-story drift requires a fresh pass while still auditing.
 - At `triaging`, the orchestrator deduplicates and dispositions every finding in
   `## Triage`, spawning or updating the appropriate work. A sweep closes only
   after its children close. There is no mandatory person review: recorded
