@@ -182,12 +182,12 @@ describe("minimal launch surface chrome", () => {
       expect(container.querySelector("footer")).toHaveClass("footer-minimal");
     });
 
-    it("keeps the license links and the copyright", () => {
+    it("keeps the copyright line without external license links", () => {
       render(<Footer />);
 
-      expect(screen.getByRole("link", { name: /AGPL-3\.0/ })).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /CC-BY-SA-4\.0/ })).toBeInTheDocument();
-      expect(screen.getByText(/© 2026/)).toBeInTheDocument();
+      expect(screen.getByText("© 2026 Signal to Noise Collective")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /AGPL-3\.0/ })).toBeNull();
+      expect(screen.queryByRole("link", { name: /CC-BY-SA-4\.0/ })).toBeNull();
     });
   });
 });

@@ -39,7 +39,7 @@ export interface BoardMember {
 }
 
 export interface FurtherReadingItem {
-  readonly to: "/emissions" | "/privacy" | "/studio";
+  readonly to: "/emissions" | "/privacy";
   readonly label: string;
   readonly description: string;
 }
@@ -173,12 +173,6 @@ export const ABOUT_COPY = {
         to: "/privacy",
         label: "Privacy Policy",
         description: "What we collect, what we don't, and how we steward your data.",
-      },
-      {
-        to: "/studio",
-        label: "S/NC Studio",
-        description:
-          "Recording, mixing, mastering, audio and video production, and client inquiries.",
       },
     ] satisfies readonly FurtherReadingItem[],
     contactPrefix: "General inquiries: ",
