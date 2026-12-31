@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 
 import { createRouterMock } from "../../helpers/router-mock.js";
 import { extractRouteComponent } from "../../helpers/route-test-utils.js";
@@ -27,9 +27,15 @@ describe("emissions standing-copy page", () => {
   });
 
   it("carries the human-authored attribution and Audiodrome Vinyl reference", () => {
-    expect(source).toContain("Kevin Cook");
-    expect(source).toContain("https://www.audiodromevinyl.com/our-philosophy");
-    expect(source).not.toContain("Draft copy");
+    const { container } = render(<EmissionsPage />);
+
+    expect(screen.getByText("Kevin Cook")).toBeInTheDocument();
+    const audiodromeLink = screen.getByRole("link", { name: "Audiodrome Vinyl" });
+    expect(audiodromeLink).toHaveAttribute(
+      "href",
+      "https://www.audiodromevinyl.com/our-philosophy",
+    );
+    expect(container.textContent).not.toContain("Draft copy");
   });
 
   it("keeps canonical + og meta", () => {

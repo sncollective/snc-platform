@@ -82,13 +82,23 @@ describe("studio page content", () => {
     }
   });
 
-  it("features Animal Future's Survived By with its credits and a creator handle", () => {
-    const work = content.STUDIO_SELECTED_WORK;
+  it("features Animal Future's upcoming release Survived By with cover art, credits, and a creator handle", () => {
+    const { releases } = content.STUDIO_SELECTED_WORK;
 
-    expect(work.artist).toBe("Animal Future");
-    expect(work.release).toBe("Survived By");
-    expect(work.credits).toEqual(["Recording", "Mixing", "Mastering", "Vinyl Production"]);
-    expect(work.creatorHandle).toMatch(/^[a-z0-9-]+$/);
+    expect(releases.length).toBeGreaterThanOrEqual(1);
+    const featured = releases[0];
+    expect(featured).toBeDefined();
+    if (!featured) return;
+    expect(featured.artist).toBe("Animal Future");
+    expect(featured.release).toBe("Survived By");
+    expect(featured.releaseStatus).toBe("upcoming");
+    expect(featured.releaseDate).toBe("March 2027");
+    expect(featured.catalogNumber).toBe("SNCR-007-LP");
+    expect(featured.cover.webp).toBe("/images/releases/animal-future-survived-by.webp");
+    expect(featured.cover.jpg).toBe("/images/releases/animal-future-survived-by.jpg");
+    expect(featured.cover.alt.length).toBeGreaterThan(0);
+    expect(featured.credits).toEqual(["Recording", "Mixing", "Mastering", "Vinyl Production"]);
+    expect(featured.creatorHandle).toMatch(/^[a-z0-9-]+$/);
   });
 
   it("defines six populated gear categories", () => {

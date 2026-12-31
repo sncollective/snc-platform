@@ -14,6 +14,12 @@
   margin: 0;
 }
 
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
 /*
  * The card spans the section: a single credit fills the row instead of hugging the left edge.
  * It clips its own accent bar (position: relative, overflow: hidden) and takes the barred depth:
@@ -24,7 +30,7 @@
   overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-md);
+  gap: var(--space-lg);
   padding: var(--space-lg);
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border);
@@ -43,6 +49,33 @@
   background: var(--color-accent);
   pointer-events: none;
   z-index: 1;
+}
+
+.coverFrame {
+  width: 100%;
+  max-width: 184px;
+  aspect-ratio: 1 / 1;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg);
+  box-shadow: var(--surface-depth-card);
+  flex-shrink: 0;
+}
+
+.coverImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-md);
 }
 
 .copy {
@@ -109,6 +142,22 @@
   color: currentColor;
 }
 
+.meta {
+  margin: var(--space-2xs) 0 0;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: var(--letter-spacing-wide);
+  color: var(--color-text-muted);
+}
+
+.summary {
+  margin: var(--space-2xs) 0 0;
+  max-width: 62ch;
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-relaxed);
+  color: var(--color-text-muted);
+}
+
 /*
  * Brass chip: shown only on a release the Studio itself recorded. It wears the route accent under
  * its paired on-accent ink, the solid pair the page's primary CTA and step badges already use, so
@@ -138,14 +187,10 @@
   gap: var(--space-xs);
 }
 
-@media (min-width: 768px) {
-  .card {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: end;
-  }
-
-  .credits {
-    justify-content: flex-end;
+@media (min-width: 640px) {
+  .cardWithCover {
+    grid-template-columns: 184px minmax(0, 1fr);
+    align-items: start;
   }
 }
 

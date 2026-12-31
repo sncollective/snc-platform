@@ -22,6 +22,7 @@ import { apiMutate } from "../lib/fetch-utils.js";
 import { usePlatformAuth } from "../hooks/use-platform-auth.js";
 import { LaunchLanding } from "../components/landing/launch-landing.js";
 import { LAUNCH_LANDING_COPY } from "../components/landing/launch-landing-copy.js";
+import { LANDING_COPY } from "../components/landing/landing-copy.js";
 import { HeroSection } from "../components/landing/hero-section.js";
 import { WhatsOn } from "../components/landing/whats-on.js";
 import { RECENT_CONTENT_LIMIT, RecentContent } from "../components/landing/recent-content.js";
@@ -41,11 +42,10 @@ export interface LandingData {
 
 // ── Private Constants ──
 
-const TITLE = "S/NC - Signal to Noise Collective";
+const TITLE = LANDING_COPY.meta.title;
 
 /** The full platform's search and share description. */
-const FULL_DESCRIPTION =
-  "A platform cooperative offering media services to creators and connecting artists to fans.";
+const FULL_DESCRIPTION = LANDING_COPY.meta.description;
 
 const launchOgImageUrl = `${siteUrl()}/og/launch.png`;
 

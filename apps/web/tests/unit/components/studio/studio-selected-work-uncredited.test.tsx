@@ -15,7 +15,14 @@ vi.mock("../../../../src/components/studio/studio-page-content.js", async (impor
   >();
   return {
     ...actual,
-    STUDIO_SELECTED_WORK: { ...actual.STUDIO_SELECTED_WORK, recordedAtStudio: false },
+    STUDIO_SELECTED_WORK: {
+      ...actual.STUDIO_SELECTED_WORK,
+      releases: actual.STUDIO_SELECTED_WORK.releases.map((item) => ({
+        ...item,
+        releaseStatus: "released" as const,
+        recordedAtStudio: false,
+      })),
+    },
   };
 });
 
@@ -30,7 +37,7 @@ describe("StudioSelectedWork on an uncredited release", () => {
     render(<StudioSelectedWork />);
 
     expect(screen.queryByText("Recorded at S/NC")).not.toBeInTheDocument();
-    expect(screen.getByText(`Featured credit`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Featured credit")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: "Survived By" })).toBeInTheDocument();
   });
 });

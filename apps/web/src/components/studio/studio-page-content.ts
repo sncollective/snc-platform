@@ -189,18 +189,67 @@ export const STUDIO_SESSION_STEPS = {
 
 // ── Selected work ──
 
+export type StudioReleaseStatus = "upcoming" | "released";
+
+export interface StudioReleaseCover {
+  readonly webp: string;
+  readonly jpg: string;
+  readonly alt: string;
+}
+
+export interface StudioSelectedRelease {
+  readonly id: string;
+  readonly artist: string;
+  readonly release: string;
+  /** Drives the card eyebrow ("Upcoming release" vs "Featured credit"). */
+  readonly releaseStatus: StudioReleaseStatus;
+  /** Release date or window shown in the card metadata line (e.g. "March 2027"). */
+  readonly releaseDate: string;
+  /** Optional format/edition note (e.g. "Debut LP · Digital & 12\" Vinyl"). */
+  readonly format?: string;
+  /** Optional S/NC Records catalog number (e.g. "SNCR-007-LP"). */
+  readonly catalogNumber?: string;
+  /** Optional factual summary of the session and release. */
+  readonly summary?: string;
+  readonly credits: readonly string[];
+  /** Creator handle behind the credit; resolves under `/creators/$creatorId`. */
+  readonly creatorHandle: string;
+  /**
+   * True only for a release the Studio itself recorded: shows the brass "Recorded at S/NC"
+   * chip on the card, a claim no other credit may borrow.
+   */
+  readonly recordedAtStudio: boolean;
+  /** Optional square release artwork served from `public/images/releases/`. */
+  readonly cover?: StudioReleaseCover;
+}
+
 /**
- * The featured credit. `recordedAtStudio` is set only for a release the Studio itself recorded:
- * it shows the brass "Recorded at S/NC" chip on the card, a claim no other credit may borrow.
+ * Releases featured under "Selected Work". Add new projects to `releases` as they enter
+ * production or release; each card renders its own cover art, status, metadata, and credits.
  */
 export const STUDIO_SELECTED_WORK = {
   heading: "Selected Work",
-  artist: "Animal Future",
-  release: "Survived By",
-  credits: ["Recording", "Mixing", "Mastering", "Vinyl Production"],
-  /** Creator handle behind the featured credit; resolves under `/creators/$creatorId`. */
-  creatorHandle: "animalfuture",
-  recordedAtStudio: true,
+  releases: [
+    {
+      id: "animal-future-survived-by",
+      artist: "Animal Future",
+      release: "Survived By",
+      releaseStatus: "upcoming",
+      releaseDate: "March 2027",
+      format: "Debut LP · Digital & 12\" Vinyl",
+      catalogNumber: "SNCR-007-LP",
+      summary:
+        "10-track debut album recorded at S/NC Studio in Fort Collins, mixed and mastered for vinyl by Doug Wooldridge, and pressed with Audiodrome Record Pressing.",
+      credits: ["Recording", "Mixing", "Mastering", "Vinyl Production"],
+      creatorHandle: "animalfuture",
+      recordedAtStudio: true,
+      cover: {
+        webp: "/images/releases/animal-future-survived-by.webp",
+        jpg: "/images/releases/animal-future-survived-by.jpg",
+        alt: "Album cover for Survived By by Animal Future, featuring hand-painted white lettering over textured red brushwork",
+      },
+    },
+  ] satisfies readonly StudioSelectedRelease[],
 } as const;
 
 // ── Gear list ──

@@ -9,6 +9,7 @@ import { useCheckout } from "../../hooks/use-checkout.js";
 import { isFeatureEnabled } from "../../lib/config.js";
 
 import buttonStyles from "../../styles/button.module.css";
+import { LANDING_COPY } from "./landing-copy.js";
 import styles from "./hero-section.module.css";
 
 interface HeroSectionProps {
@@ -61,7 +62,7 @@ export function HeroSection({ plans, founderConfig }: HeroSectionProps): React.R
     ? isSubscribed
       ? (
         <Link to="/feed" className={clsx(buttonStyles.primaryButton, styles.primaryCta)}>
-          Explore Content
+          {LANDING_COPY.hero.primaryCta.explore}
         </Link>
       )
       : (
@@ -71,37 +72,39 @@ export function HeroSection({ plans, founderConfig }: HeroSectionProps): React.R
           disabled={checkoutLoading}
           onClick={() => void handlePrimaryCta()}
         >
-          {checkoutLoading ? "Loading..." : "Subscribe"}
+          {checkoutLoading
+            ? LANDING_COPY.hero.primaryCta.loading
+            : LANDING_COPY.hero.primaryCta.subscribe}
         </button>
       )
     : null;
 
   const secondaryAction = (
     <Link to="/feed" className={styles.secondaryCta}>
-      Browse Free Content
+      {LANDING_COPY.hero.secondaryCta}
     </Link>
   );
 
   return (
     <section className={styles.hero}>
       <div className={styles.inner}>
-        <h1 className={styles.heading}>Signal to Noise Collective</h1>
+        <h1 className={styles.heading}>{LANDING_COPY.hero.heading}</h1>
         <div className={styles.rule} aria-hidden="true" />
         {underConstruction ? (
           <>
             <p className={styles.constructionNote}>
-              We&apos;re building a cooperatively-owned community platform and content
-              pipeline for creators. Stay tuned for more.
+              {LANDING_COPY.hero.constructionNote}
             </p>
             <div className={styles.actions}>
-              <span className={styles.comingSoonBadge}>Coming Soon</span>
+              <span className={styles.comingSoonBadge}>
+                {LANDING_COPY.hero.comingSoonBadge}
+              </span>
             </div>
           </>
         ) : (
           <>
             <p className={styles.subheading}>
-              A platform cooperative offering media services to creators and
-              connecting artists to fans.
+              {LANDING_COPY.hero.subheading}
             </p>
             <div className={styles.actions}>
               {primaryAction}

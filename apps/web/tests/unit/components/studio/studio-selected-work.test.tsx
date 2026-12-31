@@ -7,19 +7,27 @@ import { StudioSelectedWork } from "../../../../src/components/studio/studio-sel
 
 vi.mock("@tanstack/react-router", () => createRouterMock());
 
+const featured = STUDIO_SELECTED_WORK.releases[0];
+if (!featured) {
+  throw new Error("Expected at least one release in STUDIO_SELECTED_WORK.releases");
+}
+
 describe("StudioSelectedWork", () => {
-  it("features the Animal Future release Survived By", () => {
+  it("features Animal Future's upcoming release Survived By with cover art and release metadata", () => {
     render(<StudioSelectedWork />);
 
     expect(
       screen.getByRole("heading", { level: 2, name: STUDIO_SELECTED_WORK.heading }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { level: 3, name: STUDIO_SELECTED_WORK.release }),
+      screen.getByRole("heading", { level: 3, name: featured.release }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(`Featured credit`, { exact: false }),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Upcoming release")).toBeInTheDocument();
+    expect(screen.getByText(/March 2027/)).toBeInTheDocument();
+    expect(screen.getByText(/SNCR-007-LP/)).toBeInTheDocument();
+
+    const cover = screen.getByRole("img", { name: featured.cover.alt });
+    expect(cover).toHaveAttribute("src", featured.cover.jpg);
   });
 
   it("links the artist to their creator page", () => {
@@ -27,14 +35,16 @@ describe("StudioSelectedWork", () => {
 
     // Name computation may insert whitespace at the inline boundary before the hidden suffix.
     const link = screen.getByRole("link", { name: /^Animal Future\s?: visit the creator page$/ });
-    expect(link).toHaveAttribute("href", `/creators/${STUDIO_SELECTED_WORK.creatorHandle}`);
-    expect(link).toHaveTextContent(STUDIO_SELECTED_WORK.artist);
+    expect(link).toHaveAttribute("href", `/creators/${featured.creatorHandle}`);
+    expect(link).toHaveTextContent(featured.artist);
   });
 
   it("lists the release credits as chips", () => {
     render(<StudioSelectedWork />);
 
-    const credits = within(screen.getByRole("list", { name: "Credits" })).getAllByRole("listitem");
+    const credits = within(
+      screen.getByRole("list", { name: `Credits for ${featured.release}` }),
+    ).getAllByRole("listitem");
     expect(credits.map((credit) => credit.textContent)).toEqual([
       "Recording",
       "Mixing",
@@ -46,9 +56,8 @@ describe("StudioSelectedWork", () => {
   it("shows the brass chip on a release the Studio recorded", () => {
     render(<StudioSelectedWork />);
 
-    expect(STUDIO_SELECTED_WORK.recordedAtStudio).toBe(true);
+    expect(featured.recordedAtStudio).toBe(true);
     expect(screen.getByText("Recorded at S/NC")).toBeInTheDocument();
-    // The chip joins the eyebrow row; it replaces no other copy.
-    expect(screen.getByText(`Featured credit`, { exact: false })).toBeInTheDocument();
+    expect(screen.getByText("Upcoming release")).toBeInTheDocument();
   });
 });
